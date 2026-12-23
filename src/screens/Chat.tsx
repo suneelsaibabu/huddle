@@ -30,12 +30,13 @@ export function Chat({ session }: { session: ChatSession }) {
     return () => session.setOpen(false);
   }, [session]);
 
-  // Opening the Together Tab or a new card puts the keyboard away so it can be seen.
+  // Opening or maximizing the Together Tab, or a new card, puts the keyboard away so it can be seen.
   const myCardID = session.card?.openedBy === session.me ? session.card.id : undefined;
-  useEffect(() => { if (session.showTogether) Keyboard.dismiss(); }, [session.showTogether, myCardID]);
+  const isTogetherFull = session.showTogether && !session.isTogetherMinimized;
+  useEffect(() => { if (isTogetherFull) Keyboard.dismiss(); }, [isTogetherFull, myCardID]);
 
-  // On a phone the keyboard needs the room, so the Together Tab steps aside while typing.
-  const showsTogether = session.showTogether && !isTyping;
+  // On a phone the keyboard needs the room, so the Together Tab steps aside while typing, unless it's only a bar.
+  const showsTogether = session.showTogether && (session.isTogetherMinimized || !isTyping);
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'web' ? undefined : 'padding'}>

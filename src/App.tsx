@@ -7,6 +7,7 @@ import { BackHandler, Platform, Pressable, View } from 'react-native';
 import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp, type Tab } from './appModel.ts';
 import { CreateAd } from './screens/Ads.tsx';
+import { AskAI } from './screens/AskAI.tsx';
 import { AIPlans } from './screens/AIPlans.tsx';
 import { BusinessChat, BusinessPage } from './screens/Business.tsx';
 import { BusinessAccount } from './screens/BusinessAccount.tsx';
@@ -46,11 +47,11 @@ export default function App() {
 /** The bar on top holds the language and AI, so the page under it starts below the phone's status bar. */
 function Page() {
   const insets = useSafeAreaInsets();
-  // A chat has its own AI button beside the message box.
-  const isInChat = !!app.openSession && app.tab === 'chats' && !app.isConnectingAI && !app.showsSettings && !app.call && !app.openBusiness && !app.findsBusinesses && !app.showsGroups && !app.showsBusinessAccount && !app.createsAd;
+  // A chat has its own AI button beside the message box, and the AI tab is already AI.
+  const hasOwnAI = !app.isOverTabs && (app.tab === 'ai' || (app.tab === 'chats' && !!app.openSession));
   return (
     <>
-      {!app.showsPlans && <TopBar hidesAI={isInChat} />}
+      {!app.showsPlans && <TopBar hidesAI={hasOwnAI} />}
       <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}><View style={{ flex: 1 }}><Screens /></View></SafeAreaInsetsContext.Provider>
       {app.showsPlans && <AIPlans />}
     </>
@@ -61,6 +62,7 @@ const tabs: { id: Tab; label: string; icon: IconName; Screen: () => React.ReactN
   { id: 'chats', label: 'Chats', icon: 'chats', Screen: Chats },
   { id: 'status', label: 'Status', icon: 'status', Screen: Status },
   { id: 'calls', label: 'Calls', icon: 'phone', Screen: Calls },
+  { id: 'ai', label: 'AI', icon: 'sparkle', Screen: AskAI },
   { id: 'together', label: 'Together', icon: 'together', Screen: TogetherList },
   { id: 'you', label: 'You', icon: 'person', Screen: You },
 ];

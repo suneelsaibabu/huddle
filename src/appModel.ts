@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { AIChat } from './core/aiChat.ts';
 import { huddleAssistant } from './core/assistant.ts';
 import { answersLeft, plans, usageToday, type AIUse, type Period } from './core/aiLimit.ts';
 import { businessChats, businessFor, type AnyBusinessChat, type BusinessAccount } from './core/directory.ts';
@@ -18,7 +19,7 @@ import { liveTransport, localTransport } from './core/transport.ts';
 import { stopTrackingIn } from './rideTracker.ts';
 import { claudeKeyStore, load, save } from './storage.ts';
 
-export type Tab = 'chats' | 'status' | 'calls' | 'together' | 'you';
+export type Tab = 'chats' | 'status' | 'calls' | 'ai' | 'together' | 'you';
 export type Profile = { id: string; name: string; phone: string };
 export type LiveRoom = { server: string; code: string };
 export type Post = { id: string; text: string; at: number; source?: string };
@@ -74,8 +75,6 @@ class AppModel {
   languageNote?: { text: string; previous?: Language };
   /** What's open over the page, from the bar on top. */
   sheet?: 'language' | 'ai';
-  /** A question that couldn't be asked yet, such as when the day's AI ran out. */
-  unsentAsk = '';
   /** The language Claude is translating the app into now. */
   translating?: Language;
   /** What AI just did with a chat. */
@@ -139,7 +138,8 @@ class AppModel {
     this.sessions.forEach((session) => { stopTrackingIn(session); session.stop(); });
     this.sessions = [];
     this.profile = this.liveRoom = this.openChatID = this.note = this.languageNote = this.businessID = this.businessAccount = undefined;
-    this.unsentAsk = '';
+    this.aiChat.stop();
+    this.aiChat = this.newAIChat();
     this.businesses.forEach((chat) => chat.stop());
     this.myAds = [];
     this.follows = [];
@@ -252,7 +252,15 @@ class AppModel {
     return true;
   }
 
-  /** A question from the bar on top of any page. Returns what to tell the person if it can't be asked here. */
+  /** A page covers the tabs. */
+  get isOverTabs() {
+    return !!this.call || this.isConnectingAI || this.showsSettings || this.createsAd || this.connectsBusinessData || this.showsBusinessAccount || !!this.openBusiness || this.showsGroups || this.findsBusinesses;
+  }
+
+  /** Opens the AI tab, or a box over a page that would otherwise be lost. */
+  openAI() { this.set(this.profile && !this.isOverTabs ? { tab: 'ai', note: undefined } : { sheet: 'ai' }); }
+
+  /** A question from the AI tab, or from the bar on top of any page. Returns what to tell the person if it can't be asked here. */
   askAnywhere(text: string): string | undefined {
     if (this.runLanguageRequest(text)) return undefined;
     if (!this.profile) return 'I can change the language now. Sign in to ask me more.';
@@ -265,16 +273,21 @@ class AppModel {
     }
     const business = businessFor(text);
     if (business) { this.set({ ...chats, businessID: business }); this.askBusiness(text); return undefined; }
-    if (this.runChatCommand(text, this.openChatID)) { this.set(chats); return undefined; }
-    const session = this.openSession ?? this.sessions.find((item) => !this.isArchived(item.id)) ?? this.sessions[0];
-    if (!this.sessionSettings.canAsk()) {
-      this.unsentAsk = text;
-      this.set({ sheet: undefined });
-      return undefined;
-    }
-    session.askFromElsewhere(text);
-    this.set({ ...chats, openChatID: session.id, note: undefined });
+    // Set first, because running out of answers opens the plans over the tab.
+    this.set({ ...chats, tab: 'ai', note: undefined });
+    const command = commandIn(text, this.language);
+    if (command) this.aiChat.note(text, this.answerChatCommand(command, languageOf(text, this.language)));
+    else void this.aiChat.ask(text);
     return undefined;
+  }
+
+  /** Does what the AI tab was asked about a chat, and returns what to say there. Archived chats are shown in the Chats tab, with the same words. */
+  private answerChatCommand(command: ChatCommand, language: Language): string {
+    this.showsArchived = false;
+    this.doChatCommand(command, undefined, language);
+    const note = this.note ?? '';
+    this.set(this.showsArchived ? { tab: 'chats' } : { note: undefined });
+    return note;
   }
 
   get groups() { return [...sampleGroups, ...this.myGroups]; }
@@ -521,6 +534,19 @@ class AppModel {
       get privateIdeas() { return app.ai.privateIdeas; },
     };
   })();
+
+  private newAIChat() {
+    const app = this;
+    return new AIChat({
+      assistant: () => app.sessionSettings.assistant(),
+      canAsk: () => app.sessionSettings.canAsk(),
+      answered: () => app.sessionSettings.answered(),
+      doChatCommand: (command, language) => app.answerChatCommand(command, language),
+      get language() { return app.language; },
+    }, this.changed);
+  }
+  /** The person's own chat with AI. */
+  aiChat = this.newAIChat();
 
   private begin(profile: Profile) {
     this.profile = profile;

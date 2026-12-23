@@ -35,6 +35,8 @@ export class ChatSession {
   /** The message box is talking to private AI instead of the friend. */
   isAsking = false;
   showTogether = false;
+  /** Only the Together Tab's top bar shows, so the chat has the room. */
+  isTogetherMinimized = false;
   /** An older card this person went back to. */
   private chosenCardID?: string;
   offline?: string;
@@ -102,7 +104,12 @@ export class ChatSession {
 
   setAsking(isAsking: boolean) { this.isAsking = isAsking; this.changed(); }
   setDraft(text: string) { this.draft = text; this.changed(); }
-  setTogether(isShown: boolean) { this.showTogether = isShown; this.changed(); }
+  setTogether(isShown: boolean) {
+    this.showTogether = isShown;
+    this.isTogetherMinimized = false;
+    this.changed();
+  }
+  minimizeTogether(isMinimized: boolean) { this.isTogetherMinimized = isMinimized; this.changed(); }
   showCard(id: string) { this.chosenCardID = id; this.changed(); }
   clearProblem() { this.sendProblem = undefined; this.changed(); }
 
@@ -150,9 +157,6 @@ export class ChatSession {
     if (this.settings.canAsk?.() === false) return this.setDraft(question);
     await this.ask(question, false);
   }
-
-  /** Asks from another page, leaving anything typed here alone. */
-  askFromElsewhere(question: string) { void this.ask(question, false); }
 
   share(movie: Movie) {
     this.isAsking = false;
@@ -226,13 +230,13 @@ export class ChatSession {
   }
 
   openRide(trip: Trip) {
-    this.showTogether = true;
+    this.setTogether(true);
     this.chosenCardID = undefined;
     void this.perform({ type: 'openRide', cardID: makeID(), ...trip });
   }
 
   openFood(restaurantID?: string) {
-    this.showTogether = true;
+    this.setTogether(true);
     this.chosenCardID = undefined;
     void this.perform({ type: 'openFood', cardID: makeID(), restaurantID });
   }
@@ -243,8 +247,8 @@ export class ChatSession {
     return (booking && findShow(booking.quote.movieID, booking.quote.showID)?.theater.name) ?? '';
   }
 
-  private openCard(movie: Movie, day: string) {
-    this.showTogether = true;
+  openCard(movie: Movie, day: string) {
+    this.setTogether(true);
     this.chosenCardID = undefined;
     void this.perform({ type: 'openCard', cardID: makeID(), movieID: movie.id, day });
   }

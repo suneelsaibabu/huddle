@@ -29,6 +29,7 @@ Installed release builds block plain `http` addresses by default, so use an `htt
 - `src/core/room.ts`: the shared chat and booking rules. Both phones replay the same events.
   A booking needs the friend's approval, then the payer's approval of the exact total.
 - `src/core/session.ts`: one conversation. AI results stay here until the person taps Share.
+- `src/core/aiChat.ts`, `src/screens/AskAI.tsx`: the AI tab, a private chat with AI. A result goes to a friend only after the person taps Share with that friend.
 - `src/core/assistant.ts`, `claude.ts`: the built-in helper and Claude. Neither can send, book or pay.
 - `src/core/catalog.ts`: made-up movies, theaters and prices.
 - `src/core/rides.ts`: Uber trips. After the payer approves, their phone opens Uber's link; they confirm and pay there.

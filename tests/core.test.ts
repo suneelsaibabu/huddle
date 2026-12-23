@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { huddleAssistant, spellingFix, type Assistant } from '../src/core/assistant.ts';
+import { AIChat } from '../src/core/aiChat.ts';
 import { dayLabel, isMovieAsk, isTaken, money, nextSaturday, searchMovies } from '../src/core/catalog.ts';
 import { alexID, alexNext, demoHistory } from '../src/core/demoFriend.ts';
 import { activeCard, applyEvent, emptyRoom, envelope, orderFor, quoteFor, rideQuoteFor, stageOf, totalCents, type Room, type RoomEvent } from '../src/core/room.ts';
@@ -689,6 +690,54 @@ test('private results stay private until Share', async () => {
   assert.equal(session.room.applied.length, before, 'nothing was sent');
   session.share(session.panel.movies!.movies[0]);
   await until(() => session.card?.kind === 'movie' && !!session.card.picks[alexID]);
+  session.stop();
+});
+
+test('the AI tab answers by itself, and nothing reaches a friend until it is shared', async () => {
+  let left = 2;
+  const histories: number[] = [];
+  const assistant: Assistant = { ...huddleAssistant, ask: (question, history, language) => { histories.push(history.length); return huddleAssistant.ask(question, history, language); } };
+  const chat = new AIChat({ assistant: () => assistant, language: 'en', canAsk: () => left > 0, answered: () => { left--; }, doChatCommand: () => 'done' }, () => {});
+  const session = demo();
+  const before = session.room.applied.length;
+  await chat.ask('find movie tickets');
+  await chat.ask('order pizza');
+  assert.deepEqual(chat.turns.map((turn) => turn.answer?.kind), ['movies', 'food']);
+  assert.deepEqual(histories, [0, 2], 'earlier turns are context');
+  await chat.ask('order sushi');
+  assert.deepEqual([chat.turns.length, chat.draft], [2, 'order sushi'], 'over the limit, the question is kept');
+  assert.equal(session.room.applied.length, before);
+  assert.equal(session.hasPanel, false);
+
+  const [{ answer }] = chat.turns;
+  assert.ok(answer?.kind === 'movies');
+  session.openCard(answer.result.movies[0], answer.result.day);
+  await until(() => session.card?.kind === 'movie');
+  session.stop();
+});
+
+test('the AI tab shows what went wrong, and ignores answers after signing out', async () => {
+  const settings = { language: 'en', canAsk: () => true, answered: () => {}, doChatCommand: () => assert.fail('signed out') };
+  const failing = new AIChat({ ...settings, assistant: () => ({ ask: async () => { throw new Error('No connection'); }, replies: async () => [] }) }, () => {});
+  await failing.ask('hello');
+  assert.equal(failing.turns[0].problem, 'No connection');
+  const stopped = new AIChat({ ...settings, assistant: () => ({ ask: async () => ({ kind: 'command', command: { action: 'help' } }), replies: async () => [] }) }, () => {});
+  const asking = stopped.ask('hello');
+  stopped.stop();
+  await asking;
+  assert.equal(stopped.turns[0].answer, undefined);
+});
+
+test('the Together Tab minimizes and maximizes, and a card the person opens shows in full', () => {
+  const session = demo();
+  session.openFood();
+  session.minimizeTogether(true);
+  assert.deepEqual([session.showTogether, session.isTogetherMinimized, !!session.card], [true, true, true]);
+  session.minimizeTogether(false);
+  assert.equal(session.isTogetherMinimized, false);
+  session.minimizeTogether(true);
+  session.openRide({ pickup: '', dropoff: 'the airport' });
+  assert.equal(session.isTogetherMinimized, false);
   session.stop();
 });
 

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { useState } from 'react';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { nativeNameOf, t, translate } from '../core/language.ts';
@@ -8,6 +8,7 @@ import { PlainButton, RoundButton, T, Title, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { isSampleVoice } from '../voice';
 import { LanguagePicker, MoreLanguages } from './LanguagePicker.tsx';
+import { AskBox } from './AskBox.tsx';
 import { useVoice } from './useVoice.ts';
 
 /** On top of every page: the language, named in itself so it can always be found, and AI. */
@@ -22,7 +23,7 @@ export function TopBar({ hidesAI }: { hidesAI?: boolean }) {
           <T bold size={13} tone={color.soft}>{nativeNameOf(app.language)}</T>
         </Pressable>
         {!hidesAI && (
-          <Pressable role="button" accessibilityLabel={t('Ask Huddle AI')} onPress={() => app.set({ sheet: 'ai' })}
+          <Pressable role="button" accessibilityLabel={t('Ask Huddle AI')} onPress={() => app.openAI()}
             style={({ pressed }) => [styles.row, { gap: 6, minHeight: 44, paddingHorizontal: 8, opacity: pressed ? 0.7 : 1 }]}>
             <Icon name="sparkle" size={18} color={color.bright} />
             <T bold size={13} tone={color.bright}>AI</T>
@@ -71,13 +72,12 @@ function Sheet({ title, children }: { title: string; children: React.ReactNode }
 
 const LanguageSheet = () => <Sheet title="Change language"><LanguagePicker /><MoreLanguages /></Sheet>;
 
-/** Ask AI from any page. Answers about plans open in a chat, where they can be shared. */
+/** Ask AI without leaving a page that's over the tabs. Answers open in the AI tab. */
 function AskSheet() {
-  const [text, setText] = useState(app.unsentAsk);
+  const [text, setText] = useState('');
   const [note, setNote] = useState<string>();
   const submit = (question: string) => { if (question.trim()) setNote(app.askAnywhere(question.trim())); };
   const voice = useVoice({ begin: () => setNote(undefined), heard: setText, submit });
-  useEffect(() => { app.unsentAsk = ''; }, []);
 
   return (
     <Sheet title="Ask Huddle AI">
@@ -85,15 +85,7 @@ function AskSheet() {
         {voice.isListening ? `${t('Listening…')}${isSampleVoice ? ` (${t('sample voice in this preview')})` : ''}`
           : t(note ?? voice.problem ?? 'Try “change language”, “where’s my chat with Alex?” or “order dinner”. Only you see this.')}
       </T>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <TextInput accessibilityLabel={t('Ask AI anything')} placeholder={t('Ask AI anything')} placeholderTextColor={color.faint} autoFocus={Platform.OS !== 'web'}
-          value={text} onChangeText={(value) => { setNote(undefined); voice.clearProblem(); setText(value); }} editable={!voice.isListening}
-          onSubmitEditing={() => submit(text)} returnKeyType="send" keyboardAppearance="dark"
-          style={{ flex: 1, minWidth: 0, height: 48, borderRadius: 24, borderWidth: 1, borderStyle: 'dashed', borderColor: color.bright, backgroundColor: color.field, paddingHorizontal: 16, fontSize: 16, color: color.white }} />
-        {voice.isListening || !text.trim()
-          ? <RoundButton icon="mic" label={voice.isListening ? 'Stop listening' : 'Talk to AI'} finish="silver" onPress={voice.isListening ? voice.stop : voice.start} />
-          : <RoundButton icon="send" label="Ask AI" finish="silver" onPress={() => submit(text)} />}
-      </View>
+      <AskBox text={text} setText={(value) => { setNote(undefined); setText(value); }} submit={submit} voice={voice} />
     </Sheet>
   );
 }

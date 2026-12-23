@@ -118,6 +118,9 @@ export const words: Record<string, [te: string, hi: string, es: string, it: stri
 
   // Together Tab
   'Together Tab': ['కలిసి ట్యాబ్', 'साथ में टैब', 'Pestaña Juntos', 'Scheda Insieme'],
+  Minimize: ['చిన్నదిగా చేయండి', 'छोटा करें', 'Minimizar', 'Riduci'],
+  Maximize: ['పెద్దదిగా చేయండి', 'बड़ा करें', 'Maximizar', 'Ingrandisci'],
+  'Share with {who}': ['{who}తో షేర్ చేయండి', '{who} के साथ शेयर करें', 'Compartir con {who}', 'Condividi con {who}'],
   'Shared with {who}': ['{who}తో షేర్ అయింది', '{who} के साथ शेयर', 'Compartido con {who}', 'Condivisa con {who}'],
   'Nothing open yet. Tap ✦ and ask for movie tickets, an Uber or dinner, then share it here.': ['ఇంకా ఏమీ తెరవలేదు. ✦ నొక్కి సినిమా టికెట్లు, ఉబర్ లేదా డిన్నర్ అడగండి, తర్వాత ఇక్కడ షేర్ చేయండి.', 'अभी कुछ खुला नहीं है। ✦ दबाकर फ़िल्म के टिकट, उबर या डिनर माँगें, फिर यहाँ शेयर करें।', 'Aún no hay nada abierto. Toca ✦, pide entradas, un Uber o la cena, y compártelo aquí.', 'Ancora niente di aperto. Tocca ✦, chiedi biglietti, un Uber o la cena, poi condividi qui.'],
   'Send card to chat': ['కార్డును చాట్‌కు పంపండి', 'कार्ड चैट में भेजें', 'Enviar tarjeta al chat', 'Invia scheda in chat'],

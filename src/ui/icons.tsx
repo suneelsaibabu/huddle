@@ -8,6 +8,8 @@ export const iconPaths = {
   logo: 'M4 5h11a2 2 0 012 2v6a2 2 0 01-2 2H9l-4 3v-3H4a2 2 0 01-2-2V7a2 2 0 012-2zM19 9h1a2 2 0 012 2v5a2 2 0 01-2 2h-1v2l-3-2',
   back: 'M15 18l-6-6 6-6',
   next: 'M9 6l6 6-6 6',
+  up: 'M6 15l6-6 6 6',
+  down: 'M6 9l6 6 6-6',
   close: 'M6 6l12 12M18 6L6 18',
   check: 'M5 12l5 5 9-10',
   plus: 'M12 5v14M5 12h14',

@@ -15,16 +15,20 @@ type CardProps = { session: ChatSession; card: MovieCard };
 
 /** The shared workspace. Every tap here is an event that both friends see. */
 export function TogetherPanel({ session }: { session: ChatSession }) {
-  const { card } = session;
+  const { card, isTogetherMinimized: isMinimized } = session;
   const { cards } = session.room;
   return (
-    <View style={{ marginHorizontal: 12, marginTop: 10, paddingVertical: 12, gap: 10, borderRadius: 20, borderWidth: 1, borderColor: color.lineStrong, backgroundColor: color.panel, flexShrink: 1 }}>
-      <View style={[styles.row, { paddingHorizontal: 12 }]}>
+    <View style={{ marginHorizontal: 12, marginTop: 10, paddingBottom: isMinimized ? 0 : 12, gap: 2, borderRadius: 20, borderWidth: 1, borderColor: color.lineStrong, backgroundColor: color.panel, flexShrink: 1 }}>
+      <Pressable role="button" aria-expanded={!isMinimized} accessibilityLabel={`${t('Together Tab')}: ${t(isMinimized ? 'Maximize' : 'Minimize')}`}
+        onPress={() => session.minimizeTogether(!isMinimized)} style={({ pressed }) => [styles.row, { minHeight: 44, paddingHorizontal: 12, opacity: pressed ? 0.7 : 1 }]}>
         <Icon name="together" size={17} />
-        <T bold size={12} style={{ letterSpacing: 1, flex: 1 }}>{t('Together Tab').toUpperCase()}</T>
-        {session.friend && <T size={12} tone={color.muted} numberOfLines={1}>{t('Shared with {who}', { who: session.friendName })}</T>}
-      </View>
-      {card ? (
+        <T bold size={12} style={{ letterSpacing: 1, flexShrink: 0 }}>{t('Together Tab').toUpperCase()}</T>
+        <T size={12} tone={color.muted} numberOfLines={1} style={{ flex: 1, textAlign: 'right' }}>
+          {isMinimized && card ? t(cardTitle(card)) : session.friend && t('Shared with {who}', { who: session.friendName })}
+        </T>
+        <Icon name={isMinimized ? 'down' : 'up'} size={20} color={color.bright} />
+      </Pressable>
+      {isMinimized ? null : card ? (
         <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 12, gap: 12 }}>
           {cards.length > 1 && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6 }}>
