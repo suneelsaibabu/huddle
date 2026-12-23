@@ -8,7 +8,7 @@ import { placeAskIn, type Place, type PlaceAsk } from './places.ts';
 import { isRideAsk, tripFrom, type Trip } from './rides.ts';
 
 export type ChatLine = { isMe: boolean; /** An earlier answer from AI, not a friend's message. */ isAI?: boolean; text: string };
-export type Answer = { kind: 'movies'; result: MovieSearchResult } | { kind: 'ride'; trip: Trip } | { kind: 'food'; restaurantID?: string; to?: DeliverTo } | { kind: 'places'; ask: PlaceAsk; /** Filled in once found. */ places?: Place[] } | { kind: 'events'; ask: EventAsk; /** Filled in once found. */ events?: LiveEvent[] } | { kind: 'command'; command: ChatCommand } | { kind: 'text'; text: string };
+export type Answer = { kind: 'movies'; result: MovieSearchResult } | { kind: 'ride'; trip: Trip } | { kind: 'food'; restaurantID?: string; to?: DeliverTo } | { kind: 'places'; ask: PlaceAsk; /** Filled in once found. */ places?: Place[]; /** The month's place searches are used up. */ isOver?: boolean } | { kind: 'events'; ask: EventAsk; /** Filled in once found. */ events?: LiveEvent[] } | { kind: 'command'; command: ChatCommand } | { kind: 'text'; text: string };
 
 /** An assistant can only suggest and search. It has no way to send, share, book or pay. */
 export interface Assistant {
@@ -16,20 +16,23 @@ export interface Assistant {
   replies(history: ChatLine[]): Promise<string[]>;
 }
 
-/** Simple rules that run on the phone, so the app works without any account. */
+/** What the phone understands by its own simple rules. It answers with text only when it doesn't. */
+export function localAnswer(question: string, language: Language): Answer {
+  const request = language === 'en' ? undefined : requestIn(question, language);
+  if (request) return request.kind === 'movies' ? { kind: 'movies', result: searchMovies(question) } : request.kind === 'events' ? { kind: 'events', ask: { what: 'concerts', near: '' } } : request;
+  if (isFoodAsk(question)) return { kind: 'food', restaurantID: restaurantIn(question) };
+  if (isRideAsk(question)) return { kind: 'ride', trip: tripFrom(question) };
+  const event = eventAskIn(question);
+  if (event) return { kind: 'events', ask: event };
+  if (isMovieAsk(question)) return { kind: 'movies', result: searchMovies(question) };
+  const ask = placeAskIn(question);
+  if (ask) return { kind: 'places', ask };
+  return { kind: 'text', text: translate(language, 'I can help with movies, concerts and events, Uber rides, food, places nearby, and finding or muting chats. Try “find a dentist near me”, “get an Uber to the airport” or “order dinner”.') };
+}
+
+/** Works on the phone, so the app is useful without any account. */
 export const huddleAssistant: Assistant = {
-  async ask(question, _history, language) {
-    const request = language === 'en' ? undefined : requestIn(question, language);
-    if (request) return request.kind === 'movies' ? { kind: 'movies', result: searchMovies(question) } : request.kind === 'events' ? { kind: 'events', ask: { what: 'concerts', near: '' } } : request;
-    if (isFoodAsk(question)) return { kind: 'food', restaurantID: restaurantIn(question) };
-    if (isRideAsk(question)) return { kind: 'ride', trip: tripFrom(question) };
-    const event = eventAskIn(question);
-    if (event) return { kind: 'events', ask: event };
-    if (isMovieAsk(question)) return { kind: 'movies', result: searchMovies(question) };
-    const ask = placeAskIn(question);
-    if (ask) return { kind: 'places', ask };
-    return { kind: 'text', text: translate(language, 'I can help with movies, concerts and events, Uber rides, food, places nearby, and finding or muting chats. Try “find a dentist near me”, “get an Uber to the airport” or “order dinner”.') };
-  },
+  async ask(question, _history, language) { return localAnswer(question, language); },
   async replies(history) {
     const last = history[history.length - 1];
     if (!last || last.isMe) return [];
@@ -43,13 +46,16 @@ export const huddleAssistant: Assistant = {
   },
 };
 
-export type Finders = { places(ask: PlaceAsk, language: Language): Promise<Place[]>; events(ask: EventAsk): Promise<LiveEvent[]> };
+export type Finders = { /** Nothing if the month's searches are used up. */ places(ask: PlaceAsk, language: Language): Promise<Place[] | undefined>; events(ask: EventAsk): Promise<LiveEvent[]> };
 
 /** Looks places and events up once an assistant has understood that the person wants some. */
 export const withFinders = (assistant: Assistant, find: Finders): Assistant => ({
   async ask(question, history, language) {
     const answer = await assistant.ask(question, history, language);
-    if (answer.kind === 'places' && !answer.places) return { ...answer, places: await find.places(answer.ask, language) };
+    if (answer.kind === 'places' && !answer.places) {
+      const places = await find.places(answer.ask, language);
+      return { ...answer, places: places ?? [], ...(!places && { isOver: true }) };
+    }
     if (answer.kind === 'events' && !answer.events) return { ...answer, events: await find.events(answer.ask) };
     return answer;
   },

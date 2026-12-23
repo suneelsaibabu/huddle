@@ -27,13 +27,15 @@ Change `com.example.huddle` in `app.json` to your own ID first.
 2. Run `HOST=0.0.0.0 npm run server`.
 3. Start the app with `EXPO_PUBLIC_HUDDLE_SERVER=http://<computer's address>:8787 npm start`.
 
-Simple requests are handled on the phone. The rest go to Claude Haiku, or to Claude Opus for the first answers of the day with Plus. The server counts each phone's
+Simple requests are handled on the phone. The rest go to Claude Haiku, or to Claude Opus for the first few answers of the day with Plus. People don't connect an AI of their own.
+Free and Plus limits for each group of countries are in `src/core/aiLimit.ts`, and business plans are separate, in `src/core/directory.ts`. The server counts each phone's
 answers and stops everyone once the day's dollars are spent (`HUDDLE_AI_DAILY_USD`). Add a Google key to find real places, such as a dentist nearby; without one they are samples.
 Add a free Ticketmaster key to find real concerts, games and shows with "Buy tickets" links. People pay on Ticketmaster's site. Read its developer terms before earning money from this: they limit making money from the API.
 The Health, Politics and other topic cards on Status get real news: Claude searches the web and writes a short summary with links, shared by everyone with the same topic, language and country for six hours.
 Web search must be allowed in your Claude Console. Each new summary costs about 2 to 3 cents, and news can use at most half of the day's dollars.
+More languages are translated by Claude Haiku the first time anyone picks one, for a few cents, and then shared by everyone. Have a native speaker check one before you advertise it.
 Claude Opus needs 30-day data retention on your Claude account.
-Before launch: real sign-in, because a new phone pass is free and brings new answers; Apple's and Google's receipts for Plus; a database; `https` hosting;
+Before launch: real sign-in, because a new phone pass is free and brings new answers; Apple's and Google's receipts for Plus, which also say the country that sets its limits; a database; `https` hosting;
 a privacy policy that names Anthropic and Google; and a check of Google's rules for showing and keeping place details.
 
 ## About the test server
@@ -48,7 +50,7 @@ Installed release builds block plain `http` addresses by default, so use an `htt
 - `src/core/session.ts`: one conversation. AI results stay here until the person taps Share.
 - `src/core/aiChat.ts`, `src/screens/AskAI.tsx`: the AI tab, a private chat with AI. A result goes to a friend only after the person taps Share with that friend.
   For food, AI asks who it's for: an order just for this person is filled in and approved right there, with no friend.
-- `src/core/assistant.ts`, `claude.ts`: the built-in helper and Claude. Neither can send, book or pay.
+- `src/core/assistant.ts`: the built-in helper. Neither it nor Claude can send, book or pay.
 - `src/core/aiServer.ts`, `claudeTasks.ts`, `server/ai.mjs`: Huddle AI through the server, which holds the keys and the limits.
 - `src/core/news.ts`, `server/news.mjs`: topics for the Status cards, and the news summaries. A story is shown only if its link was in the search results.
 - `src/core/events.ts`, `server/events.mjs`: finds concerts, games and shows, and sends an event's card to a friend. "Buy tickets" only opens known ticket sites.

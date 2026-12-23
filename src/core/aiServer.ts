@@ -17,11 +17,13 @@ type Settings = {
 
 /** What the person is told for each of the server's codes. */
 const problems: Record<string, string> = {
-  limit: "You've used today's AI answers",
+  limit: "You've used your AI answers for now.",
   budget: 'Huddle AI is busy for today. Movies, rides, food and chats still work. Try again tomorrow.',
   purchases: "Plans aren't on sale yet.",
   'events-failed': "Couldn't search for events. Try again in a few minutes.",
   searches: "That's enough event searches for today. Try again tomorrow.",
+  translate: "Claude couldn't finish the translation. Try again.",
+  languages: "That's enough new languages for today. Try again tomorrow.",
   news: "Couldn't get the news. Try again in a few minutes.",
   topics: "That's enough new topics for today. Try again tomorrow.",
   off: "Huddle AI isn't set up on the server yet.",
@@ -84,13 +86,22 @@ export class AIServer {
   }
 
   refresh() { return this.call('use', 'GET'); }
-  buy(purchase: Period | 'topUp' | 'end') { return this.call('plan', 'POST', { purchase }); }
+  buy(purchase: Period | 'topUp' | 'end', country?: string) { return this.call('plan', 'POST', { purchase, country }); }
   async places(ask: PlaceAsk, at: { latitude: number; longitude: number } | undefined, language: string): Promise<Place[]> {
     return (await this.call('places', 'POST', { ...ask, at, language })).places;
   }
 
   async events(ask: EventAsk, at: { latitude: number; longitude: number } | undefined): Promise<LiveEvent[]> {
     return (await this.call('events', 'POST', { what: ask.what, near: ask.near, ...timesOf(ask), at })).events;
+  }
+
+  /** The app's screens in one more language. The first person to pick it waits a minute or two. */
+  async words(language: string): Promise<Record<string, string>> {
+    for (let tries = 0; tries < 8; tries++) {
+      const { isReady, words } = await this.call('words', 'POST', { language });
+      if (isReady) return words;
+    }
+    throw new ServerProblem('translate');
   }
 
   async news(topic: string, language: string, country?: string): Promise<News> { return (await this.call('news', 'POST', { topic, language, country })).card; }

@@ -17,7 +17,6 @@ import { FindBusinesses } from './screens/FindBusinesses.tsx';
 import { Call, Calls } from './screens/Calls.tsx';
 import { Chat } from './screens/Chat.tsx';
 import { Chats } from './screens/Chats.tsx';
-import { ConnectAI } from './screens/ConnectAI.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { SignIn } from './screens/SignIn.tsx';
 import { Status } from './screens/Status.tsx';
@@ -70,7 +69,6 @@ const tabs: { id: Tab; label: string; icon: IconName; Screen: () => React.ReactN
 /** Android's back button closes whatever is on top. */
 function goBack(): boolean {
   if (app.call) app.set({ call: undefined });
-  else if (app.isConnectingAI) app.set({ isConnectingAI: false });
   else if (app.showsSettings) app.set({ showsSettings: false });
   else if (app.createsAd) app.set({ createsAd: false });
   else if (app.connectsBusinessData) app.set({ connectsBusinessData: false });
@@ -96,7 +94,6 @@ function Screens() {
 
   if (!app.profile) return <SignIn />;
   if (app.call) return <Call {...app.call} />;
-  if (app.isConnectingAI) return <ConnectAI />;
   if (app.showsSettings) return <Settings />;
   if (app.createsAd && app.businessAccount) return <CreateAd />;
   if (app.connectsBusinessData && app.businessAccount) return <BusinessData />;

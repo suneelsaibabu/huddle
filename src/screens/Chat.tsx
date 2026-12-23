@@ -15,8 +15,9 @@ import { Avatar, Button, Metal, PlainButton, PrivateBox, T, Wallpaper, styles } 
 import { color } from '../ui/theme.ts';
 import { Composer } from './Composer.tsx';
 import { AINote } from './ChatOptions.tsx';
+import { AppLink } from './HandOff.tsx';
 import { EventDetails } from './EventCard.tsx';
-import { PlaceDetails } from './PlaceCard.tsx';
+import { PlaceDetails, placesOver } from './PlaceCard.tsx';
 import { LiveTrip } from './LiveTrip.tsx';
 import { TogetherPanel } from './Together.tsx';
 
@@ -182,6 +183,7 @@ function AIPanel({ session }: { session: ChatSession }) {
             ))}
           </View>
         )}
+        {panel.placesLink && <><T size={14}>{say(placesOver)}</T><AppLink label={say('Open in Google Maps')} url={panel.placesLink} /></>}
         {panel.places && !panel.places.length && <T size={14}>{say('No places found. Try another area or word.')}</T>}
         {!!panel.places?.length && (
           <ScrollView style={{ maxHeight: 260, flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>

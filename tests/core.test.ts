@@ -12,7 +12,7 @@ import { deliveryAt, isFoodAsk, restaurantIn } from '../src/core/food.ts';
 import { placeAskIn, samplePlaces, searchLink, type Place } from '../src/core/places.ts';
 import { moneyIn, regionIn } from '../src/core/countries.ts';
 import { isRideAsk, rideAt, ridesFor, tripFrom, uberLink } from '../src/core/rides.ts';
-import { answersLeft, countryPrices, plans, priceLabels, pricesFor, usageToday } from '../src/core/aiLimit.ts';
+import { answersLeft, count, countryPrices, countsFor, freePlan, placesLeft, plusPlans, priceLabels, topUpAnswers, type AIUse, pricesFor, usageToday } from '../src/core/aiLimit.ts';
 import { AirlineChat, airlineAskIn, isFlightAsk } from '../src/core/airline.ts';
 import { businesses, businessFor, businessPages, businessPlans, businessPrice } from '../src/core/directory.ts';
 import { ShopChat, shops } from '../src/core/shops.ts';
@@ -20,7 +20,6 @@ import { groupRequestIn, groupSearchIn, isSameGroupName, tidyGroupName } from '.
 import { findGroups, isRoute, routeCodes, sameGroup, sampleGroups } from '../src/core/groups.ts';
 import { type Audience, adsFor, endOf, sampleVideoAds, videoAdsFor, interestsIn, interestsOf, sampleAds, usualAdChoices, type Ad } from '../src/core/ads.ts';
 import { languageRequestIn } from '../src/core/languageRequest.ts';
-import { translateApp } from '../src/core/claude.ts';
 import { moreLanguages } from '../src/core/moreLanguages.ts';
 import { addLanguage, languages, translate, words } from '../src/core/language.ts';
 import { commandIn, isSameName, languageOf, requestIn } from '../src/core/understand.ts';
@@ -528,27 +527,10 @@ test('every translation is filled in and keeps its blanks', () => {
   }
 });
 
-test('Claude translates the app, and broken translations stay in English', async () => {
-  const realFetch = globalThis.fetch;
-  let isShort = false;
-  globalThis.fetch = (async (_url: string, options: { body: string }) => {
-    const prompt: string = JSON.parse(options.body).messages[0].content;
-    assert.match(prompt, /into French/);
-    const texts: string[] = JSON.parse(prompt.slice(prompt.lastIndexOf('\n') + 1));
-    const translations = texts.map((text) => (text === 'You asked: {text}' ? 'fr sans blanc' : `fr ${text}`)).slice(isShort ? 1 : 0);
-    return new Response(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ translations }) }] }));
-  }) as unknown as typeof fetch;
-  try {
-    const french = await translateApp('key', 'fr-FR');
-    assert.equal(Object.keys(french).length, Object.keys(words).length - 1);
-    addLanguage('fr-FR', french);
-    assert.equal(translate('fr-FR', 'Total {total}', { total: '$5' }), 'fr Total $5');
-    assert.equal(translate('fr-FR', 'You asked: {text}', { text: 'x' }), 'You asked: x');
-    isShort = true;
-    await assert.rejects(translateApp('key', 'fr-FR'), /finish the translation/);
-  } finally {
-    globalThis.fetch = realFetch;
-  }
+test('other languages work once the app has their words', () => {
+  addLanguage('fr-FR', { 'Total {total}': 'fr Total {total}' });
+  assert.equal(translate('fr-FR', 'Total {total}', { total: '$5' }), 'fr Total $5');
+  assert.equal(translate('fr-FR', 'Hello'), 'Hello');
   assert.equal(languageOf('où est la conversation avec Maya', 'fr-FR'), 'fr-FR');
   assert.equal(new Set(moreLanguages.map((item) => item.id)).size, moreLanguages.length);
   for (const item of moreLanguages) assert.ok(/^[a-z]{2,3}-[A-Z]{2}$/.test(item.id) && item.name && item.english, item.id);
@@ -567,12 +549,31 @@ const demo = (assistant?: Assistant) => new ChatSession({
 
 test('the daily AI limit counts answers, starts again each day and stops questions without sending them', async () => {
   const night = new Date(2026, 11, 23, 23, 59);
-  let use = { ...usageToday(undefined, night), used: plans.free };
-  assert.equal(answersLeft(use), 0);
-  use = { ...use, extra: plans.topUp };
-  assert.equal(answersLeft(use), plans.topUp);
-  assert.equal(answersLeft(usageToday(use, new Date(2026, 11, 24, 0, 0))), plans.free, 'a top-up is for one day');
-  assert.equal(answersLeft(usageToday({ ...use, plus: 'year' }, new Date(2026, 11, 24))), plans.plus);
+  const at = +night;
+  const useUp = (use: AIUse, now = at) => { let given = 0; while (answersLeft(use, now)) { use = count(use, countsFor(use, now)); given++; } return { use, given }; };
+  const { use, given } = useUp(usageToday(undefined, night));
+  assert.equal(given, freePlan.firstWeek);
+  const tomorrow = new Date(2026, 11, 24);
+  assert.equal(answersLeft(usageToday(use, tomorrow), +tomorrow), freePlan.firstWeek);
+  const later = new Date(2026, 11, 30, 23, 59);
+  assert.equal(answersLeft(usageToday(use, later), +later), freePlan.answers, 'more only in the first week');
+  const toppedUp = usageToday({ ...use, extra: topUpAnswers }, later);
+  assert.equal(answersLeft(toppedUp, +later), freePlan.answers + topUpAnswers, 'a top-up lasts until the month ends');
+  assert.deepEqual(countsFor(toppedUp, +later), ['used'], 'and is used last');
+  const nextMonth = new Date(2027, 0, 1);
+  assert.equal(answersLeft(usageToday(toppedUp, nextMonth), +nextMonth), freePlan.answers);
+  assert.equal(placesLeft(use), freePlan.places);
+
+  for (const [country, plan] of [['US', plusPlans.full], ['BR', plusPlans.middle], ['IN', plusPlans.low], [undefined, plusPlans.full]] as const) {
+    let plus: AIUse = { ...usageToday(use, night), plus: 'month', country };
+    assert.deepEqual([answersLeft(plus, at), placesLeft(plus)], [plan.answers, plan.places]);
+    let strong = 0;
+    for (; answersLeft(plus, at); plus = count(plus, countsFor(plus, at))) if (countsFor(plus, at).includes('strong')) strong++;
+    assert.equal(strong, plan.strong);
+    assert.equal(answersLeft(usageToday(plus, tomorrow), +tomorrow), 0, 'Plus counts the month, not the day');
+    assert.equal(answersLeft(usageToday(plus, nextMonth), +nextMonth), plan.answers);
+    assert.equal(answersLeft(count(plus, ['answers'], -1), at), 1);
+  }
 
   let left = 1;
   const session = new ChatSession({ id: 'demo', me: 'me', myName: 'Me', isDemo: true, transport: localTransport(demoHistory('me', 'Me')),

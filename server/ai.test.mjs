@@ -5,10 +5,11 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
-import { plans } from '../src/core/aiLimit.ts';
+import { freePlan, plusPlans } from '../src/core/aiLimit.ts';
 import { AIServer } from '../src/core/aiServer.ts';
 import { makeAI } from './ai.mjs';
 import { cityIn, geohash, searchFor } from './events.mjs';
+import { words } from '../src/core/language.ts';
 import { makeServer } from './server.mjs';
 
 const listen = async (server) => { await new Promise((done) => server.listen(0, '127.0.0.1', done)); return `http://127.0.0.1:${server.address().port}`; };
@@ -68,11 +69,11 @@ test('simple requests never leave the phone or count', () => withAI({}, async ({
 
 test('the server keeps the daily limit, also when asked many at once or restarted', () => withAI({}, async ({ asked, phone, restart, time }) => {
   const ana = phone();
-  const results = await Promise.allSettled(Array.from({ length: plans.free + 5 }, () => ana.ask()));
-  assert.equal(results.filter((result) => result.status === 'fulfilled').length, plans.free);
-  assert.deepEqual([asked.length, ana.ranOut], [plans.free, 5]);
+  const results = await Promise.allSettled(Array.from({ length: freePlan.firstWeek + 5 }, () => ana.ask()));
+  assert.equal(results.filter((result) => result.status === 'fulfilled').length, freePlan.firstWeek);
+  assert.deepEqual([asked.length, ana.ranOut], [freePlan.firstWeek, 5]);
   await restart();
-  await assert.rejects(ana.ask(), /used today/);
+  await assert.rejects(ana.ask(), /used your AI answers/);
   await phone().ask();
   time.now += 86_400_000;
   await ana.ask();
@@ -83,12 +84,17 @@ test('Plus starts with the stronger model, and only a test server gives it away'
   await withAI({}, async ({ phone }) => { await assert.rejects(phone().server.buy('month'), /on sale/); });
   await withAI({ allowsTestPurchases: true }, async ({ asked, phone }) => {
     const ana = phone();
-    await ana.server.buy('month');
-    for (let i = 0; i <= plans.strong; i++) await ana.ask();
+    await ana.server.buy('month', 'US');
+    for (let i = 0; i <= plusPlans.full.strong; i++) await ana.ask();
     const models = asked.map(({ body }) => body.model);
-    assert.deepEqual([models[0], models[plans.strong - 1], models[plans.strong]], ['claude-opus-5-6', 'claude-opus-5-6', 'claude-haiku-5-5']);
+    assert.deepEqual([models[0], models[plusPlans.full.strong - 1], models[plusPlans.full.strong]], ['claude-opus-5-6', 'claude-opus-5-6', 'claude-haiku-5-5']);
     assert.equal(asked[0].body.fallbacks, 'default');
     assert.match(asked[0].headers['anthropic-beta'], /server-side-fallback-2026-07-01/);
+    assert.deepEqual([ana.use.answers, ana.use.strong, ana.use.used], [4, 3, 0]);
+    const ben = phone();
+    await ben.server.buy('month', 'IN');
+    await ben.ask();
+    assert.equal(asked.at(-1).body.model, 'claude-haiku-5-5', 'where Plus is cheaper, the stronger model is left out');
   });
 });
 
@@ -96,7 +102,7 @@ test('nobody can spend more than the day\'s dollars', () => withAI({ dailyDollar
   const [ana, ben] = [phone(), phone()];
   // Each answer costs $0.00015, and one must fit at its highest price, $0.0035.
   let given = 0;
-  for (const person of [ana, ben]) for (let i = 0; i < plans.free; i++) await person.ask().then(() => given++, (error) => assert.match(error.message, /busy for today/));
+  for (const person of [ana, ben]) for (let i = 0; i < freePlan.firstWeek; i++) await person.ask().then(() => given++, (error) => assert.match(error.message, /busy for today/));
   assert.deepEqual([given, asked.length], [7, 7]);
   time.now += 86_400_000;
   await ben.ask();
@@ -125,8 +131,13 @@ test('places come from Google with the server\'s key', () => {
     assert.equal(searches[0].headers['x-goog-api-key'], 'google-secret');
     assert.equal(searches[0].body.locationBias.circle.center.latitude, 32.81);
     await ana.server.places({ what: 'dentist', near: 'Irving' }, undefined, 'en');
-    assert.deepEqual([searches[1].body.textQuery, searches[1].body.locationBias, ana.use.used], ['dentist near Irving', undefined, 2]);
-    await assert.rejects(ana.server.places({ what: 'dentist', near: '' }, undefined, 'en'));
+    assert.deepEqual([searches[1].body.textQuery, searches[1].body.locationBias, ana.use.used], ['dentist near Irving', undefined, 0], 'it uses place searches, not answers');
+    for (let i = 2; i < freePlan.places; i++) await ana.server.places({ what: 'dentist', near: 'Irving' }, undefined, 'en');
+    await assert.rejects(ana.server.places({ what: 'dentist', near: 'Irving' }, undefined, 'en'), { code: 'places-limit' });
+    assert.deepEqual([searches.length, ana.ranOut], [freePlan.places, 0]);
+    await ana.ask();
+    const ben = phone();
+    await assert.rejects(ben.server.places({ what: 'dentist', near: '' }, undefined, 'en'), { code: 'request' });
   });
 });
 
@@ -176,6 +187,36 @@ test('an event in another language is read by Claude, with its city and dates', 
   assert.deepEqual(await phone().server.assistant.ask('busca conciertos en Madrid el sábado', [], 'es'), { kind: 'events', ask: { what: 'concerts', near: 'Madrid', from: '2026-12-26', to: '2026-12-26' } });
   assert.match(asked[0].body.messages[0].content, /Today is \d{4}-\d\d-\d\d/);
 }));
+
+test('another language is translated once for everyone, and a broken part is tried again', async () => {
+  let isBroken = true;
+  const [prompts, logged] = [[], []];
+  // A stand-in for the Claude client itself, because each part needs its own reply.
+  const claude = { beta: { messages: { create: async ({ model, messages: [{ content }] }) => {
+    prompts.push({ model, content });
+    const texts = JSON.parse(content.slice(content.lastIndexOf('\n') + 1));
+    const translations = texts.map((text) => (text === 'You asked: {text}' ? 'sans blanc' : `fr ${text}`)).slice(isBroken && prompts.length === 2 ? 1 : 0);
+    return { stop_reason: 'end_turn', usage: { input_tokens: 1000, output_tokens: 1000 }, content: [{ type: 'text', text: JSON.stringify({ translations }) }] };
+  } } } };
+  await withAI({ claude, log: (line) => logged.push(line) }, async ({ phone, restart }) => {
+    const [ana, ben] = [phone(), phone()];
+    await assert.rejects(ana.server.words('fr-FR'), /finish the translation/);
+    assert.equal(logged.length, 1);
+    const before = prompts.length;
+    isBroken = false;
+    const [french] = await Promise.all([ana.server.words('fr-FR'), ben.server.words('fr-FR')]);
+    assert.equal(Object.keys(french).length, Object.keys(words).length - 1);
+    assert.deepEqual([french['Total {total}'], french['You asked: {text}']], ['fr Total {total}', undefined]);
+    assert.ok(prompts.every(({ model, content }) => model === 'claude-haiku-5-5' && content.includes('into French')));
+    const total = prompts.length;
+    assert.ok(total <= Math.ceil(Object.keys(words).length / 40) + 2, 'finished parts were kept');
+    await restart();
+    await ben.server.words('fr-FR');
+    assert.equal(prompts.length, total);
+    assert.equal(ana.use.used, 0);
+    await assert.rejects(ana.server.words('../../etc'), { code: 'request' });
+  });
+});
 
 const article = (site, story) => ({ type: 'web_search_result', url: `https://${site}/${story}`, title: 't', encrypted_content: 'e', page_age: 'December 23, 2026' });
 const newsReply = (stories, results) => ({

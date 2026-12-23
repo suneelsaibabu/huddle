@@ -2,7 +2,7 @@ import { useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { app } from '../appModel.ts';
 import type { AITurn } from '../core/aiChat.ts';
-import { answersLeft } from '../core/aiLimit.ts';
+import { answersLeft, leftText } from '../core/aiLimit.ts';
 import { dayLabel } from '../core/catalog.ts';
 import { findRestaurant } from '../core/food.ts';
 import { t, translate, type Values } from '../core/language.ts';
@@ -50,7 +50,7 @@ export function AskAI() {
       <View style={[styles.row, { paddingHorizontal: 20, paddingVertical: 8, backgroundColor: color.black, borderBottomWidth: 1, borderColor: '#1F2024' }]}>
         <Icon name="sparkle" size={20} color={color.bright} />
         <View style={{ flex: 1 }}><Title size={20}>Huddle AI</Title></View>
-        {!app.usesOwnAI && <T size={12} tone={color.muted}>{t('{count} left today', { count: answersLeft(app.aiUse) })}</T>}
+        <T size={12} tone={color.muted}>{t(leftText(app.aiUse), { count: answersLeft(app.aiUse) })}</T>
       </View>
       <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1, justifyContent: 'flex-end' }} keyboardShouldPersistTaps="handled"
         onContentSizeChange={showNewest} onLayout={() => scroll.current?.scrollToEnd({ animated: false })}>

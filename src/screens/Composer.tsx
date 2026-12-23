@@ -1,5 +1,5 @@
 import { app } from '../appModel.ts';
-import { answersLeft } from '../core/aiLimit.ts';
+import { answersLeft, leftText } from '../core/aiLimit.ts';
 import { t } from '../core/language.ts';
 import { TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -31,7 +31,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
             {isListening ? `${t('Listening…')}${isSampleVoice ? ` (${t('sample voice in this preview')})` : ''}`
               : problem ? t(problem) : t("Chatting with AI. {who} can't see this.", { who: session.friend ? session.friendName : t('Your friend') })}
           </T>
-          {!app.usesOwnAI && <T size={12} tone={color.muted}>{t('{count} left today', { count: answersLeft(app.aiUse) })}</T>}
+          <T size={12} tone={color.muted}>{t(leftText(app.aiUse), { count: answersLeft(app.aiUse) })}</T>
         </View>
       )}
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>

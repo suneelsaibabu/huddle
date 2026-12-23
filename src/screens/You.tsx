@@ -2,7 +2,7 @@ import { t } from '../core/language.ts';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { app } from '../appModel.ts';
-import { answersLeft } from '../core/aiLimit.ts';
+import { answersLeft, leftText } from '../core/aiLimit.ts';
 import { isWebPreview } from '../storage.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, Button, Field, Page, PlainButton, T, styles } from '../ui/kit.tsx';
@@ -23,21 +23,12 @@ export function You() {
           <T size={13} tone={color.muted}>{app.profile?.phone}</T>
         </View>
       </View>
-      <Pressable role="button" onPress={() => app.set({ isConnectingAI: true })} style={[styles.box, styles.row, { padding: 14 }]}>
+      <Pressable role="button" onPress={() => app.set({ showsPlans: true })} style={[styles.box, styles.row, { padding: 14 }]}>
         <Icon name="sparkle" size={18} />
-        <T bold size={16} style={{ flex: 1 }}>{t('Connect your AI')}</T>
-        <T tone={color.muted}>{app.ai.provider === 'claude' ? 'Claude' : 'Huddle AI'}</T>
+        <T bold size={16} style={{ flex: 1 }}>Huddle AI</T>
+        <T tone={color.muted}>{t(leftText(app.aiUse), { count: answersLeft(app.aiUse) })}</T>
         <Icon name="next" size={16} color={color.faint} />
       </Pressable>
-
-      {!app.usesOwnAI && (
-        <Pressable role="button" onPress={() => app.set({ showsPlans: true })} style={[styles.box, styles.row, { padding: 14 }]}>
-          <Icon name="status" size={18} />
-          <T bold size={16} style={{ flex: 1 }}>{t('Huddle AI today')}</T>
-          <T tone={color.muted}>{t('{count} left', { count: answersLeft(app.aiUse) })}</T>
-          <Icon name="next" size={16} color={color.faint} />
-        </Pressable>
-      )}
 
       <Pressable role="button" onPress={() => app.set({ showsSettings: true })} style={[styles.box, styles.row, { padding: 14 }]}>
         <Icon name="lock" size={18} />
@@ -73,7 +64,7 @@ export function You() {
 
       {isLeaving ? (
         <View style={[styles.box, { gap: 10 }]}>
-          <T size={14}>Sign out? This removes your profile{app.claudeKey ? ' and saved Claude key' : ''} from this {isWebPreview ? 'browser' : 'phone'}.</T>
+          <T size={14}>Sign out? This removes your profile from this {isWebPreview ? 'browser' : 'phone'}.</T>
           <View style={styles.row}>
             <Button small label="Sign out" onPress={() => void app.signOut()} style={{ flex: 1 }} />
             <Button small label="Cancel" finish="graphite" onPress={() => setLeaving(false)} style={{ flex: 1 }} />

@@ -1,10 +1,10 @@
 import type { LiveEvent } from './events.ts';
-import type { Place } from './places.ts';
+import { searchLink, type Place } from './places.ts';
 import type { DeliverTo } from './food.ts';
 import type { ChatCommand } from './chatCommands.ts';
 import type { Language } from './language.ts';
 import { languageOf } from './understand.ts';
-import type { Assistant, ChatLine } from './assistant.ts';
+import type { Answer, Assistant, ChatLine } from './assistant.ts';
 import { findShow, isMovieAsk, searchMovies, type Movie, type MovieSearchResult } from './catalog.ts';
 import { alexNext } from './demoFriend.ts';
 import type { Trip } from './rides.ts';
@@ -14,7 +14,7 @@ import type { Transport, TransportUpdate } from './transport.ts';
 /** Everything in the "Only you see this" box. */
 export type PrivatePanel = {
   replies: string[]; question: string; isThinking: boolean;
-  movies?: MovieSearchResult; /** The language of the question. */ language?: Language; trip?: Trip; food?: { restaurantID?: string }; places?: Place[]; events?: LiveEvent[]; answer?: string; problem?: string;
+  movies?: MovieSearchResult; /** The language of the question. */ language?: Language; trip?: Trip; food?: { restaurantID?: string }; places?: Place[]; /** Google Maps' own search, once the month's place searches are used up. */ placesLink?: string; events?: LiveEvent[]; answer?: string; problem?: string;
 };
 const emptyPanel: PrivatePanel = { replies: [], question: '', isThinking: false };
 
@@ -25,9 +25,9 @@ export type SessionSettings = { assistant(): Assistant; readsChats: boolean; pri
   doChatCommand?(command: ChatCommand, chatID: string, language: Language): void;
   language?: Language;
   /** Whether the person may ask AI now. If not, this shows them why. */
-  canAsk?(): boolean;
+  canAsk?(question: string): boolean;
   /** AI gave an answer, which counts toward the day's limit. */
-  answered?(): void;
+  answered?(answer: Answer): void;
 };
 
 /** One conversation. `room` is shared with the friend; `panel` and `draft` never leave this phone. */
@@ -129,7 +129,7 @@ export class ChatSession {
     // Asking AI to mute or archive the chat isn't something the friend should see.
     if (/^@ai\b/i.test(text)) {
       if (this.settings.runChatCommand?.(text, this.id)) return;
-      if (this.settings.canAsk?.() === false) return this.setDraft(text);
+      if (this.settings.canAsk?.(text) === false) return this.setDraft(text);
     }
     if (!(await this.perform({ type: 'message', text }))) {
       if (!this.draft) this.setDraft(text);
@@ -157,7 +157,7 @@ export class ChatSession {
     if (!question) return;
     this.draft = '';
     if (this.settings.runChatCommand?.(question, this.id)) return this.clearPanel();
-    if (this.settings.canAsk?.() === false) return this.setDraft(question);
+    if (this.settings.canAsk?.(question) === false) return this.setDraft(question);
     await this.ask(question, false);
   }
 
@@ -206,7 +206,7 @@ export class ChatSession {
     show({ isThinking: true });
     try {
       const answer = await this.settings.assistant().ask(question, this.settings.readsChats ? this.recentLines : [], language);
-      this.settings.answered?.();
+      this.settings.answered?.(answer);
       if (number !== this.askNumber) return;
       if (answer.kind === 'command') {
         this.clearPanel();
@@ -223,6 +223,7 @@ export class ChatSession {
         this.openFood(answer.restaurantID);
       } else if (answer.kind === 'places') {
         const places = answer.places ?? [];
+        if (answer.isOver) return show({ placesLink: searchLink(answer.ask) });
         if (!askedInChat || !places.length) return show({ places });
         this.clearPanel();
         this.sharePlace(places[0]);

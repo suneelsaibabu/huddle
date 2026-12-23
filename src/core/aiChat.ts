@@ -19,9 +19,9 @@ export type AIChatSettings = {
   assistant(): Assistant;
   language: Language;
   /** Whether the person may ask AI now. If not, this shows them why. */
-  canAsk(): boolean;
+  canAsk(question: string): boolean;
   /** AI gave an answer, which counts toward the day's limit. */
-  answered(): void;
+  answered(answer: Answer): void;
   /** Does what the person asked about a chat. Returns what to tell them. */
   doChatCommand(command: ChatCommand, language: Language): string;
 };
@@ -56,13 +56,13 @@ export class AIChat {
   async ask(text: string) {
     const question = text.trim();
     if (!question) return;
-    if (!this.settings.canAsk()) return this.setDraft(question);
+    if (!this.settings.canAsk(question)) return this.setDraft(question);
     const history = this.history;
     const { id, language } = this.add(question);
     try {
       const answer = await this.settings.assistant().ask(question, history, language);
       if (this.isStopped) return;
-      this.settings.answered();
+      this.settings.answered(answer);
       // Food for someone else, or in another country.
       const { name = '', region } = personIn(question);
       if (answer.kind === 'food' && (name || region)) answer.to = { name, address: '', region };

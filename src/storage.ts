@@ -26,12 +26,8 @@ export const serverURL = isWebPreview ? undefined : process.env.EXPO_PUBLIC_HUDD
 const claudeKeyName = 'huddle.claude-api-key';
 const secureOptions = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 
-/** The Claude key is kept encrypted, on this phone only. */
-export const claudeKeyStore = {
-  read: async () => (isWebPreview ? null : SecureStore.getItemAsync(claudeKeyName, secureOptions).catch(() => null)),
-  save: (key: string) => SecureStore.setItemAsync(claudeKeyName, key, secureOptions),
-  remove: async () => { if (!isWebPreview) await SecureStore.deleteItemAsync(claudeKeyName, secureOptions); },
-};
+/** Earlier versions could keep a person's own Claude key. The app no longer uses one, so it deletes it. */
+export const forgetClaudeKey = async () => { if (!isWebPreview) await SecureStore.deleteItemAsync(claudeKeyName, secureOptions).catch(() => {}); };
 
 const passName = 'huddle.server-pass';
 /** Shows Huddle's server that it's the same phone, so signing out and in again doesn't reset the daily count. */
