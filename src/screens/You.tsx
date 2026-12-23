@@ -45,9 +45,10 @@ export function You() {
         <Icon name="next" size={16} color={color.faint} />
       </Pressable>
 
+      {/* The only way in for people without a business account. Everywhere else they see just the ads. */}
       <Pressable role="button" onPress={() => app.set({ showsBusinessAccount: true })} style={[styles.box, styles.row, { padding: 14 }]}>
         <Icon name="store" size={18} />
-        <T bold size={16} style={{ flex: 1 }}>Huddle for Business</T>
+        <T bold size={16} style={{ flex: 1 }}>{app.businessAccount ? 'Huddle for Business' : t('Have a business?')}</T>
         {app.businessAccount && <T tone={color.muted} numberOfLines={1} style={{ maxWidth: 110 }}>{app.businessAccount.name}</T>}
         <Icon name="next" size={16} color={color.faint} />
       </Pressable>

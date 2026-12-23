@@ -34,11 +34,6 @@ export function FindBusinesses() {
         {!found.length && <T tone={color.muted} style={{ textAlign: 'center', paddingVertical: 28 }}>{t('No businesses found')}</T>}
       </View>
       <T size={12} tone={color.faint}>{t('These businesses are made up, to show how it works.')}</T>
-      <View style={[styles.box, { padding: 14, gap: 10 }]}>
-        <T bold size={16}>{t('Have a business?')}</T>
-        <T size={13} tone={color.muted}>{t('Get a page and an AI that answers your customers.')}</T>
-        <Button small label="Huddle for Business" finish="graphite" onPress={() => app.set({ showsBusinessAccount: true })} />
-      </View>
     </ScrollView>
   );
 }

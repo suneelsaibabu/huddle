@@ -21,8 +21,8 @@ export function HuddleVideos() {
         content: <SponsoredCard shown={shown} video={<AdVideo ad={shown.ad} isShown={i === index} />} />,
       }))} />
       {!videoAds.length && <T tone={color.muted}>{t('No videos right now.')}</T>}
-      <Button small label={app.businessAccount ? 'Post a video ad' : 'Advertise your business here'} icon="video" finish="graphite"
-        onPress={() => app.set(app.businessAccount ? { createsAd: true, statusStart: 'huddle' } : { showsBusinessAccount: true })} />
+      {app.businessAccount && <Button small label="Post a video ad" icon="video" finish="graphite"
+        onPress={() => app.set({ createsAd: true, statusStart: 'huddle' })} />}
     </View>
   );
 }
