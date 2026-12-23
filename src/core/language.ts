@@ -163,6 +163,7 @@ export const words: Record<string, [te: string, hi: string, es: string, it: stri
   'Where should the driver pick up {who}, and where are they going?': ['డ్రైవర్ {who}ని ఎక్కడ ఎక్కించుకోవాలి, ఎక్కడికి వెళ్లాలి?', 'ड्राइवर {who} को कहाँ से ले, और कहाँ जाना है?', '¿Dónde recoge el conductor a {who} y a dónde va?', 'Dove deve passare l’autista per {who} e dove va?'],
   'Booking for someone else': ['మీరు వారి కోసం బుక్ చేస్తున్నారు', 'आप उनके लिए बुक कर रहे हैं', 'Lo reservas tú para esa persona', 'Prenoti tu per questa persona'],
   'In Uber, set the rider to {who} and add their phone number, so the driver can reach them.': ['ఉబర్‌లో ప్రయాణికుడిగా {who}ని ఎంచుకుని ఫోన్ నంబర్ ఇవ్వండి, అప్పుడు డ్రైవర్ సంప్రదించగలరు.', 'उबर में सवारी के लिए {who} चुनें और फ़ोन नंबर जोड़ें, ताकि ड्राइवर संपर्क कर सके।', 'En Uber, pon a {who} como pasajero y añade su teléfono para que el conductor pueda llamar.', 'In Uber, imposta {who} come passeggero e aggiungi il suo telefono, così l’autista può contattarlo.'],
+  Groups: ['గ్రూప్‌లు', 'ग्रुप', 'Grupos', 'Gruppi'],
   'Previous page': ['ముందు పేజీ', 'पिछला पेज', 'Página anterior', 'Pagina precedente'],
   'Next page': ['తర్వాతి పేజీ', 'अगला पेज', 'Página siguiente', 'Pagina successiva'],
   'Page {page} of {count}': ['{count}లో {page}వ పేజీ', '{count} में से पेज {page}', 'Página {page} de {count}', 'Pagina {page} di {count}'],

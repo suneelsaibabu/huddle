@@ -54,7 +54,7 @@ class AppModel {
   showsGroups = false;
   /** Where Community groups opens: a new group with this name, a search, or one group. */
   groupStart?: { create?: string; search?: string; openID?: string };
-  private myGroups: Group[] = [];
+  myGroups: Group[] = [];
   /** Trips this person posted, by group. */
   myTrips: Record<string, GroupTrip[]> = {};
   /** Connect requests, by the traveler's trip. */

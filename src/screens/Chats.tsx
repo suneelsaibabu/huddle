@@ -23,7 +23,13 @@ const filters = {
   Unread: (session: ChatSession) => session.unread > 0,
   Together: (session: ChatSession) => !!session.card,
 };
-type Filter = keyof typeof filters;
+type ChatFilter = keyof typeof filters;
+/** Businesses and groups have their own boxes in place of the chats. */
+type Filter = ChatFilter | 'Businesses' | 'Groups';
+const filterNames: Filter[] = ['All', 'Unread', 'Together', 'Businesses', 'Groups'];
+
+const box = { marginHorizontal: -8, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 18, borderWidth: 1, borderColor: color.line, backgroundColor: color.panel } as const;
+const tallBox = { flexGrow: 1, minHeight: 240 } as const;
 
 export function Chats() {
   const insets = useSafeAreaInsets();
@@ -35,13 +41,16 @@ export function Chats() {
   const archived = app.sessions.filter((session) => app.isArchived(session.id));
   // A search looks everywhere, so an archived chat can always be found.
   const visible = query ? app.sessions.filter((session) => session.friendName.toLowerCase().includes(query))
-    : app.showsArchived ? archived : app.sessions.filter((session) => !app.isArchived(session.id)).filter(filters[filter]);
+    : app.showsArchived ? archived : app.sessions.filter((session) => !app.isArchived(session.id)).filter(filter === 'Businesses' || filter === 'Groups' ? filters.All : filters[filter]);
+  const showsBox = !app.showsArchived && !query && (filter === 'Businesses' || filter === 'Groups');
+  const findBusinesses = <LinkRow icon="search" title={t('Find businesses')} detail={t('Airlines, hotels, restaurants, stores')} onPress={() => app.set({ findsBusinesses: true })} />;
+  const communityGroups = <LinkRow icon="together" title={t('Community groups')} detail={t('Travel routes, students, neighbors, jobs')} onPress={() => app.set({ showsGroups: true, groupStart: undefined })} />;
   const askAI = () => { if (app.runChatCommand(search)) setSearch(''); };
 
   return (
     <View style={{ flex: 1 }}>
       <Wallpaper />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: insets.top + 16, paddingHorizontal: 20, gap: 14 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 16, paddingBottom: 24, paddingHorizontal: 20, gap: 14 }}>
         <View style={[styles.row, { justifyContent: 'space-between' }]}>
           {app.showsArchived ? (
             <View style={[styles.row, { gap: 12 }]}>
@@ -65,15 +74,15 @@ export function Chats() {
           </PrivateBox>
         )}
         <AINote />
-        {!app.showsArchived && !query && <View style={styles.row}>
-          {(Object.keys(filters) as Filter[]).map((name) => (
+        {!app.showsArchived && !query && <View style={[styles.row, { flexWrap: 'wrap' }]}>
+          {filterNames.map((name) => (
             <Pressable key={name} role="button" aria-selected={filter === name} onPress={() => setFilter(name)} style={styles.chip}>
               {filter === name && <Metal finish="silver" />}
               <T bold size={13} tone={filter === name ? color.ink : color.soft}>{t(name)}</T>
             </Pressable>
           ))}
         </View>}
-        <View style={{ marginHorizontal: -8, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 18, borderWidth: 1, borderColor: color.line, backgroundColor: color.panel }}>
+        {!showsBox && <View style={[box, tallBox]}>
           {archived.length > 0 && !app.showsArchived && !query && (
             <Pressable role="button" onPress={() => app.set({ showsArchived: true, note: undefined })} style={[styles.row, { gap: 12, minHeight: 48 }]}>
               <View style={[styles.center, { width: 52 }]}><Icon name="archive" color={color.muted} /></View>
@@ -83,25 +92,39 @@ export function Chats() {
           )}
           {visible.map((session) => <Row key={session.id} session={session} showOptions={() => setOptionsFor(session)} />)}
           {!visible.length && !command && <T tone={color.muted} style={{ textAlign: 'center', paddingVertical: 32 }}>{t('No chats here')}</T>}
-        </View>
-        {!app.showsArchived && filter === 'All' && (
+        </View>}
+        {!app.showsArchived && !!query && (
           <>
             <T bold size={13} tone={color.muted} style={{ alignSelf: 'flex-start', backgroundColor: color.wallpaper, paddingHorizontal: 6 }}>{t('Businesses and groups')}</T>
-            <View style={{ marginTop: -6, marginBottom: 16, marginHorizontal: -8, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: color.line, backgroundColor: color.panel }}>
-              {app.businesses.filter((chat) => (query ? isBusinessMatch(chat.info, query) : chat.hasStarted || app.follows.includes(chat.info.id))).map((chat) => <BusinessRow key={chat.info.id} chat={chat} />)}
-              {!query && <BusinessCards />}
-              {query.length > 1 && findGroups(app.groups, query, t).slice(0, 4).map((group) => (
-                <LinkRow key={group.id} icon="together" title={group.name} detail={memberText(group)} onPress={() => app.set({ showsGroups: true, groupStart: { openID: group.id } })} />
-              ))}
-              <LinkRow icon="search" title={t('Find businesses')} detail={t('Airlines, hotels, restaurants, stores')} onPress={() => app.set({ findsBusinesses: true })} />
-              <LinkRow icon="together" title={t('Community groups')} detail={t('Travel routes, students, neighbors, jobs')} onPress={() => app.set({ showsGroups: true, groupStart: undefined })} />
+            <View style={[box, { marginTop: -6, marginBottom: 16, paddingVertical: 0 }]}>
+              {app.businesses.filter((chat) => isBusinessMatch(chat.info, query)).map((chat) => <BusinessRow key={chat.info.id} chat={chat} />)}
+              {query.length > 1 && findGroups(app.groups, query, t).slice(0, 4).map((group) => <GroupLink key={group.id} group={group} />)}
+              {findBusinesses}
+              {communityGroups}
             </View>
           </>
+        )}
+        {showsBox && filter === 'Businesses' && (
+          <View style={[box, tallBox]}>
+            <BusinessCards />
+            {app.businesses.filter((chat) => chat.hasStarted || app.follows.includes(chat.info.id)).map((chat) => <BusinessRow key={chat.info.id} chat={chat} />)}
+            {findBusinesses}
+          </View>
+        )}
+        {showsBox && filter === 'Groups' && (
+          <View style={[box, tallBox]}>
+            {app.myGroups.map((group) => <GroupLink key={group.id} group={group} />)}
+            {communityGroups}
+          </View>
         )}
       </ScrollView>
       {optionsFor && <ChatOptions session={optionsFor} close={() => setOptionsFor(undefined)} />}
     </View>
   );
+}
+
+function GroupLink({ group }: { group: (typeof app.groups)[number] }) {
+  return <LinkRow icon="together" title={group.name} detail={memberText(group)} onPress={() => app.set({ showsGroups: true, groupStart: { openID: group.id } })} />;
 }
 
 function LinkRow({ icon, title, detail, onPress }: { icon: IconName; title: string; detail: string; onPress: () => void }) {
