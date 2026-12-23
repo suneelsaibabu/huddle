@@ -1,6 +1,8 @@
 import type { Answer, Assistant, ChatLine } from './assistant.ts';
 import type { ChatCommand } from './chatCommands.ts';
 import type { Language } from './language.ts';
+import type { DeliverTo } from './food.ts';
+import { personIn, ridesFor, type Trip } from './rides.ts';
 import { activeCard, applyEvent, emptyRoom, envelope, makeID, type FoodCard, type RideCard, type Room, type RoomEvent } from './room.ts';
 import { languageOf } from './understand.ts';
 
@@ -59,9 +61,12 @@ export class AIChat {
       const answer = await this.settings.assistant().ask(question, history, language);
       if (this.isStopped) return;
       this.settings.answered();
+      // Food for someone else, or in another country.
+      const { name = '', region } = personIn(question);
+      if (answer.kind === 'food' && (name || region)) answer.to = { name, address: '', region };
       this.update(id, { answer: answer.kind === 'command' ? { kind: 'text', text: this.settings.doChatCommand(answer.command, language) } : answer });
       // A ride for someone else is booked by this person, so there's nothing to ask.
-      if ((answer.kind === 'ride' && answer.trip.rider) || ((answer.kind === 'food' || answer.kind === 'ride') && isJustForMe(question))) this.orderForMe(id);
+      if ((answer.kind === 'ride' && answer.trip.rider) || (answer.kind === 'food' && name) || ((answer.kind === 'food' || answer.kind === 'ride') && isJustForMe(question))) this.orderForMe(id);
     } catch (error) {
       this.update(id, { problem: error instanceof Error ? error.message : 'Something went wrong. Try again.' });
     }
@@ -75,16 +80,29 @@ export class AIChat {
     const answer = this.turns.find((turn) => turn.id === id)?.answer;
     if (answer?.kind !== 'food' && answer?.kind !== 'ride') return;
     const events: RoomEvent[] = [{ type: 'joined', name: 'You' },
-      answer.kind === 'food' ? { type: 'openFood', cardID: makeID(), restaurantID: answer.restaurantID } : { type: 'openRide', cardID: makeID(), ...answer.trip }];
+      answer.kind === 'food' ? { type: 'openFood', cardID: makeID(), restaurantID: answer.restaurantID, to: answer.to } : { type: 'openRide', cardID: makeID(), ...answer.trip }];
     this.update(id, { solo: events.reduce((room, event) => applyEvent(room, envelope(me, event)), emptyRoom) });
   }
 
-  /** Another order for this person, beside one that can't change any more. */
-  orderMore(question: string, restaurantID?: string) {
-    const { id } = this.add(question);
-    this.update(id, { answer: { kind: 'food', restaurantID } });
-    this.orderForMe(id);
+  /** A ride for someone, with the first kind of ride picked, so one yes books it. */
+  startRide(question: string, trip: Trip) {
+    const turn = this.start(question, { kind: 'ride', trip });
+    const order = this.orderIn(turn);
+    if (order) void order.person.perform({ type: 'chooseRide', cardID: order.card.id, productID: ridesFor(trip)[0].id });
   }
+
+  /** Food for someone, ready for picking dishes. */
+  startFood(question: string, to: DeliverTo) { this.start(question, { kind: 'food', to }); }
+
+  private start(question: string, answer: AIAnswer): AITurn {
+    const { id } = this.add(question);
+    this.update(id, { answer });
+    this.orderForMe(id);
+    return this.turns.find((turn) => turn.id === id)!;
+  }
+
+  /** Another order for this person, beside one that can't change any more. */
+  orderMore(question: string, restaurantID?: string, to?: DeliverTo) { this.start(question, { kind: 'food', restaurantID, to }); }
 
   /** Goes back to asking who the order is for. */
   dropOrder(id: string) { this.update(id, { solo: undefined }); }

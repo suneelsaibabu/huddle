@@ -1,3 +1,4 @@
+import type { DeliverTo } from './food.ts';
 import type { ChatCommand } from './chatCommands.ts';
 import type { Language } from './language.ts';
 import { languageOf } from './understand.ts';
@@ -5,7 +6,7 @@ import type { Assistant, ChatLine } from './assistant.ts';
 import { findShow, isMovieAsk, searchMovies, type Movie, type MovieSearchResult } from './catalog.ts';
 import { alexNext } from './demoFriend.ts';
 import type { Trip } from './rides.ts';
-import { activeCard, applyEvent, emptyRoom, envelope, makeID, type FoodOrder, type RideQuote, type Room, type RoomEvent } from './room.ts';
+import { activeCard, applyEvent, emptyRoom, envelope, makeID, type FoodCard, type FoodOrder, type RideCard, type RideQuote, type Room, type RoomEvent } from './room.ts';
 import type { Transport, TransportUpdate } from './transport.ts';
 
 /** Everything in the "Only you see this" box. */
@@ -235,17 +236,26 @@ export class ChatSession {
     void this.perform({ type: 'openRide', cardID: makeID(), ...trip });
   }
 
-  openFood(restaurantID?: string) {
+  openFood(restaurantID?: string, to?: DeliverTo) {
     this.setTogether(true);
     this.chosenCardID = undefined;
-    void this.perform({ type: 'openFood', cardID: makeID(), restaurantID });
+    void this.perform({ type: 'openFood', cardID: makeID(), restaurantID, to });
   }
 
   /** Asks the friend to pay for an order. Returns whether the request was sent. */
-  requestPayment(order: FoodOrder) {
+  requestPayment(order: FoodOrder, to?: DeliverTo) {
     this.setTogether(true);
     this.chosenCardID = undefined;
-    return this.perform({ type: 'requestPayment', cardID: makeID(), order });
+    return this.perform({ type: 'requestPayment', cardID: makeID(), order, to });
+  }
+
+  /** Gives the friend a booked ride or placed order to follow. */
+  shareBooking(card: RideCard | FoodCard) {
+    this.setTogether(true);
+    this.chosenCardID = undefined;
+    const { id: cardID } = card;
+    if (card.kind === 'food') return card.approval && card.placedAt !== undefined && this.perform({ type: 'shareFood', cardID, order: card.approval, placedAt: card.placedAt, to: card.to, note: card.driverNote });
+    return card.approval && card.bookedAt !== undefined && card.code && this.perform({ type: 'shareRide', cardID, quote: card.approval, bookedAt: card.bookedAt, code: card.code });
   }
 
   /** Asks the friend to book and pay for a ride. Returns whether the request was sent. */

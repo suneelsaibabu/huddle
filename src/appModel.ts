@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { Region } from './core/countries.ts';
 import { AIChat } from './core/aiChat.ts';
 import { huddleAssistant } from './core/assistant.ts';
 import { countryOf, answersLeft, plans, usageToday, type AIUse, type Period } from './core/aiLimit.ts';
@@ -31,6 +32,8 @@ type AIChoices = { provider: Provider; readsChats: boolean; privateIdeas: boolea
 
 const isGroupAsk = (text: string) => /\b(groups?|grupos?|grupp[oi]|community|communities|comunidad|comunità)\b/i.test(text) || /గ్రూప్|ग्रुप|समूह/.test(text);
 
+type SavedPlace = { home: string; dropoff?: string; region?: Region };
+
 class AppModel {
   isLoaded = false;
   profile?: Profile;
@@ -55,6 +58,8 @@ class AppModel {
   /** Where Community groups opens: a new group with this name, a search, or one group. */
   groupStart?: { create?: string; search?: string; openID?: string };
   myGroups: Group[] = [];
+  /** Where people this person books for live, kept only on this phone. */
+  savedPlaces: Record<string, SavedPlace> = {};
   /** Trips this person posted, by group. */
   myTrips: Record<string, GroupTrip[]> = {};
   /** Connect requests, by the traveler's trip. */
@@ -102,9 +107,9 @@ class AppModel {
   }
 
   async start() {
-    const [profile, liveRoom, ai, posts, topics, chatChoices, language, hidesPreviews, aiUse, businessAccount, myGroups, myAds, follows, adChoices, key] = await Promise.all([
+    const [profile, liveRoom, ai, posts, topics, chatChoices, language, hidesPreviews, aiUse, businessAccount, myGroups, myAds, follows, adChoices, savedPlaces, key] = await Promise.all([
       load<Profile>('profile'), load<LiveRoom>('liveRoom'), load<AIChoices>('ai'),
-      load<Post[]>('posts'), load<Topic[]>('topics'), load<Record<string, ChatChoices>>('chatChoices'), load<Language>('language'), load<boolean>('hidesPreviews'), load<AIUse>('aiUse'), load<BusinessAccount>('businessAccount'), load<Group[]>('myGroups'), load<Ad[]>('myAds'), load<string[]>('follows'), load<AdChoices>('adChoices'), claudeKeyStore.read(),
+      load<Post[]>('posts'), load<Topic[]>('topics'), load<Record<string, ChatChoices>>('chatChoices'), load<Language>('language'), load<boolean>('hidesPreviews'), load<AIUse>('aiUse'), load<BusinessAccount>('businessAccount'), load<Group[]>('myGroups'), load<Ad[]>('myAds'), load<string[]>('follows'), load<AdChoices>('adChoices'), load<Record<string, SavedPlace>>('savedPlaces'), claudeKeyStore.read(),
     ]);
     this.claudeKey = key ?? undefined;
     this.ai = { ...this.ai, ...ai };
@@ -119,6 +124,7 @@ class AppModel {
     this.savedUse = aiUse;
     this.businessAccount = businessAccount;
     this.myGroups = myGroups ?? [];
+    this.savedPlaces = savedPlaces ?? {};
     this.myAds = (myAds ?? []).filter((ad) => !ad.video || wasKept(ad.video));
     this.follows = follows ?? [];
     this.adChoices = { ...usualAdChoices, ...adChoices };
@@ -141,6 +147,7 @@ class AppModel {
     this.sessions.forEach((session) => { stopTrackingIn(session); session.stop(); });
     this.sessions = [];
     this.profile = this.liveRoom = this.openChatID = this.note = this.languageNote = this.businessID = this.businessAccount = undefined;
+    this.savedPlaces = {};
     this.aiChat.stop();
     this.aiChat = this.newAIChat();
     this.businesses.forEach((chat) => chat.stop());
@@ -159,7 +166,7 @@ class AppModel {
     this.topics = defaultTopics;
     this.tab = 'chats';
     this.ai = { provider: 'huddle', readsChats: true, privateIdeas: true };
-    ['profile', 'liveRoom', 'ai', 'posts', 'topics', 'chatChoices', 'hidesPreviews', 'businessAccount', 'myGroups', 'myAds', 'follows', 'adChoices'].forEach((key) => save(key, undefined));
+    ['profile', 'liveRoom', 'ai', 'posts', 'topics', 'chatChoices', 'hidesPreviews', 'businessAccount', 'myGroups', 'myAds', 'follows', 'adChoices', 'savedPlaces'].forEach((key) => save(key, undefined));
     this.changed();
   }
 
@@ -291,6 +298,12 @@ class AppModel {
     const note = this.note ?? '';
     this.set(this.showsArchived ? { tab: 'chats' } : { note: undefined });
     return note;
+  }
+
+  savePlace(name: string, place: SavedPlace) {
+    this.savedPlaces = { ...this.savedPlaces, [name]: { ...this.savedPlaces[name], ...place } };
+    save('savedPlaces', this.savedPlaces);
+    this.changed();
   }
 
   get groups() { return [...sampleGroups, ...this.myGroups]; }

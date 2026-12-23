@@ -1,13 +1,14 @@
-import { useRef, type ComponentRef } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { app } from '../appModel.ts';
 import type { AITurn } from '../core/aiChat.ts';
 import { answersLeft } from '../core/aiLimit.ts';
-import { dayLabel, money } from '../core/catalog.ts';
+import { dayLabel } from '../core/catalog.ts';
 import { findRestaurant } from '../core/food.ts';
 import { t, translate, type Values } from '../core/language.ts';
 import { isTripReady, pickupLabel, priceLabel, ridesFor, uberLink, type Trip } from '../core/rides.ts';
-import { orderFor, rideQuoteFor, type FoodOrder, type RideQuote } from '../core/room.ts';
+import { moneyIn } from '../core/countries.ts';
+import { needsAddress, orderFor, rideQuoteFor, type FoodOrder, type RideQuote } from '../core/room.ts';
 import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Button, PlainButton, T, Title, Wallpaper, styles } from '../ui/kit.tsx';
@@ -16,6 +17,7 @@ import { isSampleVoice } from '../voice';
 import { FoodCard } from './FoodCard.tsx';
 import { pickupFirst, RideCard } from './RideCard.tsx';
 import { SendTo } from './SendTo.tsx';
+import { ForSomeone } from './ForSomeone.tsx';
 import { AskBox } from './AskBox.tsx';
 import { useVoice } from './useVoice.ts';
 
@@ -37,6 +39,7 @@ export function AskAI() {
     aiChat.setDraft('');
     app.askAnywhere(text.trim());
   };
+  const [forSomeone, setForSomeone] = useState<'ride' | 'food'>();
   const voice = useVoice({ begin: () => {}, heard: (text) => aiChat.setDraft(text), submit });
 
   return (
@@ -61,8 +64,13 @@ export function AskAI() {
             {voice.isListening ? `${t('Listening…')}${isSampleVoice ? ` (${t('sample voice in this preview')})` : ''}` : t(voice.problem ?? 'Only you see this')}
           </T>
         </View>
+        <View style={{ flexDirection: 'row', gap: 6 }}>
+          <Button small label="Ride for someone" icon="car" finish="graphite" onPress={() => setForSomeone('ride')} style={{ flexGrow: 1, paddingHorizontal: 8 }} />
+          <Button small label="Food for someone" icon="food" finish="graphite" onPress={() => setForSomeone('food')} style={{ flexGrow: 1, paddingHorizontal: 8 }} />
+        </View>
         <AskBox text={aiChat.draft} setText={(text) => aiChat.setDraft(text)} submit={submit} voice={voice} />
       </View>
+      {forSomeone && <ForSomeone kind={forSomeone} close={() => setForSomeone(undefined)} />}
     </KeyboardAvoidingView>
   );
 }
@@ -82,7 +90,7 @@ function Turn({ turn }: { turn: AITurn }) {
     if (!total && !ride) return;
     const who = session.friendName;
     // The chat opens right away, so the request can't be sent twice.
-    void (total ? session.requestPayment(total) : session.requestRide(ride!)).then((isSent) => {
+    void (total ? session.requestPayment(total, food?.to) : session.requestRide(ride!)).then((isSent) => {
       if (isSent) app.aiChat.orderSent(id, say(total ? 'I asked {who} to pay for your order. Follow it in your chat with {who}.' : 'I asked {who} to pay for your ride. Follow it in your chat with {who}.', { who }));
     });
     app.openChat(session, true);
@@ -109,8 +117,8 @@ function Turn({ turn }: { turn: AITurn }) {
         {order && (
           <>
             {order.card.kind === 'ride' ? <RideCard session={order.person} card={order.card} />
-              : <FoodCard session={order.person} card={order.card} isSolo orderMore={() => app.aiChat.orderMore(t('Order more'), food?.restaurantID)} />}
-            {total && canHandOver && <SendTo label="Ask someone to pay" icon="send" isQuiet pick={askToPay} message={() => payMessage(total)} />}
+              : <FoodCard session={order.person} card={order.card} isSolo orderMore={() => app.aiChat.orderMore(t('Order more'), food?.restaurantID, food?.to)} />}
+            {total && canHandOver && food && !needsAddress(food) && <SendTo label="Ask someone to pay" icon="send" isQuiet pick={askToPay} message={() => payMessage(total)} />}
             {ride && (ride.pickup ? <SendTo label="Ask someone to pay" icon="send" isQuiet pick={askToPay} message={() => payRideMessage(ride)} /> : <T size={13} tone={color.muted}>{say(pickupFirst)}</T>)}
             {canHandOver && <PlainButton icon="share" label="Share it instead" text="Share it instead" tone={color.soft} onPress={() => app.aiChat.dropOrder(id)} style={{ marginVertical: -4 }} />}
           </>
@@ -118,7 +126,7 @@ function Turn({ turn }: { turn: AITurn }) {
         {answer?.kind === 'food' && !order && (
           <Result title={say('Uber Eats order')} detail={`${findRestaurant(answer.restaurantID)?.name ?? say('Pick a place to eat')} · ${say('sample menus')}`}
             question={say('Is this just for you, or do you want to share it with someone?')} forMe={() => app.aiChat.orderForMe(id)}
-            message={() => t('Want to order food together? {place}', { place: findRestaurant(answer.restaurantID)?.name ?? '' }).trim()} share={(session) => session.openFood(answer.restaurantID)} />
+            message={() => t('Want to order food together? {place}', { place: findRestaurant(answer.restaurantID)?.name ?? '' }).trim()} share={(session) => session.openFood(answer.restaurantID, answer.to)} />
         )}
       </View>
     </>
@@ -129,7 +137,7 @@ function Turn({ turn }: { turn: AITurn }) {
 function payMessage(order: FoodOrder): string {
   const restaurant = findRestaurant(order.restaurantID);
   const dishes = order.lines.map((line) => `${line.count} × ${restaurant?.menu.find((dish) => dish.id === line.dishID)?.name}`).join(', ');
-  return t('Could you pay for my order? {place}: {dishes}. Total {total}. This is a test order in Huddle, so please don’t send money.', { place: restaurant?.name ?? '', dishes, total: money(order.totalCents) });
+  return t('Could you pay for my order? {place}: {dishes}. Total {total}. This is a test order in Huddle, so please don’t send money.', { place: restaurant?.name ?? '', dishes, total: moneyIn(order.totalCents, order.region) });
 }
 
 /** Whoever opens the link books and pays in their own Uber. */

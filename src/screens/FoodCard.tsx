@@ -1,8 +1,9 @@
 import { t } from '../core/language.ts';
 import { Pressable, ScrollView, View } from 'react-native';
-import { money } from '../core/catalog.ts';
+import { localCents, moneyIn } from '../core/countries.ts';
+import { DeliverTo } from './DeliverTo.tsx';
 import { dishLimit, findRestaurant, restaurants, type Dish } from '../core/food.ts';
-import { beingMade, canEditFood, isTooLate, orderFor, type FoodCard as Card } from '../core/room.ts';
+import { beingMade, canEditFood, isTooLate, needsAddress, orderFor, type FoodCard as Card } from '../core/room.ts';
 import { useNow } from './useNow.ts';
 import { Delivery } from './Delivery.tsx';
 import { PayerAsk, type CardPerson } from './HandOff.tsx';
@@ -19,6 +20,7 @@ export function FoodCard({ session, card, isSolo, orderMore }: OrderProps) {
   const order = card.approval ?? orderFor(card);
   const now = useNow(!!card.before);
   const isLate = isTooLate(card, now);
+  const money = (cents: number) => moneyIn(cents, card.to?.region);
   const canEdit = canEditFood(card, session.me) && !isLate;
   /** What adding to a paid order costs on top. */
   const extra = (order?.totalCents ?? 0) - (card.before?.order.totalCents ?? 0);
@@ -29,13 +31,14 @@ export function FoodCard({ session, card, isSolo, orderMore }: OrderProps) {
       <View style={[styles.box, { gap: 4 }]}>
         <View style={styles.row}>
           <Icon name="food" color={color.bright} />
-          <View style={{ flex: 1 }}><Title size={18}>Uber Eats</Title></View>
+          <View style={{ flex: 1 }}><Title size={18}>{card.to?.region === 'IN' ? t('Food order') : 'Uber Eats'}</Title></View>
         </View>
         <T size={13} tone={color.muted}>{restaurant ? `${restaurant.name} · ${restaurant.kind} · ${restaurant.minutes} min` : t('Pick a place to eat')}</T>
         <T size={12} tone={color.muted}>{t('Sample restaurants and prices, not from Uber Eats yet')}</T>
-        <T bold size={12} tone={color.soft}>{isSolo ? t('Just for you') : card.isRequest ? card.openedBy === session.me ? t('Your order') : t('{who} asked you to pay', { who: session.nameOf(card.openedBy) }) : card.openedBy === session.me ? t('Opened by you with AI') : t('Opened by {who} with AI', { who: session.nameOf(card.openedBy) })}</T>
+        <T bold size={12} tone={color.soft}>{isSolo ? t(card.to?.name ? 'Ordering for someone else' : 'Just for you') : card.isRequest ? card.openedBy === session.me ? t('Your order') : t('{who} asked you to pay', { who: session.nameOf(card.openedBy) }) : card.isCopy && card.openedBy !== session.me ? t('Ordered by {who}', { who: session.nameOf(card.openedBy) }) : card.openedBy === session.me ? t('Opened by you with AI') : t('Opened by {who} with AI', { who: session.nameOf(card.openedBy) })}</T>
       </View>
 
+      <DeliverTo key={JSON.stringify(card.to)} session={session} card={card} canEdit={canEdit && !card.before} />
       {canEdit && !card.before && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6 }}>
           {restaurants.map((item) => {
@@ -65,7 +68,7 @@ export function FoodCard({ session, card, isSolo, orderMore }: OrderProps) {
               <Button small icon="send" label={t('Ask {who} again', { who: session.nameOf(card.payer) })} disabled={!order || (!!card.before && extra <= 0)} onPress={() => void session.perform({ type: 'askAgain', cardID: card.id })} />
             </View>
           ) : <T size={13} tone={color.soft}>{t('{who} is changing the order. You can pay when it’s ready.', { who: session.nameOf(card.openedBy) })}</T>
-        ) : order && !(card.before && extra <= 0) && (
+        ) : order && !needsAddress(card) && !(card.before && extra <= 0) && (
           <>
             <PayerAsk key={JSON.stringify(order)} session={session} card={card} summary={t('Total {total}', { total: money(order.totalCents) })}
               question={card.before ? t('AI: Add {extra} to this order? {paid} is already paid. This is a test, so nobody is charged and no food will come.', { extra: money(extra), paid: money(card.before.order.totalCents) }) : t('AI: Place this order for {total}? This is a test, so nobody is charged and no food will come.', { total: money(order.totalCents) })}
@@ -87,7 +90,7 @@ function DishRow({ session, card, isSolo, dish, canEdit }: Props & { dish: Dish;
       <View style={{ flex: 1 }}>
         <T bold size={14}>{dish.name}</T>
         <T size={12} tone={color.muted}>
-          {[money(dish.cents), ...(isSolo ? [] : people).map(([id, dishes]) => `${t(session.nameOf(id))} ${dishes[dish.id]}`)].join(' · ')}
+          {[moneyIn(localCents(dish.cents, card.to?.region), card.to?.region), ...(isSolo ? [] : people).map(([id, dishes]) => `${t(session.nameOf(id))} ${dishes[dish.id]}`)].join(' · ')}
         </T>
       </View>
       {!canEdit ? <T bold size={15}>× {people.reduce((sum, [, dishes]) => sum + dishes[dish.id], 0)}</T> : (

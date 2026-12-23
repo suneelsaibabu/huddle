@@ -1,10 +1,13 @@
 import { t } from '../core/language.ts';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
-import { canEditRide, rideQuoteFor, type RideCard as Card } from '../core/room.ts';
+import { Linking, Platform, Pressable, View } from 'react-native';
+import { canEditRide, rideQuoteFor, type RideCard as Card, type RideQuote } from '../core/room.ts';
 import { isTripReady, pickupLabel, placeLength, priceLabel, ridesFor, uberLink } from '../core/rides.ts';
 import { end, startTracking } from '../rideTracker.ts';
-import { HandOff, type CardPerson } from './HandOff.tsx';
+import { CountryPicker } from './CountryPicker.tsx';
+import { HandOff, PayerAsk, type CardPerson } from './HandOff.tsx';
+import { RealRideDetails, RideStatus } from './RideStatus.tsx';
+import { regionIn } from '../core/countries.ts';
 import { LiveTrip } from './LiveTrip.tsx';
 import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
@@ -23,6 +26,10 @@ export function RideCard({ session, card, chat }: Props & { /** Missing when no 
   const canEdit = canEditRide(card, session.me);
   /** This person was asked to pay for someone else's ride. */
   const isAsked = card.isRequest && card.payer === session.me && card.openedBy !== session.me;
+  /** Uber opens only once the shared room has this person's yes. A web page can't open it by itself, so there it's a link. */
+  const openUber = async (quote: RideQuote) => {
+    if (await session.perform({ type: 'approveRide', cardID: card.id, quote }) && Platform.OS !== 'web') await Linking.openURL(uberLink(quote)).catch(() => {});
+  };
   return (
     <>
       <View style={[styles.box, { gap: 8 }]}>
@@ -40,7 +47,7 @@ export function RideCard({ session, card, chat }: Props & { /** Missing when no 
               <Place label="Drop-off" value={card.dropoff} />
             </>
           )}
-        <T bold size={12} tone={color.soft}>{!chat ? t(card.rider ? 'Booking for someone else' : 'Just for you') : card.openedBy === session.me ? t('Opened by you with AI') : t('Opened by {who} with AI', { who: session.nameOf(card.openedBy) })}</T>
+        <T bold size={12} tone={color.soft}>{!chat ? t(card.rider ? 'Booking for someone else' : 'Just for you') : card.openedBy === session.me ? t('Opened by you with AI') : card.isCopy ? t('Booked by {who}', { who: session.nameOf(card.openedBy) }) : t('Opened by {who} with AI', { who: session.nameOf(card.openedBy) })}</T>
       </View>
 
       {canEdit && isTripReady(card) && (
@@ -65,18 +72,22 @@ export function RideCard({ session, card, chat }: Props & { /** Missing when no 
       )}
       {!canEdit && !card.approval && (shown ? <T size={12} tone={color.muted}>{t('Sample prices and times, not from Uber yet')}</T>
         : <T size={13} tone={color.soft}>{t('{who} is changing the ride. You can pay when it’s ready.', { who: session.nameOf(card.openedBy) })}</T>)}
-      {shown && (
-        <HandOff session={session} card={card} appName="Uber" url={uberLink(shown)} isApproved={!!card.approval}
-          summary={`${shown.name} ${priceLabel(shown)}`} approveLabel={isAsked ? 'Pay for this ride' : 'Approve ride'}
+      {card.bookedAt !== undefined ? <RideStatus session={session} card={card} /> : card.approval ? (
+        <>
+          <HandOff session={session} card={card} appName="Uber" url={uberLink(card.approval)} summary={`${card.approval.name} ${priceLabel(card.approval)}`}
+            nextStep={[t('Not booked yet. Check the addresses, choose {ride}, then confirm and pay in Uber.', { ride: card.approval.name }),
+              card.rider && t('In Uber, set the rider to {who} and add their phone number, so the driver can reach them.', { who: card.rider })].filter(Boolean).join(' ')} />
+          {card.payer === session.me && <RealRideDetails card={card} />}
+        </>
+      ) : shown && (
+        <PayerAsk session={session} card={card} summary={`${shown.name} ${priceLabel(shown)}`} approveLabel="Book in Uber"
           question={isAsked ? t('AI: {who} asked you to pay. Book this ride in your own Uber? You see the real price and pay there.', { who: session.nameOf(card.openedBy) }) : t('AI: Open Uber for this ride? You confirm the real price there.')}
-          nextStep={[t('Not booked yet. Check the addresses, choose {ride}, then confirm and pay in Uber.', { ride: shown.name }),
-            card.rider && t('In Uber, set the rider to {who} and add their phone number, so the driver can reach them.', { who: card.rider })].filter(Boolean).join(' ')}
-          approve={() => void session.perform({ type: 'approveRide', cardID: card.id, quote: shown })} />
+          approve={() => void openUber(shown)} other={{ label: 'Try a test ride in Huddle', approve: () => void session.perform({ type: 'bookRide', cardID: card.id, quote: shown }) }} />
       )}
       {shown && chat && canEdit && !card.isRequest && card.payer === session.me && card.openedBy === session.me && (card.pickup
         ? <Button small icon="send" finish="graphite" label={t('Ask {who} to pay', { who: chat.friendName })} onPress={() => void chat.requestRide(shown, card.id)} />
         : <T size={13} tone={color.muted}>{t(pickupFirst)}</T>)}
-      {card.approval && chat && (card.isForAsker ? card.openedBy === session.me || !!card.tracking : !card.rider) && <ShareRide session={chat} card={card} canStart={!card.isForAsker || card.openedBy === session.me} />}
+      {card.approval && card.bookedAt === undefined && chat && (card.isForAsker ? card.openedBy === session.me || !!card.tracking : !card.rider) && <ShareRide session={chat} card={card} canStart={!card.isForAsker || card.openedBy === session.me} />}
     </>
   );
 }
@@ -95,9 +106,11 @@ function TripEditor({ session, card, close }: Props & { close: () => void }) {
   const [dropoff, setDropoff] = useState(card.dropoff);
   const [rider, setRider] = useState(card.rider ?? '');
   const isReady = isTripReady({ pickup: pickup.trim(), dropoff: dropoff.trim(), rider: rider.trim() }) && (!card.isRequest || !!pickup.trim());
+  const [chosen, setRegion] = useState(card.region);
+  const region = chosen ?? regionIn(`${pickup} ${dropoff}`);
   const save = () => {
     if (!isReady) return;
-    void session.perform({ type: 'setTrip', cardID: card.id, pickup, dropoff, rider, region: card.region });
+    void session.perform({ type: 'setTrip', cardID: card.id, pickup, dropoff, rider, region });
     close();
   };
   return (
@@ -106,6 +119,7 @@ function TripEditor({ session, card, close }: Props & { close: () => void }) {
       <Field label="Who is riding?" placeholder={card.isRequest ? 'Who is riding?' : 'Who is riding? (blank: the payer)'} value={rider} onChangeText={setRider} maxLength={40} />
       <Field label="Pickup address" placeholder={rider.trim() || card.isRequest ? 'Pickup address' : "Pickup (blank: payer's location)"} value={pickup} onChangeText={setPickup} maxLength={placeLength} />
       <Field label="Drop-off address" placeholder="Where to?" value={dropoff} onChangeText={setDropoff} maxLength={placeLength} onSubmitEditing={save} />
+      <CountryPicker value={region} onChange={setRegion} />
       <Button small label="Show rides" disabled={!isReady} onPress={save} />
     </>
   );

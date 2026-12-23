@@ -1,5 +1,6 @@
 // Food orders. Restaurants, menus, prices, payment and delivery are samples: real ones need Uber's approved API.
 import { isMovieAsk } from './catalog.ts';
+import type { Region } from './countries.ts';
 import { isRideAsk } from './rides.ts';
 
 export type Dish = { id: string; name: string; cents: number };
@@ -25,6 +26,9 @@ export const dishLimit = 9;
 
 export const deliverySteps = ['placed', 'cooking', 'driving', 'delivered'] as const;
 export type Delivery = { step: (typeof deliverySteps)[number]; /** Of the drive, from 0 to 1. */ progress: number; minutesLeft: number };
+/** Who gets the food and where. An empty name is the person ordering. */
+export type DeliverTo = { name: string; address: string; region?: Region };
+
 /** The number is one of those kept for made-up people, so it reaches nobody. */
 export const sampleDriver = { name: 'Jordan', car: 'Silver Toyota Prius', plate: 'HDL 0142', phone: '+1 512 555 0142' };
 export const driverNoteLength = 160;

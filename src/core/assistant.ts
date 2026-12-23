@@ -2,11 +2,11 @@ import type { ChatCommand } from './chatCommands.ts';
 import { translate, type Language } from './language.ts';
 import { requestIn } from './understand.ts';
 import { isMovieAsk, searchMovies, type MovieSearchResult } from './catalog.ts';
-import { isFoodAsk, restaurantIn } from './food.ts';
+import { isFoodAsk, restaurantIn, type DeliverTo } from './food.ts';
 import { isRideAsk, tripFrom, type Trip } from './rides.ts';
 
 export type ChatLine = { isMe: boolean; /** An earlier answer from AI, not a friend's message. */ isAI?: boolean; text: string };
-export type Answer = { kind: 'movies'; result: MovieSearchResult } | { kind: 'ride'; trip: Trip } | { kind: 'food'; restaurantID?: string } | { kind: 'command'; command: ChatCommand } | { kind: 'text'; text: string };
+export type Answer = { kind: 'movies'; result: MovieSearchResult } | { kind: 'ride'; trip: Trip } | { kind: 'food'; restaurantID?: string; to?: DeliverTo } | { kind: 'command'; command: ChatCommand } | { kind: 'text'; text: string };
 
 /** An assistant can only suggest and search. It has no way to send, share, book or pay. */
 export interface Assistant {

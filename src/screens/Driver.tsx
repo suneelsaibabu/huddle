@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
+import type { Region } from '../core/countries.ts';
 import { driverNoteLength, sampleDriver } from '../core/food.ts';
 import { t } from '../core/language.ts';
 import { Icon } from '../ui/icons.tsx';
@@ -7,7 +8,7 @@ import { Avatar, Button, Field, PlainButton, T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
 /** Who has the food and how to reach them. A real one comes from the delivery company, with a number that hides both sides' own. */
-export function DriverInfo({ canCall }: { canCall: boolean }) {
+export function DriverInfo({ canCall, region }: { canCall: boolean; region?: Region }) {
   const [isCalling, setCalling] = useState(false);
   const { name, car, plate, phone } = sampleDriver;
   return (
@@ -17,11 +18,11 @@ export function DriverInfo({ canCall }: { canCall: boolean }) {
         <View style={{ flex: 1 }}>
           <T bold size={15}>{name} · {t('Sample')}</T>
           <T size={13} tone={color.soft}>{car} · {plate}</T>
-          {canCall && <T size={13} tone={color.soft} selectable>{phone}</T>}
+          {canCall && (!region || region === 'US') && <T size={13} tone={color.soft} selectable>{phone}</T>}
         </View>
         {canCall && <Button small label="Call" hint={t('Call {who}', { who: name })} icon="phone" onPress={() => setCalling(true)} />}
       </View>
-      {canCall && isCalling && <T size={13} tone={color.soft} aria-live="polite">{t('This driver is made up, so nobody would answer. With real orders this calls your driver.')}</T>}
+      {canCall && isCalling && <T size={13} tone={color.soft} aria-live="polite">{t('This driver is made up, so nobody would answer. With real bookings this calls your driver.')}</T>}
     </View>
   );
 }

@@ -1,9 +1,10 @@
 // A chat is an ordered list of events. Every phone replays the same list through `applyEvent`,
 // so both friends always see the same Together Tab.
 // AI suggestions are never events until the person taps Share.
-import { deliveryAt, dishLimit, driverNoteLength, findRestaurant, isPickedUp } from './food.ts';
-import { dayLabel, feePerTicketCents, findMovie, findShow, isSeat, isTaken, money, suggestedSeats, ticketCount } from './catalog.ts';
-import { isTripReady, pickupLabel, priceLabel, regionIn, ridesFor, tidyPlace, type Trip } from './rides.ts';
+import { deliveryAt, dishLimit, driverNoteLength, findRestaurant, isPickedUp, sampleDriver, type DeliverTo } from './food.ts';
+import { findCountry, localCents, moneyIn, regionIn, type Region } from './countries.ts';
+import { dayLabel, feePerTicketCents, findMovie, findShow, isSeat, isTaken, suggestedSeats, ticketCount } from './catalog.ts';
+import { isTripReady, pickupLabel, priceLabel, ridesFor, tidyPlace, type Trip } from './rides.ts';
 
 /** Exactly what a person said yes to. Any difference means asking again. */
 export type Quote = { movieID: string; showID: string; day: string; seats: string[]; ticketCents: number; feeCents: number };
@@ -14,11 +15,17 @@ export type RideQuote = Trip & { productID: string; name: string; low: number; h
 /** A trip as it's kept on a card. Place names can say which country it's in. */
 const tidyTrip = ({ pickup, dropoff, rider, region }: Trip): Trip => ({
   pickup: tidyPlace(pickup), dropoff: tidyPlace(dropoff), rider: tidyPlace(rider ?? '') || undefined,
-  region: regionIn(`${pickup} ${dropoff}`) ?? (region === 'IN' ? region : undefined),
+  region: findCountry(region)?.id ?? regionIn(`${pickup} ${dropoff}`),
 });
+const tidyTo = (to?: DeliverTo): DeliverTo | undefined => {
+  if (!to) return undefined;
+  const [name, address] = [tidyPlace(to.name).slice(0, 40), tidyPlace(to.address)];
+  const region = findCountry(to.region)?.id ?? regionIn(address);
+  return name || address || region ? { name, address, region } : undefined;
+};
 
 /** The dishes and food total the payer said yes to. */
-export type FoodOrder = { restaurantID: string; lines: { dishID: string; count: number; cents: number }[]; totalCents: number };
+export type FoodOrder = { restaurantID: string; lines: { dishID: string; count: number; cents: number }[]; totalCents: number; /** Whose money it is in. Dollars if missing. */ region?: Region };
 
 /** How far along a shared ride is. `progress` runs from 0 to 1. */
 export type Progress = { progress: number; milesLeft: number; minutesLeft: number };
@@ -38,14 +45,20 @@ export type RoomEvent =
   | ({ type: 'openRide' | 'setTrip'; cardID: string } & Trip)
   | { type: 'chooseRide'; cardID: string; productID: string }
   | { type: 'approveRide'; cardID: string; quote: RideQuote }
+  /** Books the ride in Huddle. A test: no car comes. */
+  | { type: 'bookRide'; cardID: string; quote: RideQuote }
+  /** Gives a friend a booked ride or placed order to follow. */
+  | { type: 'shareRide'; cardID: string; quote: RideQuote; bookedAt: number; code: string }
+  | { type: 'shareFood'; cardID: string; order: FoodOrder; placedAt: number; to?: DeliverTo; note?: string }
   | ({ type: 'startTracking' | 'trackRide'; cardID: string } & Progress)
   | { type: 'endTracking'; cardID: string; arrived: boolean }
-  | { type: 'openFood'; cardID: string; restaurantID?: string }
+  | { type: 'openFood'; cardID: string; restaurantID?: string; to?: DeliverTo }
+  | { type: 'setDeliverTo'; cardID: string; to: DeliverTo }
   | { type: 'chooseRestaurant'; cardID: string; restaurantID: string }
   | { type: 'changeDish'; cardID: string; dishID: string; by: 1 | -1 }
   | { type: 'approveOrder'; cardID: string; order: FoodOrder }
   /** Asks the friend to pay for an order this person already picked. */
-  | { type: 'requestPayment'; cardID: string; order: FoodOrder }
+  | { type: 'requestPayment'; cardID: string; order: FoodOrder; to?: DeliverTo }
   /** Asks the friend to book and pay for a ride. It can be one already open in the chat. */
   | { type: 'requestRide'; cardID: string; quote: RideQuote }
   /** Opens a placed or requested order again. It then needs a new yes. */
@@ -78,6 +91,10 @@ export type RideCard = Trip & {
   isRequest?: boolean;
   /** The person who asked is the one riding. */
   isForAsker?: boolean;
+  /** When it was booked in Huddle, and what the rider tells the driver. Missing when it goes through the Uber app. */
+  bookedAt?: number; code?: string;
+  /** Shared to follow. The person who booked it has the original. */
+  isCopy?: boolean;
 };
 export type FoodCard = {
   kind: 'food'; id: string; openedBy: string; payer: string; restaurantID?: string;
@@ -91,6 +108,9 @@ export type FoodCard = {
   isChanging?: boolean;
   /** The order as it was when more was being added while the restaurant cooks. Its dishes stay, and its delivery goes on. */
   before?: Pick<FoodCard, 'dishes' | 'payer'> & { order: FoodOrder; placedAt: number };
+  to?: DeliverTo;
+  /** Shared to follow. The person who ordered has the original. */
+  isCopy?: boolean;
   /** Instructions for the driver, such as "Leave it at the door". */
   driverNote?: string;
 };
@@ -162,12 +182,13 @@ const sameRide = (a: RideQuote, b: RideQuote) =>
 
 export function orderFor(card: FoodCard): FoodOrder | undefined {
   const restaurant = findRestaurant(card.restaurantID);
+  const region = card.to?.region;
   const lines = (restaurant?.menu ?? []).flatMap(({ id, cents }) => {
     const count = Object.values(card.dishes).reduce((sum, dishes) => sum + (dishes[id] ?? 0), 0);
-    return count ? [{ dishID: id, count, cents }] : [];
+    return count ? [{ dishID: id, count, cents: localCents(cents, region) }] : [];
   });
   if (!restaurant || !lines.length) return undefined;
-  return { restaurantID: restaurant.id, lines, totalCents: lines.reduce((sum, line) => sum + line.count * line.cents, 0) };
+  return { restaurantID: restaurant.id, lines, totalCents: lines.reduce((sum, line) => sum + line.count * line.cents, 0), ...(region && { region }) };
 }
 
 /** Whether this person can add and remove dishes now. */
@@ -176,7 +197,7 @@ export const canEditFood = (card: FoodCard, person: string) =>
 
 /** Whether this person can open the order again: until the driver picks it up, and never someone else's request. */
 export const canReopen = (card: FoodCard, person: string, now: number) =>
-  (!card.isRequest || card.openedBy === person) && (card.approval ? !isPickedUp(card.placedAt ?? 0, now) : !canEditFood(card, person));
+  !card.isCopy && (!card.isRequest || card.openedBy === person) && (card.approval ? !isPickedUp(card.placedAt ?? 0, now) : !canEditFood(card, person));
 
 /** How many of a dish the restaurant is already making, which can't be taken off. */
 export const beingMade = (card: FoodCard, person: string, dishID: string) => card.before?.dishes[person]?.[dishID] ?? 0;
@@ -185,7 +206,7 @@ export const beingMade = (card: FoodCard, person: string, dishID: string) => car
 export const isTooLate = (card: FoodCard, now: number) => !!card.before && isPickedUp(card.before.placedAt, now);
 
 const sameOrder = (a: FoodOrder, b: FoodOrder) => {
-  const key = ({ restaurantID, lines, totalCents }: FoodOrder) => [restaurantID, totalCents, ...lines.map((line) => `${line.dishID}*${line.count}@${line.cents}`)].join();
+  const key = ({ restaurantID, lines, totalCents, region }: FoodOrder) => [restaurantID, totalCents, region, ...lines.map((line) => `${line.dishID}*${line.count}@${line.cents}`)].join();
   return key(a) === key(b);
 };
 
@@ -206,12 +227,18 @@ export function cardSummary(card: Card): string {
     const name = findRestaurant(card.restaurantID)?.name;
     if (!name) return 'Choosing where to eat';
     const count = order?.lines.reduce((sum, line) => sum + line.count, 0);
-    return order ? `${name} · ${count} ${count === 1 ? 'dish' : 'dishes'}, ${money(order.totalCents)}` : `${name} · choosing dishes`;
+    return order ? `${name} · ${count} ${count === 1 ? 'dish' : 'dishes'}, ${moneyIn(order.totalCents, order.region)}${card.to?.name ? ` · For ${card.to.name}` : ''}` : `${name} · choosing dishes`;
   }
   const showID = agreedShowID(card);
   const found = showID && findShow(card.movieID, showID);
   return found ? `${found.theater.name}, ${dayLabel(card.day)} ${found.show.time}` : `${dayLabel(card.day)} · still choosing a show`;
 }
+
+/** Someone else's food needs an address before it's ordered. */
+export const needsAddress = (card: FoodCard) => !!card.to?.name && !card.to.address;
+
+/** Four digits, the same on every phone that has the booking. */
+const codeFrom = (id: string) => String(1000 + [...id].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 9000, 7));
 
 const readProgress = ({ progress, milesLeft, minutesLeft }: Progress): Progress | undefined =>
   [progress, milesLeft, minutesLeft].every(Number.isFinite)
@@ -334,12 +361,55 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
         return approved;
       });
       break;
+    case 'bookRide':
+      // The same yes as approving, but Huddle keeps the booking. A real one needs Uber's approved API here.
+      changeRide(event.cardID, (card) => {
+        const quote = rideQuoteFor(card);
+        if (card.payer !== sender || !quote || !sameRide(quote, event.quote)) return undefined;
+        const booked = { ...card, approval: quote, bookedAt: sentAt, code: codeFrom(id) };
+        post({ kind: 'card', title: 'Ride booked', detail: cardSummary(booked) });
+        return booked;
+      });
+      break;
+    case 'shareRide': {
+      const open = room.cards.find((card) => card.id === event.cardID);
+      const quote = { ...event.quote, ...tidyTrip(event.quote) };
+      const card: RideCard = { kind: 'ride', id: event.cardID, openedBy: sender, payer: sender, ...tidyTrip(quote), productID: quote.productID, bookedAt: event.bookedAt, code: event.code, isCopy: true };
+      const real = rideQuoteFor(card);
+      if (!real || !sameRide(real, quote) || !/^\d{4}$/.test(event.code) || !Number.isFinite(event.bookedAt)) break;
+      if (open && (open.kind !== 'ride' || open.code !== event.code)) break;
+      const shared = { ...card, approval: real };
+      if (!open) next.cards = [...room.cards, shared];
+      post({ kind: 'card', title: 'Ride details', detail: `${cardSummary(shared)} · ${sampleDriver.car}, ${sampleDriver.plate} · Code ${event.code}` });
+      break;
+    }
+    case 'shareFood': {
+      const open = room.cards.find((card) => card.id === event.cardID);
+      if (open && (open.kind !== 'food' || open.openedBy !== sender)) break;
+      const { order } = event;
+      if (!Number.isFinite(event.placedAt) || !order.lines.every(({ count }) => Number.isInteger(count) && count > 0)) break;
+      const card: FoodCard = {
+        kind: 'food', id: event.cardID, openedBy: sender, payer: sender, restaurantID: order.restaurantID, to: tidyTo(event.to), isCopy: true, placedAt: event.placedAt,
+        driverNote: event.note?.slice(0, driverNoteLength), dishes: { [sender]: Object.fromEntries(order.lines.map((line) => [line.dishID, line.count])) },
+      };
+      const real = orderFor(card);
+      if (!real || !sameOrder(real, order)) break;
+      const shared = { ...card, approval: real };
+      // Sharing it again brings a copy up to date. The original stays as it is.
+      if (!open || open.isCopy) next.cards = [...room.cards.filter((item) => item !== open), shared];
+      post({ kind: 'card', title: 'Delivery details', detail: cardSummary(shared) });
+      break;
+    }
     case 'openFood':
       if (room.cards.some((card) => card.id === event.cardID)) break;
       next.cards = [...room.cards, {
-        kind: 'food', id: event.cardID, openedBy: sender, payer: sender, restaurantID: findRestaurant(event.restaurantID)?.id, dishes: {},
+        kind: 'food', id: event.cardID, openedBy: sender, payer: sender, restaurantID: findRestaurant(event.restaurantID)?.id, dishes: {}, to: tidyTo(event.to),
       }];
       post({ kind: 'notice', text: 'Uber Eats order opened in the Together Tab' });
+      break;
+    case 'setDeliverTo':
+      // Another country changes the prices, so an earlier total is no longer valid.
+      changeFood(event.cardID, (card) => (canEditFood(card, sender) && !card.before ? { to: tidyTo(event.to) } : undefined));
       break;
     case 'chooseRestaurant':
       changeFood(event.cardID, (card) => (!canEditFood(card, sender) || card.before || !findRestaurant(event.restaurantID) || card.restaurantID === event.restaurantID ? undefined
@@ -358,7 +428,7 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
       // Only the payer, and only for exactly what's on the card now. This is a test order: a real one needs a payment and Uber's approved API here.
       changeFood(event.cardID, (card) => {
         const order = orderFor(card);
-        if (card.payer !== sender || isTooLate(card, sentAt) || (card.isChanging && card.openedBy !== sender) || !order || !sameOrder(order, event.order)) return undefined;
+        if (card.payer !== sender || needsAddress(card) || isTooLate(card, sentAt) || (card.isChanging && card.openedBy !== sender) || !order || !sameOrder(order, event.order)) return undefined;
         const approved = { ...card, approval: order, placedAt: card.before?.placedAt ?? sentAt, isChanging: false, before: undefined };
         post({ kind: 'card', title: card.before ? 'Order updated' : 'Order placed', detail: cardSummary(approved) });
         return approved;
@@ -370,12 +440,12 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
       if (!friend || room.cards.some((card) => card.id === event.cardID)) break;
       if (!order.lines.every(({ count }) => Number.isInteger(count) && count > 0 && count <= dishLimit)) break;
       const card: FoodCard = {
-        kind: 'food', id: event.cardID, openedBy: sender, payer: friend.id, restaurantID: order.restaurantID, isRequest: true,
+        kind: 'food', id: event.cardID, openedBy: sender, payer: friend.id, restaurantID: order.restaurantID, isRequest: true, to: tidyTo(event.to),
         dishes: { [sender]: Object.fromEntries(order.lines.map((line) => [line.dishID, line.count])) },
       };
       // The prices come from the menu, never from the request.
       const real = orderFor(card);
-      if (!real || !sameOrder(real, order)) break;
+      if (!real || !sameOrder(real, order) || needsAddress(card)) break;
       next.cards = [...room.cards, card];
       post({ kind: 'payRequest', cardID: card.id });
       break;
@@ -421,7 +491,7 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
       break;
     case 'tellDriver':
       next.cards = next.cards.map((card) => (card.id === event.cardID && card.kind === 'food' && card.approval
-        && (!card.isRequest || card.openedBy === sender) && deliveryAt(card.placedAt ?? 0, sentAt).step !== 'delivered'
+        && !card.isCopy && (!card.isRequest || card.openedBy === sender) && deliveryAt(card.placedAt ?? 0, sentAt).step !== 'delivered'
         ? { ...card, driverNote: event.note.trim().slice(0, driverNoteLength) } : card));
       break;
     case 'startTracking': {

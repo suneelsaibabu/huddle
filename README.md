@@ -38,6 +38,8 @@ Installed release builds block plain `http` addresses by default, so use an `htt
 - `src/core/food.ts`: food orders, with made-up restaurants. The payer places a test order in Huddle and follows a sample delivery, sped up to under two minutes.
   A person can also ask a friend to pay: the friend gets the order in the chat, and only their yes places it.
   Dishes can be added until the driver picks the food up, but not taken off once the restaurant starts. Any change needs a new yes from the payer. No money moves and no food comes.
+  Food and rides can be for anyone in any country (`src/core/countries.ts`), and a booking can be sent to a friend, who then sees the same live card.
+  A ride opens the real Uber app. The test ride in Huddle shows the screens a connected Uber account would fill.
   Once it's picked up, the driver's details show and the person can leave instructions. The driver is made up.
   Real menus, ordering, payment and driver tracking need Uber's approved API and a payment provider. A pay link for someone outside Huddle needs a server.
 - `src/rideTracker.ts`: live ride sharing. Friends get distance and time left, never coordinates. It needs Huddle open.

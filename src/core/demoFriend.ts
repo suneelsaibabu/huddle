@@ -40,7 +40,7 @@ export function alexNext(room: Room, me: string, alexID: string = demoFriends[0]
   }
   if (card?.kind === 'ride' && card.isRequest && !card.approval && card.payer === alexID) {
     const quote = rideQuoteFor(card);
-    return quote ? [{ type: 'approveRide', cardID: card.id, quote }, { type: 'message', text: 'Sure, this one is on me!' }] : [];
+    return quote ? [{ type: 'bookRide', cardID: card.id, quote }, { type: 'message', text: 'Sure, this one is on me!' }] : [];
   }
   if (card?.kind === 'food' && isTooLate(card, Date.now())) return [];
   if (card?.kind === 'food' && card.isRequest && !card.isChanging && !card.approval && card.payer === alexID) {
@@ -85,6 +85,7 @@ export function alexNext(room: Room, me: string, alexID: string = demoFriends[0]
   switch (last.body.kind) {
     case 'ticket': return [{ type: 'message', text: 'Got the tickets. See you there!' }];
     case 'card':
+      if (card?.kind !== 'movie' && card?.isCopy) return [{ type: 'message', text: 'Got it, thank you!' }];
       if (card?.kind === 'ride' && card.approval) return [{ type: 'message', text: 'Great, see you at pickup!' }];
       if (card?.kind === 'food' && card.approval) return [{ type: 'message', text: 'Yum, thanks for ordering!' }];
       return [{ type: 'message', text: 'Nice, thanks for sharing' }];

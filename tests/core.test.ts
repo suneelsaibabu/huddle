@@ -8,7 +8,8 @@ import { activeCard, applyEvent, emptyRoom, envelope, orderFor, quoteFor, rideQu
 import { chatCommandIn } from '../src/core/chatCommands.ts';
 import { cardFor, defaultTopics, tidyTopics, viewpoints } from '../src/core/news.ts';
 import { deliveryAt, isFoodAsk, restaurantIn } from '../src/core/food.ts';
-import { isRideAsk, ridesFor, tripFrom, uberLink } from '../src/core/rides.ts';
+import { moneyIn, regionIn } from '../src/core/countries.ts';
+import { isRideAsk, rideAt, ridesFor, tripFrom, uberLink } from '../src/core/rides.ts';
 import { answersLeft, countryPrices, plans, priceLabels, pricesFor, usageToday } from '../src/core/aiLimit.ts';
 import { AirlineChat, airlineAskIn, isFlightAsk } from '../src/core/airline.ts';
 import { businesses, businessFor, businessPages, businessPlans, businessPrice } from '../src/core/directory.ts';
@@ -949,6 +950,52 @@ test('while the restaurant cooks dishes can only be added, and nothing after pic
   const asked = at(agreed(), { type: 'requestPayment', cardID: 'food', order: orderFor(food(picked))! }, 0);
   const paid = at(asked, approve(asked), 0, 'ben');
   assert.equal(food(at(paid, { type: 'tellDriver', cardID: 'food', note: 'x' }, 5, 'ben')).driverNote, undefined, 'only the person getting the food');
+});
+
+test('a ride booked for someone goes to them with the same driver, code and tracking', async () => {
+  const chat = new AIChat({ assistant: () => huddleAssistant, language: 'en', canAsk: () => true, answered: () => {}, doChatCommand: () => '' }, () => {});
+  chat.startRide('Ride for Priya', { pickup: 'Banjara Hills', dropoff: 'Airport', rider: 'Priya', region: 'IN' });
+  const now = () => { const found = chat.orderIn(chat.turns[0])!; assert.ok(found.card.kind === 'ride'); return { person: found.person, card: found.card }; };
+  const quote = rideQuoteFor(now().card)!;
+  assert.equal(quote.name, 'Uber Go', 'the first ride is already picked');
+  await now().person.perform({ type: 'bookRide', cardID: now().card.id, quote: { ...quote, low: 1 } });
+  assert.equal(now().card.bookedAt, undefined, 'only the price that was shown');
+  await now().person.perform({ type: 'bookRide', cardID: now().card.id, quote });
+  const { card } = now();
+  assert.match(card.code!, /^\d{4}$/);
+  const share = { type: 'shareRide', cardID: card.id, quote: card.approval!, bookedAt: card.bookedAt!, code: card.code! } as const;
+  const shared = send(agreed(), 'ana', share);
+  const copy = shared.cards[shared.cards.length - 1] as RideCard;
+  assert.deepEqual([copy.rider, copy.code, copy.bookedAt, copy.approval, copy.isCopy], ['Priya', card.code, card.bookedAt, card.approval, true]);
+  assert.match(JSON.stringify(shared.messages[shared.messages.length - 1].body), new RegExp(`Code ${card.code}`));
+  assert.equal(send(shared, 'ana', share).cards.length, shared.cards.length, 'sending it again adds no second card');
+  for (const wrong of [{ ...share, code: 'abcd' }, { ...share, quote: { ...share.quote, high: 1 } }]) assert.equal(send(agreed(), 'ana', wrong).cards.length, agreed().cards.length);
+  assert.deepEqual([0, 10, 60, 200].map((seconds) => rideAt(0, seconds * 1000).step), ['finding', 'coming', 'riding', 'done']);
+});
+
+test('food can go to anyone in any country, in local money, and be followed by them', async () => {
+  const chat = new AIChat({ assistant: () => huddleAssistant, language: 'en', canAsk: () => true, answered: () => {}, doChatCommand: () => '' }, () => {});
+  await chat.ask('order pizza for my mom in india');
+  const now = () => { const found = chat.orderIn(chat.turns[0])!; assert.ok(found?.card.kind === 'food', 'it opens right away'); return { ...found, card: found.card }; };
+  const { card: { id: cardID }, person } = now();
+  assert.deepEqual(now().card.to, { name: 'Mom', address: '', region: 'IN' });
+  await person.perform({ type: 'changeDish', cardID, dishID: 'margherita', by: 1 });
+  const inIndia = orderFor(now().card)!;
+  assert.deepEqual([inIndia.region, moneyIn(inIndia.totalCents, 'IN')], ['IN', '₹350']);
+  await person.perform({ type: 'approveOrder', cardID, order: inIndia });
+  assert.equal(now().card.approval, undefined, 'someone else needs an address');
+  await person.perform({ type: 'setDeliverTo', cardID, to: { name: 'Mom', address: '5 Rue Cler, Paris', region: 'FR' } });
+  await person.perform({ type: 'approveOrder', cardID, order: inIndia });
+  assert.equal(now().card.approval, undefined, 'another country is another price');
+  await person.perform({ type: 'approveOrder', cardID, order: orderFor(now().card)! });
+  const { card } = now();
+  assert.equal(moneyIn(card.approval!.totalCents, card.approval!.region), '€14.40');
+  const share = { type: 'shareFood', cardID, order: card.approval!, placedAt: card.placedAt!, to: card.to } as const;
+  const shared = send(agreed(), 'ana', share);
+  const copy = food(shared);
+  assert.deepEqual([copy.to, copy.placedAt, copy.approval], [card.to, card.placedAt, card.approval]);
+  for (const sender of ['ana', 'ben']) assert.deepEqual(food(applyEvent(shared, envelope(sender, { type: 'changeOrder', cardID }, card.placedAt))), copy, 'a copy cannot change');
+  assert.equal(regionIn('12 Main St, Austin'), undefined);
 });
 
 test('Alex pays when asked, once', () => {
