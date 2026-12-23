@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from '
 import { Pressable, ScrollView, View } from 'react-native';
 import { app } from '../appModel.ts';
 import { dayLabel, findMovie, findShow, timeLabel } from '../core/catalog.ts';
-import { cardFor, maxTopics, tidyTopics, topicIdeas, topicNameLength, type Story, type Topic } from '../core/news.ts';
+import { cardFor, cautionFor, maxTopics, tidyTopics, topicIdeas, topicNameLength, type Story, type Topic } from '../core/news.ts';
 import { makeID } from '../core/room.ts';
 import { Avatar, Button, Choice, Field, Metal, Page, PlainButton, PrivateBox, T, Title, styles } from '../ui/kit.tsx';
 import { t } from '../core/language.ts';
@@ -10,6 +10,7 @@ import { HuddleVideos } from './HuddleVideos.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { BusinessPosts, SponsoredCard } from './Ads.tsx';
 import { adsRefreshMs } from '../core/ads.ts';
+import { AppLink } from './HandOff.tsx';
 import { useRefresh } from './useRefresh.ts';
 import { Pager } from './Pager.tsx';
 import { color } from '../ui/theme.ts';
@@ -27,6 +28,7 @@ export function Status() {
   const [text, setText] = useState('');
   const [shown, setShown] = useState(app.statusStart ?? friends[0].name);
   const [isEditing, setEditing] = useState(false);
+  const [card, setCard] = useState(0);
 
   useEffect(() => { if (app.statusStart) app.set({ statusStart: undefined }); }, []);
 
@@ -51,11 +53,11 @@ export function Status() {
         <Button label="Post" disabled={!text.trim()} onPress={postText} />
       </View>
       {sponsored.length > 0 && <Pager pages={sponsored.map((ad) => ({ id: ad.ad.id, content: <SponsoredCard shown={ad} /> }))} />}
-      {isEditing ? <TopicEditor close={() => setEditing(false)} /> : (
-        <Swiper names={['Your activity', ...topics.map((topic) => topic.name)]} edit={() => setEditing(true)}>
+      {isEditing ? <TopicEditor close={() => { setEditing(false); setCard(0); }} /> : (
+        <Swiper names={['Your activity', ...topics.map((topic) => topic.name)]} edit={() => setEditing(true)} moved={setCard}>
           {[
             <Activity key={me} post={post} edit={setText} />,
-            ...topics.map((topic) => <News key={topic.id} topic={topic.name} post={post} />),
+            ...topics.map((topic, i) => <News key={topic.id} topic={topic.name} post={post} isNear={Math.abs(i + 1 - card) <= 1} />),
           ]}
         </Swiper>
       )}
@@ -116,7 +118,7 @@ function HuddleMark() {
 }
 
 /** Cards side by side: swipe, or tap a name to jump to it. */
-function Swiper({ names, edit, children }: { names: string[]; edit: () => void; children: ReactNode[] }) {
+function Swiper({ names, edit, moved: shows, children }: { names: string[]; edit: () => void; /** Tells which card is on screen. */ moved: (index: number) => void; children: ReactNode[] }) {
   const cards = useRef<ComponentRef<typeof ScrollView>>(null);
   const chips = useRef<ComponentRef<typeof ScrollView>>(null);
   const chipLeft = useRef<Record<number, number>>({});
@@ -127,6 +129,7 @@ function Swiper({ names, edit, children }: { names: string[]; edit: () => void; 
     const next = Math.min(names.length - 1, Math.max(0, Math.round(x / width)));
     if (next === index) return;
     setIndex(next);
+    shows(next);
     chips.current?.scrollTo({ x: Math.max(0, (chipLeft.current[next] ?? 0) - 40), animated: true });
   };
 
@@ -240,7 +243,29 @@ function Activity({ post, edit }: { post: (text: string) => void; edit: (text: s
   );
 }
 
-function News({ topic, post }: { topic: string; post: (text: string, source: string) => void }) {
+function News({ topic, post, isNear }: { topic: string; post: (text: string, source: string) => void; /** On screen or next to it. Others wait, so nobody pays for news that isn't read. */ isNear: boolean }) {
+  const isReal = !!app.aiServer;
+  useEffect(() => { if (isNear) void app.loadNews(topic); }, [topic, isNear, app.language]);
+  if (!isReal) return <SampleNews topic={topic} post={post} />;
+  const loaded = app.newsOn(topic);
+  const { news, problem } = loaded ?? {};
+  const caution = cautionFor(topic);
+  return (
+    <View style={[styles.box, { flex: 1, gap: 12, padding: 16 }]}>
+      <Title size={20}>{topic}</Title>
+      {news && <T size={13} tone={color.muted}>{[t('Summarized by AI at {time}. It can make mistakes, so check the source.', { time: timeLabel(news.at) }), caution && t(caution)].filter(Boolean).join(' ')}</T>}
+      <View aria-live="polite" style={{ gap: 10 }}>
+        {!news && !problem && <T tone={color.soft}>{t('Getting the latest news…')}</T>}
+        {problem && <T tone={color.soft}>{t(problem)}</T>}
+        {problem && <Button small label="Try again" finish="graphite" onPress={() => void app.loadNews(topic, true)} />}
+        {news && !news.stories.length && <T tone={color.soft}>{t('No recent news on this.')}</T>}
+      </View>
+      {news?.stories.map((story) => <Item key={story.url} story={story} post={post} />)}
+    </View>
+  );
+}
+
+function SampleNews({ topic, post }: { topic: string; post: (text: string, source: string) => void }) {
   const card = cardFor(topic);
   return (
     <View style={[styles.box, { flex: 1, gap: 12, padding: 16 }]}>
@@ -256,6 +281,7 @@ function News({ topic, post }: { topic: string; post: (text: string, source: str
           <T size={14} tone={color.soft} style={{ width: 54, textAlign: 'right', fontVariant: ['tabular-nums'] }}>{figure.change}</T>
         </View>
       ))}
+      <T size={13} tone={color.soft}>{t('In the phone app with Huddle’s server, AI searches the web and sums up real stories here, with links.')}</T>
       {card.stories.map((story) => <Item key={story.headline} story={story} post={post} />)}
     </View>
   );
@@ -263,13 +289,23 @@ function News({ topic, post }: { topic: string; post: (text: string, source: str
 
 function Item({ story, post }: { story: Story; post: (text: string, source: string) => void }) {
   const isPosted = app.posts.some((item) => item.text === story.headline && item.source === story.source);
+  const postIt = <Button small label={isPosted ? 'Posted' : 'Post'} hint={isPosted ? `Posted: ${story.headline}` : `Post to my status: ${story.headline}`} finish="graphite" disabled={isPosted} onPress={() => post(story.headline, story.source)} />;
   return (
-    <View style={[styles.row, { gap: 12, paddingTop: 10, borderTopWidth: 1, borderColor: color.line }]}>
-      <View style={{ flex: 1, gap: 2 }}>
-        <T bold>{story.headline}</T>
-        <T size={12} tone={color.muted}>{story.source}</T>
+    <View style={{ gap: 8, paddingTop: 10, borderTopWidth: 1, borderColor: color.line }}>
+      <View style={[styles.row, { gap: 12 }]}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <T bold>{story.headline}</T>
+          {story.summary && <T size={14} tone={color.soft}>{story.summary}</T>}
+          <T size={12} tone={color.muted}>{[story.source, story.date].filter(Boolean).join(' · ')}</T>
+        </View>
+        {!story.url && postIt}
       </View>
-      <Button small label={isPosted ? 'Posted' : 'Post'} hint={isPosted ? `Posted: ${story.headline}` : `Post to my status: ${story.headline}`} finish="graphite" disabled={isPosted} onPress={() => post(story.headline, story.source)} />
+      {story.url && (
+        <View style={[styles.row, { gap: 6 }]}>
+          <AppLink isQuiet label={t('Read the article')} url={story.url} />
+          {postIt}
+        </View>
+      )}
     </View>
   );
 }

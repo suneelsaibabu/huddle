@@ -21,6 +21,7 @@ import { deleteVideo, keepVideo, wasKept } from './adVideos.ts';
 import { stopTrackingIn } from './rideTracker.ts';
 import { roughLocation } from './roughLocation.ts';
 import { samplePlaces, type Place, type PlaceAsk } from './core/places.ts';
+import type { News } from './core/news.ts';
 import { AIServer, ServerProblem } from './core/aiServer.ts';
 import { claudeKeyStore, load, save, serverPassStore, serverURL } from './storage.ts';
 
@@ -532,6 +533,22 @@ class AppModel {
 
   /** Messages from friends leave the phone for Huddle's Claude only after the person turns this on. */
   get readsChats() { return this.ai.readsChats ?? (this.usesOwnAI || !this.aiServer); }
+
+  /** Real news for each Status topic, by topic and language. */
+  private news = new Map<string, { news?: News; problem?: string; loadedAt: number }>();
+  private newsKey(topic: string) { return `${topic.trim().toLowerCase()}|${this.language}`; }
+  newsOn(topic: string) { return this.news.get(this.newsKey(topic)); }
+  /** Gets a topic's news, at most every half hour. The server decides when it's written again. */
+  async loadNews(topic: string, isRetry = false) {
+    const key = this.newsKey(topic);
+    const had = this.news.get(key);
+    if (!this.aiServer || (had && !isRetry && Date.now() - had.loadedAt < 30 * 60_000)) return;
+    this.news.set(key, { news: had?.news, loadedAt: Date.now() });
+    this.changed();
+    const loaded = await this.aiServer.news(topic, this.language, countryOf(this.profile?.phone)?.id).then((news) => ({ news }), (error: Error) => ({ news: had?.news, problem: error.message }));
+    this.news.set(key, { ...loaded, loadedAt: Date.now() });
+    this.changed();
+  }
 
   private async findPlaces(ask: PlaceAsk, language: Language): Promise<Place[]> {
     if (!this.aiServer) return samplePlaces(ask);

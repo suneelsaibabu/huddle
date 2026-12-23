@@ -129,6 +129,60 @@ test('places come from Google with the server\'s key', () => {
   });
 });
 
+const article = (site, story) => ({ type: 'web_search_result', url: `https://${site}/${story}`, title: 't', encrypted_content: 'e', page_age: 'December 23, 2026' });
+const newsReply = (stories, results) => ({
+  stop_reason: 'tool_use', usage: { input_tokens: 20_000, output_tokens: 500, server_tool_use: { web_search_requests: 2 } },
+  content: [{ type: 'server_tool_use', id: 's', name: 'web_search', input: {} }, { type: 'web_search_tool_result', tool_use_id: 's', content: results }, { type: 'tool_use', id: 't', name: 'show_news', input: { stories } }],
+});
+const story = (url, headline = 'Clinics open on Sundays') => ({ headline, summary: 'More clinics will open on <b>Sundays</b>.', url });
+
+test('news is written once for everyone, and again after six hours', () => withAI({}, async ({ asked, phone, reply, time, restart }) => {
+  reply(newsReply([story('https://www.a.example/1')], [article('www.a.example', 1)]));
+  const [ana, ben] = [phone(), phone()];
+  const [first] = await Promise.all([ana.server.news('Health', 'te', 'IN'), ben.server.news(' health ', 'te', 'IN')]);
+  assert.deepEqual(first.stories, [{ headline: 'Clinics open on Sundays', summary: 'More clinics will open on Sundays.', source: 'a.example', url: 'https://www.a.example/1', date: 'December 23, 2026' }]);
+  assert.deepEqual([asked.length, ana.use.used], [1, 0], 'it is not one of the person\'s answers');
+  const { body } = asked[0];
+  assert.match(body.messages[0].content, /2026-12-23[\s\S]*<topic>Health<\/topic>[\s\S]*India[\s\S]*తెలుగు/i);
+  assert.deepEqual([body.metadata, body.tools[0].user_location.country], [undefined, 'IN']);
+  await restart();
+  await ben.server.news('Health', 'te', 'IN');
+  assert.equal(asked.length, 1);
+  await ben.server.news('Health', 'en', 'US');
+  time.now += 6 * 3_600_000;
+  await ana.server.news('Health', 'te', 'IN');
+  assert.equal(asked.length, 3);
+}));
+
+test('only stories with a link from the search are shown', () => withAI({}, async ({ phone, reply }) => {
+  reply(newsReply([story('https://made-up.example/1'), story('http://plain.example/1'), story('https://a.example/1'), story('https://a.example/2'), story('https://b.example/1')],
+    [article('a.example', 1), article('a.example', 2), article('b.example', 1), { ...article('x', 1), url: 'http://plain.example/1' }]));
+  assert.deepEqual((await phone().server.news('Politics', 'en')).stories.map(({ url }) => url), ['https://a.example/1', 'https://b.example/1']);
+}));
+
+test('news that fails waits before trying again, and older news stays', () => withAI({}, async ({ asked, phone, reply, time }) => {
+  const ana = phone();
+  reply({ stop_reason: 'end_turn' });
+  for (let i = 0; i < 3; i++) await assert.rejects(ana.server.news('Health', 'en'), /Couldn't get the news/);
+  assert.equal(asked.length, 1);
+  time.now += 11 * 60_000;
+  reply(newsReply([story('https://a.example/1')], [article('a.example', 1)]));
+  const good = await ana.server.news('Health', 'en');
+  time.now += 7 * 3_600_000;
+  reply({ status: 400 });
+  assert.deepEqual(await ana.server.news('Health', 'en'), good);
+}));
+
+test('news leaves half of the day\'s dollars for answers', () => withAI({ dailyDollars: 0.1 }, async ({ asked, phone, reply }) => {
+  const ana = phone();
+  reply(newsReply([], []));
+  // Each costs about $0.022, and one must fit at its highest price, $0.032, in $0.05.
+  for (const topic of ['a', 'b', 'c', 'd']) await ana.server.news(topic, 'en').catch((error) => assert.match(error.message, /busy/));
+  assert.equal(asked.length, 1);
+  reply({});
+  await ana.ask();
+}));
+
 test('strangers and nonsense are turned away', () => withAI({}, async ({ url, phone }) => {
   const post = (path, body, pass) => fetch(`${url()}/ai/${path}`, { method: 'POST', body, headers: pass ? { authorization: `Bearer ${pass}` } : {} }).then((response) => response.status);
   assert.equal(await post('ask', '{"question":"hi"}'), 401);

@@ -1,10 +1,13 @@
 // Huddle AI on the server: asks Claude and finds places with Huddle's own keys, which never reach a phone.
-// It keeps how many answers each phone used, never what was asked. One small file is enough for testing; use a database before launch.
+// It keeps how many answers each phone used and the shared news, never what was asked. One small file is enough for testing; use a database before launch.
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { answersLeft, plans, usageToday } from '../src/core/aiLimit.ts';
 import { askPrompt, askSchema, rules } from '../src/core/claudeTasks.ts';
+import { findCountry } from '../src/core/countries.ts';
+import { topicNameLength } from '../src/core/news.ts';
+import { maxSearches, newsRequest, storiesFrom } from './news.mjs';
 import { hasLanguage, isBuiltIn } from '../src/core/language.ts';
 
 /** Dollars for a million tokens in and out. */
@@ -16,8 +19,14 @@ const maxPromptTokens = 15_000;
 /** Google's price for one search with phone numbers and ratings. Check it before launch. */
 const placeSearchPrice = 0.035;
 const newPhonesPerAddress = 20;
+const webSearchPrice = 0.01;
+const newsLastsMs = 6 * 3_600_000;
+const retryNewsMs = 10 * 60_000;
+/** News nobody had asked for yet, for one phone in a day. */
+const newTopicsPerPhone = 30;
 
 const price = ({ input, output }, tokensIn, tokensOut) => (tokensIn * input + tokensOut * output) / 1e6;
+const mostForNews = maxSearches * webSearchPrice + price(haiku, 100_000, maxTokens);
 const hash = (token) => createHash('sha256').update(token).digest('hex');
 const dayOf = (time) => new Date(time).toISOString().slice(0, 10);
 const midnightAfter = (time) => Date.parse(`${dayOf(time)}T00:00:00Z`) + 86_400_000;
@@ -30,9 +39,12 @@ class Problem extends Error {
 /** `claude` is an Anthropic client. `dailyDollars` stops everything for the day once it's spent. */
 export function makeAI({ claude, placesKey, file, dailyDollars = 2, allowsTestPurchases = false, now = Date.now, fetch: get = fetch, log = console.error }) {
   if (!(dailyDollars >= 0)) throw new Error('The daily spending limit must be a number of dollars.');
-  let saved = { spent: { day: '', dollars: 0 }, phones: {} };
-  try { if (file) saved = JSON.parse(readFileSync(file, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  const saved = { spent: { day: '', dollars: 0 }, phones: {}, news: {} };
+  try { if (file) Object.assign(saved, JSON.parse(readFileSync(file, 'utf8'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
   let joined = { day: '', addresses: new Map() };
+  let asked = { day: '', phones: new Map() };
+  /** News being written now, so many people opening a topic at once still ask only once, and when a topic last failed. */
+  const [writing, failed] = [new Map(), new Map()];
 
   const keep = () => {
     if (!file) return;
@@ -61,27 +73,53 @@ export function makeAI({ claude, placesKey, file, dailyDollars = 2, allowsTestPu
     return { token, use: useOf(hash(token)) };
   };
 
-  /** Counts the answer and its highest price first, so many questions at once can't pass a limit. Then puts back what wasn't used. */
-  const paid = async (id, most, work) => {
-    const use = useOf(id);
-    if (answersLeft(use) < 1) throw new Problem(429, 'limit');
+  /** Counts the highest price first, so many requests at once can't pass the day's dollars. Then puts back what wasn't used. */
+  const billed = async (most, work) => {
     const day = dayOf(now());
     spend(0);
     if (saved.spent.dollars + most > dailyDollars) throw new Problem(503, 'budget');
     spend(most, day);
-    saved.phones[id] = { ...use, used: use.used + 1 };
-    keep();
     let cost = most;
     try {
       return await work((dollars) => { cost = dollars; });
-    } catch (error) {
-      const today = useOf(id);
-      if (today.resetsAt === use.resetsAt) saved.phones[id] = { ...today, used: Math.max(0, today.used - 1) };
-      throw error;
     } finally {
       spend(cost - most, day);
       keep();
     }
+  };
+
+  /** One of the person's answers for today. It's counted first too, and given back if it fails. */
+  const paid = async (id, most, work) => {
+    const use = useOf(id);
+    if (answersLeft(use) < 1) throw new Problem(429, 'limit');
+    return billed(most, async (costs) => {
+      saved.phones[id] = { ...use, used: use.used + 1 };
+      keep();
+      try {
+        return await work(costs);
+      } catch (error) {
+        const today = useOf(id);
+        if (today.resetsAt === use.resetsAt) saved.phones[id] = { ...today, used: Math.max(0, today.used - 1) };
+        throw error;
+      }
+    });
+  };
+
+  /** Asks Claude, and works out what it cost. */
+  const callClaude = async (model, request, costs) => {
+    let message;
+    try {
+      message = await claude.beta.messages.create({ model: model.id, max_tokens: maxTokens, ...request });
+    } catch (error) {
+      // An answer with a status means Claude did no work. After a lost connection it might have, so that stays counted as spent.
+      if (error.status) costs(0);
+      log(`Claude: ${error.status ?? error.name}`);
+      throw new Problem(502, 'claude');
+    }
+    const { input_tokens: fresh, cache_creation_input_tokens: written, cache_read_input_tokens: read, output_tokens: out, server_tool_use: tools } = message.usage ?? {};
+    const tokensIn = (fresh ?? 0) + (written ?? 0) + (read ?? 0);
+    costs(price(model, tokensIn, out ?? 0) * (model === haiku && tokensIn > 100_000 ? 5 : 1) + (tools?.web_search_requests ?? 0) * webSearchPrice);
+    return message;
   };
 
   const ask = (id, body) => {
@@ -92,23 +130,13 @@ export function makeAI({ claude, placesKey, file, dailyDollars = 2, allowsTestPu
     const use = useOf(id);
     const model = use.plus && use.used < plans.strong ? opus : haiku;
     return paid(id, price(model, maxPromptTokens, maxTokens), async (costs) => {
-      let message;
-      try {
-        message = await claude.beta.messages.create({
-          model: model.id, max_tokens: maxTokens, system: rules, metadata: { user_id: id },
-          output_config: { effort: 'low', format: { type: 'json_schema', schema: askSchema } },
-          messages: [{ role: 'user', content: askPrompt(question, history, language) }],
-          // Another model answers if Opus declines a harmless question. Haiku has no such option.
-          ...(model === opus && { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
-        });
-      } catch (error) {
-        // An answer with a status means Claude did no work. After a lost connection it might have, so that stays counted as spent.
-        if (error.status) costs(0);
-        log(`Claude: ${error.status ?? error.name}`);
-        throw new Problem(502, 'claude');
-      }
-      const { input_tokens: fresh = 0, cache_creation_input_tokens: written = 0, cache_read_input_tokens: read = 0, output_tokens: out = 0 } = message.usage ?? {};
-      costs(price(model, fresh + (written ?? 0) + (read ?? 0), out));
+      const message = await callClaude(model, {
+        system: rules, metadata: { user_id: id },
+        output_config: { effort: 'low', format: { type: 'json_schema', schema: askSchema } },
+        messages: [{ role: 'user', content: askPrompt(question, history, language) }],
+        // Another model answers if Opus declines a harmless question. Haiku has no such option.
+        ...(model === opus && { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
+      }, costs);
       try {
         if (message.stop_reason !== 'end_turn') throw new Error(message.stop_reason);
         return { output: JSON.parse(message.content.filter((block) => block.type === 'text').pop().text) };
@@ -154,6 +182,58 @@ export function makeAI({ claude, placesKey, file, dailyDollars = 2, allowsTestPu
     });
   };
 
+  /** The news on a Status topic. Everyone with the same topic, language and country shares it, so it isn't one of the person's answers. */
+  const news = async (id, body) => {
+    const topic = text(body.topic, topicNameLength).replace(/\s+/g, ' ');
+    if (!topic) throw new Problem(400, 'request');
+    const language = hasLanguage(body.language) ? body.language : 'en';
+    const country = findCountry(body.country)?.id ?? 'OTHER';
+    const key = [topic.toLowerCase(), language, country].join('|');
+    const kept = saved.news[key];
+    if (kept && now() - kept.at < newsLastsMs) return { card: kept };
+    const old = kept && now() - kept.at < 86_400_000 ? kept : undefined;
+    if (now() - (failed.get(key) ?? -Infinity) < retryNewsMs) { if (old) return { card: old }; throw new Problem(502, 'news'); }
+    if (!writing.has(key)) {
+      const day = dayOf(now());
+      if (asked.day !== day) asked = { day, phones: new Map() };
+      const count = asked.phones.get(id) ?? 0;
+      if (count >= newTopicsPerPhone) throw new Problem(429, 'topics');
+      asked.phones.set(id, count + 1);
+      writing.set(key, writeNews({ topic, language, country, now: now() }, key).finally(() => writing.delete(key)));
+    }
+    try {
+      return { card: await writing.get(key) };
+    } catch (error) {
+      if (old) return { card: old };
+      throw error;
+    }
+  };
+
+  const writeNews = async (about, key) => {
+    spend(0);
+    // Half of the day's dollars stay for answers.
+    if ((saved.spent.news ?? 0) + mostForNews > dailyDollars / 2) throw new Problem(503, 'budget');
+    return billed(mostForNews, async (costs) => {
+      const { spent } = saved;
+      let cost = mostForNews;
+      spent.news = (spent.news ?? 0) + cost;
+      try {
+        const message = await callClaude(haiku, { ...newsRequest(about), output_config: { effort: 'low' } }, (dollars) => { cost = dollars; costs(dollars); });
+        if (message.stop_reason !== 'tool_use') throw new Error(message.stop_reason);
+        const card = { at: about.now, stories: storiesFrom(message.content) };
+        for (const [name, { at }] of Object.entries(saved.news)) if (now() - at > 86_400_000) delete saved.news[name];
+        saved.news[key] = card;
+        return card;
+      } catch (error) {
+        failed.set(key, now());
+        if (!(error instanceof Problem)) log(`News stopped: ${error.message}`);
+        throw new Problem(502, 'news');
+      } finally {
+        spent.news += cost - mostForNews;
+      }
+    });
+  };
+
   /** A stand-in for Apple's and Google's receipts, so it's off unless this is a test server. */
   const buy = (id, purchase) => {
     if (!allowsTestPurchases) throw new Problem(403, 'purchases');
@@ -174,7 +254,7 @@ export function makeAI({ claude, placesKey, file, dailyDollars = 2, allowsTestPu
     try {
       if (method === 'POST' && path === 'accounts') return { status: 200, body: join(address) };
       if (!isKnown) throw new Problem(401, 'phone');
-      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST places': () => places(id, body), 'POST plan': () => buy(id, body.purchase) }[`${method} ${path}`];
+      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST places': () => places(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body.purchase) }[`${method} ${path}`];
       if (!work) throw new Problem(404, 'request');
       return { status: 200, body: { ...(await work()), use: useOf(id) } };
     } catch (error) {

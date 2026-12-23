@@ -2,6 +2,7 @@
 import type { AIUse, Period } from './aiLimit.ts';
 import { huddleAssistant, type Answer, type Assistant } from './assistant.ts';
 import { answerFrom, type AskOutput } from './claudeTasks.ts';
+import type { News } from './news.ts';
 import type { Place, PlaceAsk } from './places.ts';
 
 type Settings = {
@@ -18,6 +19,8 @@ const problems: Record<string, string> = {
   limit: "You've used today's AI answers",
   budget: 'Huddle AI is busy for today. Movies, rides, food and chats still work. Try again tomorrow.',
   purchases: "Plans aren't on sale yet.",
+  news: "Couldn't get the news. Try again in a few minutes.",
+  topics: "That's enough new topics for today. Try again tomorrow.",
   off: "Huddle AI isn't set up on the server yet.",
 };
 const offline = "Couldn't reach Huddle AI. Check your connection and try again.";
@@ -82,6 +85,8 @@ export class AIServer {
   async places(ask: PlaceAsk, at: { latitude: number; longitude: number } | undefined, language: string): Promise<Place[]> {
     return (await this.call('places', 'POST', { ...ask, at, language })).places;
   }
+
+  async news(topic: string, language: string, country?: string): Promise<News> { return (await this.call('news', 'POST', { topic, language, country })).card; }
 
   /** Simple requests are handled on the phone, for free. Only the rest goes to Claude. */
   readonly assistant: Assistant = {

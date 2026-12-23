@@ -1,7 +1,10 @@
-// Topics for the Status cards, and placeholder items for each. A real news source replaces `cardFor`.
+// Topics for the Status cards. Huddle's server fills them with real news that AI has summarized. Without a server they show samples.
 
 export type Topic = { id: string; name: string; isOn: boolean };
-export type Story = { headline: string; source: string };
+/** `url` is the article a real summary came from. */
+export type Story = { headline: string; source: string; summary?: string; url?: string; date?: string };
+/** Written at `at`. */
+export type News = { at: number; stories: Story[] };
 export type NewsCard = { note: string; figures?: { name: string; value: string; change: string }[]; stories: Story[] };
 
 export const maxTopics = 10;
@@ -23,9 +26,15 @@ export function tidyTopics(topics: Topic[]): Topic[] {
   }).slice(0, maxTopics);
 }
 
+export const isPolitics = (topic: string) => /politic|election|government|congress|senate|parliament/i.test(topic);
+
+/** What to keep in mind about real news on a topic. */
+export const cautionFor = (topic: string) => (isPolitics(topic) ? 'From outlets with different views.'
+  : /market|stock|crypto|money/i.test(topic) ? 'General news, not financial advice.' : /health|medic/i.test(topic) ? 'General news, not medical advice.' : undefined);
+
 export function cardFor(topic: string): NewsCard {
   const name = topic.toLowerCase();
-  if (/politic|election|government|congress|senate/.test(name)) {
+  if (isPolitics(topic)) {
     return { note: 'One story, seen from three sides: city transit budget', stories: [
       { headline: 'Transit plan would widen access, supporters say', source: viewpoints[0] },
       { headline: 'Council sets a vote on the transit budget', source: viewpoints[1] },
