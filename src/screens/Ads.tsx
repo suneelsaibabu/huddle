@@ -6,7 +6,8 @@ import { pickVideo } from '../adVideos.ts';
 import { adLengths, adTextLength, adTitleLength, followerPostDays, interests, type Ad, type AdLength, type Interest, type ShownAd, videoFactor } from '../core/ads.ts';
 import { pricesFor } from '../core/aiLimit.ts';
 import { businessPrice } from '../core/directory.ts';
-import { localeOf, t } from '../core/language.ts';
+import { languages, localeOf, t } from '../core/language.ts';
+import { countryOf, countryPrices } from '../core/aiLimit.ts';
 import { Avatar, Button, Choice, Field, Metal, PlainButton, RoundButton, T, Title, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { AdVideo } from './HuddleVideos.tsx';
@@ -70,8 +71,9 @@ export function SponsoredCard({ shown: { ad, because }, video }: { shown: ShownA
           <T size={13} tone={color.soft}>
             {ad.isMine ? t('This is your own ad, so you can see how it looks to others.')
               : because ? t('You like {interest}. Huddle works this out on your phone from your Status cards and posts, never from your chats.', { interest: t(because) })
-                : t('It’s shown to everyone. It isn’t based on your interests.')}
+                : t(ad.country || ad.language ? 'It isn’t based on your interests.' : 'It’s shown to everyone. It isn’t based on your interests.')}
           </T>
+          <T size={13} tone={color.soft}>{t('Who it’s for: {audience}', { audience: audienceText(ad) })}</T>
           {isReported && <T aria-live="polite" size={13} tone={color.soft}>{t('Thanks. In the finished app, our team checks every report.')}</T>}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {!ad.isMine && <Button small label="Hide this business" finish="graphite" onPress={() => app.chooseAds({ hidden: [...app.adChoices.hidden, ad.businessID] })} />}
@@ -109,15 +111,22 @@ export function AdChoicesBox() {
         </View>
       )}
       <T size={13} tone={color.muted}>{t('Your interests come from your Status cards and posts, and stay on this phone. Chats, health and politics are never used for ads.')}</T>
+      <T size={13} tone={color.muted}>{t('A business can also choose a country, from your phone number’s country code, and an app language. It never learns who saw its ad.')}</T>
       {adChoices.hidden.length > 0 && <Button small label="Show hidden businesses again" finish="graphite" onPress={() => app.chooseAds({ hidden: [] })} />}
     </View>
   );
 }
 
+const everywhere: string = 'Everywhere';
+const anyLanguage: string = 'Any language';
+const audienceText = ({ interest, country, language }: Ad) => [
+  t(interest), t(countryPrices.find((item) => item.id === country)?.name ?? everywhere), t(languages.find((item) => item.id === language)?.name ?? anyLanguage),
+].join(' · ');
+
 const audiences = [
   { id: 'followers', name: 'My followers', detail: 'Shows for 1 day on their Status.' },
   { id: 'people', name: 'Followers and new people', detail: 'Also shows to people who like your topic, marked “Sponsored”.' },
-  { id: 'video', name: 'Huddle video', detail: 'Your video plays for everyone in the Huddle spot on Status, marked “Sponsored”.' },
+  { id: 'video', name: 'Huddle video', detail: 'Your video plays in the Huddle spot on Status, marked “Sponsored”.' },
 ] as const;
 
 /** Where a business writes a post for its followers or a paid ad. Nothing is paid without a yes here. */
@@ -132,6 +141,9 @@ export function CreateAd() {
   const [isPosting, setPosting] = useState(false);
   const isPaid = audienceID !== 'followers';
   const isVideo = audienceID === 'video';
+  const mine = countryOf(app.profile?.phone);
+  const [country, setCountry] = useState(everywhere);
+  const [language, setLanguage] = useState(anyLanguage);
   const [length, setLength] = useState<AdLength>(adLengths[0]);
   const [isConfirming, setConfirming] = useState(false);
   const { name } = app.businessAccount!;
@@ -142,7 +154,8 @@ export function CreateAd() {
   const post = async () => {
     setPosting(true);
     try {
-      await app.postAd({ title: words.title, text: words.text, interest: interest ?? interests[0], isPaid, video: isVideo ? video : undefined, days: isPaid ? length.days : followerPostDays });
+      await app.postAd({ title: words.title, text: words.text, interest: interest ?? interests[0], isPaid, video: isVideo ? video : undefined,
+        country: isPaid ? countryPrices.find((item) => item.name === country)?.id : undefined, language: isPaid ? languages.find((item) => item.name === language)?.id : undefined, days: isPaid ? length.days : followerPostDays });
     } catch {
       setPosting(false);
       setProblem('Couldn’t save that video. Check the space on your phone and try again.');
@@ -193,8 +206,14 @@ export function CreateAd() {
       {problem && <T role="alert" size={13} tone={color.dangerText}>{t(problem)}</T>}
       {isPaid && (
         <>
-          <T bold size={13} tone={color.muted}>{t(isVideo ? 'What it’s about' : 'Show to people who like')}</T>
+          <T bold size={13} tone={color.muted}>{t('Show first to people who like')}</T>
           <Chips options={interests} chosen={interest} onChoose={change(setInterest)} />
+          <T bold size={13} tone={color.muted}>{t('Only in this country')}</T>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }}>
+            <Chips options={[everywhere, ...(mine ? [mine.name] : []), ...countryPrices.filter((item) => item !== mine).map((item) => item.name)]} chosen={country} onChoose={change(setCountry)} />
+          </ScrollView>
+          <T bold size={13} tone={color.muted}>{t('Only people who use this language')}</T>
+          <Chips options={[anyLanguage, ...languages.map((item) => item.name)]} chosen={language} onChoose={change(setLanguage)} />
           <T bold size={13} tone={color.muted}>{t('How long')}</T>
           <View role="radiogroup" style={styles.row}>
             {adLengths.map((item) => {
@@ -234,7 +253,7 @@ export function CreateAd() {
         </View>
       ) : (
         <>
-          {!canPost && <T size={13} tone={color.soft}>{t(isVideo ? 'Choose a video, add a title and pick what it’s about.' : isPaid ? 'Add a title and pick who it’s for.' : 'Add a title to go on.')}</T>}
+          {!canPost && <T size={13} tone={color.soft}>{t(isVideo ? 'Choose a video, add a title and pick who it’s for.' : isPaid ? 'Add a title and pick who it’s for.' : 'Add a title to go on.')}</T>}
           <Button label={isPaid ? 'Continue' : 'Post for free'} disabled={!canPost || isPosting} onPress={() => (isPaid ? setConfirming(true) : void post())} />
         </>
       )}

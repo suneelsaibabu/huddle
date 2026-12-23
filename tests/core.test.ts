@@ -11,11 +11,11 @@ import { deliveryAt, isFoodAsk, restaurantIn } from '../src/core/food.ts';
 import { isRideAsk, ridesFor, tripFrom, uberLink } from '../src/core/rides.ts';
 import { answersLeft, countryPrices, plans, priceLabels, pricesFor, usageToday } from '../src/core/aiLimit.ts';
 import { AirlineChat, airlineAskIn, isFlightAsk } from '../src/core/airline.ts';
-import { businessFor, businessPages, businessPlans, businessPrice } from '../src/core/directory.ts';
+import { businesses, businessFor, businessPages, businessPlans, businessPrice } from '../src/core/directory.ts';
 import { ShopChat, shops } from '../src/core/shops.ts';
 import { groupRequestIn, groupSearchIn, isSameGroupName, tidyGroupName } from '../src/core/groupName.ts';
 import { findGroups, isRoute, routeCodes, sameGroup, sampleGroups } from '../src/core/groups.ts';
-import { adsFor, endOf, sampleVideoAds, videoAdsFor, interestsIn, interestsOf, sampleAds, usualAdChoices, type Ad } from '../src/core/ads.ts';
+import { type Audience, adsFor, endOf, sampleVideoAds, videoAdsFor, interestsIn, interestsOf, sampleAds, usualAdChoices, type Ad } from '../src/core/ads.ts';
 import { languageRequestIn } from '../src/core/languageRequest.ts';
 import { translateApp } from '../src/core/claude.ts';
 import { moreLanguages } from '../src/core/moreLanguages.ts';
@@ -664,18 +664,36 @@ test('ads follow interests, and never health or politics', () => {
 });
 
 test('ads on Status respect follows, hiding, choices and time', () => {
-  const now = Date.now();
+  const now = 0; // the start of an hour in which the first ad of each group comes first
   const ids = (values: Partial<Parameters<typeof adsFor>[1]>, ads: Ad[] = sampleAds) =>
-    adsFor(ads, { likes: ['Travel'], follows: [], choices: usualAdChoices, now, ...values }).map(({ ad, because }) => [ad.businessID, because]);
-  assert.deepEqual(ids({}), [['airline', 'Travel'], ['hotel', 'Travel']]);
-  assert.deepEqual(ids({ follows: ['airline'] }), [['hotel', 'Travel']]);
-  assert.deepEqual(ids({ choices: { ...usualAdChoices, hidden: ['airline', 'hotel'] } }), [['restaurant', undefined]]);
-  assert.deepEqual(ids({ choices: { ...usualAdChoices, usesInterests: false } }), [['airline', undefined]]);
-  assert.deepEqual(ids({ likes: [] }).length, 1);
+    adsFor(ads, { likes: ['Travel'], country: 'US', language: 'en', follows: [], choices: usualAdChoices, now, ...values }).map(({ ad, because }) => [ad.businessID, because]);
+  assert.deepEqual(ids({}).slice(0, 4), [['airline', 'Travel'], ['hotel', 'Travel'], ['inn', 'Travel'], ['restaurant', undefined]], 'what they like first');
+  assert.equal(ids({}).length, sampleAds.length, 'then every other business');
+  assert.deepEqual(ids({ follows: ['airline'] })[0], ['hotel', 'Travel']);
+  assert.ok(!ids({ follows: ['airline'] }).some(([id]) => id === 'airline'));
+  assert.deepEqual(ids({ choices: { ...usualAdChoices, hidden: ['airline', 'hotel', 'inn'] } })[0], ['restaurant', undefined]);
+  assert.ok(ids({ choices: { ...usualAdChoices, usesInterests: false } }).every(([, because]) => !because));
   const mine: Ad = { ...sampleAds[0], id: 'x', businessID: 'mine', isMine: true, endsAt: endOf(1, now) };
   assert.equal(ids({}, [mine, ...sampleAds])[0][0], 'mine');
   assert.equal(ids({}, [{ ...mine, isPaid: false }, ...sampleAds])[0][0], 'airline');
   assert.equal(ids({ now: endOf(2, now) }, [mine, ...sampleAds])[0][0], 'airline');
+});
+
+test('paid ads go to the audience the business chose, and take turns each hour', () => {
+  const hour = 60 * 60_000;
+  const shown = (ads: Ad[], values: Partial<Audience> = {}) =>
+    adsFor(ads, { likes: ['Travel'], follows: [], country: 'IN', language: 'hi', choices: usualAdChoices, now: 0, ...values }).map(({ ad }) => ad.businessID);
+  const [air] = sampleAds;
+  assert.deepEqual(shown([{ ...air, country: 'IN' }]), ['airline']);
+  assert.deepEqual(shown([{ ...air, country: 'US' }]), []);
+  assert.deepEqual(shown([{ ...air, country: 'IN' }], { country: undefined }), [], 'an unknown country never counts as a match');
+  assert.deepEqual(shown([{ ...air, language: 'hi' }]), ['airline']);
+  assert.deepEqual(shown([{ ...air, language: 'te' }]), []);
+  assert.deepEqual(shown([{ ...air, country: 'US', isMine: true }]), ['airline'], 'the owner always sees their own');
+  const firsts = [0, 1, 2, 3].map((n) => shown(sampleAds, { now: n * hour })[0]);
+  assert.deepEqual(firsts, ['airline', 'hotel', 'inn', 'airline'], 'those who match share the first place');
+  assert.deepEqual(shown(sampleAds, { now: hour - 1 }), shown(sampleAds));
+  assert.deepEqual(shown(sampleAds, { now: hour }).sort(), sampleAds.map((ad) => ad.businessID).sort(), 'nobody is left out');
 });
 
 test('the added businesses answer about themselves', () => {
@@ -704,14 +722,15 @@ test('business cards come four to a page, and others come first every five minut
 });
 
 test('video ads show only in the Huddle spot, while they are paid for', () => {
-  const now = Date.now();
+  const now = 0;
   const mine: Ad = { ...sampleAds[0], id: 'v', businessID: 'mine', isMine: true, video: 'v.mp4', endsAt: endOf(1, now) };
   const all = [...sampleVideoAds, mine];
-  const ids = (at = now, choices = usualAdChoices) => videoAdsFor([...all, ...sampleAds], { likes: ['Technology'], choices, now: at }).map(({ ad }) => ad.id);
+  const ids = (at = now, choices = usualAdChoices) => videoAdsFor([...all, ...sampleAds], { likes: ['Technology'], country: 'US', language: 'en', choices, now: at }).map(({ ad }) => ad.id);
   assert.deepEqual(ids(), ['v', 'video-store', 'video-airline', 'video-restaurant'], 'own first, then what the person likes, and no ads without a video');
   assert.ok(!ids(endOf(2, now)).includes('v'), 'it stops when the paid time ends');
   assert.ok(!ids(now, { ...usualAdChoices, hidden: ['store'] }).includes('video-store'));
-  assert.deepEqual(adsFor(all, { likes: ['Travel'], follows: [], choices: usualAdChoices, now }), []);
+  assert.deepEqual(adsFor(all, { likes: ['Travel'], country: 'US', language: 'en', follows: [], choices: usualAdChoices, now }), []);
+  for (const ad of sampleAds) assert.ok(businesses.find((info) => info.id === ad.businessID)?.quickAsks.includes(ad.ask!), `${ad.name} can answer its ad`);
 });
 
 test('private results stay private until Share', async () => {

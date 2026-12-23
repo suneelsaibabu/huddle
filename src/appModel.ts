@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import { AIChat } from './core/aiChat.ts';
 import { huddleAssistant } from './core/assistant.ts';
-import { answersLeft, plans, usageToday, type AIUse, type Period } from './core/aiLimit.ts';
+import { countryOf, answersLeft, plans, usageToday, type AIUse, type Period } from './core/aiLimit.ts';
 import { businessChats, businessFor, type AnyBusinessChat, type BusinessAccount } from './core/directory.ts';
-import { adsFor, endOf, interestsOf, isRunning, sampleAds, sampleVideoAds, usualAdChoices, videoAdsFor, type Ad, type AdChoices } from './core/ads.ts';
+import { adsFor, endOf, interestsOf, isRunning, sampleAds, sampleVideoAds, usualAdChoices, videoAdsFor, type Ad, type AdChoices, type Audience } from './core/ads.ts';
 import { groupRequestIn, groupSearchIn, tidyGroupName } from './core/groupName.ts';
 import { sampleGroups, type Group, type GroupTrip } from './core/groups.ts';
 import { claudeAssistant, translateApp } from './core/claude.ts';
@@ -440,13 +440,14 @@ class AppModel {
 
   /** Never uses chats. */
   get likes() { return interestsOf([...this.topics.filter((topic) => topic.isOn).map((topic) => topic.name), ...this.posts.map((item) => item.text)], this.adChoices); }
-  get sponsored() { return adsFor([...this.runningAds, ...sampleAds], { likes: this.likes, follows: this.follows, choices: this.adChoices, now: Date.now() }); }
-  get videoAds() { return videoAdsFor([...this.runningAds, ...sampleVideoAds], { likes: this.likes, choices: this.adChoices, now: Date.now() }); }
+  private get adAudience(): Audience { return { likes: this.likes, country: countryOf(this.profile?.phone)?.id, language: this.language, choices: this.adChoices, now: Date.now() }; }
+  get sponsored() { return adsFor([...this.runningAds, ...sampleAds], { ...this.adAudience, follows: this.follows }); }
+  get videoAds() { return videoAdsFor([...this.runningAds, ...sampleVideoAds], this.adAudience); }
   get runningAds() { return this.myAds.filter((ad) => isRunning(ad, Date.now())); }
   adsBy(businessID: string) { return sampleAds.filter((ad) => ad.businessID === businessID); }
 
   /** A free post for followers, or a paid ad after the person's yes. A real ad needs a payment, a check and a server to reach others. */
-  async postAd({ days, ...ad }: Pick<Ad, 'title' | 'text' | 'interest' | 'isPaid' | 'video'> & { days: number }) {
+  async postAd({ days, ...ad }: Pick<Ad, 'title' | 'text' | 'interest' | 'isPaid' | 'video' | 'country' | 'language'> & { days: number }) {
     if (!this.businessAccount) return;
     const id = makeID();
     const video = ad.video && await keepVideo(ad.video, id);

@@ -24,7 +24,8 @@ export const countryPrices = [
 export type CountryPrices = (typeof countryPrices)[number];
 
 /** A phone number starts with its country code and a space. Countries not listed use US prices. */
-export const pricesFor = (phone = '') => countryPrices.find((item) => item.phone === phone.split(' ')[0]) ?? countryPrices[0];
+export const pricesFor = (phone = '') => countryOf(phone) ?? countryPrices[0];
+export const countryOf = (phone = '') => countryPrices.find((item) => item.phone === phone.split(' ')[0]);
 
 /** A year costs ten months, so two are free. */
 export function priceLabels({ currency, month, topUp }: CountryPrices, locale: string) {

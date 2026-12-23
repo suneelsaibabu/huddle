@@ -1,4 +1,5 @@
 // Business posts and paid ads on Status. Ads are picked on the phone, from Status cards and posts and never from chats.
+import type { Language } from './language.ts';
 import { matcher, tokensOf } from './understand.ts';
 
 /** Health, politics, religion and money troubles are left out on purpose: ads must never be picked by them. */
@@ -6,7 +7,7 @@ export const interests = ['Travel', 'Food', 'Shopping', 'Technology', 'Movies', 
 export type Interest = (typeof interests)[number];
 
 /** Ads by a business on this phone have `isMine`. A post for followers is free and has no `isPaid`. */
-export type Ad = { id: string; businessID: string; name: string; title: string; text: string; interest: Interest; isPaid: boolean; endsAt: number; /** What tapping the ad asks the business. */ ask?: string; isMine?: boolean; /** A paid video for the Huddle spot on Status. It never shows among the other ads. */ video?: string };
+export type Ad = { id: string; businessID: string; name: string; title: string; text: string; interest: Interest; isPaid: boolean; endsAt: number; /** What tapping the ad asks the business. */ ask?: string; isMine?: boolean; /** A paid video for the Huddle spot on Status. It never shows among the other ads. */ video?: string; /** Only people with this country's phone code see it. */ country?: string; /** Only people who use Huddle in this language see it. */ language?: Language };
 export type AdChoices = { usesInterests: boolean; added: Interest[]; removed: Interest[]; hidden: string[] };
 export const usualAdChoices: AdChoices = { usesInterests: true, added: [], removed: [], hidden: [] };
 
@@ -29,6 +30,10 @@ export const sampleAds: Ad[] = [
   sample('restaurant', 'Thistle & Tamarind', 'Food', 'Dinner with friends', 'Tables for up to 8, every day.', 'Table for 4 on Friday'),
   sample('store', 'Pebblewick Store', 'Technology', 'Earbuds with a 24-hour battery', 'Everyday things, delivered to your door.', 'What do you sell?'),
   sample('hotel', 'Quillbrook Hotel', 'Travel', 'A weekend in Austin', 'Rooms in the center of the city.', 'Rooms for Friday'),
+  sample('cafe', 'Marigold Café', 'Food', 'Pancakes, any time', 'Breakfast and coffee, all day', 'What’s on the menu?'),
+  sample('inn', 'Larkspur Inn', 'Travel', 'Wake up by the water', 'Quiet rooms by the lake', 'Rooms for Friday'),
+  sample('electronics', 'Copperline Electronics', 'Technology', 'Low battery?', 'Chargers, speakers and laptop stands', 'What do you sell?'),
+  sample('books', 'Inkwell Books', 'Shopping', 'Your next good read', 'Books and gifts, delivered', 'What do you sell?'),
 ];
 
 const sampleVideo = (businessID: string, title: string, text: string): Ad => {
@@ -65,23 +70,33 @@ export function interestsOf(texts: string[], { added, removed }: AdChoices): Int
 export const isRunning = (ad: Ad, now: number) => ad.endsAt > now;
 
 export type ShownAd = { ad: Ad; /** The interest it matches, unless it's shown to everyone or it's the person's own. */ because?: Interest };
-export const maxAds = 2;
 
-/**
- * Paid ads for the main Status page. Businesses the person follows are left out, because their posts already show in the row on top.
- * Ads that match an interest come alone. With no match, or with interests off, one ad for everyone shows.
- */
-export function adsFor(ads: Ad[], { likes, follows, choices, now }: { likes: Interest[]; follows: string[]; choices: AdChoices; now: number }): ShownAd[] {
-  const open = ads.filter((ad) => ad.isPaid && !ad.video && isRunning(ad, now) && !choices.hidden.includes(ad.businessID));
-  const mine = open.filter((ad) => ad.isMine).slice(0, 1).map((ad) => ({ ad }));
-  const others = open.filter((ad) => !ad.isMine && !follows.includes(ad.businessID));
-  const matched = choices.usesInterests ? others.filter((ad) => likes.includes(ad.interest)).map((ad) => ({ ad, because: ad.interest })) : [];
-  return [...mine, ...(matched.length ? matched : others.slice(0, 1).map((ad) => ({ ad })))].slice(0, maxAds);
+/** What the phone knows about the person seeing the ads. None of it is sent to the business. */
+export type Audience = { likes: Interest[]; country?: string; language: Language; choices: AdChoices; now: number };
+export const adsRefreshMs = 60 * 60_000;
+/** Every hour another ad comes first, so businesses with the same audience share the best place. */
+function takeTurns<Item>(items: Item[], now: number): Item[] {
+  const start = items.length ? Math.floor(now / adsRefreshMs) % items.length : 0;
+  return [...items.slice(start), ...items.slice(0, start)];
+}
+const isFor = (ad: Ad, { country, language }: Audience) => (!ad.country || ad.country === country) && (!ad.language || ad.language === language);
+
+/** The person's own first, then ads for what they like, then the rest. Ads for another country or language, and hidden businesses, never show. */
+function ranked(ads: Ad[], audience: Audience): ShownAd[] {
+  const { likes, choices, now } = audience;
+  const open = ads.filter((ad) => ad.isPaid && isRunning(ad, now));
+  const others = open.filter((ad) => !ad.isMine && isFor(ad, audience) && !choices.hidden.includes(ad.businessID));
+  const isLiked = (ad: Ad) => choices.usesInterests && likes.includes(ad.interest);
+  return [
+    ...open.filter((ad) => ad.isMine).map((ad) => ({ ad })),
+    ...takeTurns(others.filter(isLiked), now).map((ad) => ({ ad, because: ad.interest })),
+    ...takeTurns(others.filter((ad) => !isLiked(ad)), now).map((ad) => ({ ad })),
+  ];
 }
 
-/** The videos in the Huddle spot: the person's own first, then what they like. Hidden businesses stay hidden. */
-export function videoAdsFor(ads: Ad[], { likes, choices, now }: { likes: Interest[]; choices: AdChoices; now: number }): ShownAd[] {
-  const rank = (ad: Ad) => (ad.isMine ? 0 : choices.usesInterests && likes.includes(ad.interest) ? 1 : 2);
-  return ads.filter((ad) => ad.isPaid && ad.video && isRunning(ad, now) && !choices.hidden.includes(ad.businessID))
-    .sort((a, b) => rank(a) - rank(b)).map((ad) => ({ ad, because: rank(ad) === 1 ? ad.interest : undefined }));
-}
+/** Paid ads for the main Status page. Businesses the person follows are left out, because their posts already show in the row on top. */
+export const adsFor = (ads: Ad[], { follows, ...audience }: Audience & { follows: string[] }) =>
+  ranked(ads.filter((ad) => !ad.video && (ad.isMine || !follows.includes(ad.businessID))), audience);
+
+/** The videos in the Huddle spot. */
+export const videoAdsFor = (ads: Ad[], audience: Audience) => ranked(ads.filter((ad) => ad.video), audience);

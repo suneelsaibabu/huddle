@@ -9,6 +9,9 @@ import { t } from '../core/language.ts';
 import { HuddleVideos } from './HuddleVideos.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { BusinessPosts, SponsoredCard } from './Ads.tsx';
+import { adsRefreshMs } from '../core/ads.ts';
+import { useRefresh } from './useRefresh.ts';
+import { Pager } from './Pager.tsx';
 import { color } from '../ui/theme.ts';
 
 const friends = [
@@ -36,7 +39,8 @@ export function Status() {
     post(text.trim());
     setText('');
   };
-  const [first, second] = app.sponsored;
+  useRefresh(adsRefreshMs);
+  const { sponsored } = app;
   const topics = app.topics.filter((topic) => topic.isOn);
 
   return (
@@ -46,7 +50,7 @@ export function Status() {
         <Field label="Post an update" placeholder="What's happening?" value={text} onChangeText={setText} maxLength={140} onSubmitEditing={postText} style={{ flex: 1, minWidth: 0 }} />
         <Button label="Post" disabled={!text.trim()} onPress={postText} />
       </View>
-      {first && <SponsoredCard key={first.ad.id} shown={first} />}
+      {sponsored.length > 0 && <Pager pages={sponsored.map((ad) => ({ id: ad.ad.id, content: <SponsoredCard shown={ad} /> }))} />}
       {isEditing ? <TopicEditor close={() => setEditing(false)} /> : (
         <Swiper names={['Your activity', ...topics.map((topic) => topic.name)]} edit={() => setEditing(true)}>
           {[
@@ -55,7 +59,6 @@ export function Status() {
           ]}
         </Swiper>
       )}
-      {second && <SponsoredCard key={second.ad.id} shown={second} />}
       <View style={[styles.box, { padding: 14, gap: 10 }]}>
         <T bold size={16}>{app.businessAccount ? app.businessAccount.name : t('Have a business?')}</T>
         <T size={13} tone={color.muted}>{t('Post to your followers for free, or pay to reach people who like what you offer.')}</T>

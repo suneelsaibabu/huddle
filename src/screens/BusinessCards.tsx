@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { app } from '../appModel.ts';
 import { businessPages, cardsRefreshMs, type AnyBusinessChat } from '../core/directory.ts';
@@ -6,14 +5,11 @@ import { t } from '../core/language.ts';
 import { Avatar, T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { Pager } from './Pager.tsx';
+import { useRefresh } from './useRefresh.ts';
 
 /** Businesses to discover, four to a page. Swipe for more. Every five minutes other ones come first. */
 export function BusinessCards() {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setTimeout(() => setNow(Date.now()), cardsRefreshMs - (now % cardsRefreshMs) + 50);
-    return () => clearTimeout(timer);
-  }, [now]);
+  const now = useRefresh(cardsRefreshMs);
   return (
     <View style={{ paddingVertical: 12, gap: 10 }}>
       <Pager pages={businessPages(app.businesses, now).map((page, i) => ({
