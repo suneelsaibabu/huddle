@@ -6,6 +6,7 @@ import type { CommonBody } from './business.ts';
 import type { AnyBusinessChat } from './directory.ts';
 import { localeOf, translate, type Language, type Values } from './language.ts';
 import type { ShopBody } from './shops.ts';
+import { listingText } from './listing.ts';
 
 const mostRead = 6;
 const dayOf = (at: number, language: Language) => new Date(at).toLocaleDateString(localeOf(language), { weekday: 'long', month: 'long', day: 'numeric' });
@@ -49,6 +50,7 @@ export function spokenAnswer(answer: AIAnswer, language: Language): string {
     case 'movies': return list(answer.result.movies.map((movie) => movie.title));
     case 'places': return list((answer.places ?? []).map((place) => place.name));
     case 'events': return list((answer.events ?? []).map((event) => event.name));
+    case 'listings': return listingText(answer.reply, language);
     default: return translate(language, 'It’s on your screen. Fill in the rest there.');
   }
 }

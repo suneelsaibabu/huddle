@@ -14,7 +14,7 @@ import { moneyIn, regionIn } from '../src/core/countries.ts';
 import { isRideAsk, rideAt, ridesFor, tripFrom, uberLink } from '../src/core/rides.ts';
 import { answersLeft, count, countryPrices, countsFor, freePlan, placesLeft, plusPlans, priceLabels, topUpAnswers, type AIUse, pricesFor, usageToday } from '../src/core/aiLimit.ts';
 import { AirlineChat, airlineAskIn, isFlightAsk } from '../src/core/airline.ts';
-import { businesses, businessFor, businessPages, businessPlans, businessPrice } from '../src/core/directory.ts';
+import { businesses, businessFor, businessPages, businessPlans, planOf, planPrice } from '../src/core/directory.ts';
 import { ShopChat, shops } from '../src/core/shops.ts';
 import { groupRequestIn, groupSearchIn, isSameGroupName, tidyGroupName } from '../src/core/groupName.ts';
 import { findGroups, isRoute, routeCodes, sameGroup, sampleGroups } from '../src/core/groups.ts';
@@ -543,15 +543,18 @@ test('food is ordered before arriving, changed until the yes, and picked up by n
   assert.deepEqual([chat.orders[0].item.price, chat.orders[0].pickup!.placeID, chat.orders[0].pickup!.pay], [21, 'airport', 'window']);
 });
 
-test('AI finds the right business, and only the small business plan is free', () => {
+test('AI finds the right business, and businesses pay for data and people, not answers', () => {
   for (const [text, id] of [['flights to Dallas', 'airline'], ['find me a hotel', 'hotel'], ['message Pebblewick', 'store'], ['book a table for 2', 'restaurant'], ['drive-through near me', 'drive'], ['order at the drive through', 'drive'], ['get an Uber to the hotel', undefined], ['order dinner', undefined], ['find a movie', undefined], ['mute Alex', undefined]] as const) {
     assert.equal(businessFor(text), id, text);
   }
-  assert.deepEqual(businessPlans.filter((plan) => !plan.isDaily).map((plan) => businessPrice(plan, 'month')), ['$20', '$50', '$150']);
-  assert.deepEqual(businessPlans.filter((plan) => plan.isDaily).map((plan) => [plan.id, plan.answers]), [['free', 10]]);
-  const starter = businessPlans.find((plan) => plan.id === 'starter')!;
-  assert.equal(businessPrice(starter, 'year'), '$200');
-  assert.equal(businessPrice(starter, 'month', pricesFor('+91 98')), '₹396');
+  // Businesses pay for listing data, locations and people, never for AI answers.
+  assert.deepEqual(businessPlans.map((plan) => planPrice(plan, 'month')), ['$0', '$30', '$100', '$499']);
+  assert.ok(businessPlans.every((plan) => !('answers' in plan)));
+  assert.deepEqual(businessPlans.map((plan) => [plan.id, plan.locations, plan.sync]), [['free', 1, 'upload'], ['local', 5, 'daily'], ['chain', 50, 'hourly'], ['brand', 250, 'live']]);
+  const local = planOf('local');
+  assert.equal(planPrice(local, 'year'), '$300');
+  assert.equal(planPrice(local, 'month', 0, pricesFor('+91 98')), '₹594');
+  assert.equal(planOf('starter').id, 'local', 'an old plan maps to the closest new one');
 });
 
 test('AI understands requests to change the language', () => {

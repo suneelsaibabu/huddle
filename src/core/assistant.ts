@@ -6,9 +6,12 @@ import { isFoodAsk, restaurantIn, type DeliverTo } from './food.ts';
 import { eventAskIn, type EventAsk, type LiveEvent } from './events.ts';
 import { placeAskIn, type Place, type PlaceAsk } from './places.ts';
 import { isRideAsk, tripFrom, type Trip } from './rides.ts';
+import type { ListingReply } from './listing.ts';
 
 export type ChatLine = { isMe: boolean; /** An earlier answer from AI, not a friend's message. */ isAI?: boolean; text: string };
-export type Answer = { kind: 'movies'; result: MovieSearchResult } | { kind: 'ride'; trip: Trip } | { kind: 'food'; restaurantID?: string; to?: DeliverTo } | { kind: 'places'; ask: PlaceAsk; /** Filled in once found. */ places?: Place[]; /** The month's place searches are used up. */ isOver?: boolean } | { kind: 'events'; ask: EventAsk; /** Filled in once found. */ events?: LiveEvent[] } | { kind: 'command'; command: ChatCommand } | { kind: 'text'; text: string };
+export type Answer = { kind: 'movies'; result: MovieSearchResult } | { kind: 'ride'; trip: Trip } | { kind: 'food'; restaurantID?: string; to?: DeliverTo } | { kind: 'places'; ask: PlaceAsk; /** Filled in once found. */ places?: Place[]; /** The month's place searches are used up. */ isOver?: boolean } | { kind: 'events'; ask: EventAsk; /** Filled in once found. */ events?: LiveEvent[] } | { kind: 'command'; command: ChatCommand } | { kind: 'text'; text: string }
+  /** Answered from businesses' own listed data on the phone, with no AI. */
+  | { kind: 'listings'; reply: ListingReply };
 
 /** An assistant can only suggest and search. It has no way to send, share, book or pay. */
 export interface Assistant {
@@ -46,11 +49,17 @@ export const huddleAssistant: Assistant = {
   },
 };
 
-export type Finders = { /** Nothing if the month's searches are used up. */ places(ask: PlaceAsk, language: Language): Promise<Place[] | undefined>; events(ask: EventAsk): Promise<LiveEvent[]> };
+export type Finders = {
+  /** Nothing if the month's searches are used up. */ places(ask: PlaceAsk, language: Language): Promise<Place[] | undefined>; events(ask: EventAsk): Promise<LiveEvent[]>;
+  /** An answer from what businesses listed, if the question is about them. */ listings?(question: string, language: Language): Promise<ListingReply | undefined>;
+};
 
 /** Looks places and events up once an assistant has understood that the person wants some. */
 export const withFinders = (assistant: Assistant, find: Finders): Assistant => ({
   async ask(question, history, language) {
+    // Businesses' own data answers first, so "who has a deal on burgers near me" never needs Claude.
+    const reply = await find.listings?.(question, language);
+    if (reply) return { kind: 'listings', reply };
     const answer = await assistant.ask(question, history, language);
     if (answer.kind === 'places' && !answer.places) {
       const places = await find.places(answer.ask, language);

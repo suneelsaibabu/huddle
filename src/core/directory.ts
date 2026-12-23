@@ -5,6 +5,7 @@ import { countryPrices, type CountryPrices, type Period } from './aiLimit.ts';
 import type { BusinessInfo, BusinessKind, ChatOptions, Desk } from './business.ts';
 import { ShopChat, shops } from './shops.ts';
 import { LiveShopChat } from './shopsLive.ts';
+import type { Listing, SyncMode } from './listing.ts';
 import { fold, matcher, tokensOf } from './understand.ts';
 
 export const businesses: BusinessInfo[] = [airline, ...shops];
@@ -41,16 +42,36 @@ export function businessFor(text: string): string | undefined {
   return isFlightAsk(text) ? 'airline' : asksFor.find(([, test]) => tokens.some(test))?.[0];
 }
 
-// Huddle for Business: a small free plan and paid ones. Sample plans and amounts: set real ones before charging anyone.
+// Huddle for Business. Businesses never pay for AI answers: each customer's own Huddle AI asks, on the customer's plan.
+// A business pays to keep its data listed and current, for its locations, and for the people who answer chats and calls.
+// Every plan is found the same way in nearby and AI search. Sample plans and amounts: set real ones before charging anyone.
 
 export const businessPlans = [
-  { id: 'free', name: 'Free', answers: 10, factor: 0, isDaily: true },
-  { id: 'starter', name: 'Starter', answers: 500, factor: 4, isDaily: false },
-  { id: 'growth', name: 'Growth', answers: 3000, factor: 10, isDaily: false },
-  { id: 'pro', name: 'Pro', answers: 15000, factor: 30, isDaily: false },
-] as const;
+  { id: 'free', name: 'Free', factor: 0, locations: 1, sync: 'upload', seats: 1, callMinutes: 100 },
+  { id: 'local', name: 'Local', factor: 6, locations: 5, sync: 'daily', seats: 3, callMinutes: 1000 },
+  { id: 'chain', name: 'Chain', factor: 20, locations: 50, sync: 'hourly', seats: 10, callMinutes: 5000 },
+  { id: 'brand', name: 'Brand', factor: 100, locations: 250, sync: 'live', seats: 50, callMinutes: 25000, extraLocationFactor: 0.2 },
+] as const satisfies readonly { id: string; name: string; factor: number; locations: number; sync: SyncMode; seats: number; callMinutes: number; extraLocationFactor?: number }[];
 export type BusinessPlan = (typeof businessPlans)[number];
-export type BusinessAccount = { name: string; kind: BusinessKind; plan: BusinessPlan['id']; period: Period; data?: BusinessData };
+export type BusinessAccount = { name: string; kind: BusinessKind; plan: BusinessPlan['id']; period: Period; data?: BusinessData; listing?: Listing };
+
+/** Plans saved before they were built on data map to the one that's now closest. */
+const renamed: Record<string, BusinessPlan['id']> = { starter: 'local', growth: 'chain', pro: 'brand' };
+export const planOf = (id: string): BusinessPlan => businessPlans.find((plan) => plan.id === (renamed[id] ?? id)) ?? businessPlans[0];
+/** Only the Brand plan can list more locations than it includes, each for a small amount more. */
+export const extraLocationFactor = (plan: BusinessPlan) => ('extraLocationFactor' in plan ? plan.extraLocationFactor : undefined);
+/** Whether a plan can list this many locations. */
+export const fitsPlan = (plan: BusinessPlan, locations: number) => locations <= plan.locations || extraLocationFactor(plan) !== undefined;
+/** The cheapest plan that lists this many locations. */
+export const planFor = (locations: number): BusinessPlan => businessPlans.find((plan) => locations <= plan.locations) ?? businessPlans[businessPlans.length - 1];
+
+/** What a plan costs a month or year in a country, with every location past what it includes. */
+export function planPrice(plan: BusinessPlan, period: Period, locations = 0, country: CountryPrices = countryPrices[0], locale = 'en-US'): string {
+  const extra = extraLocationFactor(plan);
+  const more = extra === undefined ? 0 : Math.max(0, locations - plan.locations) * Math.round(country.month * extra);
+  const amount = (Math.round(country.month * plan.factor) + more) * (period === 'year' ? 10 : 1);
+  return new Intl.NumberFormat(locale, { style: 'currency', currency: country.currency, maximumFractionDigits: 0 }).format(amount);
+}
 
 // What a business connects, and what its AI may do with it. Private records always need the customer check, and paying always needs the customer's yes.
 

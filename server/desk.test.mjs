@@ -75,7 +75,7 @@ test('the airline answers from its own system, privately, and changes only what 
   assert.ok(!/5550147|Customer \d/.test(sent(asked)), 'Claude gets neither the phone number nor anyone else’s records');
   assert.ok(asked.at(-1).messages.at(-1).content[0].content.length < 1500, 'and only the few records it needs');
   assert.equal(asked[0].model, 'claude-haiku-5-5');
-  assert.equal(ana.counted().used, 0, 'the business pays, not the person');
+  assert.equal(ana.counted().used, 1, 'the customer’s own Huddle AI asked, so it counts once for them, and never for the business');
 
   const booking = chat.bookings.find((item) => item.flight.to === 'Denver');
   await ask('change my Denver flight', use('find_flights', { to: 'Dallas', date: '2026-12-29', booking: booking.code }), 'Pick a new one.');
@@ -142,6 +142,21 @@ test('a hotel and a restaurant show what is free, and allergies go to a person',
   assert.ok(restaurant.last().items.every((item) => new Date(item.at).getDate() === 28 && item.price === 0));
   await restaurant.ask('nut allergy', use('offer_person'), 'A person can answer that.');
   assert.equal(restaurant.last().kind, 'contact');
+}));
+
+test('a business never pays for answers: each question counts as one of the customer’s own Huddle AI answers', () => withDesk(async ({ customer }) => {
+  const ana = customer('+1 5125550147');
+  const hotel = ana.open('hotel');
+  await hotel.ask('rooms Friday for 2', use('find_rooms', { date: '2026-12-25', people: 2 }), 'Pick a room.');
+  assert.equal(ana.counted().used, 1);
+  // Asking for private records first needs the customer to confirm who they are. Nothing was answered yet, so nothing is counted.
+  await hotel.ask('my bookings', use('my_orders'));
+  assert.equal(ana.counted().used, 1);
+  // Once their answers run out, the chat offers a person instead, and nothing reaches Claude.
+  for (let i = 1; i < 10; i++) await hotel.ask('is breakfast included?', 'Yes.');
+  assert.equal(ana.counted().used, 10);
+  await hotel.ask('is parking free?');
+  assert.equal(hotel.last().kind, 'contact');
 }));
 
 test('a drive-through order is built in the chat, approved, and picked up by number', () => withDesk(async ({ asked, time, customer }) => {

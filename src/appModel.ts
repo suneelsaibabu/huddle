@@ -10,11 +10,12 @@ import { AIChat } from './core/aiChat.ts';
 import { huddleAssistant, localAnswer, withFinders, type Answer } from './core/assistant.ts';
 import { answersLeft, count, countryOf, countsFor, pricesFor, topUpAnswers, usageToday, type AIUse, type Period } from './core/aiLimit.ts';
 import { businessChats, businessFor, type AnyBusinessChat, type BusinessAccount } from './core/directory.ts';
+import { answerFromListings, applyLive, asksAbout, listingText, milesBetween, sampleListings, sampleLiveSource, samplePoint, type Listing, type ListingReply, type Point } from './core/listing.ts';
 import { adsFor, endOf, interestsOf, isRunning, sampleAds, sampleVideoAds, usualAdChoices, videoAdsFor, type Ad, type AdChoices, type Audience } from './core/ads.ts';
 import { groupRequestIn, groupSearchIn, tidyGroupName } from './core/groupName.ts';
 import { sampleGroups, type Group, type GroupTrip } from './core/groups.ts';
 import { muteLengths, type ChatCommand, type MuteLength } from './core/chatCommands.ts';
-import { addLanguage, deviceLanguage, hasLanguage, isBuiltIn, nativeNameOf, showLanguage, t, translate, type Language } from './core/language.ts';
+import { addLanguage, deviceLanguage, hasLanguage, isBuiltIn, localeOf, nativeNameOf, showLanguage, t, translate, type Language } from './core/language.ts';
 import { languageRequestIn } from './core/languageRequest.ts';
 import { commandIn, isSameName, languageOf } from './core/understand.ts';
 import { demoFriends, demoHistory } from './core/demoFriend.ts';
@@ -342,11 +343,64 @@ class AppModel {
 
   get openBusiness() { return this.businesses.find((chat) => chat.info.id === this.businessID); }
 
-  /** A message to the open business. Its AI's answers never use the customer's daily AI: the business's plan pays for them. */
+  /**
+   * A message to the open business. Hours, deals and where its locations are come straight from its listed data on this phone, for free.
+   * Everything else is the customer's own Huddle AI asking the business's system, and counts toward the customer's answers, not the business's plan.
+   */
   askBusiness(text: string) {
     const chat = this.openBusiness;
     if (!chat || (!chat.isWithPerson && this.runLanguageRequest(text))) return;
-    chat.ask(text, languageOf(text, this.language));
+    const language = languageOf(text, this.language);
+    const wants = asksAbout(text);
+    const listed = this.listings.find((item) => item.chatID === chat.info.id);
+    // Once they've picked a location to order from, its hours and deals are the ones that count.
+    const picked = chat instanceof ShopChat && chat.place ? listed?.locations.filter((location) => location.id === chat.place!.id) : undefined;
+    const listing = listed && picked?.length ? { ...listed, locations: picked } : listed;
+    const reply = listing && !chat.isWithPerson && !wants.allergy && (wants.deal || wants.hours || (wants.where && !wants.menu))
+      ? answerFromListings(`${listing.name} ${text}`, [listing], this.listingOptions()) : undefined;
+    if (reply && !reply.handoff) chat.answerWithData(text, listingText(reply, language));
+    else chat.ask(text, language);
+  }
+
+  /** Where nearby search measures from: the phone, when it's near the sample businesses, or else a sample spot in Austin. */
+  here?: Point;
+  hereIsSample = true;
+  private async findHere(): Promise<Point> {
+    const at = await roughLocation();
+    const isNear = !!at && sampleListings().some((listing) => listing.locations.some((location) => location.at && milesBetween(at, location.at) < 50));
+    this.here = isNear ? at : samplePoint;
+    this.hereIsSample = !isNear;
+    this.changed();
+    return this.here;
+  }
+  /** Looks up where the phone is, once. */
+  locate() { if (!this.here) void this.findHere(); }
+
+  private sampleData = sampleListings();
+  /** Every business's listed data on this phone: the samples, and this person's own business once it has data. */
+  get listings(): Listing[] {
+    const mine = this.businessAccount?.listing;
+    return mine?.items.length || mine?.locations.length ? [...this.sampleData, { ...mine, isMine: true }] : this.sampleData;
+  }
+  private listingOptions() {
+    const locale = localeOf(this.language);
+    return { here: this.here ?? samplePoint, now: new Date(), clock: (hour: number) => new Date(2026, 0, 1, Math.floor(hour), Math.round((hour % 1) * 60)).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }) };
+  }
+  /** An answer from businesses' listed data, worked out on this phone. It doesn't use up AI answers. */
+  listingReply(question: string): ListingReply | undefined { return answerFromListings(question, this.listings, this.listingOptions()); }
+
+  /** Reads the business's live link again. The test version reads a sample, not a real system. */
+  async syncListing(): Promise<string | undefined> {
+    const account = this.businessAccount;
+    const listing = account?.listing;
+    if (!account || !listing?.link) return 'Add your system’s link first.';
+    try {
+      const update = await sampleLiveSource()(listing.link, listing);
+      this.setBusinessAccount({ ...account, listing: applyLive(listing, update, Date.now()) });
+      return undefined;
+    } catch (error) {
+      return error instanceof Error ? error.message : 'Couldn’t reach your system. Try again.';
+    }
   }
 
   /** Keeps the business account: a test purchase, its data choices, or its end. */
@@ -590,10 +644,17 @@ class AppModel {
   private sessionSettings = (() => {
     const app = this;
     return {
-      assistant: () => withFinders(app.aiServer?.assistant ?? huddleAssistant, { places: (ask, language) => app.findPlaces(ask, language), events: (ask) => app.findEvents(ask) }),
+      assistant: () => withFinders(app.aiServer?.assistant ?? huddleAssistant, {
+        places: (ask, language) => app.findPlaces(ask, language), events: (ask) => app.findEvents(ask),
+        listings: async (question) => {
+          if (!app.listingReply(question)) return undefined;
+          if (!app.here) await app.findHere();
+          return app.listingReply(question);
+        },
+      }),
       canAsk: (question: string) => {
-        // Rides, food, movies and other simple requests don't use up answers. Huddle's server keeps its own count of the rest.
-        const canAsk = !!app.aiServer || answersLeft(app.aiUse) > 0 || localAnswer(question, languageOf(question, app.language)).kind !== 'text';
+        // Rides, food, movies, businesses' listed data and other simple requests don't use up answers. Huddle's server keeps its own count of the rest.
+        const canAsk = !!app.aiServer || answersLeft(app.aiUse) > 0 || localAnswer(question, languageOf(question, app.language)).kind !== 'text' || !!app.listingReply(question);
         if (!canAsk) app.set({ showsPlans: true });
         return canAsk;
       },

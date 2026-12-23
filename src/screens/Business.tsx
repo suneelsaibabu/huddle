@@ -12,8 +12,9 @@ import { localeOf, t } from '../core/language.ts';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { Avatar, Button, Field, PlainButton, RoundButton, T, Title, Wallpaper, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
+import { dealsAt, itemsAt, locationsByDistance, openState, samplePoint, type ListingMatch, type OpenState } from '../core/listing.ts';
 
-const call = (info: BusinessInfo) => app.set({ call: { name: info.name, isVideo: false } });
+const call = (info: Pick<BusinessInfo, 'name'>) => app.set({ call: { name: info.name, isVideo: false } });
 const dollars = (amount: number) => `$${Math.abs(amount)}`;
 const dateLabel = (at: number) => new Date(at).toLocaleDateString(localeOf(app.language), { weekday: 'short', month: 'short', day: 'numeric' });
 
@@ -61,9 +62,10 @@ export function BusinessPage({ chat }: { chat: AnyBusinessChat }) {
       </View>
       <View style={styles.row}><FollowButton id={info.id} name={info.name} /></View>
       <T size={13} tone={color.muted}>{t('Follow to see their posts on your Status.')}</T>
+      <Locations chat={chat} />
       <Section title="What AI can help with">
         {info.canHelp.map((item) => <Line key={item} icon="sparkle" text={t(item)} />)}
-        <T size={13} tone={color.muted}>{t('AI answers only from this business’s own information, and always asks before booking or paying.')}</T>
+        <T size={13} tone={color.muted}>{t('Your own Huddle AI answers only from this business’s own information, and always asks before booking or paying. Hours, deals and locations don’t use up your answers.')}</T>
         <Line icon="lock" text={t('You confirm it’s you before AI shows your bookings, orders or refunds.')} />
       </Section>
       <Section title="Customer care">
@@ -76,7 +78,57 @@ export function BusinessPage({ chat }: { chat: AnyBusinessChat }) {
   );
 }
 
-const hour = (value: number) => new Date(2026, 0, 1, value).toLocaleTimeString(localeOf(app.language), { hour: 'numeric', minute: '2-digit' });
+const hour = (value: number) => new Date(2026, 0, 1, Math.floor(value), Math.round((value % 1) * 60)).toLocaleTimeString(localeOf(app.language), { hour: 'numeric', minute: '2-digit' });
+const openText = (open: OpenState) => (open.always ? t('Open 24 hours') : open.isOpen ? t('Open until {time}', { time: hour(open.until!) }) : t('Closed, opens at {time}', { time: hour(open.opensAt!) }));
+
+/** Opens a business's chat, at the location picked when it takes orders by location. */
+export function chatAt(chatID: string, locationID?: string) {
+  app.set({ businessID: chatID, showsBusinessPage: false, findsBusinesses: false });
+  const chat = app.openBusiness;
+  if (locationID && chat instanceof ShopChat && chat.shop.places?.some((place) => place.id === locationID)) chat.choosePlace(locationID, app.language);
+}
+
+/** One location of a business: how far, whether it's open, and its deals, with its chat and a call. */
+export function LocationCard({ match, showsName = true, isNearest }: { match: ListingMatch; showsName?: boolean; isNearest?: boolean }) {
+  const { location, miles, open, deals, items } = match;
+  const title = [showsName ? match.name : '', location.name].filter(Boolean).join(' · ');
+  return (
+    <View style={{ gap: 4, paddingVertical: 6 }}>
+      <View style={[styles.row, { gap: 6 }]}>
+        <Icon name="pin" size={16} color={color.soft} />
+        <T bold size={15} style={{ flex: 1 }}>{title}{isNearest ? ` · ${t('Nearest')}` : ''}</T>
+        {miles !== undefined && <T size={13} tone={color.soft}>{t('{miles} mi', { miles })}</T>}
+      </View>
+      <T size={13} tone={open.isOpen ? color.soft : color.dangerText}>{openText(open)} · {location.address}</T>
+      {deals.map((deal) => <Line key={deal.id} icon="sparkle" text={deal.title} />)}
+      {!!items.length && <T size={13} tone={color.muted}>{items.map((item) => `${item.name} $${item.price}`).join(' · ')}</T>}
+      {match.isMine ? <T size={12} tone={color.faint}>{t('Your business. Only you see it until Huddle checks it’s yours.')}</T> : (
+        <View style={[styles.row, { gap: 8, marginTop: 4 }]}>
+          {match.chatID && <Button small label="Chat" icon="chats" onPress={() => chatAt(match.chatID!, location.id)} style={{ flex: 1 }} />}
+          <Button small label="Call" icon="phone" finish="graphite" onPress={() => call(match)} style={{ flex: 1 }} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** Every location of the business, nearest first, from its listed data. */
+function Locations({ chat }: { chat: AnyBusinessChat }) {
+  const listing = app.listings.find((item) => item.chatID === chat.info.id);
+  useEffect(() => { app.locate(); }, []);
+  if (!listing?.locations.length) return null;
+  const now = new Date();
+  const places = locationsByDistance(listing, app.here ?? samplePoint);
+  return (
+    <Section title={places.length > 1 ? 'Locations' : 'Location'}>
+      {places.map(({ location, miles }, i) => (
+        <LocationCard key={location.id} showsName={false} isNearest={places.length > 1 && i === 0}
+          match={{ listingID: listing.id, name: listing.name, location, miles, open: openState(location, now), deals: dealsAt(listing, location, now.getTime()), items: i === 0 ? itemsAt(listing, location).slice(0, 3) : [], chatID: listing.chatID }} />
+      ))}
+      {app.hereIsSample && <T size={12} tone={color.faint}>{t('Distances from a sample spot in Austin, since these businesses are made up.')}</T>}
+    </Section>
+  );
+}
 
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
   <View style={[styles.box, { gap: 10, padding: 14 }]}><T bold size={15}>{t(title)}</T>{children}</View>

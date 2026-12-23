@@ -95,7 +95,12 @@ Installed release builds block plain `http` addresses by default, so use an `htt
   Claude answers from the messages found (`POST /ai/recall`).
 - `src/core/aiLimit.ts`: the free daily AI limit, Huddle Plus and top-ups, with sample prices. Purchases are tests: before launch, connect
   Apple's and Google's in-app purchases. The server keeps the count when there is one; a count on the phone can be reset by reinstalling.
-- `src/core/business.ts`: the chat every business page shares. `airline.ts` and `shops.ts` hold the made-up businesses, and `directory.ts` lists them with the paid business plans.
+- `src/core/business.ts`: the chat every business page shares. `airline.ts` and `shops.ts` hold the made-up businesses, and `directory.ts` lists them with the business plans.
+- `src/core/listing.ts`: a business's own data that customers' AI answers from: menu or products, deals, and every location with its hours and map point.
+  Businesses never pay for AI answers. Each customer's own Huddle AI asks, and a question to a business's system counts as one of the customer's answers.
+  Hours, deals, prices and "near me" come straight from the listed data on the phone, for free, and anything it can't answer offers the business's chat or a call.
+  Plans (Free, Local, Chain, Brand) are priced on locations, how often the data syncs (upload, daily, hourly or a live link), people answering chats, and call minutes.
+  A business types its data in, uploads an Excel or CSV sheet, or links a file or its own system. Links aren't read yet: a live link updates sample prices and stock.
   A real business needs a server that checks who owns it, connects its own data, checks who the customer is, and takes payment.
 - `src/core/ads.ts`, `src/adVideos.ts`: business posts, paid ads and the Huddle spot on Status, where businesses pay to show videos of up to 30 seconds.
   A business can pick a topic, a country and a language. The phone picks the ads, those that match come first, and they take turns each hour.

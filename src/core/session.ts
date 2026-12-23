@@ -11,6 +11,7 @@ import type { Trip } from './rides.ts';
 import { activeCard, applyEvent, emptyRoom, envelope, findDoc, makeID, type FoodCard, type FoodOrder, type RideCard, type RideQuote, type Room, type RoomEvent } from './room.ts';
 import { phoneEdit, phoneEditHelp, preview, type DocChange, type DocContent, type DocEdit } from './docs.ts';
 import type { Transport, TransportUpdate } from './transport.ts';
+import { listingText } from './listing.ts';
 
 /** Everything in the "Only you see this" box. */
 export type PrivatePanel = {
@@ -305,6 +306,7 @@ export class ChatSession {
         this.clearPanel();
         this.settings.doChatCommand?.(answer.command, this.id, language);
       } else if (answer.kind === 'text') show({ answer: answer.text });
+      else if (answer.kind === 'listings') show({ answer: listingText(answer.reply, language) });
       else if (answer.kind === 'ride') {
         const trip = { ...answer.trip, dropoff: answer.trip.dropoff || (answer.trip.rider ? '' : this.bookedTheater) };
         if (!askedInChat) return show({ trip });

@@ -126,7 +126,7 @@ export class AIServer {
   /** Answers a question about past chats from only the messages found for it. */
   async recall(question: string, lines: { chat: string; isMe: boolean; day: string; text: string }[], language: Language): Promise<string> { return (await this.call('recall', 'POST', { question, lines, language })).text; }
 
-  /** A business's AI. It never uses the person's own answers. */
+  /** The person's own Huddle AI asking a business's system. Each question counts as one of their answers; the business never pays for them. */
   readonly deskFor = (business: string): Desk => (action, body) => this.call(`business/${business}/${action}`, 'POST', body);
 
   async news(topic: string, language: string, country?: string): Promise<News> { return (await this.call('news', 'POST', { topic, language, country })).card; }

@@ -1,4 +1,4 @@
-// What every business page shares: a chat that its AI answers first, a person who can take over, and offers the customer must approve.
+// What every business page shares: a chat where the customer's own Huddle AI answers first from the business's data, a person who can take over, and offers the customer must approve.
 import { translate, type Language, type Values } from './language.ts';
 import { makeID } from './room.ts';
 import { dayOf } from './events.ts';
@@ -140,6 +140,13 @@ export abstract class BusinessChat<Body, Quote extends BaseQuote> {
   }
   protected newCode(start: string) { return start + makeID().replace(/[^a-z0-9]/gi, '').slice(-4).toUpperCase(); }
 
+  /** Answers from the business's listed data, worked out on the customer's phone, so no AI is asked. */
+  answerWithData(question: string, answer: string) {
+    this.offered = undefined;
+    this.add('me', { kind: 'text', text: question });
+    this.add('ai', { kind: 'text', text: answer });
+  }
+
   /** Runs `run`, which shows something private, once the customer has confirmed who they are. That lasts 30 minutes. */
   protected askPrivate(language: Language, run: () => void) {
     const now = this.now().getTime();
@@ -181,6 +188,7 @@ export abstract class BusinessChat<Body, Quote extends BaseQuote> {
       if (isLatest()) this.wait(false);
       const code = codeOf(error);
       this.offerContact(code === 'locked' ? 'Too many tries didn’t match. A person can help you.'
+        : code === 'limit' ? 'You’ve used your Huddle AI answers for now. A person at {business} can still help, and chats and calls are free.'
         : code === 'changed' ? 'The price or what’s left just changed, so nothing was booked. Ask again to see the latest.'
           : action === 'book' ? 'I couldn’t confirm that with {business}. Ask to see your bookings or orders before you try again.' : 'I can’t reach {business}’s system right now. Try again soon, or ask a person.', language, { business: this.info.name });
     }

@@ -33,8 +33,6 @@ const retryNewsMs = 10 * 60_000;
 const newTopicsPerPhone = 30;
 /** Languages nobody had used yet, for one phone in a day. */
 const newLanguagesPerPhone = 3;
-/** Questions to a business's AI, for one phone in a day. The business's plan pays for them, not the person's. */
-const deskQuestionsPerPhone = 40;
 /** Ticketmaster's free key allows 5,000 searches a day for everyone together, and a question can take two. */
 const [eventSearchesPerPhone, eventSearchesPerDay] = [40, 2400];
 /** Things said out loud in Expo Go, for one phone in a day. Each is up to a minute, so this is at most about $2. */
@@ -113,22 +111,28 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
     }
   };
 
-  /** Something the person has a limited number of. It's counted first too, and given back if it fails. */
-  const paid = async (id, most, counts, work) => {
+  /** Something the person has a limited number of. It's counted first, and given back if it fails or `isFree` says nothing was answered. */
+  const counted = async (id, counts, work, isFree = () => false) => {
     const use = useOf(id);
-    return billed(most, async (costs) => {
-      saved.phones[id] = count(use, counts);
+    const giveBack = () => {
+      const today = useOf(id);
+      // A count that has started again since has nothing to give back.
+      saved.phones[id] = count(today, counts.filter((item) => (['used', 'strong'].includes(item) ? today.resetsAt === use.resetsAt : today.monthResetsAt === use.monthResetsAt)), -1);
       keep();
-      try {
-        return await work(costs);
-      } catch (error) {
-        const today = useOf(id);
-        // A count that has started again since has nothing to give back.
-        saved.phones[id] = count(today, counts.filter((item) => (['used', 'strong'].includes(item) ? today.resetsAt === use.resetsAt : today.monthResetsAt === use.monthResetsAt)), -1);
-        throw error;
-      }
-    });
+    };
+    saved.phones[id] = count(use, counts);
+    keep();
+    try {
+      const result = await work();
+      if (isFree(result)) giveBack();
+      return result;
+    } catch (error) {
+      giveBack();
+      throw error;
+    }
   };
+  /** Counted, and also within the day's dollars. */
+  const paid = (id, most, counts, work) => billed(most, (costs) => counted(id, counts, () => work(costs)));
 
   /** Asks Claude, and works out what it cost. */
   const callClaude = async (model, request, costs) => {
@@ -351,8 +355,10 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
 
   const askForDesk = (request) => billed(mostForDeskAnswer, (costs) => callClaude(haiku, { max_tokens: 2000, ...request }, costs));
   const desks = new Map(Object.entries(businesses).map(([name, business]) => [name, makeDesk({ business, now, log, ask: askForDesk })]));
-  let deskAsked = { day: '', phones: new Map() };
-  /** A customer's request to a business. What it does is in desk.mjs. */
+  /**
+   * A customer's request to a business. What it does is in desk.mjs. The business never pays for answers: each question is the customer's
+   * own Huddle AI asking, so it counts as one of their answers, like any other question. Looking at a menu or confirming a code needs no AI.
+   */
   const askDesk = async (id, name, action, body) => {
     const desk = desks.get(name);
     if (!desk) throw new Problem(501, 'business');
@@ -362,12 +368,13 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
       if (action !== 'answer') return await desk[action](id, { ...body, today });
       const [question, language] = [text(body.question, 1000), isLanguage(body.language) ? body.language : 'en'];
       if (!question || !Array.isArray(body.history ?? [])) throw new Problem(400, 'request');
-      if (deskAsked.day !== day) deskAsked = { day, phones: new Map() };
-      const count = deskAsked.phones.get(id) ?? 0;
-      if (count >= deskQuestionsPerPhone) throw new Problem(429, 'questions');
-      deskAsked.phones.set(id, count + 1);
+      const use = useOf(id);
+      if (answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
+      // A business's desk always uses the everyday model, so it doesn't spend one of the day's stronger answers.
+      const counts = countsFor(use, now()).filter((item) => item !== 'strong');
       const history = (body.history ?? []).slice(-8).map((line) => ({ isMe: line?.isMe === true, text: text(line?.text, 500) })).filter((line) => line.text);
-      return await desk.answer(id, { phone: body.phone, lines: body.lines, place: body.place, question, history, language, today });
+      // When it first needs the customer to confirm who they are, nothing was answered yet, so it's given back.
+      return await counted(id, counts, () => desk.answer(id, { phone: body.phone, lines: body.lines, place: body.place, question, history, language, today }), (answer) => !!answer?.needsCheck);
     } catch (error) {
       if (error instanceof Problem) throw error;
       const { code } = error;
@@ -447,7 +454,8 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
       if (!isKnown) throw new Problem(401, 'phone');
       const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body) }[`${method} ${path}`];
       const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];
-      if (action && method === 'POST') return { status: 200, body: await askDesk(id, name, action, body) };
+      // A question counts as one of the customer's answers, so the phone is told what's left.
+      if (action && method === 'POST') return { status: 200, body: { ...(await askDesk(id, name, action, body)), ...(action === 'answer' && { use: useOf(id) }) } };
       if (!work) throw new Problem(404, 'request');
       return { status: 200, body: { ...(await work()), use: useOf(id) } };
     } catch (error) {

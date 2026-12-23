@@ -23,6 +23,8 @@ import { Places } from './PlaceCard.tsx';
 import { AskBox } from './AskBox.tsx';
 import { useVoice } from './useVoice.ts';
 import { TalkView } from './TalkView.tsx';
+import { LocationCard } from './Business.tsx';
+import type { ListingReply } from '../core/listing.ts';
 
 /** The person's own chat with AI, apart from every friend's chat. */
 export function AskAI() {
@@ -118,6 +120,7 @@ function Turn({ turn }: { turn: AITurn }) {
         ))}
         {answer?.kind === 'places' && <Places answer={answer} say={say} />}
         {answer?.kind === 'events' && <Events answer={answer} say={say} />}
+        {answer?.kind === 'listings' && <Listings reply={answer.reply} say={say} />}
         {answer?.kind === 'ride' && !order && (
           <Result title={answer.trip.dropoff ? say('Uber to {place}', { place: answer.trip.dropoff }) : say('Uber ride')}
             detail={`${say('From {place}', { place: say(pickupLabel(answer.trip)) })} · ${answer.trip.dropoff ? say('sample {price}', { price: priceLabel(ridesFor(answer.trip)[0]) }) : say('add the drop-off next')}`}
@@ -168,6 +171,18 @@ function Result({ title, detail, message, question, forMe, share }: { message: (
       {question && <T size={14}>{question}</T>}
       {forMe && <Button small label="Just for me" icon="person" onPress={forMe} />}
       <SendTo label="Share with someone" icon="share" message={message} isQuiet={!!forMe} pick={(session) => { share(session); app.openChat(session, true); }} />
+    </View>
+  );
+}
+
+/** An answer from what businesses listed, with each place to chat with or call. Only this person sees it. */
+function Listings({ reply, say }: { reply: ListingReply; say: (text: string, values?: Values) => string }) {
+  const shown = reply.handoff ? [reply.handoff] : reply.matches;
+  return (
+    <View style={{ gap: 4 }}>
+      <T selectable>{reply.parts.map(({ text, values }) => say(text, values)).join(' ')}</T>
+      {shown.map((match) => <LocationCard key={`${match.listingID}-${match.location.id}`} match={match} />)}
+      <T size={12} tone={color.muted}>{say(app.hereIsSample ? 'From businesses’ own listed data. Sample businesses, measured from a spot in Austin.' : 'From businesses’ own listed data.')}</T>
     </View>
   );
 }
