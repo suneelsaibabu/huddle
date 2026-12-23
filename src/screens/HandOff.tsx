@@ -5,8 +5,11 @@ import type { ChatSession } from '../core/session.ts';
 import { Metal, PlainButton, Button, T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
+/** What a card needs from the chat it's in. An order for one person has no chat. */
+export type CardPerson = Pick<ChatSession, 'me' | 'nameOf' | 'perform'>;
+
 type Props = {
-  session: ChatSession;
+  session: CardPerson;
   card: { id: string; payer: string };
   /** The other app that takes the real order and payment. */
   appName: string;
@@ -23,7 +26,6 @@ type Props = {
 
 /** The payer's yes, then a link to the app where they confirm and pay. Huddle itself never orders or pays. */
 export function HandOff({ session, card, appName, url, summary, isApproved, question, approveLabel, approve, nextStep }: Props) {
-  const [saidNotYet, setSaidNotYet] = useState(false);
   const isPayer = card.payer === session.me;
   const payer = session.nameOf(card.payer);
   const wantsApp = useRef(false);
@@ -49,6 +51,17 @@ export function HandOff({ session, card, appName, url, summary, isApproved, ques
     );
   }
   return (
+    <PayerAsk session={session} card={card} summary={summary} question={question} approveLabel={approveLabel}
+      approve={() => { wantsApp.current = true; approve(); }} />
+  );
+}
+
+/** The exact total, and the payer's yes or no. */
+export function PayerAsk({ session, card, summary, question, approveLabel, approve }: Pick<Props, 'session' | 'card' | 'summary' | 'question' | 'approveLabel' | 'approve'>) {
+  const [saidNotYet, setSaidNotYet] = useState(false);
+  const isPayer = card.payer === session.me;
+  const payer = session.nameOf(card.payer);
+  return (
     <View style={[styles.box, { gap: 8, borderWidth: 1, borderColor: color.dashed }]}>
       <View style={[styles.row, { justifyContent: 'space-between' }]}>
         <T bold size={16} style={{ flexShrink: 1 }}>{summary}</T>
@@ -58,7 +71,7 @@ export function HandOff({ session, card, appName, url, summary, isApproved, ques
         <>
           <T size={14} tone={color.soft}>{question}</T>
           <View style={styles.row}>
-            <Button small label={approveLabel} style={{ flex: 1 }} onPress={() => { wantsApp.current = true; approve(); }} />
+            <Button small label={approveLabel} style={{ flex: 1 }} onPress={approve} />
             <Button small label="Not yet" finish="graphite" onPress={() => setSaidNotYet(true)} />
           </View>
           {saidNotYet && <T size={12} tone={color.muted}>{t('Okay, nothing is approved.')}</T>}

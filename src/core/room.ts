@@ -11,7 +11,7 @@ export type Quote = { movieID: string; showID: string; day: string; seats: strin
 /** The ride and estimate the payer said yes to. */
 export type RideQuote = Trip & { productID: string; name: string; lowDollars: number; highDollars: number };
 
-/** The dishes and food total the payer said yes to. Fees, tax and tip come on top in Uber Eats. */
+/** The dishes and food total the payer said yes to. */
 export type FoodOrder = { restaurantID: string; lines: { dishID: string; count: number; cents: number }[]; totalCents: number };
 
 /** How far along a shared ride is. `progress` runs from 0 to 1. */
@@ -39,6 +39,8 @@ export type RoomEvent =
   | { type: 'chooseRestaurant'; cardID: string; restaurantID: string }
   | { type: 'changeDish'; cardID: string; dishID: string; by: 1 | -1 }
   | { type: 'approveOrder'; cardID: string; order: FoodOrder }
+  /** Asks the friend to pay for an order this person already picked. */
+  | { type: 'requestPayment'; cardID: string; order: FoodOrder }
   | { type: 'sendCardToChat'; cardID: string };
 
 export type Envelope = { id: string; sender: string; sentAt: number; event: RoomEvent };
@@ -49,6 +51,7 @@ export type MessageBody =
   | { kind: 'text' | 'sharedAnswer' | 'notice'; text: string }
   | { kind: 'card'; title: string; detail: string }
   | { kind: 'trip'; cardID: string }
+  | { kind: 'payRequest'; cardID: string }
   | { kind: 'ticket'; booking: Booking };
 export type ChatMessage = { id: string; sender: string; sentAt: number; body: MessageBody };
 
@@ -64,6 +67,10 @@ export type FoodCard = {
   kind: 'food'; id: string; openedBy: string; payer: string; restaurantID?: string;
   /** How many of each dish, for each person. */
   dishes: Record<string, Record<string, number>>; approval?: FoodOrder;
+  /** When the payer placed it. */
+  placedAt?: number;
+  /** One person's order that the friend was asked to pay for. Its dishes can't change. */
+  isRequest?: boolean;
 };
 export type Card = MovieCard | RideCard | FoodCard;
 export type Stage = 'picking' | 'approving' | 'payment' | 'booked';
@@ -286,28 +293,44 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
       post({ kind: 'notice', text: 'Uber Eats order opened in the Together Tab' });
       break;
     case 'chooseRestaurant':
-      changeFood(event.cardID, (card) => (!findRestaurant(event.restaurantID) || card.restaurantID === event.restaurantID ? undefined
+      changeFood(event.cardID, (card) => (card.isRequest || !findRestaurant(event.restaurantID) || card.restaurantID === event.restaurantID ? undefined
         : { restaurantID: event.restaurantID, dishes: {} }));
       break;
     case 'changeDish':
       // Each person changes only their own dishes.
       changeFood(event.cardID, (card) => {
-        if (!findRestaurant(card.restaurantID)?.menu.some((dish) => dish.id === event.dishID)) return undefined;
+        if (card.isRequest || !findRestaurant(card.restaurantID)?.menu.some((dish) => dish.id === event.dishID)) return undefined;
         const mine = card.dishes[sender] ?? {};
         const count = Math.min(dishLimit, Math.max(0, (mine[event.dishID] ?? 0) + (event.by === 1 ? 1 : -1)));
         return { dishes: { ...card.dishes, [sender]: { ...mine, [event.dishID]: count } } };
       });
       break;
     case 'approveOrder':
-      // Only the payer, and only for exactly what's on the card now. This orders nothing: it lets the payer open Uber Eats.
+      // Only the payer, and only for exactly what's on the card now. This is a test order: a real one needs a payment and Uber's approved API here.
       changeFood(event.cardID, (card) => {
         const order = orderFor(card);
         if (card.payer !== sender || !order || !sameOrder(order, event.order)) return undefined;
-        const approved = { ...card, approval: order };
-        post({ kind: 'card', title: 'Uber Eats order approved', detail: cardSummary(approved) });
+        const approved = { ...card, approval: order, placedAt: sentAt };
+        post({ kind: 'card', title: 'Order placed', detail: cardSummary(approved) });
         return approved;
       });
       break;
+    case 'requestPayment': {
+      const friend = room.participants.find((person) => person.id !== sender);
+      const { order } = event;
+      if (!friend || room.cards.some((card) => card.id === event.cardID)) break;
+      if (!order.lines.every(({ count }) => Number.isInteger(count) && count > 0 && count <= dishLimit)) break;
+      const card: FoodCard = {
+        kind: 'food', id: event.cardID, openedBy: sender, payer: friend.id, restaurantID: order.restaurantID, isRequest: true,
+        dishes: { [sender]: Object.fromEntries(order.lines.map((line) => [line.dishID, line.count])) },
+      };
+      // The prices come from the menu, never from the request.
+      const real = orderFor(card);
+      if (!real || !sameOrder(real, order)) break;
+      next.cards = [...room.cards, card];
+      post({ kind: 'payRequest', cardID: card.id });
+      break;
+    }
     case 'startTracking': {
       const progress = readProgress(event);
       if (progress && track(event.cardID, (now) => (now && now.state !== 'stopped' ? undefined : { ...progress, by: sender, state: 'live', updatedAt: sentAt }))) {

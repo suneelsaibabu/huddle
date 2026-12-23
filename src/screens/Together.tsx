@@ -242,7 +242,7 @@ export function TogetherList() {
             <T size={13} tone={color.muted}>{cardSummary(card)}</T>
             <T size={12} tone={color.faint}>With {session.friendName}</T>
           </View>
-          <T bold size={12} tone={color.soft}>{!isFinal(card) ? 'Live' : card.kind === 'movie' ? 'Booked' : 'Approved'}</T>
+          <T bold size={12} tone={color.soft}>{!isFinal(card) ? 'Live' : card.kind === 'movie' ? 'Booked' : card.kind === 'food' ? 'Ordered' : 'Approved'}</T>
         </Pressable>
       ))}
     </Page>

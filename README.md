@@ -30,12 +30,14 @@ Installed release builds block plain `http` addresses by default, so use an `htt
   A booking needs the friend's approval, then the payer's approval of the exact total.
 - `src/core/session.ts`: one conversation. AI results stay here until the person taps Share.
 - `src/core/aiChat.ts`, `src/screens/AskAI.tsx`: the AI tab, a private chat with AI. A result goes to a friend only after the person taps Share with that friend.
+  For food, AI asks who it's for: an order just for this person is filled in and approved right there, with no friend.
 - `src/core/assistant.ts`, `claude.ts`: the built-in helper and Claude. Neither can send, book or pay.
 - `src/core/catalog.ts`: made-up movies, theaters and prices.
 - `src/core/rides.ts`: Uber trips. After the payer approves, their phone opens Uber's link; they confirm and pay there.
   Before release, add an Uber client ID, map coordinates for addresses, and Uber's approved price API.
-- `src/core/food.ts`: Uber Eats orders, with made-up restaurants. After the payer approves, Uber Eats opens and they enter the dishes there.
-  Real menus and ordering need Uber's approved Consumer Delivery API.
+- `src/core/food.ts`: food orders, with made-up restaurants. The payer places a test order in Huddle and follows a sample delivery, sped up to a minute.
+  A person can also ask a friend to pay: the friend gets the order in the chat, and only their yes places it. No money moves and no food comes.
+  Real menus, ordering, payment and driver tracking need Uber's approved API and a payment provider. A pay link for someone outside Huddle needs a server.
 - `src/rideTracker.ts`: live ride sharing. Friends get distance and time left, never coordinates. It needs Huddle open.
 - `src/screens/Composer.tsx`, `src/voice.ts`: the ✦ button. Tap to type to private AI, hold to talk. Speech uses the phone's own recognizer,
   which may send audio to Apple or Google. The web preview plays a sample instead.
@@ -58,5 +60,5 @@ Installed release builds block plain `http` addresses by default, so use an `htt
 
 ## Not real yet
 
-Notifications (so muting only quiets the unread badge), sign-in codes (shown on screen, no text is sent), movie listings, Uber prices and pickup times, restaurants and menus, tickets and payment, audio and video in calls,
+Notifications (so muting only quiets the unread badge), sign-in codes (shown on screen, no text is sent), movie listings, Uber prices and pickup times, restaurants, menus, food orders and drivers, tickets and payment, audio and video in calls,
 friends' status updates, news and market cards on Status (`src/core/news.ts`), and ChatGPT. Chats aren't saved when the app closes.

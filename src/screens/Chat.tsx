@@ -8,7 +8,7 @@ import { spellingFix } from '../core/assistant.ts';
 import { dayLabel, findMovie, findShow, timeLabel } from '../core/catalog.ts';
 import { findRestaurant } from '../core/food.ts';
 import { pickupLabel, priceLabel, ridesFor } from '../core/rides.ts';
-import type { Booking, ChatMessage } from '../core/room.ts';
+import { cardSummary, type Booking, type ChatMessage } from '../core/room.ts';
 import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, Button, Metal, PlainButton, PrivateBox, T, Wallpaper, styles } from '../ui/kit.tsx';
@@ -93,6 +93,7 @@ function Bubble({ session, message, isMine, openTogether }: { session: ChatSessi
     return <T size={12} tone={color.muted} style={{ alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, overflow: 'hidden', backgroundColor: color.surface }}>{noticeText(body.text)}</T>;
   }
   const ride = body.kind === 'trip' ? session.room.cards.find((card) => card.id === body.cardID) : undefined;
+  const request = body.kind === 'payRequest' ? session.room.cards.find((card) => card.id === body.cardID) : undefined;
   const content = (
     <View style={{
       alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: '82%', width: ride ? 270 : undefined, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1,
@@ -102,13 +103,17 @@ function Bubble({ session, message, isMine, openTogether }: { session: ChatSessi
       {body.kind === 'sharedAnswer' && <T bold size={12} tone={color.soft}>{isMine ? 'AI answer you shared' : 'Shared AI answer'}</T>}
       {(body.kind === 'text' || body.kind === 'sharedAnswer') && <T>{body.text}</T>}
       {ride?.kind === 'ride' && <LiveTrip session={session} card={ride} />}
-      {body.kind === 'card' && <Ticket title={body.title} detail={body.detail} footer={t('Open in Together Tab')} />}
+      {request?.kind === 'food' && (
+        <Ticket title={isMine ? t('You asked {who} to pay', { who: session.friendName }) : t('{who} asked you to pay', { who: session.friendName })} detail={cardSummary(request)}
+          footer={request.approval ? t('Order placed') : t(request.payer === session.me ? 'Tap to check and pay' : 'Waiting for {who} to approve.', { who: session.friendName })} />
+      )}
+      {body.kind === 'card' && <Ticket title={t(body.title)} detail={body.detail} footer={t('Open in Together Tab')} />}
       {body.kind === 'ticket' && <Ticket title={`${t('Movie tickets')} · ${findMovie(body.booking.quote.movieID)?.title}`} detail={ticketDetail(body.booking)} footer={`Sample tickets · ${body.booking.reference}`} />}
       <T size={11} tone={isMine ? color.soft : color.faint} style={{ alignSelf: 'flex-end' }}>{timeLabel(message.sentAt)}</T>
     </View>
   );
-  return body.kind === 'card' || body.kind === 'ticket'
-    ? <Pressable role="button" onPress={openTogether}>{content}</Pressable> : content;
+  return body.kind === 'card' || body.kind === 'ticket' || request
+    ? <Pressable role="button" onPress={() => { if (request) session.showCard(request.id); openTogether(); }}>{content}</Pressable> : content;
 }
 
 function Ticket({ title, detail, footer }: { title: string; detail: string; footer: string }) {

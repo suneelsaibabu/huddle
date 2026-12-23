@@ -7,7 +7,7 @@ import { alexID, alexNext, demoHistory } from '../src/core/demoFriend.ts';
 import { activeCard, applyEvent, emptyRoom, envelope, orderFor, quoteFor, rideQuoteFor, stageOf, totalCents, type Room, type RoomEvent } from '../src/core/room.ts';
 import { chatCommandIn } from '../src/core/chatCommands.ts';
 import { cardFor, defaultTopics, tidyTopics, viewpoints } from '../src/core/news.ts';
-import { isFoodAsk, restaurantIn } from '../src/core/food.ts';
+import { deliveryAt, isFoodAsk, restaurantIn } from '../src/core/food.ts';
 import { isRideAsk, ridesFor, tripFrom, uberLink } from '../src/core/rides.ts';
 import { answersLeft, countryPrices, plans, priceLabels, pricesFor, usageToday } from '../src/core/aiLimit.ts';
 import { AirlineChat, airlineAskIn, isFlightAsk } from '../src/core/airline.ts';
@@ -714,6 +714,64 @@ test('the AI tab answers by itself, and nothing reaches a friend until it is sha
   session.openCard(answer.result.movies[0], answer.result.day);
   await until(() => session.card?.kind === 'movie');
   session.stop();
+});
+
+test('a food order can be for one person, who picks and approves it alone', async () => {
+  const chat = new AIChat({ assistant: () => huddleAssistant, language: 'en', canAsk: () => true, answered: () => {}, doChatCommand: () => '' }, () => {});
+  const order = () => chat.orderIn(chat.turns[0]);
+  await chat.ask('order pizza');
+  assert.equal(order(), undefined, 'AI asks who it is for first');
+  chat.orderForMe(chat.turns[0].id);
+  assert.equal(order()?.card.restaurantID, 'corner');
+  const change = (event: RoomEvent) => order()!.person.perform(event);
+  const { id } = order()!.card;
+  await change({ type: 'changeDish', cardID: id, dishID: 'margherita', by: 1 });
+  const total = orderFor(order()!.card)!;
+  assert.equal(total.totalCents, 1600);
+  assert.equal(order()!.card.approval, undefined, 'nothing is approved without a yes');
+  await change({ type: 'approveOrder', cardID: id, order: total });
+  assert.deepEqual(order()!.card.approval, total);
+  chat.dropOrder(chat.turns[0].id);
+  assert.equal(order(), undefined);
+
+  for (const [text, isSolo] of [['order pizza for me', true], ['order pizza just for myself', true], ['order pizza for me and Alex', false], ['order dinner', false]] as const) {
+    await chat.ask(text);
+    assert.equal(!!chat.turns[chat.turns.length - 1].solo, isSolo, text);
+  }
+});
+
+test('a friend can be asked to pay for an order, and only their yes places exactly that order', () => {
+  const order = { restaurantID: 'corner', lines: [{ dishID: 'margherita', count: 2, cents: 1600 }], totalCents: 3200 };
+  const ask = { type: 'requestPayment', cardID: 'food', order } as const;
+  const start = send(agreed(), 'ana', ask);
+  assert.deepEqual([food(start).payer, food(start).openedBy, start.messages[start.messages.length - 1].body.kind], ['ben', 'ana', 'payRequest']);
+  const lines = (count: number, cents = 1600) => ({ ...order, lines: [{ dishID: 'margherita', count, cents }], totalCents: count * cents });
+  for (const wrong of [{ ...order, totalCents: 1 }, lines(2, 1), lines(-1), lines(1.5), lines(99), { ...order, restaurantID: 'lantern' }]) {
+    assert.equal(send(agreed(), 'ana', { ...ask, order: wrong }).cards.length, agreed().cards.length, 'a made-up order is ignored');
+  }
+  const approve = { type: 'approveOrder', cardID: 'food', order } as const;
+  assert.equal(food(send(start, 'ana', approve)).approval, undefined, 'the person asking cannot say yes for the payer');
+  for (const event of [{ type: 'changeDish', cardID: 'food', dishID: 'margherita', by: 1 }, { type: 'chooseRestaurant', cardID: 'food', restaurantID: 'lantern' }] satisfies RoomEvent[]) {
+    assert.deepEqual(food(send(start, 'ana', event)), food(start), 'the order cannot change after asking');
+  }
+  const paid = food(applyEvent(start, envelope('ben', approve, 5000)));
+  assert.deepEqual([paid.approval, paid.placedAt], [order, 5000]);
+  assert.deepEqual(food(send(send(start, 'ana', { type: 'offerToPay', cardID: 'food' }), 'ana', approve)).approval, order, 'or they pay after all');
+});
+
+test('Alex pays when asked, once', () => {
+  let room = demoHistory('me', 'Me').reduce(applyEvent, emptyRoom);
+  room = send(room, 'me', { type: 'requestPayment', cardID: 'food', order: { restaurantID: 'corner', lines: [{ dishID: 'margherita', count: 1, cents: 1600 }], totalCents: 1600 } });
+  for (const event of alexNext(room, 'me')) room = send(room, alexID, event);
+  assert.equal(food(room).approval?.totalCents, 1600);
+  assert.deepEqual(alexNext(room, 'me'), []);
+});
+
+test('a delivery goes through each step in order', () => {
+  const steps = [0, 10, 20, 50, 60, 9999].map((seconds) => deliveryAt(1000, 1000 + seconds * 1000));
+  assert.deepEqual(steps.map((item) => item.step), ['placed', 'cooking', 'driving', 'driving', 'delivered', 'delivered']);
+  assert.ok(steps[2].minutesLeft > steps[3].minutesLeft && steps[3].progress > steps[2].progress);
+  assert.equal(deliveryAt(5000, 0).step, 'placed', 'another phone\'s clock may be behind');
 });
 
 test('the AI tab shows what went wrong, and ignores answers after signing out', async () => {

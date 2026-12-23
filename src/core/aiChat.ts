@@ -1,12 +1,17 @@
 import type { Answer, Assistant, ChatLine } from './assistant.ts';
 import type { ChatCommand } from './chatCommands.ts';
 import type { Language } from './language.ts';
-import { makeID } from './room.ts';
+import { activeCard, applyEvent, emptyRoom, envelope, makeID, type FoodCard, type Room, type RoomEvent } from './room.ts';
 import { languageOf } from './understand.ts';
 
 export type AIAnswer = Exclude<Answer, { kind: 'command' }>;
 /** A question and what came back. With neither an answer nor a problem, AI is still looking. */
-export type AITurn = { id: string; question: string; language: Language; answer?: AIAnswer; problem?: string };
+export type AITurn = { id: string; question: string; language: Language; answer?: AIAnswer; problem?: string; /** A food order for this person alone. It follows the shared order's rules, in a room nobody else is in. */ solo?: Room };
+
+/** This person, in an order of their own. */
+const me = 'me';
+/** "Order pizza for me" already says who it's for. */
+const isJustForMe = (text: string) => /\b(for|just) (just )?(me|myself)\b(?!\s*(and|&|\+))/i.test(text);
 
 export type AIChatSettings = {
   assistant(): Assistant;
@@ -54,14 +59,41 @@ export class AIChat {
       const answer = await this.settings.assistant().ask(question, history, language);
       if (this.isStopped) return;
       this.settings.answered();
-      this.finish(id, { answer: answer.kind === 'command' ? { kind: 'text', text: this.settings.doChatCommand(answer.command, language) } : answer });
+      this.update(id, { answer: answer.kind === 'command' ? { kind: 'text', text: this.settings.doChatCommand(answer.command, language) } : answer });
+      if (answer.kind === 'food' && isJustForMe(question)) this.orderForMe(id);
     } catch (error) {
-      this.finish(id, { problem: error instanceof Error ? error.message : 'Something went wrong. Try again.' });
+      this.update(id, { problem: error instanceof Error ? error.message : 'Something went wrong. Try again.' });
     }
   }
 
   /** Keeps a question the phone answered by itself. */
-  note(question: string, text: string) { this.finish(this.add(question).id, { answer: { kind: 'text', text } }); }
+  note(question: string, text: string) { this.update(this.add(question).id, { answer: { kind: 'text', text } }); }
+
+  /** Starts a food order that no friend sees. */
+  orderForMe(id: string) {
+    const answer = this.turns.find((turn) => turn.id === id)?.answer;
+    if (answer?.kind !== 'food') return;
+    const events: RoomEvent[] = [{ type: 'joined', name: 'You' }, { type: 'openFood', cardID: makeID(), restaurantID: answer.restaurantID }];
+    this.update(id, { solo: events.reduce((room, event) => applyEvent(room, envelope(me, event)), emptyRoom) });
+  }
+
+  /** Goes back to asking who the order is for. */
+  dropOrder(id: string) { this.update(id, { solo: undefined }); }
+
+  /** The order went to a friend to pay, so it can't also be placed here. */
+  orderSent(id: string, text: string) { this.update(id, { solo: undefined, answer: { kind: 'text', text } }); }
+
+  /** The order in a turn, with what its card needs to change it. */
+  orderIn({ id, solo }: AITurn): { card: FoodCard; person: { me: string; nameOf(id: string): string; perform(event: RoomEvent): Promise<boolean> } } | undefined {
+    const card = solo && activeCard(solo);
+    if (card?.kind !== 'food') return undefined;
+    const perform = async (event: RoomEvent) => {
+      const room = this.turns.find((turn) => turn.id === id)?.solo;
+      if (room) this.update(id, { solo: applyEvent(room, envelope(me, event)) });
+      return !!room;
+    };
+    return { card, person: { me, nameOf: () => 'You', perform } };
+  }
 
   private add(question: string): AITurn {
     const turn: AITurn = { id: makeID(), question, language: languageOf(question, this.settings.language) };
@@ -70,7 +102,7 @@ export class AIChat {
     return turn;
   }
 
-  private finish(id: string, result: Pick<AITurn, 'answer' | 'problem'>) {
+  private update(id: string, result: Pick<AITurn, 'answer' | 'problem' | 'solo'>) {
     this.turns = this.turns.map((turn) => (turn.id === id ? { ...turn, ...result } : turn));
     this.changed();
   }

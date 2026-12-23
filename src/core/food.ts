@@ -1,4 +1,4 @@
-// Food orders for Uber Eats. Restaurants, menus and prices are samples: real ones need Uber's approved API.
+// Food orders. Restaurants, menus, prices, payment and delivery are samples: real ones need Uber's approved API.
 import { isMovieAsk } from './catalog.ts';
 import { isRideAsk } from './rides.ts';
 
@@ -23,8 +23,18 @@ export const restaurants: Restaurant[] = [
 /** The most of one dish each person can add. */
 export const dishLimit = 9;
 
-/** Opens the Uber Eats app or site. Uber documents no way to fill in an order from another app. */
-export const uberEatsLink = 'https://www.ubereats.com/';
+export const deliverySteps = ['placed', 'cooking', 'driving', 'delivered'] as const;
+export type Delivery = { step: (typeof deliverySteps)[number]; /** Of the drive, from 0 to 1. */ progress: number; minutesLeft: number };
+export const sampleDriver = { name: 'Jordan', car: 'Silver Toyota Prius' };
+
+/** A sample delivery, sped up to a minute. Real tracking needs the delivery company's updates. */
+export function deliveryAt(placedAt: number, now: number): Delivery {
+  const [cooking, driving, delivered] = [6, 16, 60];
+  const seconds = Math.max(0, now - placedAt) / 1000;
+  if (seconds >= delivered) return { step: 'delivered', progress: 1, minutesLeft: 0 };
+  const progress = Math.max(0, (seconds - driving) / (delivered - driving));
+  return { step: seconds < cooking ? 'placed' : seconds < driving ? 'cooking' : 'driving', progress, minutesLeft: Math.max(1, Math.ceil(12 * (1 - progress))) };
+}
 
 export const findRestaurant = (id?: string) => restaurants.find((item) => item.id === id);
 /** The restaurant a request hints at, such as "order pizza". */

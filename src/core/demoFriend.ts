@@ -1,7 +1,7 @@
 // Alex, the scripted friend in the demo chat. Alex acts through the same events a real friend would.
 import { findMovie, findShow, isMovieAsk, theatersFor } from './catalog.ts';
 import { findRestaurant, restaurants } from './food.ts';
-import { activeCard, envelope, quoteFor, type Envelope, type Room, type RoomEvent } from './room.ts';
+import { activeCard, envelope, orderFor, quoteFor, type Envelope, type Room, type RoomEvent } from './room.ts';
 
 export const alexID = 'demo-alex';
 
@@ -22,7 +22,11 @@ export function alexNext(room: Room, me: string): RoomEvent[] {
   if (card?.kind === 'ride' && !card.approval && card.dropoff && !card.productID) {
     return [{ type: 'chooseRide', cardID: card.id, productID: 'uberx' }, { type: 'message', text: 'UberX works for me' }];
   }
-  if (card?.kind === 'food' && !card.approval) {
+  if (card?.kind === 'food' && card.isRequest && !card.approval && card.payer === alexID) {
+    const order = orderFor(card);
+    return order ? [{ type: 'approveOrder', cardID: card.id, order }, { type: 'message', text: 'Sure, this one is on me!' }] : [];
+  }
+  if (card?.kind === 'food' && !card.isRequest && !card.approval) {
     const restaurant = findRestaurant(card.restaurantID);
     if (!restaurant) {
       const [first] = restaurants;

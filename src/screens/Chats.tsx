@@ -122,6 +122,7 @@ function preview(session: ChatSession): string {
   const body = session.room.messages[session.room.messages.length - 1]?.body;
   if (!body) return 'Live room';
   if (body.kind === 'trip') return t('Live ride');
+  if (body.kind === 'payRequest') return t('Payment request');
   if (body.kind === 'ticket') return t('Movie tickets');
   return body.kind === 'card' ? body.title : body.kind === 'notice' ? t(body.text) : body.text;
 }

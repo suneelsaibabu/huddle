@@ -25,28 +25,35 @@ function driven(progress: number): number[][] {
   return points;
 }
 
-/** A shared ride as it happens. The drawing shows how far along the ride is, not real streets. */
+/** How far along a trip is. The streets are not real. */
+export function RouteMap({ progress, label }: { progress: number; label: string }) {
+  const done = driven(progress);
+  const [carX, carY] = done[done.length - 1];
+  return (
+    <View accessibilityLabel={label} style={{ borderRadius: 12, overflow: 'hidden', backgroundColor: color.field }}>
+      <Svg width="100%" height={112} viewBox="0 0 300 112" fill="none">
+        <Path d="M0 30H300M0 58H300M0 84H300M50 0V112M118 0V112M190 0V112M250 0V112" stroke={color.line} strokeWidth={5} />
+        <Path d={line(route)} stroke={color.lineStrong} strokeWidth={5} strokeLinejoin="round" strokeLinecap="round" />
+        <Path d={line(done)} stroke={color.bright} strokeWidth={5} strokeLinejoin="round" strokeLinecap="round" />
+        <Circle cx={276} cy={30} r={7} fill={color.field} stroke={color.white} strokeWidth={3} />
+        <Circle cx={carX} cy={carY} r={9} fill={color.white} stroke={color.ink} strokeWidth={3} />
+      </Svg>
+    </View>
+  );
+}
+
+/** A shared ride as it happens. */
 export function LiveTrip({ session, card }: { session: ChatSession; card: RideCard }) {
   const { tracking } = card;
   if (!tracking) return null;
   const isMine = tracking.by === session.me;
   const name = session.nameOf(tracking.by);
-  const done = driven(tracking.progress);
-  const [carX, carY] = done[done.length - 1];
   const title = tracking.state === 'arrived' ? isMine ? t('You arrived') : t('{who} arrived', { who: name })
     : tracking.state === 'stopped' ? isMine ? t('You stopped sharing') : t('{who} stopped sharing', { who: name })
       : t(isMine ? "You're about {minutes} min away" : '{who} is about {minutes} min away', { who: name, minutes: Math.max(1, tracking.minutesLeft) });
   return (
     <View style={{ gap: 6 }}>
-      <View accessibilityLabel={`Ride ${Math.round(tracking.progress * 100)}% done`} style={{ borderRadius: 12, overflow: 'hidden', backgroundColor: color.field }}>
-        <Svg width="100%" height={112} viewBox="0 0 300 112" fill="none">
-          <Path d="M0 30H300M0 58H300M0 84H300M50 0V112M118 0V112M190 0V112M250 0V112" stroke={color.line} strokeWidth={5} />
-          <Path d={line(route)} stroke={color.lineStrong} strokeWidth={5} strokeLinejoin="round" strokeLinecap="round" />
-          <Path d={line(done)} stroke={color.bright} strokeWidth={5} strokeLinejoin="round" strokeLinecap="round" />
-          <Circle cx={276} cy={30} r={7} fill={color.field} stroke={color.white} strokeWidth={3} />
-          <Circle cx={carX} cy={carY} r={9} fill={color.white} stroke={color.ink} strokeWidth={3} />
-        </Svg>
-      </View>
+      <RouteMap progress={tracking.progress} label={`Ride ${Math.round(tracking.progress * 100)}% done`} />
       <T bold size={15}>{title}</T>
       <T size={12} tone={color.muted}>
         {tracking.state === 'live' ? `${tracking.milesLeft.toFixed(1)} mi to ${card.dropoff} · ` : `${card.dropoff} · `}{session.isDemo ? 'sample ride' : `updated ${timeLabel(tracking.updatedAt)}`}
