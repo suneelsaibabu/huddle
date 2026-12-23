@@ -6,7 +6,7 @@ export const interests = ['Travel', 'Food', 'Shopping', 'Technology', 'Movies', 
 export type Interest = (typeof interests)[number];
 
 /** Ads by a business on this phone have `isMine`. A post for followers is free and has no `isPaid`. */
-export type Ad = { id: string; businessID: string; name: string; title: string; text: string; interest: Interest; isPaid: boolean; endsAt: number; /** What tapping the ad asks the business. */ ask?: string; isMine?: boolean };
+export type Ad = { id: string; businessID: string; name: string; title: string; text: string; interest: Interest; isPaid: boolean; endsAt: number; /** What tapping the ad asks the business. */ ask?: string; isMine?: boolean; /** A paid video for the Huddle spot on Status. It never shows among the other ads. */ video?: string };
 export type AdChoices = { usesInterests: boolean; added: Interest[]; removed: Interest[]; hidden: string[] };
 export const usualAdChoices: AdChoices = { usesInterests: true, added: [], removed: [], hidden: [] };
 
@@ -16,6 +16,9 @@ const day = 24 * 60 * 60 * 1000;
 export const followerPostDays = 1;
 /** Sample prices, as a share of the country's monthly Huddle Plus price. Paid once: an ad never renews by itself. */
 export const adLengths = [{ days: 1, factor: 1 }, { days: 3, factor: 3 }, { days: 7, factor: 6 }] as const;
+/** A video costs this many times a paid ad without one. */
+export const videoFactor = 2;
+export const maxVideoSeconds = 30;
 export type AdLength = (typeof adLengths)[number];
 export const endOf = (days: number, now: number) => now + days * day;
 
@@ -26,6 +29,16 @@ export const sampleAds: Ad[] = [
   sample('restaurant', 'Thistle & Tamarind', 'Food', 'Dinner with friends', 'Tables for up to 8, every day.', 'Table for 4 on Friday'),
   sample('store', 'Pebblewick Store', 'Technology', 'Earbuds with a 24-hour battery', 'Everyday things, delivered to your door.', 'What do you sell?'),
   sample('hotel', 'Quillbrook Hotel', 'Travel', 'A weekend in Austin', 'Rooms in the center of the city.', 'Rooms for Friday'),
+];
+
+const sampleVideo = (businessID: string, title: string, text: string): Ad => {
+  const ad = sampleAds.find((item) => item.businessID === businessID)!;
+  return { ...ad, id: `video-${businessID}`, title, text, video: businessID };
+};
+export const sampleVideoAds: Ad[] = [
+  sampleVideo('airline', 'See you in the sky', 'Ask for prices and book in the chat.'),
+  sampleVideo('restaurant', 'Noodles, hot from the pan', 'Tables for up to 8, every day.'),
+  sampleVideo('store', 'Earbuds with a 24-hour battery', 'Everyday things, delivered to your door.'),
 ];
 
 const words: Record<Interest, ReturnType<typeof matcher>> = {
@@ -59,9 +72,16 @@ export const maxAds = 2;
  * Ads that match an interest come alone. With no match, or with interests off, one ad for everyone shows.
  */
 export function adsFor(ads: Ad[], { likes, follows, choices, now }: { likes: Interest[]; follows: string[]; choices: AdChoices; now: number }): ShownAd[] {
-  const open = ads.filter((ad) => ad.isPaid && isRunning(ad, now) && !choices.hidden.includes(ad.businessID));
+  const open = ads.filter((ad) => ad.isPaid && !ad.video && isRunning(ad, now) && !choices.hidden.includes(ad.businessID));
   const mine = open.filter((ad) => ad.isMine).slice(0, 1).map((ad) => ({ ad }));
   const others = open.filter((ad) => !ad.isMine && !follows.includes(ad.businessID));
   const matched = choices.usesInterests ? others.filter((ad) => likes.includes(ad.interest)).map((ad) => ({ ad, because: ad.interest })) : [];
   return [...mine, ...(matched.length ? matched : others.slice(0, 1).map((ad) => ({ ad })))].slice(0, maxAds);
+}
+
+/** The videos in the Huddle spot: the person's own first, then what they like. Hidden businesses stay hidden. */
+export function videoAdsFor(ads: Ad[], { likes, choices, now }: { likes: Interest[]; choices: AdChoices; now: number }): ShownAd[] {
+  const rank = (ad: Ad) => (ad.isMine ? 0 : choices.usesInterests && likes.includes(ad.interest) ? 1 : 2);
+  return ads.filter((ad) => ad.isPaid && ad.video && isRunning(ad, now) && !choices.hidden.includes(ad.businessID))
+    .sort((a, b) => rank(a) - rank(b)).map((ad) => ({ ad, because: rank(ad) === 1 ? ad.interest : undefined }));
 }

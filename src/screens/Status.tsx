@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { app } from '../appModel.ts';
 import { dayLabel, findMovie, findShow, timeLabel } from '../core/catalog.ts';
@@ -6,6 +6,8 @@ import { cardFor, maxTopics, tidyTopics, topicIdeas, topicNameLength, type Story
 import { makeID } from '../core/room.ts';
 import { Avatar, Button, Choice, Field, Metal, Page, PlainButton, PrivateBox, T, Title, styles } from '../ui/kit.tsx';
 import { t } from '../core/language.ts';
+import { HuddleVideos } from './HuddleVideos.tsx';
+import { Icon } from '../ui/icons.tsx';
 import { BusinessPosts, SponsoredCard } from './Ads.tsx';
 import { color } from '../ui/theme.ts';
 
@@ -16,11 +18,14 @@ const friends = [
 ];
 const me = 'me';
 const myBusiness = 'my-business';
+const huddle = 'huddle';
 
 export function Status() {
   const [text, setText] = useState('');
-  const [shown, setShown] = useState(friends[0].name);
+  const [shown, setShown] = useState(app.statusStart ?? friends[0].name);
   const [isEditing, setEditing] = useState(false);
+
+  useEffect(() => { if (app.statusStart) app.set({ statusStart: undefined }); }, []);
 
   const post = (value: string, source?: string) => {
     app.post(value, source);
@@ -67,19 +72,19 @@ function People({ shown, show }: { shown: string; show: (name: string) => void }
   const followed = app.businesses.filter(({ info }) => app.follows.includes(info.id)).map(({ info: { id, name } }) => ({ id, name, label: name.split(' ')[0], ads: app.adsBy(id) }));
   const businesses = [...(app.businessAccount && app.runningAds.length ? [{ id: myBusiness, name: app.businessAccount.name, label: app.businessAccount.name, ads: app.runningAds }] : []), ...followed];
   const business = businesses.find((item) => item.id === shown);
-  const people = [{ id: me, name: app.profile?.name ?? '', label: 'You' }, ...friends.map(({ name }) => ({ id: name, name, label: name })), ...businesses];
+  const people = [{ id: me, name: app.profile?.name ?? '', label: 'You' }, { id: huddle, name: 'Huddle', label: 'Huddle' }, ...friends.map(({ name }) => ({ id: name, name, label: name })), ...businesses];
   return (
     <View style={{ gap: 12 }}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, justifyContent: 'space-between', gap: 10 }}>
         {people.map((person) => (
           <Pressable key={person.id} role="button" aria-selected={shown === person.id} accessibilityLabel={person.id === me ? 'Your status' : `${person.name}'s status`}
             onPress={() => show(person.id)} style={[styles.center, { gap: 4, minWidth: 64, opacity: shown === person.id ? 1 : 0.65 }]}>
-            <Avatar name={person.name} isMe={person.id === me} size={50} ring={person.id !== me || app.posts.length > 0} />
+            {person.id === huddle ? <HuddleMark /> : <Avatar name={person.name} isMe={person.id === me} size={50} ring={person.id !== me || app.posts.length > 0} />}
             <T bold size={12} numberOfLines={1} tone={shown === person.id ? color.white : color.muted} style={{ maxWidth: 76 }}>{person.label}</T>
           </Pressable>
         ))}
       </ScrollView>
-      <View style={[styles.box, { gap: 8, paddingHorizontal: 14 }]}>
+      {shown === huddle ? <HuddleVideos /> : <View style={[styles.box, { gap: 8, paddingHorizontal: 14 }]}>
         {business ? <BusinessPosts ads={business.ads} /> : friend ? (
           <View>
             <T>{friend.text}</T>
@@ -94,7 +99,15 @@ function People({ shown, show }: { shown: string; show: (name: string) => void }
             <PlainButton icon="close" label={`Delete update: ${item.text}`} tone={color.muted} onPress={() => app.deletePost(item.id)} style={{ marginRight: -8 }} />
           </View>
         )) : <T tone={color.muted}>You haven't posted anything yet.</T>}
-      </View>
+      </View>}
+    </View>
+  );
+}
+
+function HuddleMark() {
+  return (
+    <View style={{ borderWidth: 2.5, borderColor: color.bright, borderRadius: 31, padding: 3 }}>
+      <View aria-hidden style={[styles.center, { width: 50, height: 50, borderRadius: 25, overflow: 'hidden' }]}><Metal finish="silver" /><Icon name="logo" size={26} color={color.ink} /></View>
     </View>
   );
 }

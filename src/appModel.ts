@@ -3,7 +3,7 @@ import { AIChat } from './core/aiChat.ts';
 import { huddleAssistant } from './core/assistant.ts';
 import { answersLeft, plans, usageToday, type AIUse, type Period } from './core/aiLimit.ts';
 import { businessChats, businessFor, type AnyBusinessChat, type BusinessAccount } from './core/directory.ts';
-import { adsFor, endOf, interestsOf, isRunning, sampleAds, usualAdChoices, type Ad, type AdChoices } from './core/ads.ts';
+import { adsFor, endOf, interestsOf, isRunning, sampleAds, sampleVideoAds, usualAdChoices, videoAdsFor, type Ad, type AdChoices } from './core/ads.ts';
 import { groupRequestIn, groupSearchIn, tidyGroupName } from './core/groupName.ts';
 import { sampleGroups, type Group, type GroupTrip } from './core/groups.ts';
 import { claudeAssistant, translateApp } from './core/claude.ts';
@@ -16,6 +16,7 @@ import { defaultTopics, type Topic } from './core/news.ts';
 import { makeID } from './core/room.ts';
 import { ChatSession } from './core/session.ts';
 import { liveTransport, localTransport } from './core/transport.ts';
+import { deleteVideo, keepVideo, wasKept } from './adVideos.ts';
 import { stopTrackingIn } from './rideTracker.ts';
 import { claudeKeyStore, load, save } from './storage.ts';
 
@@ -67,6 +68,8 @@ class AppModel {
   private myAds: Ad[] = [];
   /** Businesses whose posts show in the row on top of Status. */
   follows: string[] = [];
+  /** What Status shows first, such as the Huddle spot after posting a video there. */
+  statusStart?: string;
   adChoices: AdChoices = usualAdChoices;
   chatChoices: Record<string, ChatChoices> = {};
   showsArchived = false;
@@ -93,7 +96,7 @@ class AppModel {
   private changed = () => { this.version++; this.listeners.forEach((listener) => listener()); };
 
   /** Changes what's on screen: `app.set({ tab: 'you' })`. */
-  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'isConnectingAI' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'call' | 'showsArchived' | 'note'>>) {
+  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'isConnectingAI' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'call' | 'showsArchived' | 'note'>>) {
     Object.assign(this, values);
     this.changed();
   }
@@ -116,7 +119,7 @@ class AppModel {
     this.savedUse = aiUse;
     this.businessAccount = businessAccount;
     this.myGroups = myGroups ?? [];
-    this.myAds = myAds ?? [];
+    this.myAds = (myAds ?? []).filter((ad) => !ad.video || wasKept(ad.video));
     this.follows = follows ?? [];
     this.adChoices = { ...usualAdChoices, ...adChoices };
     if (!this.claudeKey) this.ai.provider = 'huddle';
@@ -141,7 +144,7 @@ class AppModel {
     this.aiChat.stop();
     this.aiChat = this.newAIChat();
     this.businesses.forEach((chat) => chat.stop());
-    this.myAds = [];
+    this.keepAds([]);
     this.follows = [];
     this.adChoices = usualAdChoices;
     this.myGroups = [];
@@ -438,17 +441,21 @@ class AppModel {
   /** Never uses chats. */
   get likes() { return interestsOf([...this.topics.filter((topic) => topic.isOn).map((topic) => topic.name), ...this.posts.map((item) => item.text)], this.adChoices); }
   get sponsored() { return adsFor([...this.runningAds, ...sampleAds], { likes: this.likes, follows: this.follows, choices: this.adChoices, now: Date.now() }); }
+  get videoAds() { return videoAdsFor([...this.runningAds, ...sampleVideoAds], { likes: this.likes, choices: this.adChoices, now: Date.now() }); }
   get runningAds() { return this.myAds.filter((ad) => isRunning(ad, Date.now())); }
   adsBy(businessID: string) { return sampleAds.filter((ad) => ad.businessID === businessID); }
 
   /** A free post for followers, or a paid ad after the person's yes. A real ad needs a payment, a check and a server to reach others. */
-  postAd({ days, ...ad }: Pick<Ad, 'title' | 'text' | 'interest' | 'isPaid'> & { days: number }) {
+  async postAd({ days, ...ad }: Pick<Ad, 'title' | 'text' | 'interest' | 'isPaid' | 'video'> & { days: number }) {
     if (!this.businessAccount) return;
-    this.keepAds([{ ...ad, id: makeID(), businessID: 'mine', name: this.businessAccount.name, isMine: true, endsAt: endOf(days, Date.now()) }, ...this.runningAds]);
-    this.set({ createsAd: false, showsBusinessAccount: false, tab: 'status' });
+    const id = makeID();
+    const video = ad.video && await keepVideo(ad.video, id);
+    this.keepAds([{ ...ad, video, id, businessID: 'mine', name: this.businessAccount.name, isMine: true, endsAt: endOf(days, Date.now()) }, ...this.runningAds]);
+    this.set({ createsAd: false, showsBusinessAccount: false, tab: 'status', statusStart: video ? 'huddle' : undefined });
   }
   removeAd(id: string) { this.keepAds(this.myAds.filter((ad) => ad.id !== id)); }
   private keepAds(ads: Ad[]) {
+    for (const { id, video } of this.myAds) if (video && !ads.some((ad) => ad.id === id)) deleteVideo(video);
     this.myAds = ads;
     save('myAds', ads);
     this.changed();

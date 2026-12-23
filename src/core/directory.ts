@@ -9,6 +9,15 @@ export const businesses: BusinessInfo[] = [airline, ...shops];
 export type AnyBusinessChat = AirlineChat | ShopChat;
 export const businessChats = (options: ChatOptions): AnyBusinessChat[] => [new AirlineChat(options), ...shops.map((shop) => new ShopChat(shop, options))];
 
+export const cardsPerPage = 4;
+export const cardsRefreshMs = 5 * 60_000;
+/** Pages of business cards. Every five minutes the next four come first, so each business gets its turn. */
+export function businessPages<Item>(items: Item[], now: number): Item[][] {
+  const start = items.length ? (Math.floor(now / cardsRefreshMs) * cardsPerPage) % items.length : 0;
+  const order = [...items.slice(start), ...items.slice(0, start)];
+  return Array.from({ length: Math.ceil(order.length / cardsPerPage) }, (_, i) => order.slice(i * cardsPerPage, (i + 1) * cardsPerPage));
+}
+
 const riding = matcher('uber taxi* cab ride eats ఉబర్* టాక్సీ* उबर* टैक्सी*');
 const asksFor: [string, ReturnType<typeof matcher>][] = [
   ['hotel', matcher('hotel* హోటల్* होटल*')],

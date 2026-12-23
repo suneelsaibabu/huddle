@@ -87,6 +87,42 @@ export const shops: Shop[] = [
   },
 ];
 
+const [hotel, restaurant, store] = shops;
+/** A second store: the same service with other things to sell. */
+const anotherStore = (info: Pick<Shop, 'id' | 'name' | 'about' | 'person' | 'codeStart' | 'quickAsks' | 'items'>): Shop => ({
+  ...store, ...info,
+  // The second rule offers what the message names.
+  rules: store.rules.map((rule, i) => (i === 1 ? { does: 'offer', is: (token) => info.items.some((item) => item.is?.(token)) } : rule)),
+});
+shops.push(
+  {
+    ...restaurant, id: 'cafe', name: 'Marigold Café', about: 'Breakfast and coffee, all day', person: 'Nina', codeStart: 'MC',
+    rules: restaurant.rules.map((rule) => (rule.does === 'say' ? { ...rule, text: 'On the menu: pancakes $11, avocado toast $12 and coffee $4.' } : rule)),
+  },
+  {
+    ...hotel, id: 'inn', name: 'Larkspur Inn', about: 'Quiet rooms by the lake', person: 'Sofia', codeStart: 'LI', has: undefined,
+    items: hotel.items.map((item, i) => ({ ...item, price: [89, 109, 149][i] })),
+  },
+  anotherStore({
+    id: 'electronics', name: 'Copperline Electronics', about: 'Chargers, speakers and laptop stands', person: 'Marcus', codeStart: 'CE',
+    quickAsks: ['Where’s my order?', 'What do you sell?', 'How do returns work?', 'Talk to a person'],
+    items: [
+      { name: 'Phone charger', detail: 'Fast charging', price: 25, is: matcher('charger* cargador* caricator* caricabatter* ఛార్జర్* चार्जर*') },
+      { name: 'Bluetooth speaker', detail: 'Small and loud', price: 45, is: matcher('speaker* altavoz* parlante* altoparlant* స్పీకర్* स्पीकर*') },
+      { name: 'Laptop stand', detail: 'Fits most laptops', price: 32, is: matcher('stand* soporte* supporto స్టాండ్* स्टैंड*') },
+    ],
+  }),
+  anotherStore({
+    id: 'books', name: 'Inkwell Books', about: 'Books and gifts, delivered', person: 'Hana', codeStart: 'IB',
+    quickAsks: ['Where’s my order?', 'What do you sell?', 'How do returns work?', 'Talk to a person'],
+    items: [
+      { name: 'Mystery novel', detail: 'Paperback', price: 16, is: matcher('novel* novela* romanz* నవల* उपन्यास*') },
+      { name: 'Cookbook', detail: '60 easy recipes', price: 28, is: matcher('cookbook* recipe* receta* ricett* వంట* रेसिपी*') },
+      { name: 'Reading light', detail: 'Clips onto a book', price: 14, is: matcher('light* luz luce లైట్* लाइट*') },
+    ],
+  }),
+);
+
 const maxTable = 8;
 
 export class ShopChat extends BusinessChat<ShopBody, ShopQuote> {

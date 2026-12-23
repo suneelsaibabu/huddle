@@ -9,6 +9,7 @@ import { findGroups } from '../core/groups.ts';
 import { timeLabel } from '../core/catalog.ts';
 import { cardTitle, isFinal } from '../core/room.ts';
 import type { ChatSession } from '../core/session.ts';
+import { BusinessCards } from './BusinessCards.tsx';
 import { BusinessRow } from './Business.tsx';
 import { memberText } from './Groups.tsx';
 import { isBusinessMatch } from './FindBusinesses.tsx';
@@ -88,6 +89,7 @@ export function Chats() {
             <T bold size={13} tone={color.muted} style={{ alignSelf: 'flex-start', backgroundColor: color.wallpaper, paddingHorizontal: 6 }}>{t('Businesses and groups')}</T>
             <View style={{ marginTop: -6, marginBottom: 16, marginHorizontal: -8, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: color.line, backgroundColor: color.panel }}>
               {app.businesses.filter((chat) => (query ? isBusinessMatch(chat.info, query) : chat.hasStarted || app.follows.includes(chat.info.id))).map((chat) => <BusinessRow key={chat.info.id} chat={chat} />)}
+              {!query && <BusinessCards />}
               {query.length > 1 && findGroups(app.groups, query, t).slice(0, 4).map((group) => (
                 <LinkRow key={group.id} icon="together" title={group.name} detail={memberText(group)} onPress={() => app.set({ showsGroups: true, groupStart: { openID: group.id } })} />
               ))}

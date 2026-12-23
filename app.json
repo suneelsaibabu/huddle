@@ -28,6 +28,15 @@
     "plugins": [
       "expo-secure-store",
       "expo-font",
+      "expo-video",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Huddle uses only the video you pick for your ad.",
+          "cameraPermission": false,
+          "microphonePermission": "Huddle listens only while you talk to AI."
+        }
+      ],
       [
         "expo-location",
         {

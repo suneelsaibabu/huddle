@@ -11,11 +11,11 @@ import { deliveryAt, isFoodAsk, restaurantIn } from '../src/core/food.ts';
 import { isRideAsk, ridesFor, tripFrom, uberLink } from '../src/core/rides.ts';
 import { answersLeft, countryPrices, plans, priceLabels, pricesFor, usageToday } from '../src/core/aiLimit.ts';
 import { AirlineChat, airlineAskIn, isFlightAsk } from '../src/core/airline.ts';
-import { businessFor, businessPlans, businessPrice } from '../src/core/directory.ts';
+import { businessFor, businessPages, businessPlans, businessPrice } from '../src/core/directory.ts';
 import { ShopChat, shops } from '../src/core/shops.ts';
 import { groupRequestIn, groupSearchIn, isSameGroupName, tidyGroupName } from '../src/core/groupName.ts';
 import { findGroups, isRoute, routeCodes, sameGroup, sampleGroups } from '../src/core/groups.ts';
-import { adsFor, endOf, interestsIn, interestsOf, sampleAds, usualAdChoices, type Ad } from '../src/core/ads.ts';
+import { adsFor, endOf, sampleVideoAds, videoAdsFor, interestsIn, interestsOf, sampleAds, usualAdChoices, type Ad } from '../src/core/ads.ts';
 import { languageRequestIn } from '../src/core/languageRequest.ts';
 import { translateApp } from '../src/core/claude.ts';
 import { moreLanguages } from '../src/core/moreLanguages.ts';
@@ -455,7 +455,7 @@ test('hotels, restaurants and stores answer in all five languages, and sell only
     restaurant: { 'Table for 2 tonight': 'items', 'Table for 4 on Friday': 'items', 'What’s on the menu?': 'On the menu: tamarind noodles $14, roast squash $16 and lamb stew $21.', 'I have an allergy': 'contact', 'My bookings': 'You have no bookings here yet.' },
     store: { 'Where’s my order?': 'delivery', 'What do you sell?': 'items', 'Show me earbuds': 'items', 'How do returns work?': 'Returns are free for 30 days. The refund goes back to your card 3 to 5 days after we get the item.' },
   };
-  for (const shop of shops) {
+  for (const shop of shops.filter((item) => expected[item.id])) {
     for (const { id: language } of languages) {
       const chat = new ShopChat(shop, { language, changed: () => {}, now: () => now });
       const last = () => chat.messages[chat.messages.length - 1].body;
@@ -676,6 +676,42 @@ test('ads on Status respect follows, hiding, choices and time', () => {
   assert.equal(ids({}, [mine, ...sampleAds])[0][0], 'mine');
   assert.equal(ids({}, [{ ...mine, isPaid: false }, ...sampleAds])[0][0], 'airline');
   assert.equal(ids({ now: endOf(2, now) }, [mine, ...sampleAds])[0][0], 'airline');
+});
+
+test('the added businesses answer about themselves', () => {
+  const answer = (id: string, ask: string) => {
+    const chat = new ShopChat(shops.find((shop) => shop.id === id)!, { language: 'en', changed: () => {}, now: () => new Date(2026, 11, 23, 9, 0) });
+    chat.ask(ask, 'en');
+    const { body } = chat.messages[chat.messages.length - 1];
+    chat.stop();
+    return body.kind === 'items' ? body.items.map((item) => item.name) : body.kind === 'text' ? body.text : body.kind;
+  };
+  assert.deepEqual(answer('electronics', 'do you have a speaker'), ['Bluetooth speaker']);
+  assert.deepEqual(answer('books', 'show me a cookbook'), ['Cookbook']);
+  assert.match(String(answer('cafe', 'what is on the menu')), /pancakes/);
+  assert.equal(answer('inn', 'Rooms for Friday').length, 3);
+  assert.equal(new Set(shops.map((shop) => shop.id)).size, shops.length);
+});
+
+test('business cards come four to a page, and others come first every five minutes', () => {
+  const items = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  const at = (minutes: number) => businessPages(items, minutes * 60_000);
+  assert.deepEqual(at(0), [[1, 2, 3, 4], [5, 6, 7, 8], [9]]);
+  assert.deepEqual(at(4.9), at(0));
+  assert.deepEqual(at(5)[0], [5, 6, 7, 8]);
+  assert.deepEqual(at(5).flat().sort(), items, 'nobody is left out');
+  assert.deepEqual(businessPages([], 0), []);
+});
+
+test('video ads show only in the Huddle spot, while they are paid for', () => {
+  const now = Date.now();
+  const mine: Ad = { ...sampleAds[0], id: 'v', businessID: 'mine', isMine: true, video: 'v.mp4', endsAt: endOf(1, now) };
+  const all = [...sampleVideoAds, mine];
+  const ids = (at = now, choices = usualAdChoices) => videoAdsFor([...all, ...sampleAds], { likes: ['Technology'], choices, now: at }).map(({ ad }) => ad.id);
+  assert.deepEqual(ids(), ['v', 'video-store', 'video-airline', 'video-restaurant'], 'own first, then what the person likes, and no ads without a video');
+  assert.ok(!ids(endOf(2, now)).includes('v'), 'it stops when the paid time ends');
+  assert.ok(!ids(now, { ...usualAdChoices, hidden: ['store'] }).includes('video-store'));
+  assert.deepEqual(adsFor(all, { likes: ['Travel'], follows: [], choices: usualAdChoices, now }), []);
 });
 
 test('private results stay private until Share', async () => {
