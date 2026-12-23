@@ -5,7 +5,7 @@ import { countryPrices, type CountryPrices, type Period } from './aiLimit.ts';
 import type { BusinessInfo, BusinessKind, ChatOptions, Desk } from './business.ts';
 import { ShopChat, shops } from './shops.ts';
 import { LiveShopChat } from './shopsLive.ts';
-import type { Listing, SyncMode } from './listing.ts';
+import type { BrandLocation, Listing, SyncMode } from './listing.ts';
 import { fold, matcher, tokensOf } from './understand.ts';
 
 export const businesses: BusinessInfo[] = [airline, ...shops];
@@ -44,33 +44,45 @@ export function businessFor(text: string): string | undefined {
 
 // Huddle for Business. Businesses never pay for AI answers: each customer's own Huddle AI asks, on the customer's plan.
 // A business pays to keep its data listed and current, for its locations, and for the people who answer chats and calls.
+// A brand, such as a chain run by franchise owners, pays for the brand page, and each location's own owner pays for that location.
 // Every plan is found the same way in nearby and AI search. Sample plans and amounts: set real ones before charging anyone.
 
 export const businessPlans = [
   { id: 'free', name: 'Free', factor: 0, locations: 1, sync: 'upload', seats: 1, callMinutes: 100 },
   { id: 'local', name: 'Local', factor: 6, locations: 5, sync: 'daily', seats: 3, callMinutes: 1000 },
   { id: 'chain', name: 'Chain', factor: 20, locations: 50, sync: 'hourly', seats: 10, callMinutes: 5000 },
-  { id: 'brand', name: 'Brand', factor: 100, locations: 250, sync: 'live', seats: 50, callMinutes: 25000, extraLocationFactor: 0.2 },
-] as const satisfies readonly { id: string; name: string; factor: number; locations: number; sync: SyncMode; seats: number; callMinutes: number; extraLocationFactor?: number }[];
+  // The brand page, shared menu and deals, with no locations of its own: each location's owner adds it on the Location plan.
+  { id: 'brand', name: 'Brand', factor: 100, locations: 0, sync: 'live', seats: 50, callMinutes: 25000 },
+] as const satisfies readonly { id: string; name: string; factor: number; locations: number; sync: SyncMode; seats: number; callMinutes: number }[];
 export type BusinessPlan = (typeof businessPlans)[number];
-export type BusinessAccount = { name: string; kind: BusinessKind; plan: BusinessPlan['id']; period: Period; data?: BusinessData; listing?: Listing };
+
+/** What one location's owner pays to be on a brand's page: its own hours, local menu changes, bookings, chat and calls. */
+export const locationPlan = { id: 'location', name: 'Location', factor: 1, seats: 2, callMinutes: 500 } as const;
+
+/** A brand's location run by its own owner, such as a franchise, and that owner's changes to it. */
+export type OwnedLocation = { brandID: string; brandName: string; location: BrandLocation };
+export type BusinessAccount = {
+  name: string; kind: BusinessKind; plan: BusinessPlan['id'] | typeof locationPlan.id; period: Period; data?: BusinessData; listing?: Listing;
+  /** Set when this account owns one location of a brand. */ owns?: OwnedLocation;
+};
 
 /** Plans saved before they were built on data map to the one that's now closest. */
 const renamed: Record<string, BusinessPlan['id']> = { starter: 'local', growth: 'chain', pro: 'brand' };
 export const planOf = (id: string): BusinessPlan => businessPlans.find((plan) => plan.id === (renamed[id] ?? id)) ?? businessPlans[0];
-/** Only the Brand plan can list more locations than it includes, each for a small amount more. */
-export const extraLocationFactor = (plan: BusinessPlan) => ('extraLocationFactor' in plan ? plan.extraLocationFactor : undefined);
-/** Whether a plan can list this many locations. */
-export const fitsPlan = (plan: BusinessPlan, locations: number) => locations <= plan.locations || extraLocationFactor(plan) !== undefined;
-/** The cheapest plan that lists this many locations. */
-export const planFor = (locations: number): BusinessPlan => businessPlans.find((plan) => locations <= plan.locations) ?? businessPlans[businessPlans.length - 1];
+const isBrand = (plan: BusinessPlan) => plan.id === 'brand';
+/** Whether a plan can list this many locations. A brand always can, because each location's owner pays for it. */
+export const fitsPlan = (plan: BusinessPlan, locations: number) => isBrand(plan) || locations <= plan.locations;
+/** The cheapest plan for this many locations. Past what Chain lists, it's a brand with owner-paid locations. */
+export const planFor = (locations: number): BusinessPlan => businessPlans.find((plan) => !isBrand(plan) && locations <= plan.locations) ?? planOf('brand');
 
-/** What a plan costs a month or year in a country, with every location past what it includes. */
-export function planPrice(plan: BusinessPlan, period: Period, locations = 0, country: CountryPrices = countryPrices[0], locale = 'en-US'): string {
-  const extra = extraLocationFactor(plan);
-  const more = extra === undefined ? 0 : Math.max(0, locations - plan.locations) * Math.round(country.month * extra);
-  const amount = (Math.round(country.month * plan.factor) + more) * (period === 'year' ? 10 : 1);
-  return new Intl.NumberFormat(locale, { style: 'currency', currency: country.currency, maximumFractionDigits: 0 }).format(amount);
+const money = (amount: number, currency: string, locale: string) => new Intl.NumberFormat(locale, { style: 'currency', currency, maximumFractionDigits: 0 }).format(amount);
+/** What a plan costs its business a month or year in a country. A brand's locations aren't in it: their owners pay. */
+export function planPrice(plan: BusinessPlan | typeof locationPlan, period: Period, country: CountryPrices = countryPrices[0], locale = 'en-US'): string {
+  return money(Math.round(country.month * plan.factor) * (period === 'year' ? 10 : 1), country.currency, locale);
+}
+/** What everyone together pays for a brand with this many locations a month: the brand page, and each owner's location. */
+export function brandTotal(locations: number, country: CountryPrices = countryPrices[0], locale = 'en-US'): string {
+  return money(Math.round(country.month * planOf('brand').factor) + locations * Math.round(country.month * locationPlan.factor), country.currency, locale);
 }
 
 // What a business connects, and what its AI may do with it. Private records always need the customer check, and paying always needs the customer's yes.

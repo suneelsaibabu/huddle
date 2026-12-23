@@ -4,8 +4,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { pricesFor, type Period } from '../core/aiLimit.ts';
 import { businessKinds, type BusinessKind } from '../core/business.ts';
-import { businessPlans, extraLocationFactor, fitsPlan, planFor, planOf, planPrice, type BusinessPlan } from '../core/directory.ts';
-import { isStale, type SyncMode } from '../core/listing.ts';
+import { brandTotal, businessPlans, fitsPlan, locationPlan, planFor, planOf, planPrice, type BusinessPlan } from '../core/directory.ts';
+import { claimed, ended, hoursIn, invitedBy, isStale, itemsAt, sampleInviteCode, withLocation, type BrandLocation, type SyncMode } from '../core/listing.ts';
 import { localeOf, t } from '../core/language.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, Button, Field, Metal, RoundButton, T, Title, styles } from '../ui/kit.tsx';
@@ -20,28 +20,28 @@ export function BusinessAccount() {
         <RoundButton icon="back" label="Back" onPress={() => app.set({ showsBusinessAccount: false })} />
         <View style={{ flex: 1 }}><Title size={22}>Huddle for Business</Title></View>
       </View>
-      {app.businessAccount ? <Account /> : <SignUp />}
+      {app.businessAccount?.owns ? <OwnerAccount /> : app.businessAccount ? <Account /> : <SignUp />}
     </ScrollView>
   );
 }
 
 const number = (value: number) => value.toLocaleString(localeOf(app.language));
-const priceText = (plan: BusinessPlan, period: Period, locations = 0) =>
-  !plan.factor ? t('Free') : t(period === 'year' ? '{price} a year' : '{price} a month', { price: planPrice(plan, period, locations, pricesFor(app.profile?.phone), localeOf(app.language)) });
+const hourLabel = (hour: number) => new Date(2026, 0, 1, Math.floor(hour), Math.round((hour % 1) * 60)).toLocaleTimeString(localeOf(app.language), { hour: 'numeric', minute: '2-digit' });
+const priceText = (plan: BusinessPlan | typeof locationPlan, period: Period) =>
+  !plan.factor ? t('Free') : t(period === 'year' ? '{price} a year' : '{price} a month', { price: planPrice(plan, period, pricesFor(app.profile?.phone), localeOf(app.language)) });
+/** What one location's owner pays a month. */
+const locationPrice = () => planPrice(locationPlan, 'month', pricesFor(app.profile?.phone), localeOf(app.language));
 
 export const syncText: Record<SyncMode, string> = { upload: 'Update by uploading a file or typing it in', daily: 'Reads your file link every day', hourly: 'Reads your file link every hour', live: 'Live link to your own system' };
 /** What a plan includes. AI answers aren't on the list: customers' own Huddle AI asks, on their plans. */
 const includesText = (plan: BusinessPlan) => [
-  t(plan.locations === 1 ? '1 location' : 'Up to {count} locations', { count: number(plan.locations) }),
+  plan.id === 'brand' ? t('Brand page, shared menu and deals. Each location’s owner adds it for {price} a month', { price: locationPrice() })
+    : t(plan.locations === 1 ? '1 location' : 'Up to {count} locations', { count: number(plan.locations) }),
   t(syncText[plan.sync]),
   t(plan.seats === 1 ? '1 person answering chats' : '{count} people answering chats', { count: number(plan.seats) }),
   t('{count} call minutes a month', { count: number(plan.callMinutes) }),
-  ...(extraLocationFactor(plan) !== undefined ? [t('{price} a month for each location past {count}', { price: extraPrice(plan), count: number(plan.locations) })] : []),
 ].join(' · ');
-const extraPrice = (plan: BusinessPlan) => {
-  const { currency, month } = pricesFor(app.profile?.phone);
-  return new Intl.NumberFormat(localeOf(app.language), { style: 'currency', currency, maximumFractionDigits: 0 }).format(Math.round(month * (extraLocationFactor(plan) ?? 0)));
-};
+const locationIncludes = () => t('Your location’s hours, local menu changes and bookings, chats with {seats} people answering, and {minutes} call minutes a month', { seats: locationPlan.seats, minutes: number(locationPlan.callMinutes) });
 
 function SignUp() {
   const [name, setName] = useState('');
@@ -76,6 +76,7 @@ function SignUp() {
         })}
       </View>
       <T size={13} tone={color.muted}>{t('You never pay for AI answers: customers’ own Huddle AI asks, on their own plans. Every plan is found the same way in nearby and AI search. Customers don’t pay to message or call you.')}</T>
+      <JoinBrand />
       {isConfirming && canChoose ? (
         <View style={[styles.box, { padding: 14, gap: 8 }]}>
           <T bold size={15}>{t('Get {plan} for {name}: {price}?', { plan: t(plan.name), name: name.trim(), price: priceText(plan, period) })}</T>
@@ -103,6 +104,7 @@ function Account() {
   const plan = planOf(account.plan);
   const { listing } = account;
   const locations = listing?.locations.length ?? 0;
+  const owned = listing?.locations.filter((location) => location.owner?.status === 'active').length ?? 0;
   const better = planFor(locations);
   return (
     <>
@@ -114,9 +116,11 @@ function Account() {
         </View>
       </View>
       <Section title={t('{plan} test plan', { plan: t(plan.name) })}>
-        <T size={14} tone={color.soft}>{priceText(plan, account.period, locations)}</T>
+        <T size={14} tone={color.soft}>{priceText(plan, account.period)}</T>
         <T size={13} tone={color.muted}>{includesText(plan)}</T>
-        <T size={14} tone={color.soft}>{t('{count} of {total} locations listed', { count: number(locations), total: number(plan.locations) })}</T>
+        {plan.id === 'brand' ? (
+          <T size={14} tone={color.soft}>{t('{count} locations on your page, each paid by its owner. Together with your page: {total} a month.', { count: number(owned), total: brandTotal(owned, pricesFor(app.profile?.phone), localeOf(app.language)) })}</T>
+        ) : <T size={14} tone={color.soft}>{t('{count} of {total} locations listed', { count: number(locations), total: number(plan.locations) })}</T>}
         {!fitsPlan(plan, locations) && <ChangePlan to={better} />}
         {isEnding ? (
           <View style={styles.row}>
@@ -151,23 +155,131 @@ function Account() {
 function ChangePlan({ to }: { to: BusinessPlan }) {
   const [isConfirming, setConfirming] = useState(false);
   const account = app.businessAccount!;
-  const locations = account.listing?.locations.length ?? 0;
-  const price = priceText(to, account.period, locations);
+  const price = priceText(to, account.period);
   return (
     <View style={styles.privateBox}>
       <T bold size={15}>{t('Your plan lists fewer locations than you have')}</T>
-      <T size={13} tone={color.soft}>{t('Customers can still find every location you listed before. To add more, choose {plan}: {price}.', { plan: t(to.name), price })}</T>
+      <T size={13} tone={color.soft}>{to.id === 'brand'
+        ? t('For more than 50 locations, choose {plan}: {price} for your brand page, and each location’s owner pays {each} a month.', { plan: t(to.name), price, each: locationPrice() })
+        : t('Customers can still find every location you listed before. To add more, choose {plan}: {price}.', { plan: t(to.name), price })}</T>
       {isConfirming ? (
         <View style={{ gap: 8 }}>
           <T bold size={14}>{t('Get {plan} for {name}: {price}?', { plan: t(to.name), name: account.name, price })}</T>
           <T size={13} tone={color.muted}>{t('Test version: no money is charged. Plans and prices are samples.')}</T>
           <View style={styles.row}>
-            <Button small label="Confirm test purchase" onPress={() => app.setBusinessAccount({ ...account, plan: to.id })} style={{ flex: 1 }} />
+            <Button small label="Confirm test purchase" onPress={() => app.setBusinessAccount({ ...account, plan: to.id, ...(account.listing && { listing: { ...account.listing, isBrand: to.id === 'brand' } }) })} style={{ flex: 1 }} />
             <Button small label="Cancel" finish="graphite" onPress={() => setConfirming(false)} />
           </View>
         </View>
       ) : <Button small label={`Choose ${to.name}`} onPress={() => setConfirming(true)} />}
     </View>
+  );
+}
+
+/** The owner of one location of a brand, such as a franchise, joins with the code the brand sent them. */
+function JoinBrand() {
+  const [isOpen, setOpen] = useState(false);
+  const [code, setCode] = useState('');
+  const [name, setName] = useState('');
+  const [isConfirming, setConfirming] = useState(false);
+  const found = invitedBy(app.listings, code);
+  const price = t('{price} a month', { price: locationPrice() });
+  if (!isOpen) return <Button small label="Own a location of a brand? Join with its code" finish="graphite" onPress={() => setOpen(true)} />;
+  return (
+    <Section title={t('Join a brand as a location owner')}>
+      <T size={13} tone={color.muted}>{t('The brand pays for its page, menu and deals. You pay for your own location: {includes}.', { includes: locationIncludes() })}</T>
+      <Field label="Code from the brand" value={code} onChangeText={(value) => { setCode(value); setConfirming(false); }} autoCapitalize="characters" maxLength={10} />
+      <Field label="Your name" value={name} onChangeText={setName} maxLength={40} />
+      <T size={12} tone={color.faint}>{t('Test version: try code {code} for Tumbleweed Burgers, Downtown.', { code: sampleInviteCode })}</T>
+      {code.trim().length >= 6 && !found && <T size={13} tone={color.dangerText}>{t('That code doesn’t match a location waiting for its owner.')}</T>}
+      {found && <T bold size={14}>{t('{brand}, {place}: {price}', { brand: found.listing.name, place: found.location.name, price })}</T>}
+      {found && isConfirming ? (
+        <View style={{ gap: 8 }}>
+          <T bold size={14}>{t('Add {place} to {brand} for {price}?', { place: found.location.name, brand: found.listing.name, price })}</T>
+          <T size={13} tone={color.muted}>{t('Renews every month until you cancel.')}</T>
+          <T size={13} tone={color.muted}>{t('Test version: no money is charged. Plans and prices are samples.')}</T>
+          <View style={styles.row}>
+            <Button small label="Confirm test purchase" style={{ flex: 1 }} onPress={() => app.setBusinessAccount({
+              name: `${found.listing.name} ${found.location.name}`, kind: found.listing.kind, plan: locationPlan.id, period: 'month',
+              owns: { brandID: found.listing.id, brandName: found.listing.name, location: claimed(found.location, name, Date.now()) },
+            })} />
+            <Button small label="Cancel" finish="graphite" onPress={() => setConfirming(false)} />
+          </View>
+        </View>
+      ) : <Button small label="Continue" disabled={!found || !name.trim()} onPress={() => setConfirming(true)} />}
+    </Section>
+  );
+}
+
+/** A location owner's account: the location's hours, local menu and bookings. The brand's menu, deals and page stay the brand's. */
+function OwnerAccount() {
+  const account = app.businessAccount!;
+  const owns = account.owns!;
+  const { location } = owns;
+  const brand = app.listings.find((listing) => listing.id === owns.brandID);
+  const [isEnding, setEnding] = useState(false);
+  const [hours, setHours] = useState('');
+  const [price, setPrice] = useState('');
+  const [pricing, setPricing] = useState<string>();
+  const keep = (next: BrandLocation) => app.setBusinessAccount({ ...account, owns: { ...owns, location: next } });
+  const open = hoursIn(hours);
+  const isActive = location.owner?.status === 'active';
+  const sold = brand ? itemsAt(withLocation(brand, location), location) : [];
+  return (
+    <>
+      <View style={[styles.row, { gap: 12 }]}>
+        <Avatar name={owns.brandName} size={56} />
+        <View style={{ flex: 1 }}>
+          <T bold size={18}>{owns.brandName}</T>
+          <T size={13} tone={color.muted}>{t('{place} · {address}', { place: location.name, address: location.address })}</T>
+        </View>
+      </View>
+      <Section title={t('Location test plan')}>
+        <T size={14} tone={color.soft}>{t('{price} a month', { price: locationPrice() })}</T>
+        <T size={13} tone={color.muted}>{locationIncludes()}</T>
+        <T size={13} tone={isActive ? color.soft : color.dangerText}>{isActive ? t('Customers see your location on {brand}’s page.', { brand: owns.brandName }) : t('Your plan ended, so customers don’t see your location.')}</T>
+        {isEnding ? (
+          <View style={styles.row}>
+            <Button small label="End plan and hide location" onPress={() => { keep(ended(location)); setEnding(false); }} style={{ flex: 1 }} />
+            <Button small label="Cancel" finish="graphite" onPress={() => setEnding(false)} />
+          </View>
+        ) : isActive ? <Button small label="End test plan" finish="graphite" onPress={() => setEnding(true)} />
+          : <Button small label="Leave the brand" finish="graphite" onPress={() => app.setBusinessAccount(undefined)} />}
+      </Section>
+      <Section title={t('Hours')}>
+        <T size={14} tone={color.soft}>{location.hours[0] <= 0 && location.hours[1] >= 24 ? t('Open 24 hours') : t('Open {from} to {to}', { from: hourLabel(location.hours[0]), to: hourLabel(location.hours[1]) })}</T>
+        <Field label="New hours, such as 6am-11pm or 24 hours" value={hours} onChangeText={setHours} maxLength={30} />
+        <Button small label="Save hours" finish="graphite" disabled={!open} onPress={() => { keep({ ...location, hours: open! }); setHours(''); }} />
+      </Section>
+      <Section title={t('Your local menu')}>
+        <T size={13} tone={color.muted}>{t('The brand sets the menu. Mark what you don’t sell, and change prices for your location.')}</T>
+        {brand?.items.map((item) => {
+          const isSold = sold.some((other) => other.id === item.id);
+          const here = sold.find((other) => other.id === item.id);
+          return (
+            <View key={item.id} style={{ gap: 6 }}>
+              <View style={styles.row}>
+                <T size={14} tone={isSold ? color.soft : color.muted} style={{ flex: 1 }}>{`${item.name} · $${here?.price ?? item.price}`}{isSold ? '' : ` · ${t('not sold here')}`}</T>
+                <Button small label={isSold ? 'Not sold here' : 'Sold here'} finish="graphite"
+                  onPress={() => keep({ ...location, lacks: isSold ? [...(location.lacks ?? []), item.id] : (location.lacks ?? []).filter((lack) => lack !== item.id && lack !== item.name) })} />
+                {isSold && <Button small label="Price" finish="graphite" onPress={() => { setPricing(pricing === item.id ? undefined : item.id); setPrice(''); }} />}
+              </View>
+              {pricing === item.id && (
+                <View style={styles.row}>
+                  <Field label="Price here" value={price} onChangeText={setPrice} keyboardType="decimal-pad" maxLength={8} style={{ flex: 1 }} />
+                  <Button small label="Save" disabled={!(Number(price) >= 0) || !price.trim()} onPress={() => { keep({ ...location, prices: { ...location.prices, [item.id]: Number(price) } }); setPricing(undefined); }} />
+                </View>
+              )}
+            </View>
+          );
+        })}
+      </Section>
+      <Section title={t('Bookings, chats and calls')}>
+        <Button small label={location.takesBookings ? 'Stop taking bookings' : 'Take bookings'} finish="graphite" onPress={() => keep({ ...location, takesBookings: !location.takesBookings })} />
+        <T size={13} tone={color.muted}>{t('Chats and calls from customers of your location come to you, not to the brand.')}</T>
+      </Section>
+      <T size={12} tone={color.faint}>{t('Test version: your changes show on this phone only. In the finished app the brand invites you, and Huddle checks you run this location.')}</T>
+    </>
   );
 }
 

@@ -3,9 +3,10 @@ import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { pickDocFile } from '../docFiles.ts';
-import { dataRights, dataSources, planOf, usualRights, type BusinessData as Data, type DataRight } from '../core/directory.ts';
+import { dataRights, dataSources, locationPlan, planOf, planPrice, usualRights, type BusinessData as Data, type DataRight } from '../core/directory.ts';
+import { pricesFor } from '../core/aiLimit.ts';
 import {
-  answerFromListings, hoursIn, isLiveLink, isStale, listingText, readRows, samplePoint, withData, type BrandLocation, type Listing, type ReadData,
+  answerFromListings, hoursIn, inviteCode, inviteOwner, isLiveLink, isStale, listingText, readRows, samplePoint, withData, type BrandLocation, type Listing, type ReadData,
 } from '../core/listing.ts';
 import { localeOf, t } from '../core/language.ts';
 import { Icon } from '../ui/icons.tsx';
@@ -28,8 +29,12 @@ export function BusinessData() {
   const [notes, setNotes] = useState<ReadData['problems']>([]);
   const [problem, setProblem] = useState<string>();
   const [link, setLink] = useState(listing.link ?? '');
-  const keep = (next: Listing) => app.setBusinessAccount({ ...app.businessAccount!, listing: { ...next, name: account.name, kind: account.kind, sync: plan.sync } });
-  const canAddPlace = listing.locations.length < plan.locations || plan.id === 'brand';
+  const isBrand = plan.id === 'brand';
+  const keep = (next: Listing) => app.setBusinessAccount({ ...app.businessAccount!, listing: { ...next, name: account.name, kind: account.kind, sync: plan.sync, isBrand } });
+  const canAddPlace = isBrand || listing.locations.length < plan.locations;
+  const ownerPrice = planPrice(locationPlan, 'month', pricesFor(app.profile?.phone), localeOf(app.language));
+  /** The code for the newest invited location, to show once. */
+  const [invited, setInvited] = useState<{ place: string; code: string }>();
 
   const upload = async () => {
     setProblem(undefined);
@@ -38,11 +43,13 @@ export function BusinessData() {
     if ('problem' in picked) return setProblem(picked.problem);
     if (picked.doc.kind !== 'sheet') return setProblem('Upload a spreadsheet: Excel (.xlsx) or CSV, with column names in the first row.');
     const read = readRows(picked.doc.rows);
-    // Locations past the plan aren't listed: the account page offers the plan that fits.
-    const room = plan.id === 'brand' ? Infinity : plan.locations;
-    const problems = read.locations.length > room ? [...read.problems, { text: 'Your plan lists {count} locations, so only the first {count} were added.', values: { count: room } }] : read.problems;
+    // Locations past the plan aren't listed: the account page offers the plan that fits. A brand's locations come from their owners.
+    const room = isBrand ? 0 : plan.locations;
+    const problems = read.locations.length > room ? [...read.problems, {
+      text: isBrand ? 'Locations on a brand page are added by their owners, so the sheet’s locations were skipped. Invite each owner below.' : 'Your plan lists {count} locations, so only the first {count} were added.', values: { count: room },
+    }] : read.problems;
     setNotes(problems);
-    if (read.items.length || read.locations.length || read.deals.length) keep(withData(listing, { ...read, locations: read.locations.slice(0, room) }, Date.now()));
+    if (read.items.length || read.deals.length || (room && read.locations.length)) keep(withData(listing, { ...read, locations: read.locations.slice(0, room) }, Date.now()));
   };
 
   const saveLink = async () => {
@@ -99,13 +106,23 @@ export function BusinessData() {
       </Section>
 
       <Section title={t('Locations')}>
-        <T size={13} tone={color.muted}>{plan.id === 'brand' ? t('{count} locations listed', { count: listing.locations.length }) : t('{count} of {total} locations on your plan', { count: listing.locations.length, total: plan.locations })}</T>
+        <T size={13} tone={color.muted}>{isBrand ? t('Each location’s owner adds it to your page and pays {price} a month for it. Customers see it once they join.', { price: ownerPrice })
+          : t('{count} of {total} locations on your plan', { count: listing.locations.length, total: plan.locations })}</T>
         {listing.locations.map((location) => (
-          <Row key={location.id} text={`${location.name} · ${location.address}${location.at ? '' : ` · ${t('no map point')}`}`}
+          <Row key={location.id} text={`${location.name} · ${location.address}${location.at ? '' : ` · ${t('no map point')}`}${!isBrand ? ''
+            : location.owner?.status === 'active' ? ` · ${t('run by {name}', { name: location.owner.name ?? '' })}` : location.owner?.status === 'invited' ? ` · ${t('waiting for its owner, code {code}', { code: location.owner.code ?? '' })}` : ` · ${t('owner left')}`}`}
             remove={() => keep({ ...listing, locations: listing.locations.filter((other) => other !== location) })} />
         ))}
-        {adding === 'location' ? <AddLocation done={(location) => { if (location) keep({ ...listing, locations: [...listing.locations, location] }); setAdding(undefined); }} />
-          : <Button small label="Add a location" finish="graphite" disabled={!canAddPlace} onPress={() => setAdding('location')} />}
+        {invited && <T bold size={14} aria-live="polite">{t('Send code {code} to the owner of {place}. They join from Huddle for Business on their own phone.', invited)}</T>}
+        {adding === 'location' ? <AddLocation done={(location) => {
+          if (location && isBrand) {
+            const code = inviteCode();
+            keep(inviteOwner(listing, location, code));
+            setInvited({ place: location.name, code });
+          } else if (location) keep({ ...listing, locations: [...listing.locations, location] });
+          setAdding(undefined);
+        }} /> : <Button small label={isBrand ? 'Invite a location owner' : 'Add a location'} finish="graphite" disabled={!canAddPlace} onPress={() => { setInvited(undefined); setAdding('location'); }} />}
+        {isBrand && <T size={12} tone={color.muted}>{t('Test version: codes aren’t sent. Owners join on their own phone, so a code made here can’t be used on this one.')}</T>}
         {!canAddPlace && <T size={13} tone={color.muted}>{t('To list more locations, choose a bigger plan on your account page.')}</T>}
       </Section>
 

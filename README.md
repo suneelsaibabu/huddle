@@ -100,6 +100,8 @@ Installed release builds block plain `http` addresses by default, so use an `htt
   Businesses never pay for AI answers. Each customer's own Huddle AI asks, and a question to a business's system counts as one of the customer's answers.
   Hours, deals, prices and "near me" come straight from the listed data on the phone, for free, and anything it can't answer offers the business's chat or a call.
   Plans (Free, Local, Chain, Brand) are priced on locations, how often the data syncs (upload, daily, hourly or a live link), people answering chats, and call minutes.
+  A brand, such as a chain of franchises, pays for its page, shared menu and deals, with no locations of its own. It invites each location's owner with a code,
+  and the owner pays for the Location plan: that location's hours, local menu changes, bookings, chats and calls. Customers see a location only while its owner pays.
   A business types its data in, uploads an Excel or CSV sheet, or links a file or its own system. Links aren't read yet: a live link updates sample prices and stock.
   A real business needs a server that checks who owns it, connects its own data, checks who the customer is, and takes payment.
 - `src/core/ads.ts`, `src/adVideos.ts`: business posts, paid ads and the Huddle spot on Status, where businesses pay to show videos of up to 30 seconds.

@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { huddleAssistant, withFinders } from '../src/core/assistant.ts';
 import { ShopChat, shops } from '../src/core/shops.ts';
-import { fitsPlan, planFor, planOf, planPrice } from '../src/core/directory.ts';
+import { brandTotal, fitsPlan, locationPlan, planFor, planOf, planPrice } from '../src/core/directory.ts';
 import { pricesFor } from '../src/core/aiLimit.ts';
 import {
-  answerFromListings, applyLive, dealsAt, hoursIn, isLiveLink, isStale, itemsAt, listingText, locationsByDistance, milesBetween, nearbyListings,
-  openState, readRows, sampleListings, sampleLiveSource, samplePoint, withData, type Listing,
+  answerFromListings, applyLive, claimed, dealsAt, ended, hoursIn, inviteCode, invitedBy, inviteOwner, isLiveLink, isShown, isStale, itemsAt, listingText,
+  locationsByDistance, milesBetween, nearbyListings, openState, readRows, sampleInviteCode, sampleListings, sampleLiveSource, samplePoint, withData, withLocation, type Listing,
 } from '../src/core/listing.ts';
 
 const at = (time: string) => new Date(`2026-12-23T${time}`);
@@ -92,7 +92,7 @@ test('a business uploads a sheet of items, locations and deals, and is told what
   assert.equal(readRows([['a', 'b'], ['1', '2']]).problems.length, 1, 'a sheet with no known column names');
   assert.deepEqual([hoursIn('6-23'), hoursIn('11 AM to 2 AM'), hoursIn('Open 24 hours'), hoursIn('6:30 - 22:00'), hoursIn('noon')], [[6, 23], [11, 26], [0, 24], [6.5, 22], undefined]);
   const updated = withData(tumbleweed, { items: read.items, deals: [] }, 5);
-  assert.deepEqual([updated.items.length, updated.deals.length, updated.locations.length, updated.syncedAt], [2, 2, 3, 5], 'an empty section keeps what was there');
+  assert.deepEqual([updated.items.length, updated.deals.length, updated.locations, updated.syncedAt], [2, 2, tumbleweed.locations, 5], 'an empty section keeps what was there');
 });
 
 test('a live link keeps prices and seats current, and data that isn’t synced goes stale', async () => {
@@ -109,14 +109,45 @@ test('a live link keeps prices and seats current, and data that isn’t synced g
   assert.deepEqual([isStale({ sync: 'hourly', syncedAt: 0 }, hour), isStale({ sync: 'daily', syncedAt: 0 }, 49 * hour), isStale({ sync: 'upload', syncedAt: 0 }, 29 * 24 * hour)], [false, true, false]);
 });
 
-test('plans are priced on locations, syncing and people, and a big brand pays per location', () => {
+test('plans are priced on locations, syncing and people; a brand pays for its page and each owner for their location', () => {
   const brand = planOf('brand');
-  assert.equal(planPrice(brand, 'month', 250), '$499');
-  // 40,000 locations, like a worldwide chain: the base plus $1 for each one past 250.
-  assert.equal(planPrice(brand, 'month', 40_000), '$40,249');
-  assert.equal(planPrice(brand, 'month', 300, pricesFor('+91 98')), '₹10,900');
+  assert.equal(brand.locations, 0, 'no locations come with the brand page');
+  assert.equal(planPrice(brand, 'month'), '$499');
+  assert.equal(planPrice(locationPlan, 'month'), '$5');
+  assert.deepEqual([planPrice(locationPlan, 'month', pricesFor('+91 98')), planPrice(brand, 'year')], ['₹99', '$4,990']);
+  // 40,000 locations, like a worldwide chain run by local owners: $200,000 from the owners and $499 from the brand.
+  assert.equal(brandTotal(40_000), '$200,499');
   assert.deepEqual([planFor(1).id, planFor(2).id, planFor(51).id, planFor(5000).id], ['free', 'local', 'brand', 'brand']);
   assert.deepEqual([fitsPlan(planOf('local'), 6), fitsPlan(brand, 6000)], [false, true]);
+});
+
+test('a brand invites each location’s owner, who joins with a code, pays, and runs its hours and local menu', () => {
+  const downtown = () => tumbleweed.locations.find((location) => location.id === 'downtown')!;
+  // Invited but not joined: customers don't see it, even right next to it.
+  assert.ok(!locationsByDistance(tumbleweed, downtown().at).some(({ location }) => location.id === 'downtown'));
+  assert.equal(invitedBy(listings, 'nope12'), undefined);
+  assert.equal(invitedBy(listings, 'twd 4k8')?.location.id, 'downtown', 'codes ignore case and spaces');
+  // The owner joins, and changes a price and what it sells.
+  const mine = { ...claimed(downtown(), ' Maya ', 1000), prices: { i0: 5 }, lacks: ['i3'], localItems: [{ id: 'local-taco', name: 'Breakfast taco', price: 4 }] };
+  assert.deepEqual(mine.owner, { status: 'active', name: 'Maya', since: 1000 });
+  const brand = withLocation(tumbleweed, mine);
+  assert.equal(invitedBy([brand], sampleInviteCode), undefined, 'a code works once');
+  assert.equal(locationsByDistance(brand, mine.at)[0].location.id, 'downtown');
+  const menu = itemsAt(brand, mine);
+  assert.equal(menu.find((item) => item.id === 'i0')!.price, 5);
+  assert.ok(!menu.some((item) => item.id === 'i3') && menu.some((item) => item.name === 'Breakfast taco'));
+  assert.match(listingText(answerFromListings('breakfast taco near me', [brand], { here: mine.at, now: at('09:00') })!, 'en'), /Tumbleweed Burgers at Downtown has Breakfast taco \$4/);
+  // The owner ends their plan, and the location is hidden again. The brand's page itself stays.
+  const gone = withLocation(brand, ended(mine));
+  assert.ok(!locationsByDistance(gone, mine.at).some(({ location }) => location.id === 'downtown'));
+  assert.equal(locationsByDistance(gone, mine.at).length, 3);
+  // A brand's new invite makes a code a person can read and type.
+  const code = inviteCode(() => 0.5);
+  assert.match(code, /^[2-9A-HJ-NP-Z]{6}$/);
+  const invited = inviteOwner(tumbleweed, { id: 'lake', name: 'Lake', address: '1 Lake Rd', hours: [7, 21] }, code);
+  assert.equal(invitedBy([invited], code)?.location.name, 'Lake');
+  // Locations of a business that isn't a brand need no owner.
+  assert.ok(isShown({ isBrand: false }, { id: 'x', name: 'X', address: '', hours: [0, 24] }));
 });
 
 test('Huddle AI answers business data first, for free, and leaves other asks alone', async () => {
@@ -134,5 +165,5 @@ test('a business chat can answer from its data on the phone, before its own flow
   const chat = new ShopChat(shops.find((shop) => shop.id === 'drive')!, { language: 'en', changed: () => {}, delay: 0 });
   chat.answerWithData('Are you open now?', 'Tumbleweed Burgers at Riverside is open until 12 AM.');
   assert.deepEqual(chat.messages.slice(-2).map(({ from, body }) => [from, body.kind === 'text' && body.text]), [['me', 'Are you open now?'], ['ai', 'Tumbleweed Burgers at Riverside is open until 12 AM.']]);
-  assert.deepEqual(tumbleweed.locations.map((location) => location.id), shops.find((shop) => shop.id === 'drive')!.places!.map((place) => place.id), 'the brand page and the drive-through chat share locations');
+  assert.deepEqual(locationsByDistance(tumbleweed).map(({ location }) => location.id), shops.find((shop) => shop.id === 'drive')!.places!.map((place) => place.id), 'the brand page and the drive-through chat share the locations customers see');
 });

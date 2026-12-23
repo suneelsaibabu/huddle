@@ -10,7 +10,7 @@ import { AIChat } from './core/aiChat.ts';
 import { huddleAssistant, localAnswer, withFinders, type Answer } from './core/assistant.ts';
 import { answersLeft, count, countryOf, countsFor, pricesFor, topUpAnswers, usageToday, type AIUse, type Period } from './core/aiLimit.ts';
 import { businessChats, businessFor, type AnyBusinessChat, type BusinessAccount } from './core/directory.ts';
-import { answerFromListings, applyLive, asksAbout, listingText, milesBetween, sampleListings, sampleLiveSource, samplePoint, type Listing, type ListingReply, type Point } from './core/listing.ts';
+import { answerFromListings, applyLive, asksAbout, listingText, milesBetween, sampleListings, sampleLiveSource, samplePoint, withLocation, type Listing, type ListingReply, type Point } from './core/listing.ts';
 import { adsFor, endOf, interestsOf, isRunning, sampleAds, sampleVideoAds, usualAdChoices, videoAdsFor, type Ad, type AdChoices, type Audience } from './core/ads.ts';
 import { groupRequestIn, groupSearchIn, tidyGroupName } from './core/groupName.ts';
 import { sampleGroups, type Group, type GroupTrip } from './core/groups.ts';
@@ -379,8 +379,12 @@ class AppModel {
   private sampleData = sampleListings();
   /** Every business's listed data on this phone: the samples, and this person's own business once it has data. */
   get listings(): Listing[] {
-    const mine = this.businessAccount?.listing;
-    return mine?.items.length || mine?.locations.length ? [...this.sampleData, { ...mine, isMine: true }] : this.sampleData;
+    const account = this.businessAccount;
+    // A location this person owns under a brand shows on that brand's page, with their changes.
+    const owned = account?.owns;
+    const samples = owned ? this.sampleData.map((listing) => (listing.id === owned.brandID ? withLocation(listing, owned.location) : listing)) : this.sampleData;
+    const mine = account?.listing;
+    return !account?.owns && (mine?.items.length || mine?.locations.length) ? [...samples, { ...mine, isMine: true }] : samples;
   }
   private listingOptions() {
     const locale = localeOf(this.language);

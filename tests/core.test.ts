@@ -550,10 +550,10 @@ test('AI finds the right business, and businesses pay for data and people, not a
   // Businesses pay for listing data, locations and people, never for AI answers.
   assert.deepEqual(businessPlans.map((plan) => planPrice(plan, 'month')), ['$0', '$30', '$100', '$499']);
   assert.ok(businessPlans.every((plan) => !('answers' in plan)));
-  assert.deepEqual(businessPlans.map((plan) => [plan.id, plan.locations, plan.sync]), [['free', 1, 'upload'], ['local', 5, 'daily'], ['chain', 50, 'hourly'], ['brand', 250, 'live']]);
+  assert.deepEqual(businessPlans.map((plan) => [plan.id, plan.locations, plan.sync]), [['free', 1, 'upload'], ['local', 5, 'daily'], ['chain', 50, 'hourly'], ['brand', 0, 'live']]);
   const local = planOf('local');
   assert.equal(planPrice(local, 'year'), '$300');
-  assert.equal(planPrice(local, 'month', 0, pricesFor('+91 98')), '₹594');
+  assert.equal(planPrice(local, 'month', pricesFor('+91 98')), '₹594');
   assert.equal(planOf('starter').id, 'local', 'an old plan maps to the closest new one');
 });
 

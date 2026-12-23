@@ -100,6 +100,7 @@ export function LocationCard({ match, showsName = true, isNearest }: { match: Li
         {miles !== undefined && <T size={13} tone={color.soft}>{t('{miles} mi', { miles })}</T>}
       </View>
       <T size={13} tone={open.isOpen ? color.soft : color.dangerText}>{openText(open)} · {location.address}</T>
+      {location.takesBookings && <T size={13} tone={color.soft}>{t('Takes bookings')}</T>}
       {deals.map((deal) => <Line key={deal.id} icon="sparkle" text={deal.title} />)}
       {!!items.length && <T size={13} tone={color.muted}>{items.map((item) => `${item.name} $${item.price}`).join(' · ')}</T>}
       {match.isMine ? <T size={12} tone={color.faint}>{t('Your business. Only you see it until Huddle checks it’s yours.')}</T> : (

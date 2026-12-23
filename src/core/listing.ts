@@ -11,7 +11,14 @@ export type BrandLocation = {
   /** Days it's closed, 0 for Sunday. */ closedOn?: number[];
   /** Added to every price here, such as at an airport. */ extra?: number;
   /** Item names or ids not sold here. */ lacks?: string[];
+  /** On a brand's page: who runs this location. Customers see it only while its owner's Location plan is on. */
+  owner?: LocationOwner;
+  /** The owner's local menu: prices that differ from the brand's, by item id, and items sold only here. */
+  prices?: Record<string, number>; localItems?: ListedItem[];
+  /** Whether customers can book here, such as a table or a pickup time. */ takesBookings?: boolean;
 };
+/** `invited` has a code for the owner to join with. `active` means the owner pays for the location. `ended` hides it again. */
+export type LocationOwner = { status: 'invited' | 'active' | 'ended'; name?: string; code?: string; since?: number };
 /** Something it sells or runs. `at` is when a scheduled one leaves, such as a flight, in local time like 2026-12-24T09:30. */
 export type ListedItem = { id: string; name: string; detail?: string; price: number; category?: string; at?: string; left?: number };
 /** `locations` and `items` are ids. Empty means everywhere and everything. */
@@ -25,7 +32,39 @@ export type Listing = {
   /** The file or system link for daily, hourly and live syncs. */ link?: string;
   /** The business's chat in Huddle, when it has one. */ chatID?: string;
   /** Kept only on this phone, until Huddle checks the business is theirs. */ isMine?: boolean;
+  /** A brand pays for its page, shared menu and deals. Each location is added and paid for by its own owner. */ isBrand?: boolean;
 };
+
+// Brands and their location owners
+
+/** Whether customers see a location. A brand's shows only once its owner has joined and pays. */
+export const isShown = (listing: Pick<Listing, 'isBrand'>, location: BrandLocation) => !listing.isBrand || location.owner?.status === 'active';
+
+/** A code for a location's owner to join a brand with, such as K7P2QX. No 0, O, 1 or I, so it reads clearly. */
+export const inviteCode = (random = Math.random) => Array.from({ length: 6 }, () => '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(random() * 32)]).join('');
+
+/** A brand invites the owner of a new location. Customers don't see it until the owner joins. */
+export function inviteOwner(listing: Listing, location: Omit<BrandLocation, 'owner'>, code: string): Listing {
+  return { ...listing, locations: [...listing.locations, { ...location, owner: { status: 'invited', code } }] };
+}
+
+/** The location a code invites an owner to, in any of these brands. */
+export function invitedBy(listings: Listing[], code: string): { listing: Listing; location: BrandLocation } | undefined {
+  const given = code.replace(/\s/g, '').toUpperCase();
+  for (const listing of listings) {
+    const location = listing.isBrand ? listing.locations.find(({ owner }) => owner?.status === 'invited' && owner.code === given) : undefined;
+    if (given.length >= 6 && location) return { listing, location };
+  }
+  return undefined;
+}
+
+/** The owner joins: the location shows to customers, under the owner's name, from now. The code can't be used again. */
+export const claimed = (location: BrandLocation, ownerName: string, now: number): BrandLocation => ({ ...location, owner: { status: 'active', name: ownerName.trim(), since: now } });
+/** The owner ends their plan, so customers don't see the location. */
+export const ended = (location: BrandLocation): BrandLocation => ({ ...location, owner: { ...location.owner, status: 'ended', code: undefined } });
+/** The brand's listing with one location as its owner keeps it. */
+export const withLocation = (listing: Listing, location: BrandLocation): Listing =>
+  ({ ...listing, locations: listing.locations.some(({ id }) => id === location.id) ? listing.locations.map((item) => (item.id === location.id ? location : item)) : [...listing.locations, location] });
 
 export const syncEveryMs: Record<SyncMode, number | undefined> = { upload: undefined, daily: 86_400_000, hourly: 3_600_000, live: 60_000 };
 /** Data that's only uploaded by hand is old after a month. The rest is old once two syncs have been missed. */
@@ -58,16 +97,18 @@ export function openState({ hours: [open, close], closedOn = [] }: BrandLocation
   return { isOpen: false, opensAt: open };
 }
 
-/** The listing's locations, nearest first. Without a point, they keep their order. */
+/** The listing's locations customers see, nearest first. Without a point, they keep their order. */
 export function locationsByDistance(listing: Listing, here?: Point) {
-  const all = listing.locations.map((location) => ({ location, miles: here && location.at ? milesBetween(here, location.at) : undefined }));
+  const all = listing.locations.filter((location) => isShown(listing, location)).map((location) => ({ location, miles: here && location.at ? milesBetween(here, location.at) : undefined }));
   return here ? all.sort((a, b) => (a.miles ?? Infinity) - (b.miles ?? Infinity)) : all;
 }
 
 const sells = (location: BrandLocation, item: ListedItem) => !location.lacks?.some((lack) => lack === item.id || fold(lack) === fold(item.name));
-/** What one location sells, at its own prices. */
-export const itemsAt = ({ items }: Listing, location: BrandLocation): ListedItem[] =>
-  items.filter((item) => sells(location, item)).map((item) => ({ ...item, price: item.price + (location.extra ?? 0) }));
+/** What one location sells, at its own prices: the brand's menu with this location's changes, and what it sells on its own. */
+export const itemsAt = ({ items }: Listing, location: BrandLocation): ListedItem[] => [
+  ...items.filter((item) => sells(location, item)).map((item) => ({ ...item, price: (location.prices?.[item.id] ?? item.price) + (location.extra ?? 0) })),
+  ...(location.localItems ?? []),
+];
 /** Deals that are on now at a location. */
 export const dealsAt = ({ deals }: Listing, location: BrandLocation, now: number): Deal[] =>
   deals.filter((deal) => (!deal.endsAt || deal.endsAt > now) && (!deal.locations?.length || deal.locations.includes(location.id)));
@@ -262,7 +303,8 @@ const wordsOf = (text: string) => tokensOf(text).map(({ plain }) => stem(plain))
 /** Items whose name, kind or section the question names. "burger" finds a cheeseburger too. */
 const itemsNamed = (listing: Listing, question: string) => {
   const asked = wordsOf(question);
-  return listing.items.filter((item) => wordsOf(`${item.name} ${item.category ?? ''}`).some((word) => asked.some((wanted) => wanted === word || (wanted.length >= 5 && word.includes(wanted)))));
+  const local = listing.locations.filter((location) => isShown(listing, location)).flatMap((location) => location.localItems ?? []);
+  return [...listing.items, ...local].filter((item) => wordsOf(`${item.name} ${item.category ?? ''}`).some((word) => asked.some((wanted) => wanted === word || (wanted.length >= 5 && word.includes(wanted)))));
 };
 const isNamed = (listing: Listing, question: string) => {
   const asked = ` ${fold(question)} `;
@@ -289,7 +331,7 @@ export function answerFromListings(question: string, listings: Listing[], { here
 
   const at = now.getTime();
   const matches: ListingMatch[] = candidates.flatMap(({ listing, items }) => {
-    const nearest = locationsByDistance(listing, here).find(({ location }) => !items.length || items.some((item) => sells(location, item)));
+    const nearest = locationsByDistance(listing, here).find(({ location }) => !items.length || items.some((item) => itemsAt(listing, location).some((sold) => sold.id === item.id)));
     if (!nearest) return [];
     const sold = itemsAt(listing, nearest.location);
     const shown = items.length ? sold.filter((item) => items.some((wanted) => wanted.id === item.id)) : wants.menu || wants.price ? sold.slice(0, 4) : [];
@@ -350,13 +392,16 @@ export function nearbyListings(listings: Listing[], here: Point | undefined, now
 
 // Sample data: made-up businesses in Austin, so the test version shows how it works.
 
+/** The code that invites a new owner to Tumbleweed Burgers' Downtown location, in the test version. */
+export const sampleInviteCode = 'TWD4K8';
+
 /** Where distances are measured from when the phone is far away or won't say. Downtown Austin. */
 export const samplePoint: Point = { latitude: 30.2672, longitude: -97.7431 };
 const near = (latitude: number, longitude: number): Point => ({ latitude: samplePoint.latitude + latitude, longitude: samplePoint.longitude + longitude });
 
 export const sampleListings = (now = Date.now()): Listing[] => [
   {
-    id: 'drive', chatID: 'drive', name: 'Tumbleweed Burgers', kind: 'Restaurant', about: 'Drive-through burgers', sync: 'live', syncedAt: now, link: 'https://api.tumbleweed.example/menu',
+    id: 'drive', chatID: 'drive', name: 'Tumbleweed Burgers', kind: 'Restaurant', about: 'Drive-through burgers', sync: 'live', syncedAt: now, link: 'https://api.tumbleweed.example/menu', isBrand: true,
     items: [
       ['Cheeseburger', 'With lettuce, tomato and pickles', 6], ['Chicken sandwich', 'Crispy, with slaw', 7], ['Fries', 'Salted', 3], ['Vanilla shake', '16 ounces', 5],
       ['Iced tea', 'Unsweetened', 2], ['Coffee', 'Hot, 12 ounces', 2], ['Grilled chicken wrap', 'With greens and lime', 8],
@@ -366,9 +411,11 @@ export const sampleListings = (now = Date.now()): Listing[] => [
       { id: 'shake-fries', title: 'Free fries with any shake', locations: ['riverside'], items: ['i2', 'i3'] },
     ],
     locations: [
-      { id: 'riverside', name: 'Riverside', address: '214 Sample Street', at: near(-0.008, 0.009), hours: [6, 24] },
-      { id: 'hilltop', name: 'Hilltop', address: '90 Example Avenue', at: near(0.03, -0.012), hours: [6, 23], lacks: ['Chicken sandwich'] },
-      { id: 'airport', name: 'Airport', address: '7 Test Road', at: near(-0.06, 0.07), hours: [0, 24], extra: 1, lacks: ['Vanilla shake', 'Iced tea'] },
+      { id: 'riverside', name: 'Riverside', address: '214 Sample Street', at: near(-0.008, 0.009), hours: [6, 24], owner: { status: 'active', name: 'Dana' }, takesBookings: true },
+      { id: 'hilltop', name: 'Hilltop', address: '90 Example Avenue', at: near(0.03, -0.012), hours: [6, 23], lacks: ['Chicken sandwich'], owner: { status: 'active', name: 'Ravi' } },
+      { id: 'airport', name: 'Airport', address: '7 Test Road', at: near(-0.06, 0.07), hours: [0, 24], extra: 1, lacks: ['Vanilla shake', 'Iced tea'], owner: { status: 'active', name: 'Lucia' } },
+      // Invited but not joined yet, so customers don't see it. Its code is shown on the sign-up page, to try joining as its owner.
+      { id: 'downtown', name: 'Downtown', address: '31 Sample Plaza', at: near(0.005, -0.002), hours: [7, 22], owner: { status: 'invited', code: sampleInviteCode } },
     ],
   },
   {
