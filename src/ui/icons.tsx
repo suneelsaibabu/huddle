@@ -30,6 +30,7 @@ export const iconPaths = {
   muted: 'M6 9a6 6 0 0112 0v4l2 4H4l2-4zM10 20h4M4 3l16 18',
   archive: 'M3 4h18v5H3zM5 9v11h14V9M10 13h4',
   more: `${circle(5, 12, 0.6)}${circle(12, 12, 0.6)}${circle(19, 12, 0.6)}`,
+  moreVertical: `${circle(12, 5, 0.6)}${circle(12, 12, 0.6)}${circle(12, 19, 0.6)}`,
   minus: 'M5 12h14',
   food: 'M7 3v18M4 3v5a3 3 0 006 0V3M17 21v-7M17 14c-3 0-3-11 0-11z',
   car: `M3 16v-4l2-6h14l2 6v4zM3 12h18${circle(7, 17.5, 1.8)}${circle(17, 17.5, 1.8)}`,

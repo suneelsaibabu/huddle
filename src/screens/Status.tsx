@@ -142,7 +142,7 @@ function Swiper({ names, edit, children }: { names: string[]; edit: () => void; 
             </Pressable>
           ))}
         </ScrollView>
-        <PlainButton icon="compose" label="Edit cards" text="Edit" tone={color.soft} onPress={edit} />
+        <PlainButton icon="moreVertical" label="Edit cards" tone={color.soft} onPress={edit} />
       </View>
       {width > 0 && (
         <ScrollView ref={cards} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
