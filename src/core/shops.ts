@@ -1,21 +1,25 @@
 // Made-up businesses that rent rooms, book tables or sell things. Each is only data, so another business is one more entry.
 // Everything here is sample data. A real business would connect its own system in place of it.
 import { BusinessChat, addDays, dateIn, is, type BaseQuote, type BusinessInfo, type ChatOptions, type DeskCard } from './business.ts';
-import type { Language, Values } from './language.ts';
+import { translate, type Language, type Values } from './language.ts';
 import { timeLabel } from './catalog.ts';
 import { makeID } from './room.ts';
 import { matcher, tokensOf } from './understand.ts';
 
 /** Something to book or buy. `at` is when it starts, for bookings. */
-export type Item = { id?: string; name: string; detail: string; values?: Values; price: number; at?: number; lines?: BasketLine[] };
+export type Item = { id?: string; name: string; detail: string; values?: Values; price: number; at?: number; lines?: BasketLine[]; placeID?: string };
 /** One dish in an order to pick up. */
 export type BasketLine = { id: string; name: string; price: number; count: number };
 /** When a food order is ready, and the number to give at the pickup lane. */
-export type Pickup = { number: number; readyAt: number; hereAt?: number };
+export type Pickup = { number: number; readyAt: number; hereAt?: number; placeID: string; pay: Pay };
+/** On the phone now, or to the person at the pickup window. */
+export type Pay = 'card' | 'window';
+/** One of a restaurant's locations. They share its page, but each has its own menu, prices and wait. */
+export type ShopPlace = { id: string; name: string; address: string; miles: number; minutes: number; extra: number; lacks: string[] };
 export type Order = { code: string; item: Item; pickup?: Pickup };
-export type ShopQuote = BaseQuote & { item: Item };
+export type ShopQuote = BaseQuote & { item: Item; pay?: Pay };
 export type Delivery = { code: string; item: Item; packedAt: number; shippedAt: number; expectedAt: number };
-export type ShopBody = { kind: 'items'; items: Item[] } | { kind: 'order'; order: Order } | { kind: 'delivery'; delivery: Delivery };
+export type ShopBody = { kind: 'places' } | { kind: 'items'; items: Item[] } | { kind: 'order'; order: Order } | { kind: 'delivery'; delivery: Delivery };
 
 type Test = ReturnType<typeof matcher>;
 /** The first rule whose words are in the message decides the answer. */
@@ -34,6 +38,8 @@ export type Shop = BusinessInfo & {
   when?: 'day' | 'time';
   /** Food ordered here first and picked up at the drive-through, without its ordering line. */
   pickup?: boolean;
+  /** Nearest first. Sample distances: a real restaurant's come from where the phone is. */
+  places?: ShopPlace[];
   help: string;
   has?: { item: number; inDays: number };
 };
@@ -112,6 +118,11 @@ export const shops: Shop[] = [
       { is: matcher('menu* carta food eat drink* hungry order* pedir comer ordinare mangiare మెనూ* మెను* మెనులో* తిన* मेन्यू* मेनू* खाना खाने'), does: 'offer' },
     ],
     items: dishes,
+    places: [
+      { id: 'riverside', name: 'Riverside', address: '214 Sample Street', miles: 0.8, minutes: 12, extra: 0, lacks: [] },
+      { id: 'hilltop', name: 'Hilltop', address: '90 Example Avenue', miles: 2.3, minutes: 8, extra: 0, lacks: ['Chicken sandwich'] },
+      { id: 'airport', name: 'Airport', address: '7 Test Road', miles: 6.1, minutes: 15, extra: 1, lacks: ['Vanilla shake', 'Iced tea'] },
+    ],
     offer: 'Tap what you’d like, or just tell me.', priceNote: 'Taxes included. Each tap adds one.', question: 'AI: Place this order for {total}?', approve: 'Approve and order', done: 'Order placed. This is a test, so no money was charged.',
     help: 'Tell me what you’d like to eat or drink. Or ask to talk to a person.',
   },
@@ -154,18 +165,24 @@ shops.push(
 );
 
 const maxTable = 8;
-const kitchenMinutes = 12;
 const maxCount = 20;
 const removing = matcher('remove without sin quita* senza togli* తీసేయ* వద్దు हटा* बिना');
 const numberWords = ['two dos due rendu రెండు दो', 'three tres tre moodu మూడు तीन', 'four cuatro quattro naalugu నాలుగు चार'].map(matcher);
 
+/** What one location sells, at its own prices. */
+export const menuAt = ({ items }: Shop, place: ShopPlace) => items.map(({ name, detail, price }, i) => ({ id: `i${i}`, name, detail, price: price + place.extra, placeID: place.id })).filter(({ name }) => !place.lacks.includes(name));
+
 /** Several dishes as one thing to pay for. */
-export const basketItem = (lines: BasketLine[]): Item => ({ name: 'Your order', detail: 'Pick up at the drive-through', price: lines.reduce((sum, { price, count }) => sum + price * count, 0), lines });
+export const basketItem = (lines: BasketLine[], place?: ShopPlace): Item => ({ name: 'Your order', detail: 'Pick up at {place}', values: { place: place?.name ?? '' }, placeID: place?.id, price: lines.reduce((sum, { price, count }) => sum + price * count, 0), lines });
 
 export class ShopChat extends BusinessChat<ShopBody, ShopQuote> {
   readonly shop: Shop;
   orders: Order[] = [];
   readonly delivery?: Delivery;
+  /** The location they're ordering from. */
+  place?: ShopPlace;
+  /** What they asked for before picking a location. */
+  protected wanted = '';
 
   constructor(shop: Shop, options: ChatOptions) {
     super(shop, options);
@@ -208,11 +225,10 @@ export class ShopChat extends BusinessChat<ShopBody, ShopQuote> {
   private showItems(text: string, language: Language) {
     const { shop } = this;
     if (shop.pickup) {
-      const named = this.linesIn(text);
-      if (named.length) {
-        this.say('Here’s your order. Change it, or say yes when it’s right.', language);
-        return this.setBasket(this.basketWith(named, tokensOf(text).some(removing)));
-      }
+      if (!this.place) return this.askPlace(text, language);
+      if (this.addNamed(text, language)) return;
+      this.say(shop.offer, language);
+      return this.add('ai', { kind: 'items', items: menuAt(shop, this.place) });
     }
     if (shop.kind === 'Restaurant' && this.peopleIn(text) > maxTable) return this.offerContact('For more than 8 people, please ask a person at the restaurant.', language);
     const now = this.now();
@@ -220,6 +236,51 @@ export class ShopChat extends BusinessChat<ShopBody, ShopQuote> {
     if (!items.length) items = this.itemsOn(addDays(now, 1), text);
     this.say(shop.offer, language);
     this.add('ai', { kind: 'items', items });
+  }
+
+  /** Puts the dishes a message names in the order. Says so if this location doesn't sell one. */
+  private addNamed(text: string, language: Language): boolean {
+    const named = this.linesIn(text);
+    if (!named.length) return false;
+    const menu = menuAt(this.shop, this.place!);
+    const sold = this.sellable(named);
+    const missing = named.filter((line) => !menu.some((item) => item.id === line.id));
+    if (missing.length) this.say('Not sold at {place}: {names}.', language, { place: this.place!.name, names: missing.map((line) => translate(language, line.name)).join(', ') });
+    if (sold.length) {
+      this.say('Here’s your order. Change it, or say yes when it’s right.', language);
+      this.setBasket(this.basketWith(sold, tokensOf(text).some(removing)));
+    }
+    return true;
+  }
+  /** Only what this location sells, at its prices. */
+  private sellable(lines: BasketLine[]) {
+    const menu = menuAt(this.shop, this.place!);
+    return lines.flatMap((line) => { const item = menu.find(({ id }) => id === line.id); return item ? [{ ...line, price: item.price }] : []; });
+  }
+
+  protected askPlace(text: string, language: Language) {
+    this.wanted = text;
+    this.say('Which location will you pick up from? The nearest is first.', language);
+    this.add('ai', { kind: 'places' });
+  }
+  changePlace(language: Language) { this.askPlace('', language); }
+
+  /** Shows that location's menu, with what they'd already asked for in the order. */
+  choosePlace(id: string, language: Language) {
+    const place = this.shop.places?.find((item) => item.id === id);
+    if (!place || (place === this.place && !this.wanted)) return;
+    const [before, wanted] = [this.basket, this.wanted];
+    this.place = place;
+    this.wanted = '';
+    this.say('You’re ordering from {place}. Here’s its menu.', language, { place: place.name });
+    this.showMenu(before, wanted, language);
+  }
+  protected showMenu(before: BasketLine[], wanted: string, language: Language) {
+    this.add('ai', { kind: 'items', items: menuAt(this.shop, this.place!) });
+    const kept = this.sellable(before);
+    if (kept.length < before.length) this.say('Some of your order isn’t sold here, so it was taken off.', language);
+    if (kept.length) this.setBasket(kept);
+    this.addNamed(wanted, language);
   }
 
   /** Only with a server. See shopsLive.ts. */
@@ -240,7 +301,7 @@ export class ShopChat extends BusinessChat<ShopBody, ShopQuote> {
   private hasPassed(item: Item) { return item.at !== undefined && item.at <= this.now().getTime(); }
 
   /** The dishes a message names, each with the number said before it. */
-  private linesIn(text: string): BasketLine[] {
+  protected linesIn(text: string): BasketLine[] {
     const lines: BasketLine[] = [];
     let count = 1;
     for (const token of tokensOf(text)) {
@@ -268,14 +329,17 @@ export class ShopChat extends BusinessChat<ShopBody, ShopQuote> {
       return line ? { ...old, count: isLess ? 0 : Math.min(maxCount, old.count + line.count) } : old;
     }), ...more].filter((line) => line.count > 0);
   }
-  protected setBasket(lines: BasketLine[]) { if (lines.length) this.offer({ id: makeID(), item: basketItem(lines) }); else this.clearBasket(); }
+  protected setBasket(lines: BasketLine[]) { if (lines.length) this.offer({ id: makeID(), item: basketItem(lines, this.place), pay: this.pay }); else this.clearBasket(); }
   private clearBasket() { const quote = this.quotes[this.quotes.length - 1]; if (quote?.item.lines) this.updateQuote(quote.id, { result: 'declined' }); }
 
   /** One more or one fewer of a dish, before the customer's yes. */
   changeLine(quoteID: string, lineID: string, by: number) {
     const lines = this.basket.map((line) => (line.id === lineID ? { ...line, count: Math.min(maxCount, line.count + by) } : line)).filter((line) => line.count > 0);
-    this.updateQuote(quoteID, lines.length ? { item: basketItem(lines) } : { result: 'declined' });
+    this.updateQuote(quoteID, lines.length ? { item: basketItem(lines, this.place) } : { result: 'declined' });
   }
+
+  private get pay(): Pay { return this.quotes[this.quotes.length - 1]?.pay ?? 'card'; }
+  setPay(quoteID: string, pay: Pay) { this.updateQuote(quoteID, { pay }); }
 
   /** The customer is at the drive-through. */
   arrive(code: string, language: Language) {
@@ -290,13 +354,17 @@ export class ShopChat extends BusinessChat<ShopBody, ShopQuote> {
 
   protected recordCodes() { return [...this.orders, ...(this.delivery ? [this.delivery] : [])].map((order) => order.code); }
 
+  /** A menu shown earlier for another location can't be ordered from. */
+  canPick(item: Item) { return item.placeID === this.place?.id; }
   pick(item: Item) {
+    if (!this.canPick(item)) return undefined;
     if (!this.shop.pickup) return this.offer({ id: makeID(), item });
     return this.setBasket(this.basketWith([{ id: item.id!, name: item.name, price: item.price, count: 1 }]));
   }
-  protected isStillOffered({ item }: ShopQuote) { return !this.hasPassed(item); }
-  protected complete({ item }: ShopQuote, language: Language) {
-    const pickup = item.lines && { number: 10 + Math.floor(Math.random() * 90), readyAt: this.now().getTime() + kitchenMinutes * 60_000 };
+  protected isStillOffered({ item }: ShopQuote) { return !this.hasPassed(item) && this.canPick(item); }
+  protected complete({ item, pay = 'card' }: ShopQuote, language: Language) {
+    const { place } = this;
+    const pickup = item.lines && place && { number: 10 + Math.floor(Math.random() * 90), readyAt: this.now().getTime() + place.minutes * 60_000, placeID: place.id, pay };
     this.finishOrder({ code: this.newCode(this.shop.codeStart), item, pickup }, language);
   }
   protected finishOrder(order: Order, language: Language) {

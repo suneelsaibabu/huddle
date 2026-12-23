@@ -30,7 +30,7 @@ export type ChatOptions = { language: Language; changed: () => void; now?: () =>
 export type DeskCard = { kind: string };
 export type DeskAnswer = { text?: string; cards?: DeskCard[]; needsCheck?: boolean; booking?: unknown; testCode?: string };
 /** Asks a business's AI on Huddle's server. Errors have a `code`. */
-export type Desk = (action: 'answer' | 'code' | 'confirm' | 'book' | 'more', body: Record<string, unknown>) => Promise<DeskAnswer>;
+export type Desk = (action: 'answer' | 'code' | 'confirm' | 'book' | 'more' | 'look', body: Record<string, unknown>) => Promise<DeskAnswer>;
 const codeOf = (error: unknown) => (error as { code?: string })?.code;
 
 /** The customer proves who they are before AI shows their records. `run` is what they asked for. */
@@ -138,7 +138,7 @@ export abstract class BusinessChat<Body, Quote extends BaseQuote> {
   private checkCode() { return String(Math.floor(100_000 + Math.random() * 900_000)); }
 
   /** Sends something to the desk. If it needs to know who the customer is, it runs again once they've confirmed. */
-  protected async request(action: 'answer' | 'book' | 'more', body: Record<string, unknown>, language: Language, then: (answer: DeskAnswer) => void): Promise<void> {
+  protected async request(action: 'answer' | 'book' | 'more' | 'look', body: Record<string, unknown>, language: Language, then: (answer: DeskAnswer) => void): Promise<void> {
     const number = ++this.asked;
     const isLatest = () => number === this.asked;
     // A booking that went through is always shown, even if they've asked something else since.

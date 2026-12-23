@@ -6,7 +6,7 @@ import { AirlineChat, home, type AirlineBody, type Booking, type Flight, type Re
 import type { BusinessInfo, CommonBody, Message as ChatMessage } from '../core/business.ts';
 import { FollowButton } from './Ads.tsx';
 import type { AnyBusinessChat } from '../core/directory.ts';
-import { ShopChat, type BasketLine, type Delivery, type Item, type Order, type ShopBody } from '../core/shops.ts';
+import { ShopChat, type BasketLine, type Delivery, type Item, type Order, type Pay, type ShopBody } from '../core/shops.ts';
 import { timeLabel } from '../core/catalog.ts';
 import { localeOf, t } from '../core/language.ts';
 import { Icon, type IconName } from '../ui/icons.tsx';
@@ -102,7 +102,7 @@ export function BusinessChat({ chat }: { chat: AnyBusinessChat }) {
           <Avatar name={info.name} size={36} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <NameLine info={info} size={15} />
-            <T size={12} tone={color.muted} numberOfLines={1}>{chat.isWithPerson ? `${info.person} · ${t('Customer care')}` : t('AI answers first')}</T>
+            <T size={12} tone={color.muted} numberOfLines={1}>{chat.isWithPerson ? `${info.person} · ${t('Customer care')}` : chat instanceof ShopChat && chat.place ? t('Pick up at {place}', { place: chat.place.name }) : t('AI answers first')}</T>
           </View>
         </Pressable>
         <PlainButton icon="phone" label="Call customer care" onPress={() => call(info)} />
@@ -118,7 +118,7 @@ export function BusinessChat({ chat }: { chat: AnyBusinessChat }) {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, paddingHorizontal: 12 }}>
           {chat.isWithPerson
             ? <Chip text={t('Back to AI')} onPress={() => chat.backToAI(app.language)} />
-            : info.quickAsks.map((ask) => <Chip key={ask} text={t(ask)} onPress={() => send(t(ask))} />)}
+            : [...(chat instanceof ShopChat && chat.place ? [<Chip key="place" text={t('Change location')} onPress={() => chat.changePlace(app.language)} />] : []), ...info.quickAsks.map((ask) => <Chip key={ask} text={t(ask)} onPress={() => send(t(ask))} />)]}
         </ScrollView>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12 }}>
           <TextInput accessibilityLabel={t('Message')} placeholder={chat.isWithPerson ? t('Message {who}', { who: info.person }) : t('Ask {who}', { who: info.name })} placeholderTextColor={color.faint}
@@ -178,6 +178,7 @@ function Body({ body, chat }: { body: AnyBody; chat: AnyBusinessChat }) {
     }
   } else {
     switch (body.kind) {
+      case 'places': return <PlacesCard chat={chat} />;
       case 'items': return <ItemsCard chat={chat} items={body.items} />;
       case 'order': return <OrderCard chat={chat} order={body.order} />;
       case 'delivery': return <DeliveryCard delivery={body.delivery} />;
@@ -360,12 +361,29 @@ function ItemLines({ item, when }: { item: Item; when?: 'day' | 'time' }) {
   );
 }
 
+/** A restaurant's locations, nearest first. */
+function PlacesCard({ chat }: { chat: ShopChat }) {
+  return (
+    <View style={{ gap: 8, paddingVertical: 4 }}>
+      {chat.shop.places?.map(({ id, name, address, miles, minutes }, i) => (
+        <OptionRow key={id} label={`${name}, ${t('{miles} mi', { miles })}`} price={t('{miles} mi', { miles })} onPress={() => chat.choosePlace(id, app.language)}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <T bold size={15}>{name}{i === 0 ? ` · ${t('Nearest')}` : ''}</T>
+            <T size={12} tone={color.muted}>{address} · {t('Ready in about {minutes} min', { minutes })}</T>
+          </View>
+        </OptionRow>
+      ))}
+      <T size={12} tone={color.muted}>{t('Sample locations and distances.')}</T>
+    </View>
+  );
+}
+
 function ItemsCard({ chat, items }: { chat: ShopChat; items: Item[] }) {
   const { when, priceNote } = chat.shop;
   return (
     <View style={{ gap: 8, paddingVertical: 4 }}>
       {items.map((item) => (
-        <OptionRow key={item.name + item.at} label={`${t(item.name, item.values)}, ${detailOf(item, when)}, ${priceOf(item)}`} price={priceOf(item)} onPress={() => chat.pick(item)}>
+        <OptionRow key={item.name + item.at} label={`${t(item.name, item.values)}, ${detailOf(item, when)}, ${priceOf(item)}`} price={priceOf(item)} isOpen={chat.canPick(item)} onPress={() => chat.pick(item)}>
           <ItemLines item={item} when={when} />
         </OptionRow>
       ))}
@@ -391,12 +409,22 @@ function BasketLines({ lines, change }: { lines: BasketLine[]; change?: (id: str
   ));
 }
 
+const payWays: { id: Pay; name: string }[] = [{ id: 'card', name: 'Test card ending in 4242' }, { id: 'window', name: 'Pay at the pickup window' }];
+
+const PayRow = ({ name, isPicked, onPress }: { name: string; isPicked: boolean; onPress: () => void }) => (
+  <Pressable role="radio" aria-checked={isPicked} onPress={onPress} style={[styles.row, { minHeight: 44, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: isPicked ? color.bright : color.fieldLine, backgroundColor: color.field }]}>
+    <View style={[styles.center, { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: isPicked ? color.bright : color.lineStrong }]}>{isPicked && <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: color.bright }} />}</View>
+    <T size={14} style={{ flex: 1 }}>{name}</T>
+  </Pressable>
+);
+
 /** A food order to pick up: its number for the lane, and when it's ready. */
 function PickupCard({ chat, order }: { chat: ShopChat; order: Order }) {
   const { code, item, pickup } = chat.orders.find((other) => other.code === order.code) ?? order;
   const [now, setNow] = useState(Date.now);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 15_000); return () => clearInterval(timer); }, []);
-  const { number, readyAt, hereAt } = pickup!;
+  const { number, readyAt, hereAt, placeID, pay } = pickup!;
+  const place = chat.shop.places?.find((other) => other.id === placeID);
   const isReady = readyAt <= now;
   return (
     <View style={{ gap: 10, paddingVertical: 4 }}>
@@ -405,7 +433,9 @@ function PickupCard({ chat, order }: { chat: ShopChat; order: Order }) {
         <View><T size={12} tone={color.muted}>{t('Pickup number')}</T><Title size={34}>{String(number)}</Title></View>
         <T bold size={18}>{dollars(item.price)}</T>
       </View>
+      {place && <Line icon="pin" text={`${place.name} · ${place.address}`} />}
       <BasketLines lines={item.lines ?? []} />
+      <T size={13} tone={color.soft}>{pay === 'card' ? t('Paid with the test card. No money moved.') : t('Pay {total} at the pickup window.', { total: dollars(item.price) })}</T>
       <Steps steps={[
         { name: t('Ordered'), when: '', isDone: true },
         { name: t('Ready to pick up'), when: isReady ? '' : t('About {time}', { time: timeLabel(readyAt) }), isDone: isReady },
@@ -434,7 +464,13 @@ function ItemQuoteCard({ chat, id }: { chat: ShopChat; id: string }) {
     <View style={{ gap: 10, paddingVertical: 4 }}>
       <View style={styles.row}><ItemLines item={quote.item} when={when} /><T bold size={15}>{priceOf(quote.item)}</T></View>
       {quote.item.lines && <BasketLines lines={quote.item.lines} change={chat.canApprove(quote) ? (line, by) => chat.changeLine(id, line, by) : undefined} />}
-      <Approval question={t(question, { total: dollars(quote.item.price) })} label={approve} result={quote.result} canApprove={chat.canApprove(quote)}
+      {quote.item.lines && chat.canApprove(quote) && (
+        <View role="radiogroup" accessibilityLabel={t('How to pay')} style={{ gap: 6 }}>
+          <T bold size={13} tone={color.muted}>{t('How to pay')}</T>
+          {payWays.map(({ id: pay, name }) => <PayRow key={pay} name={t(name)} isPicked={quote.pay === pay} onPress={() => chat.setPay(id, pay)} />)}
+        </View>
+      )}
+      <Approval question={t(question, { total: dollars(quote.item.price) })} label={quote.pay === 'card' ? 'Pay and order' : approve} result={quote.result} canApprove={chat.canApprove(quote)}
         approve={() => chat.approve(id, app.language)} decline={() => chat.decline(id, app.language)} />
     </View>
   );

@@ -55,12 +55,12 @@ export function makeDesk({ business, ask, sendCode, now = Date.now, log = consol
 
   return {
     /** Answers a question. If it needs private records first, it says so and nothing has been read. */
-    async answer(id, { phone, question, history, language, today, lines }) {
+    async answer(id, { phone, question, history, language, today, lines, place }) {
       const customer = customerOf(id, phone);
       const cards = new Map();
       const tools = [...(await business.tools()), offerPerson];
       const before = history.length ? `<chat>\n${history.map((line) => `${line.isMe ? 'Customer' : 'You'}: ${line.text}`).join('\n')}\n</chat>\n\n` : '';
-      const extra = (await business.before?.({ lines })) ?? '';
+      const extra = (await business.before?.({ lines, place })) ?? '';
       const messages = [{ role: 'user', content: `${before}${extra}The customer asks: ${question}` }];
       let sources = `${before}${extra}${question}`;
       for (let round = 0; round < maxRounds; round++) {
@@ -79,7 +79,7 @@ export function makeDesk({ business, ask, sendCode, now = Date.now, log = consol
           if (name === offerPerson.name) cards.set('person', { kind: 'person' });
           else {
             if (business.isPrivate(name, input) && !isConfirmed(customer)) return { needsCheck: true };
-            found = (await business.lookUp(name, input, { phone: customer.phone, today, cards })) ?? 'Nothing was found.';
+            found = (await business.lookUp(name, input, { phone: customer.phone, today, cards, place })) ?? 'Nothing was found.';
           }
           const content = JSON.stringify(found);
           sources += `\n${content}`;
@@ -89,6 +89,9 @@ export function makeDesk({ business, ask, sendCode, now = Date.now, log = consol
       }
       return { cards: cards.size ? [...cards.values()] : [{ kind: 'person' }] };
     },
+
+    /** What anyone may see, such as a location's menu. It needs no AI. */
+    look: async (id, body) => ({ cards: (await business.look?.(body)) ?? [] }),
 
     async code(id, { phone }) {
       const customer = customerOf(id, phone);

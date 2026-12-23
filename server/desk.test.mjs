@@ -147,6 +147,9 @@ test('a hotel and a restaurant show what is free, and allergies go to a person',
 test('a drive-through order is built in the chat, approved, and picked up by number', () => withDesk(async ({ asked, time, customer }) => {
   const { chat, ask, confirm, approve, last } = customer('+1 5125550147').open('drive');
   const set = (...lines) => use('set_order', { lines: lines.map(([id, count]) => ({ id, count })) });
+  await ask('two cheeseburgers and fries');
+  assert.deepEqual([last().kind, asked.length], ['places', 0], 'the location comes first');
+  chat.choosePlace('riverside', 'en');
   await ask('two cheeseburgers and fries', use('see_menu', { search: '' }), set(['i0', 2], ['i2', 1]), ({ total }) => `That’s ${total}. Ready about 12 minutes after you say yes.`);
   assert.deepEqual([last().kind, chat.quotes.at(-1).item.price], ['quote', 15]);
   await ask('add a coffee', set(['i0', 2], ['i2', 1], ['i5', 1]), 'Added.');
@@ -156,10 +159,32 @@ test('a drive-through order is built in the chat, approved, and picked up by num
   await confirm();
   const { order } = last();
   assert.deepEqual([order.item.price, order.item.lines.length, order.pickup.readyAt], [11, 3, time.now + 12 * 60_000]);
+  assert.deepEqual([order.pickup.placeID, order.pickup.pay], ['riverside', 'card']);
   time.now += 31 * 60_000;
   chat.arrive(order.code, 'en');
   await new Promise((done) => setTimeout(done, 60));
   assert.ok(chat.orders[0].pickup.hereAt, 'no second check at the lane');
+}));
+
+test('each location has its own menu and prices, and moving keeps what the next one sells', () => withDesk(async ({ asked, steps, customer }) => {
+  const ana = customer('+1 5125550147');
+  const { chat, ask, bodies, last, settled } = ana.open('drive');
+  await ask('something to drink?', use('see_menu', { search: 'drink' }), 'Pick a location first.');
+  assert.equal(last().kind, 'places', 'also when only AI understands it');
+  chat.changePlace('en');
+  await ask('a burger and a shake');
+  steps.push(use('set_order', { lines: [{ id: 'i0', count: 1 }, { id: 'i3', count: 1 }] }), 'Here it is.');
+  chat.choosePlace('riverside', 'en');
+  await settled(); await settled();
+  assert.equal(chat.quotes.at(-1).item.price, 11, 'the first message is answered once they pick');
+  assert.match(asked.at(-1).messages[0].content, /<location>Riverside/);
+  const count = asked.length;
+  chat.choosePlace('airport', 'en');
+  await settled();
+  assert.equal(asked.length, count, 'a menu needs no AI');
+  assert.deepEqual(chat.basket.map(({ name, price }) => [name, price]), [['Cheeseburger', 7]]);
+  assert.equal(bodies().filter((body) => body.kind === 'items').at(-1).items.length, 4);
+  assert.deepEqual((await ana.api.deskFor('drive')('look', { place: 'nowhere' })).cards, []);
 }));
 
 test('made-up numbers are never shown, and a system that is down leads to a person', async () => {

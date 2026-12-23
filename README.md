@@ -50,7 +50,7 @@ The sample airline, hotels, restaurants, drive-through and stores show how a bus
 Each pretend business's system (`server/airline-api.mjs`, `server/shop-api.mjs`) starts with the server. They hold thousands of other made-up customers, and everyone who tries them gets something of their own to ask about.
 To connect a real one, write its version of `airline.mjs` or `shop.mjs`, and pass `sendCode` to `makeDesk` so check codes go to the customer's phone by text. Until then, codes show on screen, so use made-up records only.
 
-At the drive-through, Tumbleweed Burgers, customers order in the chat, get a pickup number, and tap "I'm here". A real one needs a pickup lane or window, and its kitchen system must take orders by API.
+At the drive-through, Tumbleweed Burgers, customers pick a location (one page for the restaurant, with a menu, prices and wait for each location), order in the chat, choose how to pay, get a pickup number, and tap "I'm here". Its distances and payments are samples. A real one needs the phone's location, a payment company, a pickup lane or window, and its kitchen system must take orders by API.
 
 ## About the test server
 

@@ -308,7 +308,7 @@ export function makeAI({ claude, placesKey, eventsKey, businesses = {}, file, da
       if (count >= deskQuestionsPerPhone) throw new Problem(429, 'questions');
       deskAsked.phones.set(id, count + 1);
       const history = (body.history ?? []).slice(-8).map((line) => ({ isMe: line?.isMe === true, text: text(line?.text, 500) })).filter((line) => line.text);
-      return await desk.answer(id, { phone: body.phone, lines: body.lines, question, history, language, today });
+      return await desk.answer(id, { phone: body.phone, lines: body.lines, place: body.place, question, history, language, today });
     } catch (error) {
       if (error instanceof Problem) throw error;
       const { code } = error;
@@ -367,7 +367,7 @@ export function makeAI({ claude, placesKey, eventsKey, businesses = {}, file, da
       if (method === 'POST' && path === 'accounts') return { status: 200, body: join(address) };
       if (!isKnown) throw new Problem(401, 'phone');
       const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body) }[`${method} ${path}`];
-      const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more)$/.exec(path) ?? [];
+      const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];
       if (action && method === 'POST') return { status: 200, body: await askDesk(id, name, action, body) };
       if (!work) throw new Problem(404, 'request');
       return { status: 200, body: { ...(await work()), use: useOf(id) } };

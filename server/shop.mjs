@@ -17,7 +17,8 @@ const setOrder = tool('set_order', 'Shows the customer their whole order with it
 export function shopBusiness({ shop, now = Date.now, ...options }) {
   const call = connect(options);
   const ordersOf = (phone) => call('/orders', { query: { phone } });
-  const priced = (lines) => call('/price', { body: { lines: (Array.isArray(lines) ? lines : []).slice(0, 30).map((line) => ({ id: String(line?.id), count: Number(line?.count) || 0 })) } });
+  const priced = (lines, place) => call('/price', { body: { place, lines: (Array.isArray(lines) ? lines : []).slice(0, 30).map((line) => ({ id: String(line?.id), count: Number(line?.count) || 0 })) } });
+  const isPlace = (place) => !!shop.places?.some(({ id }) => id === place);
   const finder = finders[shop.pickup ? 'menu' : shop.when ?? 'products'];
   const linesText = (lines) => lines.map(({ id, name, price, count }) => ({ id, name, count, price: `$${price}` }));
   /** What Claude reads about an item. */
@@ -34,23 +35,35 @@ export function shopBusiness({ shop, now = Date.now, ...options }) {
       tool('my_orders', `This customer’s own ${shop.when ? 'bookings' : 'orders, with where they are now'}.`),
       tool('shop_rules', 'The business’s own rules and information, such as opening details, returns, cancelling, parking or pickup. It never answers allergy questions: call offer_person for those.', { about: search }),
     ],
+    /** A location's menu, and the order so far at its prices. */
+    async look({ place, lines }) {
+      if (!isPlace(place)) return [];
+      const [items, order] = await Promise.all([call('/find', { query: { place } }), lines?.length ? priced(lines, place) : { lines: [] }]);
+      return [{ kind: 'items', items }, ...(order.lines.length ? [{ kind: 'basket', lines: order.lines }] : [])];
+    },
     /** The order they're putting together, with prices fetched again. */
-    async before({ lines }) {
-      if (!shop.pickup || !lines?.length) return '';
-      const { lines: found } = await priced(lines);
-      return found.length ? `<order_so_far>${JSON.stringify(linesText(found))}</order_so_far>\n\n` : '';
+    async before({ lines, place }) {
+      if (!shop.pickup) return '';
+      const from = `<location>${shop.places.find(({ id }) => id === place)?.name ?? 'not picked yet'}</location>\n`;
+      if (!lines?.length || !isPlace(place)) return `${from}\n`;
+      const { lines: found } = await priced(lines, place);
+      return from + (found.length ? `<order_so_far>${JSON.stringify(linesText(found))}</order_so_far>\n\n` : '\n');
     },
     isPrivate: (name) => name === 'my_orders',
-    async lookUp(name, input, { phone, today, cards }) {
+    async lookUp(name, input, { phone, today, cards, place }) {
+      if (shop.pickup && [finder.name, setOrder.name].includes(name) && !isPlace(place)) {
+        cards.set('places', { kind: 'places' });
+        return 'They haven’t picked a location. The app now shows the locations, nearest first. Ask them to pick one.';
+      }
       switch (name) {
         case finder.name: {
           if (shop.when && !(isDay(input.date) && input.date >= today)) return 'That day has passed or isn’t clear. Ask which day.';
-          const items = await call('/find', { query: { search: input.search?.slice(0, 200), date: input.date, people: input.people, most: input.most || undefined } });
+          const items = await call('/find', { query: { place, search: input.search?.slice(0, 200), date: input.date, people: input.people, most: input.most || undefined } });
           if (items.length) cards.set('items', { kind: 'items', items });
           return items.length ? items.map(briefly) : 'Nothing is free or in stock for that.';
         }
         case setOrder.name: {
-          const { lines, total, minutes } = await priced(input.lines);
+          const { lines, total, minutes } = await priced(input.lines, place);
           if (!lines.length) return 'None of that is on the menu.';
           cards.delete('items');
           cards.set('basket', { kind: 'basket', lines });
@@ -70,7 +83,7 @@ export function shopBusiness({ shop, now = Date.now, ...options }) {
       }
     },
     owns: async (phone, code) => (await ordersOf(phone)).some((order) => order.code === code),
-    book: (phone, { item, lines, amount }, once) => call('/orders', { body: { phone, item, lines, amount }, once }),
+    book: (phone, { item, lines, place, pay, amount }, once) => call('/orders', { body: { phone, item, lines, place, pay, amount }, once }),
     /** The customer is at the pickup lane. */
     more: async (phone, { code }) => ({ booking: await call('/here', { body: { phone, code } }) }),
   };

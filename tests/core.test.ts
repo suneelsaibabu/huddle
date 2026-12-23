@@ -497,6 +497,8 @@ test('food is ordered before arriving, changed until the yes, and picked up by n
     const lines = () => chat.basket.map(({ name, count }) => `${count} ${name}`);
     const ask = (text: string) => chat.ask(translate(language, text), language);
     ask('What’s on the menu?');
+    assert.equal(last().kind, 'places', 'the location comes first');
+    chat.choosePlace('riverside', language);
     assert.ok(last().kind === 'items', language);
     ask('My orders');
     assert.equal(last().kind, 'check', language);
@@ -521,11 +523,24 @@ test('food is ordered before arriving, changed until the yes, and picked up by n
   }
   const chat = new ShopChat(shops.find((shop) => shop.id === 'drive')!, { language: 'en', changed: () => {}, now: () => new Date(now) });
   chat.ask('three burgers, a coffee and an iced tea', 'en');
+  assert.equal(chat.basket.length, 0);
+  chat.choosePlace('riverside', 'en');
+  assert.ok(chat.messages.some(({ body }) => body.kind === 'items'), 'the menu shows with the order');
   assert.deepEqual(chat.basket.map(({ count }) => count), [3, 1, 1]);
   chat.ask('no wait, remove the coffee', 'en');
   assert.deepEqual(chat.basket.map(({ name }) => name), ['Cheeseburger', 'Iced tea']);
-  chat.ask('is this answered?', 'en');
-  assert.equal(chat.basket.length, 2);
+  const old = chat.quotes[chat.quotes.length - 1];
+  chat.setPay(old.id, 'window');
+  chat.choosePlace('airport', 'en');
+  assert.deepEqual(chat.basket.map(({ name, price }) => [name, price]), [['Cheeseburger', 7]], 'the new location’s menu and prices');
+  assert.ok(!chat.canApprove(old));
+  chat.pick({ id: 'i0', name: 'Cheeseburger', detail: '', price: 6, placeID: 'riverside' });
+  assert.equal(chat.basket[0].count, 3, 'the other location’s menu is closed');
+  chat.ask('a shake', 'en');
+  const said = chat.messages[chat.messages.length - 1].body;
+  assert.ok(said.kind === 'text' && said.text === 'Not sold at Airport: Vanilla shake.');
+  chat.approve(chat.quotes[chat.quotes.length - 1].id, 'en');
+  assert.deepEqual([chat.orders[0].item.price, chat.orders[0].pickup!.placeID, chat.orders[0].pickup!.pay], [21, 'airport', 'window']);
 });
 
 test('AI finds the right business, and only the small business plan is free', () => {

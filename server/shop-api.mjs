@@ -1,5 +1,5 @@
 // A pretend hotel, restaurant, drive-through or store's own system. Everything in it is made up.
-import { shops } from '../src/core/shops.ts';
+import { menuAt, shops } from '../src/core/shops.ts';
 import { addDays, clockIn, digits, isDay, luckOf, newCode, rulesAbout, searchIn, serve } from './pretend.mjs';
 
 const colors = ['Black', 'White', 'Gray', 'Blue', 'Green', 'Red'];
@@ -16,7 +16,6 @@ const rules = {
   Pickup: [allergies, ['Drive-through pickup', 'Order here first, then use the pickup lane and give your number. The pickup lane has no ordering line. The kitchen keeps an order warm for 30 minutes.'], ['Changing or cancelling an order', 'You can change an order until you approve it. After that the kitchen has started, so ask a person.']],
   Store: [['Returns and refunds', 'Returns are free for 30 days. The refund goes back to the card 3 to 5 days after the store gets the item.'], ['Delivery', 'Delivery is free and takes 2 to 4 days.'], ['Broken or wrong items', 'A broken or wrong item is replaced free. A person can start it.']],
 };
-const kitchenMinutes = 12;
 const maxTable = 8;
 
 export function makeShopAPI({ id, key, now = Date.now, others = 5000 }) {
@@ -33,7 +32,7 @@ export function makeShopAPI({ id, key, now = Date.now, others = 5000 }) {
     const base = shop.items[index] ?? products[index];
     if (!products[index] || !!shop.when !== !!day || (day && (!isDay(day) || day < today()))) return undefined;
     const luck = luckOf(`${id} ${itemID}`);
-    if (!shop.when) return { id: itemID, ...products[index], left: (shop.pickup ? 1000 : 2 + (luck % 40)) - (sold.get(itemID) ?? 0) };
+    if (!shop.when) return { id: itemID, ...products[index], left: 2 + (luck % 40) - (sold.get(itemID) ?? 0) };
     const isBusy = [5, 6].includes(new Date(`${day}T00:00:00Z`).getUTCDay());
     const count = Number(people);
     if (shop.when === 'time') {
@@ -60,21 +59,28 @@ export function makeShopAPI({ id, key, now = Date.now, others = 5000 }) {
   };
   const shown = ({ phone, item, ...order }) => ({ ...order, ...(item && { item: { ...item, left: undefined } }) });
 
-  const linesOf = (wanted) => {
+  const placeWith = (place) => shop.places?.find((item) => item.id === place);
+  /** Only what this location sells, at its prices. */
+  const linesOf = (wanted, place) => {
+    const menu = menuAt(shop, place);
     const counts = new Map();
-    for (const line of Array.isArray(wanted) ? wanted.slice(0, 30) : []) if (isFree(itemWith(line?.id))) counts.set(line.id, Math.min(20, (counts.get(line.id) ?? 0) + Math.floor(Number(line.count) || 0)));
-    return [...counts].filter(([, count]) => count > 0).map(([lineID, count]) => { const { name, price } = itemWith(lineID); return { id: lineID, name, price, count }; });
+    for (const line of Array.isArray(wanted) ? wanted.slice(0, 30) : []) if (menu.some((item) => item.id === line?.id)) counts.set(line.id, Math.min(20, (counts.get(line.id) ?? 0) + Math.floor(Number(line.count) || 0)));
+    return [...counts].filter(([, count]) => count > 0).map(([lineID, count]) => { const { name, price } = menu.find((item) => item.id === lineID); return { id: lineID, name, price, count }; });
   };
   const totalOf = (lines) => lines.reduce((sum, { price, count }) => sum + price * count, 0);
 
   return serve(key, {
-    'GET /find': ({ search, date, people, most }) => {
+    'GET /find': ({ search, date, people, most, place }) => {
+      if (shop.pickup) {
+        const menu = placeWith(place) && menuAt(shop, placeWith(place));
+        return menu && search ? searchIn(menu, search, ({ name, detail }) => [name, detail], 5) : menu;
+      }
       if (shop.when) {
         if (!isDay(date)) return undefined;
         return shop.items.map((_, i) => itemWith(`i${i}-${Math.max(1, Math.floor(Number(people) || 2))}-${date}`)).filter(isFree);
       }
       const all = products.map((_, i) => itemWith(`i${i}`)).filter((item) => isFree(item) && item.price <= (Number(most) || Infinity));
-      return search ? searchIn(all, search, ({ name, detail }) => [name, detail], 5) : all.slice(0, shop.pickup ? 30 : 5);
+      return search ? searchIn(all, search, ({ name, detail }) => [name, detail], 5) : all.slice(0, 5);
     },
     'GET /rules': ({ about }) => rulesAbout(rules[shop.pickup ? 'Pickup' : shop.kind], about),
     'GET /orders': ({ phone }) => {
@@ -83,17 +89,23 @@ export function makeShopAPI({ id, key, now = Date.now, others = 5000 }) {
       if (!byPhone.has(owner)) welcome(owner);
       return byPhone.get(owner).map((code) => shown(orders.get(code)));
     },
-    'POST /price': ({ lines }) => { const found = linesOf(lines); return { lines: found, total: totalOf(found), minutes: kitchenMinutes }; },
+    'POST /price': ({ lines, place: placeID }) => {
+      const place = placeWith(placeID);
+      const found = place && linesOf(lines, place);
+      return found && { lines: found, total: totalOf(found), minutes: place.minutes };
+    },
     /** `amount` is what the customer said yes to, so a price that moved is refused. */
-    'POST /orders': ({ phone, item: itemID, lines, amount }) => {
+    'POST /orders': ({ phone, item: itemID, lines, place: placeID, pay, amount }) => {
       const owner = digits(phone);
       if (owner.length < 7) return undefined;
       if (!byPhone.has(owner)) welcome(owner);
       const code = newCode(shop.codeStart, orders);
       if (shop.pickup) {
-        const found = linesOf(lines);
+        const place = placeWith(placeID);
+        if (!place || !['card', 'window'].includes(pay)) return undefined;
+        const found = linesOf(lines, place);
         if (!found.length || found.length !== lines.length || totalOf(found) !== amount) return { status: 409 };
-        return shown(keep({ code, phone: owner, lines: found, total: amount, pickup: { number: 10 + (orders.size % 90), readyAt: now() + kitchenMinutes * 60_000 } }));
+        return shown(keep({ code, phone: owner, lines: found, total: amount, pickup: { number: 10 + (orders.size % 90), readyAt: now() + place.minutes * 60_000, placeID, pay } }));
       }
       const item = itemWith(itemID);
       if (!isFree(item) || item.price !== amount) return { status: 409 };
