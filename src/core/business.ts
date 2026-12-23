@@ -48,6 +48,23 @@ export const is = {
   today: matcher('today tonight hoy oggi stasera eeroju ivala ఈరోజు ఇవాళ आज aaj'),
   tomorrow: matcher('tomorrow manana domani repu repati రేపు* రేపటి* kal कल'),
 };
+type Matcher = ReturnType<typeof matcher>;
+const yes = matcher('yes yeah yep yup ok okay sure ahead approve confirm place si certo avunu sare haan ha అవును సరే हाँ हां ठीक');
+const no = matcher('no nope nah kaadu vaddu nahi nahin కాదు వద్దు नहीं');
+const fillers = matcher('please it that the order do go now thanks thank you yes a and all va bene por favor per favore जी है पर');
+const isOnly = (text: string, main: Matcher) => { const tokens = tokensOf(text); return tokens.length <= 6 && tokens.some(main) && tokens.every((token) => main(token) || fillers(token)); };
+/** A plain yes, with nothing else asked for. */
+export const isYes = (text: string) => isOnly(text, yes);
+export const isNo = (text: string) => isOnly(text, no);
+
+const places = ['first 1st nearest closest primero primera primo prima cerca* vicin* modati daggar* pehla pehli మొదటి* దగ్గర* पहला पहली पास', 'second 2nd segund* second* rendo* doosra doosri రెండో* రెండవ* दूसरा दूसरी', 'third 3rd tercer* terz* moodo* teesra teesri మూడో* మూడవ* तीसरा तीसरी'].map(matcher);
+/** Which of the choices just shown is meant, such as "the second one". */
+export function choiceIn(text: string): number | undefined {
+  const tokens = tokensOf(text);
+  const index = tokens.length <= 5 ? places.findIndex((test) => tokens.some(test)) : -1;
+  return index < 0 ? undefined : index;
+}
+
 const weekdays = [
   'sunday domingo domenica aadivaram* adivaram* ravivar* itvaar* ఆదివార* रविवार* इतवार*', 'monday lunes lunedi somavaram* somvar* somvaar* సోమవార* सोमवार*',
   'tuesday martes martedi mangalavaram* mangalvar* మంగళవార* मंगलवार*', 'wednesday miercoles mercoledi budhavaram* budhvar* బుధవార* बुधवार*',
@@ -100,6 +117,10 @@ export abstract class BusinessChat<Body, Quote extends BaseQuote> {
 
   protected abstract answer(text: string, language: Language): void;
   /** Booking or order numbers on this customer's records. */
+  /** What can be picked from a card, in order. */
+  protected choices(_body: Body | CommonBody): (() => void)[] { return []; }
+  /** Something the AI just offered to do. A plain yes does it. */
+  protected offered?: () => void;
   protected abstract recordCodes(): string[];
   protected abstract isStillOffered(quote: Quote): boolean;
   /** Does what the customer approved. */
@@ -239,17 +260,37 @@ export abstract class BusinessChat<Body, Quote extends BaseQuote> {
 
   ask(text: string, language: Language) {
     // Someone may type the code as a message. It's hidden, like a password.
-    if (this.check && !this.isWithPerson && /^\s*(?=\S*\d)[a-z0-9]{6}\s*$/i.test(text)) {
+    if (this.check && !this.isWithPerson && /^(?=\D*\d)[a-z0-9]{6}$/i.test(text.replace(/[\s.]/g, ''))) {
       this.add('me', { kind: 'text', text: '••••••' });
       const tell = (problem?: string) => { if (problem) this.say(problem, language); };
-      const result = this.confirm(text, language);
+      const result = this.confirm(text.replace(/\./g, ''), language);
       if (result instanceof Promise) void result.then(tell);
       else tell(result);
       return;
     }
+    const doNow = this.isWithPerson ? undefined : this.replyTo(text, language);
+    this.offered = undefined;
     this.add('me', { kind: 'text', text });
-    if (this.isWithPerson) this.letPersonReply(language);
+    if (doNow) doNow();
+    else if (this.isWithPerson) this.letPersonReply(language);
     else this.answer(text, language);
+  }
+
+  /** What a short reply to the last answer does: a yes or no to the offer shown last, or a pick from the choices shown. */
+  private replyTo(text: string, language: Language): (() => void) | undefined {
+    const { offered } = this;
+    if (offered && isYes(text)) return offered;
+    const lastMine = this.messages.map(({ from }) => from).lastIndexOf('me');
+    const shown = this.messages.slice(lastMine + 1).filter(({ from }) => from === 'ai').map(({ body }) => body as Body | CommonBody);
+    const newest = shown[shown.length - 1] as CommonBody | undefined;
+    // A yes counts only for the exact offer at the end of the chat.
+    const quote = newest?.kind === 'quote' ? this.quotes.find(({ id }) => id === newest.quoteID) : undefined;
+    if (quote && this.canApprove(quote)) {
+      if (isYes(text)) return () => this.approve(quote.id, language);
+      if (isNo(text)) return () => this.decline(quote.id, language);
+    }
+    const choice = choiceIn(text);
+    return choice === undefined ? undefined : [...shown].reverse().map((body) => this.choices(body)).find((all) => all.length)?.[choice];
   }
 
   /** Shows an offer. This only asks; `approve` does it. */

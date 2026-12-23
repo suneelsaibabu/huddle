@@ -20,6 +20,8 @@ export type AIChatSettings = {
   language: Language;
   /** Whether the person may ask AI now. If not, this shows them why. */
   canAsk(question: string): boolean;
+  /** Answers questions about what was said in the person's own chats. */
+  recall?(question: string, language: Language): Promise<string> | undefined;
   /** AI gave an answer, which counts toward the day's limit. */
   answered(answer: Answer): void;
   /** Does what the person asked about a chat. Returns what to tell them. */
@@ -56,6 +58,8 @@ export class AIChat {
   async ask(text: string) {
     const question = text.trim();
     if (!question) return;
+    const recalled = this.settings.recall?.(question, languageOf(question, this.settings.language));
+    if (recalled) { const { id } = this.add(question); return this.update(id, { answer: { kind: 'text', text: await recalled } }); }
     if (!this.settings.canAsk(question)) return this.setDraft(question);
     const history = this.history;
     const { id, language } = this.add(question);

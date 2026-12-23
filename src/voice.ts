@@ -13,7 +13,7 @@ export type Voice = { stop: () => void; cancel: () => void };
 
 export const isSampleVoice = false;
 
-export function listen(language: Language, { heard, done }: VoiceEvents): Voice {
+export function listen(language: Language, { heard, done }: VoiceEvents, _sample?: string): Voice {
   let isOver = false;
   let isStarted = false;
   let problem: string | undefined;
@@ -42,7 +42,11 @@ export function listen(language: Language, { heard, done }: VoiceEvents): Voice 
       }),
       recognizer.addListener('end', finish),
     ];
-    recognizer.start({ lang: localeOf(language), interimResults: true });
+    recognizer.start({
+      lang: localeOf(language), interimResults: true,
+      // The usual mode makes spoken answers quiet on iPhones.
+      iosCategory: { category: 'playAndRecord', categoryOptions: ['defaultToSpeaker', 'allowBluetooth'], mode: 'default' },
+    });
     isStarted = true;
   };
   start().catch(() => { problem = "Couldn't start listening. You can type instead."; finish(); });

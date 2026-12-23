@@ -2,7 +2,7 @@ import { app } from '../appModel.ts';
 import { answersLeft, leftText } from '../core/aiLimit.ts';
 import { t } from '../core/language.ts';
 import { useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { Pressable, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ChatSession } from '../core/session.ts';
 import { isSampleVoice } from '../voice';
@@ -34,6 +34,9 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
             {isListening ? `${t('Listening…')}${isSampleVoice ? ` (${t('sample voice in this preview')})` : ''}`
               : problem ? t(problem) : t("Chatting with AI. {who} can't see this.", { who: session.friend ? session.friendName : t('Your friend') })}
           </T>
+          {!isListening && !app.talk && (
+            <Pressable role="button" onPress={() => app.startTalk()} style={[styles.chip, { minHeight: 32 }]}><T bold size={12}>{t('Talk out loud')}</T></Pressable>
+          )}
           <T size={12} tone={color.muted}>{t(leftText(app.aiUse), { count: answersLeft(app.aiUse) })}</T>
         </View>
       )}

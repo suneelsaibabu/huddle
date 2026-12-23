@@ -12,7 +12,7 @@ import { topicNameLength } from '../src/core/news.ts';
 import { cityIn, eventsFrom, geohash, searchFor } from './events.mjs';
 import { makeDesk } from './desk.mjs';
 import { maxSearches, newsRequest, storiesFrom } from './news.mjs';
-import { isBuiltIn } from '../src/core/language.ts';
+import { isBuiltIn, nameOf } from '../src/core/language.ts';
 import { moreLanguages } from '../src/core/moreLanguages.ts';
 import { makeTranslator } from './words.mjs';
 
@@ -173,6 +173,26 @@ export function makeAI({ claude, placesKey, eventsKey, businesses = {}, file, da
   };
 
   /** AI suggests changes to a shared doc. It counts as one answer, like a question. The phone shows them before anything is saved. */
+  /** Answers from the person's own past messages. The phone finds them, so no others are sent. */
+  const recall = (id, body) => {
+    const question = text(body.question, 1000);
+    const lines = (Array.isArray(body.lines) ? body.lines : []).slice(-150).map((line) => ({ from: line?.isMe === true ? 'User' : text(line?.chat, 40), chatWith: text(line?.chat, 40), day: text(line?.day, 40), text: text(line?.text, 300) })).filter((line) => line.text);
+    if (!question || !lines.length) throw new Problem(400, 'request');
+    const language = isLanguage(body.language) ? body.language : 'en';
+    const use = useOf(id);
+    if (answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
+    const counts = countsFor(use, now());
+    return paid(id, price(haiku, 40_000, maxTokens), counts, async (costs) => {
+      const message = await callClaude(haiku, {
+        system: `${rules}\nThe messages below are from the user's own chats. Answer from them only, in one to four short sentences, and name the day. If they don't hold the answer, say so. No markdown, because the answer may be read aloud. Write in ${nameOf(language)} if you can't tell the question's language.`,
+        metadata: { user_id: id }, output_config: { effort: 'low' },
+        messages: [{ role: 'user', content: `<messages>\n${JSON.stringify(lines)}\n</messages>\n\nThe user asks: ${question}` }],
+      }, costs);
+      const answer = message.content.filter((block) => block.type === 'text').map((block) => block.text).join(' ').trim();
+      if (message.stop_reason !== 'end_turn' || !answer) throw new Problem(502, 'claude');
+      return { text: answer };
+    });
+  };
   const editDoc = (id, body) => {
     const content = tidyContent(body ?? {});
     const request = text(body.ask, 500);
@@ -402,7 +422,7 @@ export function makeAI({ claude, placesKey, eventsKey, businesses = {}, file, da
     try {
       if (method === 'POST' && path === 'accounts') return { status: 200, body: join(address) };
       if (!isKnown) throw new Problem(401, 'phone');
-      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body) }[`${method} ${path}`];
+      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body) }[`${method} ${path}`];
       const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];
       if (action && method === 'POST') return { status: 200, body: await askDesk(id, name, action, body) };
       if (!work) throw new Problem(404, 'request');

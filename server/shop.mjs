@@ -29,7 +29,7 @@ export function shopBusiness({ shop, now = Date.now, ...options }) {
 
   return {
     about: `${shop.name}: ${shop.about}`,
-    how: shop.pickup ? 'When they say what they want to eat or drink, call see_menu, then set_order.' : `To book or buy, call ${finder.name} and tell the customer to pick one.`,
+    how: shop.pickup ? 'When they say what they want to eat or drink, call see_menu, then set_order. If they ask whether you have something, say so with its price and ask if they want it added.' : `To book or buy, call ${finder.name} and tell the customer to pick one.`,
     tools: () => [
       finder, ...(shop.pickup ? [setOrder] : []),
       tool('my_orders', `This customer’s own ${shop.when ? 'bookings' : 'orders, with where they are now'}.`),

@@ -32,6 +32,8 @@ export type SessionSettings = { assistant(): Assistant; readsChats: boolean; pri
   language?: Language;
   /** Whether the person may ask AI now. If not, this shows them why. */
   canAsk?(question: string): boolean;
+  /** Answers questions about what was said in the person's own chats. */
+  recall?(question: string, language: Language, chatID: string): Promise<string> | undefined;
   /** AI gave an answer, which counts toward the day's limit. */
   answered?(answer: Answer): void;
 };
@@ -97,7 +99,11 @@ export class ChatSession {
   get friendName() { return this.friend?.name ?? 'Waiting for a friend'; }
   /** The card on this screen: the newest, unless the person picked another. */
   get card() { return this.room.cards.find((card) => card.id === this.chosenCardID) ?? activeCard(this.room); }
-  get unread() { return this.room.messages.slice(this.readCount).filter((message) => message.sender !== this.me).length; }
+  get unread() {
+    // Whoever has written since has read what came before.
+    const lastMine = this.room.messages.map((message) => message.sender).lastIndexOf(this.me);
+    return this.room.messages.slice(Math.max(this.readCount, lastMine + 1)).filter((message) => message.sender !== this.me).length;
+  }
   get hasPanel() { return this.panel !== emptyPanel; }
 
   nameOf(id: string) {
@@ -233,6 +239,17 @@ export class ChatSession {
     if (!question) return;
     this.draft = '';
     if (this.settings.runChatCommand?.(question, this.id)) return this.clearPanel();
+    const language = languageOf(question, this.settings.language ?? 'en');
+    const recalled = this.settings.recall?.(question, language, this.id);
+    if (recalled) {
+      const number = ++this.askNumber;
+      this.panel = { ...emptyPanel, question, language, isThinking: true };
+      this.changed();
+      const answer = await recalled;
+      if (number !== this.askNumber) return;
+      this.panel = { ...emptyPanel, question, language, answer };
+      return this.changed();
+    }
     if (this.settings.canAsk?.(question) === false) return this.setDraft(question);
     await this.ask(question, false);
   }

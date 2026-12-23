@@ -21,6 +21,7 @@ import { Settings } from './screens/Settings.tsx';
 import { SignIn } from './screens/SignIn.tsx';
 import { Status } from './screens/Status.tsx';
 import { TogetherList } from './screens/Together.tsx';
+import { TalkBar } from './screens/TalkBar.tsx';
 import { TopBar } from './screens/TopBar.tsx';
 import { You } from './screens/You.tsx';
 import { Icon, type IconName } from './ui/icons.tsx';
@@ -51,6 +52,7 @@ function Page() {
   return (
     <>
       {!app.showsPlans && <TopBar hidesAI={hasOwnAI} />}
+      <TalkBar />
       <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}><View style={{ flex: 1 }}><Screens /></View></SafeAreaInsetsContext.Provider>
       {app.showsPlans && <AIPlans />}
     </>

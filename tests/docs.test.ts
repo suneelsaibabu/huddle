@@ -226,7 +226,7 @@ test('AI’s changes stay on the asker’s phone until they tap Save, and Alex s
 
   // Without Huddle's server, a hard request explains what the phone can do instead.
   await session.askDoc(docID, 'make it sound friendlier');
-  assert.match(session.docAsk?.problem ?? '', /simple changes/);
+  assert.match((session.docAsk as unknown as { problem?: string } | undefined)?.problem ?? '', /simple changes/);
 
   // With the server, Claude's answer is shown the same way, and an earlier question's late answer is ignored.
   const asked: string[] = [];

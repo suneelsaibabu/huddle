@@ -183,7 +183,7 @@ test('each location has its own menu and prices, and moving keeps what the next 
   await settled();
   assert.equal(asked.length, count, 'a menu needs no AI');
   assert.deepEqual(chat.basket.map(({ name, price }) => [name, price]), [['Cheeseburger', 7]]);
-  assert.equal(bodies().filter((body) => body.kind === 'items').at(-1).items.length, 4);
+  assert.equal(bodies().filter((body) => body.kind === 'items').at(-1).items.length, 5);
   assert.deepEqual((await ana.api.deskFor('drive')('look', { place: 'nowhere' })).cards, []);
 }));
 

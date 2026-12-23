@@ -69,7 +69,8 @@ export function AskAI() {
             {voice.isListening ? `${t('Listening…')}${isSampleVoice ? ` (${t('sample voice in this preview')})` : ''}` : t(voice.problem ?? 'Only you see this')}
           </T>
         </View>
-        <View style={{ flexDirection: 'row', gap: 6 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {!app.talk && <Button small label="Talk out loud" icon="mic" onPress={() => app.startTalk()} style={{ flexGrow: 1, paddingHorizontal: 8 }} />}
           <Button small label="Ride for someone" icon="car" finish="graphite" onPress={() => setForSomeone('ride')} style={{ flexGrow: 1, paddingHorizontal: 8 }} />
           <Button small label="Food for someone" icon="food" finish="graphite" onPress={() => setForSomeone('food')} style={{ flexGrow: 1, paddingHorizontal: 8 }} />
         </View>

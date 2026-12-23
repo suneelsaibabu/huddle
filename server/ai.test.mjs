@@ -61,6 +61,15 @@ test('a question gets Claude\'s answer, and the key and the question stay where 
   for (const secret of ['France', 'huddle-secret', ana.pass]) assert.ok(!kept.includes(secret));
 }));
 
+test('a question about past chats is answered from only the messages found, and counts once', () => withAI({}, async ({ asked, phone, reply }) => {
+  const ana = phone();
+  reply({ content: [{ type: 'text', text: 'Alex asked for dessert.' }] });
+  assert.equal(await ana.server.recall('what did Alex say?', [{ chat: 'Alex', isMe: false, day: 'Tue Dec 22 2026', text: 'Bring dessert' }], 'en'), 'Alex asked for dessert.');
+  assert.match(asked[0].body.messages[0].content, /Bring dessert/);
+  assert.equal(ana.use.used, 1);
+  await assert.rejects(ana.server.recall('what did Alex say?', [], 'en'), { code: 'request' });
+}));
+
 test('simple requests never leave the phone or count', () => withAI({}, async ({ asked, phone }) => {
   const ana = phone();
   for (const [question, kind] of [['order pizza', 'food'], ['get an Uber to the airport', 'ride'], ['find a dentist near me', 'places']]) assert.equal((await ana.ask(question)).kind, kind);
@@ -280,7 +289,7 @@ test('strangers and nonsense are turned away', () => withAI({}, async ({ url, ph
   await ana.server.refresh();
   assert.equal(await post('ask', '{', ana.pass), 400);
   assert.equal(await post('ask', '{"question":"hi","history":5}', ana.pass), 400);
-  assert.equal(await post('ask', 'x'.repeat(70_000), ana.pass), 413);
+  assert.equal(await post('ask', 'x'.repeat(600_000), ana.pass), 413);
   const joined = [];
   for (let i = 0; i < 21; i++) joined.push(await post('accounts', '{}'));
   assert.equal(joined[20], 429, 'one address can only add so many phones a day');

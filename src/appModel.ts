@@ -1,3 +1,9 @@
+import { listen } from './voice';
+import { mouthFor } from './speak.ts';
+import { recallIn } from './core/recall.ts';
+import { readable, spokenAnswer, spokenBody } from './core/spoken.ts';
+import { Talk } from './core/talk.ts';
+import { ShopChat } from './core/shops.ts';
 import { useSyncExternalStore } from 'react';
 import type { Region } from './core/countries.ts';
 import { AIChat } from './core/aiChat.ts';
@@ -145,6 +151,7 @@ class AppModel {
   }
 
   async signOut() {
+    this.endTalk();
     this.sessions.forEach((session) => { stopTrackingIn(session); session.stop(); });
     this.sessions = [];
     this.profile = this.liveRoom = this.openChatID = this.note = this.languageNote = this.businessID = this.businessAccount = undefined;
@@ -282,11 +289,13 @@ class AppModel {
       this.set({ ...chats, showsGroups: true, groupStart: newGroup === undefined ? { search: groupSearchIn(text) } : { create: newGroup } });
       return undefined;
     }
-    const business = businessFor(text);
+    // "What did Alex say about the hotel?" is about the chat, not for a hotel.
+    const isRecall = !!recallIn(text, this.sessions.map(({ id, friendName: name, me }) => ({ id, name, me, messages: [] })), new Date(), this.language);
+    const business = isRecall ? undefined : businessFor(text);
     if (business) { this.set({ ...chats, businessID: business }); this.askBusiness(text); return undefined; }
     // Set first, because running out of answers opens the plans over the tab.
     this.set({ ...chats, tab: 'ai', note: undefined });
-    const command = commandIn(text, this.language);
+    const command = isRecall ? undefined : commandIn(text, this.language);
     if (command) this.aiChat.note(text, this.answerChatCommand(command, languageOf(text, this.language)));
     else void this.aiChat.ask(text);
     return undefined;
@@ -588,6 +597,7 @@ class AppModel {
       answered: (answer: Answer) => { if (!app.aiServer && answer.kind === 'text') app.keepUse(count(app.aiUse, countsFor(app.aiUse))); },
       runChatCommand: (text: string, chatID: string) => app.runChatCommand(text, chatID),
       doChatCommand: (command: ChatCommand, chatID: string, language: Language) => app.doChatCommand(command, chatID, language),
+      recall: (question: string, language: Language, chatID?: string) => app.recall(question, language, chatID),
       get editDoc() { return app.aiServer ? (content: DocContent, ask: string, language: Language) => app.aiServer!.editDoc(content, ask, language) : undefined; },
       get language() { return app.language; },
       get readsChats() { return app.readsChats; },
@@ -595,11 +605,100 @@ class AppModel {
     };
   })();
 
+  /** Answers "what did I talk about with Alex on December 11?" from the chats on this phone. */
+  private recall(question: string, language: Language, chatID?: string): Promise<string> | undefined {
+    const chats = this.sessions.filter((session) => session.friend).map(({ id, friendName: name, me, room }) => ({
+      id, name, me, messages: room.messages.flatMap(({ sender, sentAt, body }) => (body.kind === 'text' || body.kind === 'sharedAnswer' ? [{ sender, sentAt, text: body.text }] : [])),
+    }));
+    const found = recallIn(question, chats, new Date(), language, chatID);
+    if (!found) return undefined;
+    const server = this.aiServer;
+    // Friends' messages go to Claude only if the person turned that on. Without it, the messages found are the answer.
+    if (!server || !this.readsChats || !found.lines.length || answersLeft(this.aiUse) < 1) return Promise.resolve(found.text);
+    return server.recall(question, found.lines.map(({ at, ...line }) => ({ ...line, day: new Date(at).toDateString() })), language).catch(() => found.text);
+  }
+
+  /** The spoken conversation going on, if any. It follows the person from page to page. */
+  talk?: Talk;
+  startTalk() {
+    if (this.talk || !this.profile) return;
+    if (this.openSession) this.openSession.setAsking(true);
+    const spoken = new Map(this.businesses.map((chat) => [chat.info.id, chat.messages.length]));
+    let turnID = this.aiChat.turns[this.aiChat.turns.length - 1]?.id;
+    let panel = this.openSession?.panel;
+    let note = this.languageNote;
+    const news = (): string => {
+      const words: string[] = [];
+      if (this.languageNote !== note) { note = this.languageNote; if (note) words.push(note.text); }
+      const business = this.openBusiness;
+      const session = this.openSession;
+      if (business) {
+        const from = spoken.get(business.info.id) ?? 0;
+        if (business.isLooking) return '';
+        spoken.set(business.info.id, business.messages.length);
+        words.push(...business.messages.slice(from).filter((message) => message.from !== 'me').map((message) => spokenBody(business, message.body, this.language)));
+      } else if (session) {
+        if (session.panel !== panel && !session.panel.isThinking) {
+          panel = session.panel;
+          const { answer, problem, question, movies, places, events } = panel;
+          if (question) words.push(answer ?? (problem ? t(problem) : spokenAnswer(movies ? { kind: 'movies', result: movies } : places ? { kind: 'places', ask: { what: '', near: '' }, places } : events ? { kind: 'events', ask: { what: '', near: '' }, events } : { kind: 'food' }, this.language)));
+        }
+      } else {
+        const turn = this.aiChat.turns[this.aiChat.turns.length - 1];
+        if (turn && turn.id !== turnID && (turn.answer || turn.problem)) { turnID = turn.id; words.push(turn.answer ? spokenAnswer(turn.answer, this.language) : t(turn.problem!)); }
+      }
+      return readable(words.filter(Boolean).map((word) => (/[.!?।:]$/.test(word.trim()) ? word : `${word}.`)).join(' '));
+    };
+    const send = async (text: string) => {
+      const [business, session] = [this.openBusiness, this.openSession];
+      if (business) this.askBusiness(text);
+      else if (session) { session.setAsking(true); session.setDraft(text); await session.submitDraft(); }
+      else { const problem = this.askAnywhere(text); if (problem) this.set({ note: problem }); }
+      await this.settled();
+      if (this.showsPlans) this.endTalk();
+    };
+    const end = () => { this.talk = undefined; this.changed(); };
+    // The language can change in the middle of the conversation.
+    this.talk = new Talk({ ears: (events) => listen(this.language, events, this.sampleWords), mouth: mouthFor(() => this.language), partner: { send, news }, changed: this.changed, ended: end });
+    const { talk } = this;
+    this.unwatchTalk = this.subscribe(() => { if (this.talk === talk) setTimeout(() => talk.notice(), 0); });
+    talk.start(t('I’m listening. What can I do for you?'));
+  }
+  private unwatchTalk?: () => void;
+  endTalk() { this.unwatchTalk?.(); this.unwatchTalk = undefined; this.talk?.end(); }
+
+  /** What the web preview "hears", since it has no microphone: a whole order, from question to pickup. */
+  private get sampleWords(): string | undefined {
+    const chat = this.openBusiness;
+    if (chat instanceof ShopChat && chat.shop.pickup) {
+      const last = chat.messages[chat.messages.length - 1]?.body;
+      if (last?.kind === 'places') return t('the nearest one');
+      if (last?.kind === 'quote' || (last?.kind === 'text' && last.text.endsWith('?') && !chat.orders.length && chat.messages.length > 2)) return t('yes');
+      return chat.orders.length ? (last?.kind === 'order' && chat.messages.some(({ from, body }) => from === 'me' && body.kind === 'text' && body.text === t('My orders')) ? t('bye') : t('My orders')) : t('Do you have grilled chicken?');
+    }
+    if (chat) return t(chat.info.quickAsks[Math.min(chat.info.quickAsks.length - 1, 2)]);
+    if (this.openSession) return t('What did we talk about yesterday?');
+    return this.aiChat.turns.length ? t('order at the drive-through') : t('What did Alex say yesterday?');
+  }
+
+  /** Ends once whatever is on screen has answered. */
+  private async settled() {
+    const isDone = () => {
+      const { openBusiness: business, openSession: session } = this;
+      if (business) return !business.isLooking && business.messages[business.messages.length - 1]?.from !== 'me';
+      if (session) return !session.panel.isThinking;
+      const turn = this.aiChat.turns[this.aiChat.turns.length - 1];
+      return !turn || !!turn.answer || !!turn.problem;
+    };
+    for (let i = 0; i < 900 && !isDone(); i++) await new Promise((done) => setTimeout(done, 100));
+  }
+
   private newAIChat() {
     const app = this;
     return new AIChat({
       assistant: () => app.sessionSettings.assistant(),
       canAsk: (question) => app.sessionSettings.canAsk(question),
+      recall: (question, language) => app.sessionSettings.recall(question, language),
       answered: (answer) => app.sessionSettings.answered(answer),
       doChatCommand: (command, language) => app.answerChatCommand(command, language),
       get language() { return app.language; },

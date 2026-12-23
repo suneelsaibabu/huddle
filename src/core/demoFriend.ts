@@ -23,9 +23,15 @@ export function demoHistory(me: string, myName: string, now = Date.now(), friend
       envelope(friend.id, { type: 'message', text: friend.text }, at(90)),
     ];
   }
+  // A few older days, so there's something to ask AI about.
+  const day = 24 * 60;
   return [
-    envelope(me, { type: 'joined', name: myName }, at(31)),
-    envelope(alexID, { type: 'joined', name: 'Alex' }, at(31)),
+    envelope(me, { type: 'joined', name: myName }, at(366 * day)),
+    envelope(alexID, { type: 'joined', name: 'Alex' }, at(366 * day)),
+    envelope(alexID, { type: 'message', text: 'The beach house is booked for July' }, at(365 * day)),
+    envelope(me, { type: 'message', text: 'Great, I’ll bring the grill' }, at(365 * day - 3)),
+    envelope(alexID, { type: 'message', text: 'My sister’s party is on the 9th at 6. Can you bring dessert?' }, at(day + 4)),
+    envelope(me, { type: 'message', text: 'Sure, I’ll get a lemon cake' }, at(day + 1)),
     envelope(alexID, { type: 'message', text: 'Free Saturday evening?' }, at(30)),
     envelope(me, { type: 'message', text: "Yeah, I'm free. Movie?" }, at(29)),
     envelope(alexID, { type: 'message', text: 'Heard Midnight Harbor is really good' }, at(27)),

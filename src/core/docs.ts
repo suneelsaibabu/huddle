@@ -112,7 +112,7 @@ export function applyChanges(content: DocContent, changes: DocChange[]): string[
 
 // The changes a person makes by hand.
 
-export const setCell = (content: DocContent, row: number, col: number, text: string): DocChange =>
+export const setCell = (content: DocContent, row: number, col: number, text: string): Extract<DocChange, { op: 'set' }> =>
   ({ op: 'set', row, col: content.kind === 'doc' ? 0 : col, text, before: content.rows[row]?.[content.kind === 'doc' ? 0 : col] ?? '' });
 export const insertRow = (content: DocContent, row: number, cells: string[] = ['']): DocChange =>
   ({ op: 'insert', row: Math.min(Math.max(0, row), content.rows.length), cells });

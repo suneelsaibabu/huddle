@@ -83,6 +83,11 @@ Installed release builds block plain `http` addresses by default, so use an `htt
 - `src/rideTracker.ts`: live ride sharing. Friends get distance and time left, never coordinates. It needs Huddle open.
 - `src/screens/Composer.tsx`, `src/voice.ts`: the ✦ button. Tap to type to private AI, hold to talk. Speech uses the phone's own recognizer,
   which may send audio to Apple or Google. The web preview plays a sample instead.
+- `src/core/talk.ts`: spoken conversations ("Talk out loud" in the AI tab, private AI and business chats). It listens, thinks, speaks and listens again,
+  and never listens while it speaks. `src/core/spoken.ts` turns cards into words, `src/speak.ts` says them with the phone's own voice, and
+  `src/screens/TalkBar.tsx` shows it above every page. Listening needs a full build of the app, not Expo Go; the web preview hears sample lines.
+- `src/core/recall.ts`: finds past messages by friend, day and words, on the phone. With Huddle's server, and only if the person lets AI read chats,
+  Claude answers from the messages found (`POST /ai/recall`).
 - `src/core/aiLimit.ts`: the free daily AI limit, Huddle Plus and top-ups, with sample prices. Purchases are tests: before launch, connect
   Apple's and Google's in-app purchases. The server keeps the count when there is one; a count on the phone can be reset by reinstalling.
 - `src/core/business.ts`: the chat every business page shares. `airline.ts` and `shops.ts` hold the made-up businesses, and `directory.ts` lists them with the paid business plans.

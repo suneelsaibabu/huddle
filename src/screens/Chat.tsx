@@ -1,4 +1,4 @@
-import { t, translate, type Values } from '../core/language.ts';
+import { localeOf, t, translate, type Values } from '../core/language.ts';
 import { languageOf } from '../core/understand.ts';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
@@ -22,6 +22,10 @@ import { PlaceDetails, placesOver } from './PlaceCard.tsx';
 import { LiveTrip } from './LiveTrip.tsx';
 import { TogetherPanel } from './Together.tsx';
 import { DocView } from './DocView.tsx';
+
+const isSameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
+const chatDay = (at: number) => (isSameDay(at, Date.now()) ? t('Today')
+  : new Date(at).toLocaleDateString(localeOf(app.language), { weekday: 'short', month: 'short', day: 'numeric', ...(new Date(at).getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }));
 
 /** Together Tab on top, chat below, private AI just above the message box. */
 export function Chat({ session }: { session: ChatSession }) {
@@ -70,10 +74,11 @@ export function Chat({ session }: { session: ChatSession }) {
         keyboardShouldPersistTaps="handled" onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
         onLayout={() => scroll.current?.scrollToEnd({ animated: false })}>
         {!session.friend && <T size={13} tone={color.muted} style={{ textAlign: 'center' }}>Ask your friend to join with the same room code.</T>}
-        {session.room.messages.map((message) => (
+        {session.room.messages.flatMap((message, i, all) => [
+          ...(!i || !isSameDay(all[i - 1].sentAt, message.sentAt) ? [<T key={`day-${message.id}`} size={12} tone={color.muted} style={{ textAlign: 'center', paddingVertical: 4 }}>{chatDay(message.sentAt)}</T>] : []),
           <Bubble key={message.id} session={session} message={message} isMine={message.sender === session.me}
-            openTogether={() => { Keyboard.dismiss(); session.setTogether(true); }} />
-        ))}
+            openTogether={() => { Keyboard.dismiss(); session.setTogether(true); }} />,
+        ])}
       </ScrollView>
 
       {app.note && <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}><AINote /></View>}

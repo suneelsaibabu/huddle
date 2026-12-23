@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { timeLabel } from '../core/catalog.ts';
-import { cellName, columnName, deleteRow, insertRow, preview, setCell, sizeLabel, widthOf, type SharedDoc } from '../core/docs.ts';
+import { cellName, columnName, deleteRow, insertRow, preview, setCell, sizeLabel, widthOf, type SharedDoc, type DocChange } from '../core/docs.ts';
 import { t } from '../core/language.ts';
 import type { ChatSession } from '../core/session.ts';
 import { saveDocFile } from '../docFiles.ts';
@@ -50,7 +50,7 @@ function DocScreen({ session, doc }: { session: ChatSession; doc: SharedDoc }) {
   };
   const saveEdit = async () => {
     if (!editing) return;
-    const change = editing.isNew ? insertRow(doc, editing.row, isSheet ? editing.text.split(/\s*,\s*/) : [editing.text])
+    const change: DocChange = editing.isNew ? insertRow(doc, editing.row, isSheet ? editing.text.split(/\s*,\s*/) : [editing.text])
       : { ...setCell(doc, editing.row, editing.col, editing.text), before: editing.before };
     if (change.op === 'set' && change.text === change.before) return setEditing(undefined);
     if (await session.editDoc(doc.id, [change])) setEditing(undefined);

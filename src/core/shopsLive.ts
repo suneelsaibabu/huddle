@@ -17,6 +17,7 @@ export class LiveShopChat extends ShopChat {
   readonly delivery?: Delivery = undefined;
 
   protected answer(text: string, language: Language) {
+    if (this.goToNamed(text, language)) return;
     if (this.shop.pickup && !this.place && this.linesIn(text).length) this.askPlace(text, language);
     else this.askDesk(text, language, this.order());
   }

@@ -1,3 +1,4 @@
+import type { Language } from './language.ts';
 // Huddle's own server, which asks Claude and finds places with Huddle's keys. It counts each phone's answers.
 import type { AIUse, Period } from './aiLimit.ts';
 import { huddleAssistant, type Answer, type Assistant } from './assistant.ts';
@@ -113,6 +114,9 @@ export class AIServer {
     const { output } = await this.call('doc', 'POST', { kind: content.kind, title: content.title, rows: content.rows, ask, language }) as { output: DocOutput };
     return { summary: String(output.summary ?? '').slice(0, 160), changes: changesFrom(content, output.changes ?? []) };
   }
+
+  /** Answers a question about past chats from only the messages found for it. */
+  async recall(question: string, lines: { chat: string; isMe: boolean; day: string; text: string }[], language: Language): Promise<string> { return (await this.call('recall', 'POST', { question, lines, language })).text; }
 
   /** A business's AI. It never uses the person's own answers. */
   readonly deskFor = (business: string): Desk => (action, body) => this.call(`business/${business}/${action}`, 'POST', body);

@@ -1,6 +1,6 @@
 // A made-up airline: prices, bookings, changes and refunds, answered only from its own data.
 // Everything here is sample data. A real business would connect its booking system in place of this file.
-import { BusinessChat, addDays, dateIn, is as common, type BaseQuote, type BusinessInfo, type ChatOptions, type DeskCard } from './business.ts';
+import { BusinessChat, addDays, dateIn, is as common, type BaseQuote, type BusinessInfo, type ChatOptions, type CommonBody, type DeskCard } from './business.ts';
 import type { Language } from './language.ts';
 import { matcher, tokensOf } from './understand.ts';
 import { makeID } from './room.ts';
@@ -130,6 +130,8 @@ export class AirlineChat extends BusinessChat<AirlineBody, FlightQuote> {
 
   /** Only with a server. See airlineLive.ts. */
   protected showCard(_card: DeskCard) {}
+
+  protected choices(body: AirlineBody | CommonBody) { return body.kind === 'flights' ? body.flights.map((flight) => () => this.pick(flight, body.changing)) : []; }
 
   offerChange(booking: Booking, language: Language, date?: Date) {
     const city = cities.find((item) => item.name === booking.flight.to)!;

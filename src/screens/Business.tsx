@@ -124,7 +124,8 @@ export function BusinessChat({ chat }: { chat: AnyBusinessChat }) {
           <TextInput accessibilityLabel={t('Message')} placeholder={chat.isWithPerson ? t('Message {who}', { who: info.person }) : t('Ask {who}', { who: info.name })} placeholderTextColor={color.faint}
             value={text} onChangeText={setText} onSubmitEditing={() => send(text)} submitBehavior="submit" returnKeyType="send" keyboardAppearance="dark"
             style={{ flex: 1, minWidth: 0, height: 44, borderRadius: 22, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.field, paddingHorizontal: 16, fontSize: 16, color: color.white }} />
-          <RoundButton icon="send" label="Send" finish="silver" disabled={!text.trim()} onPress={() => send(text)} />
+          {text.trim() || app.talk ? <RoundButton icon="send" label="Send" finish="silver" disabled={!text.trim()} onPress={() => send(text)} />
+            : <RoundButton icon="mic" label="Talk out loud" finish="silver" onPress={() => app.startTalk()} />}
         </View>
       </View>
     </KeyboardAvoidingView>
