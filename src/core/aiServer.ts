@@ -17,6 +17,8 @@ type Settings = {
   counted(use: AIUse): void;
   /** Today's answers are used up. */
   ranOut(): void;
+  /** The person is talking out loud, so answers should be short enough to say. */
+  isSpoken?(): boolean;
 };
 
 /** What the person is told for each of the server's codes. */
@@ -32,6 +34,9 @@ const problems: Record<string, string> = {
   topics: "That's enough new topics for today. Try again tomorrow.",
   off: "Huddle AI isn't set up on the server yet.",
   'doc-size': 'This doc is too long for AI to change. Edit it by hand, or ask about a shorter one.',
+  'hear-off': 'In Expo Go, talking to AI needs a speech key on Huddle’s server. You can type instead.',
+  hear: 'Couldn’t turn that into text. Try again, or type instead.',
+  'hear-limit': 'That’s enough talking for today. You can type instead.',
 };
 const offline = "Couldn't reach Huddle AI. Check your connection and try again.";
 
@@ -115,6 +120,9 @@ export class AIServer {
     return { summary: String(output.summary ?? '').slice(0, 160), changes: changesFrom(content, output.changes ?? []) };
   }
 
+  /** What was said in a recording, for phones without their own speech recognizer. */
+  async hear(audio: string, format: string, language: Language): Promise<string> { return (await this.call('hear', 'POST', { audio, format, language })).text ?? ''; }
+
   /** Answers a question about past chats from only the messages found for it. */
   async recall(question: string, lines: { chat: string; isMe: boolean; day: string; text: string }[], language: Language): Promise<string> { return (await this.call('recall', 'POST', { question, lines, language })).text; }
 
@@ -129,7 +137,7 @@ export class AIServer {
       const simple = await huddleAssistant.ask(question, history, language);
       // The phone's own rules don't read the city or dates of an event in other languages.
       if (simple.kind !== 'text' && !(simple.kind === 'events' && language !== 'en')) return simple;
-      const { output } = await this.call('ask', 'POST', { question, history, language, today: dayOf(new Date()) }) as { output: AskOutput };
+      const { output } = await this.call('ask', 'POST', { question, history, language, today: dayOf(new Date()), spoken: !!this.settings.isSpoken?.() }) as { output: AskOutput };
       return answerFrom(output, question, language);
     },
     replies: (history) => huddleAssistant.replies(history),

@@ -15,6 +15,7 @@ import { maxSearches, newsRequest, storiesFrom } from './news.mjs';
 import { isBuiltIn, nameOf } from '../src/core/language.ts';
 import { moreLanguages } from '../src/core/moreLanguages.ts';
 import { makeTranslator } from './words.mjs';
+import { longestSeconds, pricePerMinute } from './hear.mjs';
 
 /** Dollars for a million tokens in and out. */
 const haiku = { id: 'claude-haiku-5-5', input: 0.1, output: 0.5 };
@@ -36,6 +37,8 @@ const newLanguagesPerPhone = 3;
 const deskQuestionsPerPhone = 40;
 /** Ticketmaster's free key allows 5,000 searches a day for everyone together, and a question can take two. */
 const [eventSearchesPerPhone, eventSearchesPerDay] = [40, 2400];
+/** Things said out loud in Expo Go, for one phone in a day. Each is up to a minute, so this is at most about $2. */
+const recordingsPerPhone = 400;
 
 const price = ({ input, output }, tokensIn, tokensOut) => (tokensIn * input + tokensOut * output) / 1e6;
 const mostForNews = maxSearches * webSearchPrice + price(haiku, 100_000, maxTokens);
@@ -57,7 +60,7 @@ class Problem extends Error {
 }
 
 /** `claude` is an Anthropic client. `dailyDollars` stops everything for the day once it's spent. */
-export function makeAI({ claude, placesKey, eventsKey, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
+export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
   if (!(dailyDollars >= 0)) throw new Error('The daily spending limit must be a number of dollars.');
   const saved = { spent: { day: '', dollars: 0 }, phones: {}, news: {} };
   try { if (file) Object.assign(saved, JSON.parse(readFileSync(file, 'utf8'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -158,7 +161,7 @@ export function makeAI({ claude, placesKey, eventsKey, businesses = {}, file, da
       const message = await callClaude(model, {
         system: rules, metadata: { user_id: id },
         output_config: { effort: 'low', format: { type: 'json_schema', schema: askSchema } },
-        messages: [{ role: 'user', content: askPrompt(question, history, language, today) }],
+        messages: [{ role: 'user', content: askPrompt(question, history, language, today, body.spoken === true) }],
         // Another model answers if Opus declines a harmless question. Haiku has no such option.
         ...(model === opus && { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
       }, costs);
@@ -402,6 +405,26 @@ export function makeAI({ claude, placesKey, eventsKey, businesses = {}, file, da
     return { isReady: true, words: translator.words(language) };
   };
 
+  let heard = { day: '', phones: new Map() };
+  /** What someone said, from a recording. It doesn't use their AI answers, but counts toward the day's spending. */
+  const hearSpeech = async (id, body) => {
+    if (!hear) throw new Problem(501, 'hear-off');
+    const day = dayOf(now());
+    if (heard.day !== day) heard = { day, phones: new Map() };
+    const count = heard.phones.get(id) ?? 0;
+    if (count >= recordingsPerPhone) throw new Problem(429, 'hear-limit');
+    heard.phones.set(id, count + 1);
+    const language = isLanguage(body.language) ? body.language.slice(0, 2) : undefined;
+    return billed(pricePerMinute * longestSeconds / 60, async () => {
+      try {
+        return await hear({ audio: body.audio, format: body.format, language });
+      } catch (error) {
+        if (!error.code) throw error;
+        throw new Problem({ request: 400, 'hear-off': 501 }[error.code] ?? 502, error.code);
+      }
+    });
+  };
+
   /** A stand-in for Apple's and Google's receipts, so it's off unless this is a test server. */
   const buy = (id, { purchase, country }) => {
     if (!allowsTestPurchases) throw new Problem(403, 'purchases');
@@ -422,7 +445,7 @@ export function makeAI({ claude, placesKey, eventsKey, businesses = {}, file, da
     try {
       if (method === 'POST' && path === 'accounts') return { status: 200, body: join(address) };
       if (!isKnown) throw new Problem(401, 'phone');
-      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body) }[`${method} ${path}`];
+      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body) }[`${method} ${path}`];
       const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];
       if (action && method === 'POST') return { status: 200, body: await askDesk(id, name, action, body) };
       if (!work) throw new Problem(404, 'request');

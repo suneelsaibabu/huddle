@@ -22,6 +22,7 @@ import { Events } from './EventCard.tsx';
 import { Places } from './PlaceCard.tsx';
 import { AskBox } from './AskBox.tsx';
 import { useVoice } from './useVoice.ts';
+import { TalkView } from './TalkView.tsx';
 
 /** The person's own chat with AI, apart from every friend's chat. */
 export function AskAI() {
@@ -43,6 +44,7 @@ export function AskAI() {
   };
   const [forSomeone, setForSomeone] = useState<'ride' | 'food'>();
   const voice = useVoice({ begin: () => {}, heard: (text) => aiChat.setDraft(text), submit });
+  if (app.talk && app.showsTalkView) return <TalkView talk={app.talk} />;
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'web' ? undefined : 'padding'}>

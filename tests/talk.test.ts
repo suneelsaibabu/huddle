@@ -10,7 +10,9 @@ import { languages, translate } from '../src/core/language.ts';
 import { pastIn, recallIn, type RecallChat } from '../src/core/recall.ts';
 import { ShopChat, shops } from '../src/core/shops.ts';
 import { readable, spokenBody } from '../src/core/spoken.ts';
-import { Talk } from '../src/core/talk.ts';
+import { Talk, type Ears } from '../src/core/talk.ts';
+import { SpeechGate } from '../src/core/speechGate.ts';
+import { askPrompt } from '../src/core/claudeTasks.ts';
 
 const tick = () => new Promise((done) => setTimeout(done, 5));
 
@@ -133,4 +135,110 @@ test('asking about a past chat shows only the asker, and an old chat isn’t unr
   await session.askPrivately();
   assert.deepEqual([session.panel.answer, session.room.messages.length], ['From demo', count]);
   session.stop();
+});
+
+/** A talk with a clock the test moves, and ears that stay open until the test or the talk closes them, like a phone's. */
+function converse(options: { overSpeech?: boolean } = {}) {
+  type Ear = { events: Parameters<Ears>[0]; overSpeech: boolean; isOpen: boolean };
+  const ears: Ear[] = [];
+  const said: string[] = [];
+  const sent: string[] = [];
+  let clock = 0;
+  let finish: (() => void) | undefined;
+  let reply = 'Sure.';
+  const talk = new Talk({
+    ears: (events, mode) => {
+      const ear: Ear = { events, overSpeech: !!mode?.overSpeech, isOpen: true };
+      ears.push(ear);
+      return { stop: () => { if (ear.isOpen) { ear.isOpen = false; events.done(); } }, cancel: () => { ear.isOpen = false; } };
+    },
+    mouth: { speak: (text) => { said.push(text); return new Promise((done) => { finish = () => { finish = undefined; done(); }; }); }, stop: () => finish?.() },
+    partner: { send: async (text) => { sent.push(text); }, news: () => reply },
+    changed: () => {}, ended: () => {}, hearsOverSpeech: options.overSpeech, timing: { endPauseMs: 20, quietMs: 1000, now: () => clock },
+  });
+  const open = () => ears.filter((ear) => ear.isOpen);
+  return {
+    talk, said, sent, open, setReply: (text: string) => { reply = text; },
+    later: (ms: number) => { clock += ms; },
+    spoken: async () => { finish?.(); await tick(); },
+    hear: (text: string) => { const ear = open()[open().length - 1]; ear.events.heard(text); },
+    quiet: async () => { const ear = open()[0]; ear.isOpen = false; ear.events.done("I didn't hear anything.", 'quiet'); await tick(); },
+  };
+}
+
+test('it answers once the person pauses, without a tap', async () => {
+  const { talk, sent, said, open, spoken, hear } = converse();
+  talk.start('Hi');
+  await spoken();
+  hear('what time');
+  hear('what time is it in Tokyo');
+  assert.deepEqual([talk.state, sent.length], ['listening', 0], 'still talking');
+  await new Promise((done) => setTimeout(done, 60));
+  assert.deepEqual(sent, ['what time is it in Tokyo']);
+  assert.equal(said[said.length - 1], 'Sure.');
+  assert.equal(open().length, 0, 'it doesn’t listen while it speaks, on phones that can’t cancel their own voice');
+  talk.end();
+});
+
+test('talking over the AI interrupts it, but its own voice coming back doesn’t', async () => {
+  const { talk, sent, said, open, spoken, hear, setReply } = converse({ overSpeech: true });
+  setReply('The weather in Paris is sunny and warm all week.');
+  talk.start('Hi');
+  await spoken();
+  hear('weather in Paris');
+  await new Promise((done) => setTimeout(done, 60));
+  assert.equal(talk.state, 'speaking');
+  assert.ok(open().some((ear) => ear.overSpeech), 'it listens while it speaks');
+  hear('the weather in Paris is sunny');
+  assert.equal(talk.state, 'speaking', 'an echo of its own words is ignored');
+  hear('wait what about London');
+  assert.equal(talk.state, 'listening', 'the person talked over it');
+  assert.equal(talk.heard, 'wait what about London', 'their first words are kept');
+  await tick();
+  assert.equal(open().length, 1, 'one microphone at a time');
+  await new Promise((done) => setTimeout(done, 60));
+  assert.deepEqual(sent, ['weather in Paris', 'wait what about London']);
+  assert.equal(said.length, 3);
+  // "Stop" only quiets it.
+  hear('stop');
+  assert.deepEqual([talk.state, sent.length], ['listening', 2]);
+  await spoken();
+  assert.equal(talk.state, 'listening');
+  talk.end();
+  assert.equal(open().length, 0);
+});
+
+test('it keeps listening through quiet, pauses after a long quiet, and can be typed to', async () => {
+  const { talk, sent, said, open, spoken, quiet, later } = converse();
+  talk.start('Hi');
+  await spoken();
+  for (let i = 0; i < 2; i++) { later(400); await quiet(); }
+  assert.deepEqual([talk.state, talk.problem], ['listening', undefined], 'a quiet moment isn’t a problem');
+  later(1000);
+  await quiet();
+  assert.deepEqual([talk.state, talk.problem, open().length], ['paused', undefined, 0], 'a minute of quiet pauses it');
+  talk.type('is the pharmacy open');
+  await tick();
+  assert.deepEqual([sent, said[said.length - 1]], [['is the pharmacy open'], 'Sure.']);
+  talk.end();
+});
+
+test('a phone that records but can’t recognize speech hears when someone starts and stops', () => {
+  const run = (levels: (number | undefined)[]) => {
+    const gate = new SpeechGate({ endPauseMs: 500, giveUpMs: 2000 });
+    return levels.map((level, i) => gate.feed(level, i * 100)).pop();
+  };
+  const room = Array(10).fill(-55);
+  const voice = Array(12).fill(-25);
+  assert.equal(run([...room, ...voice]), 'talking');
+  assert.equal(run([...room, ...voice, ...Array(6).fill(-54)]), 'done', 'half a second of quiet ends it');
+  assert.equal(run([...room, -20, ...room.slice(5)]), 'waiting', 'a click isn’t talking');
+  assert.equal(run(Array(21).fill(-55)), 'nothing');
+  assert.equal(run([...Array(10).fill(-35), ...Array(10).fill(-35)]), 'waiting', 'a steady noise isn’t a voice');
+  assert.equal(run(Array(61).fill(undefined)), 'done', 'without levels it records a fixed stretch');
+});
+
+test('answers are short when the person is talking out loud', () => {
+  assert.match(askPrompt('what is a koala', [], 'en', '2026-12-23', true), /talking out loud[^]*one or two short sentences/);
+  assert.doesNotMatch(askPrompt('what is a koala', [], 'en', '2026-12-23'), /talking out loud/);
 });

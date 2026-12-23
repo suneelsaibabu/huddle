@@ -29,7 +29,7 @@ function restaurantFrom(question: string, language: Language) {
 
 export type AskOutput = { kind: string; movie: string; pickup: string; dropoff: string; rider: string; what: string; near: string; from: string; to: string; country: string; action: ChatCommand['action']; name: string; length: MuteLength; answer: string };
 
-export const askPrompt = (question: string, history: ChatLine[], language: Language, today: string) => `${transcript(history)}Today is ${today}.
+export const askPrompt = (question: string, history: ChatLine[], language: Language, today: string, isSpoken = false) => `${transcript(history)}Today is ${today}.
 The user asks: ${question}
 
 If they want movies, showtimes or movie tickets, set kind to movie_search, set movie to the title they want or "any", and leave answer empty. The app does the search itself.
@@ -39,7 +39,8 @@ If they want any other kind of place or local service, such as a dentist, a phar
 If they want concerts, sports games, comedy, theater shows, festivals or tickets for an artist or team, set kind to event, what to the kind of event, artist or team in English, and near to the city they name in English with its state if they say it, or leave near empty. If they name dates, set from and to to the first and last day as YYYY-MM-DD, otherwise leave both empty. Never name an event yourself. The app does the search itself.
 If they want to find, mute, unmute, archive or unarchive a chat, or ask how to, set kind to chat, action to what they want, name to the friend's name in English letters (empty for the open chat) and length to how long to mute (8 hours if they don't say).
 People write in any language, often in English letters. Write the answer in the language and script of the question, or in ${nameOf(language)} if you can't tell.
-Otherwise set kind to answer, movie to "any", and answer the question in at most three sentences. You have no live data, so say so if the question needs it.`;
+Otherwise set kind to answer, movie to "any", and answer the question in at most three sentences. You have no live data, so say so if the question needs it.${isSpoken ? `
+The user is talking out loud and the answer will be spoken, like a phone call. Answer the way a person would say it: one or two short sentences, with no lists, markdown, links or emoji. If more would help, offer it in a few words instead of saying it all.` : ''}`;
 
 export const askSchema = objectSchema({
   kind: { type: 'string', enum: ['movie_search', 'ride', 'food', 'place', 'event', 'chat', 'answer'] },

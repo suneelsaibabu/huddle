@@ -83,9 +83,14 @@ Installed release builds block plain `http` addresses by default, so use an `htt
 - `src/rideTracker.ts`: live ride sharing. Friends get distance and time left, never coordinates. It needs Huddle open.
 - `src/screens/Composer.tsx`, `src/voice.ts`: the ✦ button. Tap to type to private AI, hold to talk. Speech uses the phone's own recognizer,
   which may send audio to Apple or Google. The web preview plays a sample instead.
-- `src/core/talk.ts`: spoken conversations ("Talk out loud" in the AI tab, private AI and business chats). It listens, thinks, speaks and listens again,
-  and never listens while it speaks. `src/core/spoken.ts` turns cards into words, `src/speak.ts` says them with the phone's own voice, and
-  `src/screens/TalkBar.tsx` shows it above every page. Listening needs a full build of the app, not Expo Go; the web preview hears sample lines.
+- `src/core/talk.ts`: spoken conversations, like a phone call with AI ("Talk out loud" in the AI tab, private AI and business chats). It listens,
+  answers about a second after the person stops talking, speaks, and listens again until they say bye, tap End or stay quiet for a minute.
+  On iPhones talking over the AI interrupts it (the phone cancels its own voice from the microphone); elsewhere a tap does. Answers to Claude
+  are asked to be one or two spoken sentences. `src/screens/TalkView.tsx` fills the AI tab while talking, `src/screens/TalkBar.tsx` shows it above
+  other pages, `src/core/spoken.ts` turns cards into words and `src/speak.ts` says them with the phone's own voice.
+  Full builds use the phone's own speech recognizer. Expo Go has none, so there `src/recorder.tsx` records, `src/core/speechGate.ts` hears from the
+  loudness when the person stops, and Huddle's server turns the recording into text with OpenAI's speech-to-text (`server/hear.mjs`, needs
+  `OPENAI_API_KEY`). Without that key, Expo Go can still type and hear answers out loud. The web preview hears sample lines.
 - `src/core/recall.ts`: finds past messages by friend, day and words, on the phone. With Huddle's server, and only if the person lets AI read chats,
   Claude answers from the messages found (`POST /ai/recall`).
 - `src/core/aiLimit.ts`: the free daily AI limit, Huddle Plus and top-ups, with sample prices. Purchases are tests: before launch, connect

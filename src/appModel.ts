@@ -1,8 +1,8 @@
-import { listen } from './voice';
+import { hearsOverSpeech, listen } from './voice';
 import { mouthFor } from './speak.ts';
 import { recallIn } from './core/recall.ts';
 import { readable, spokenAnswer, spokenBody } from './core/spoken.ts';
-import { Talk } from './core/talk.ts';
+import { Talk, type EarEvents } from './core/talk.ts';
 import { ShopChat } from './core/shops.ts';
 import { useSyncExternalStore } from 'react';
 import type { Region } from './core/countries.ts';
@@ -109,7 +109,7 @@ class AppModel {
   private changed = () => { this.version++; this.listeners.forEach((listener) => listener()); };
 
   /** Changes what's on screen: `app.set({ tab: 'you' })`. */
-  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'call' | 'showsArchived' | 'note'>>) {
+  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'call' | 'showsArchived' | 'note' | 'talkInBar'>>) {
     Object.assign(this, values);
     this.changed();
   }
@@ -531,8 +531,11 @@ class AppModel {
 
   /** Huddle's own server, when the app was built with one. */
   readonly aiServer = serverURL ? new AIServer({
-    url: serverURL, token: serverPassStore, counted: (use) => this.keepUse(use), ranOut: () => this.set({ showsPlans: true }),
+    url: serverURL, token: serverPassStore, counted: (use) => this.keepUse(use), ranOut: () => this.set({ showsPlans: true }), isSpoken: () => !!this.talk,
   }) : undefined;
+
+  /** Turns a recording into text on Huddle's server, for Expo Go, which has no speech recognizer. */
+  readonly transcribe = this.aiServer ? (audio: string, format: string) => this.aiServer!.hear(audio, format, this.language) : undefined;
 
   /** Messages from friends leave the phone for Huddle's Claude only after the person turns this on. */
   get readsChats() { return this.ai.readsChats ?? !this.aiServer; }
@@ -620,8 +623,21 @@ class AppModel {
 
   /** The spoken conversation going on, if any. It follows the person from page to page. */
   talk?: Talk;
+  /** The AI tab shows the conversation whole, like a call. Other pages show it in a bar above their cards. */
+  get showsTalkView() {
+    // A card asked for while talking, like a food order to fill in, needs the chat on screen.
+    const { turns } = this.aiChat;
+    const answer = turns.length > this.turnsBeforeTalk ? turns[turns.length - 1].answer : undefined;
+    return !!this.talk && !this.talkInBar && this.tab === 'ai' && !this.isOverTabs && !this.showsPlans && (!answer || answer.kind === 'text');
+  }
+  /** The person chose to see the chat while they talk. */
+  talkInBar = false;
+  private turnsBeforeTalk = 0;
+  showTalk(isWhole: boolean) { this.set({ talkInBar: !isWhole }); }
   startTalk() {
     if (this.talk || !this.profile) return;
+    this.talkInBar = false;
+    this.turnsBeforeTalk = this.aiChat.turns.length;
     if (this.openSession) this.openSession.setAsking(true);
     const spoken = new Map(this.businesses.map((chat) => [chat.info.id, chat.messages.length]));
     let turnID = this.aiChat.turns[this.aiChat.turns.length - 1]?.id;
@@ -659,7 +675,9 @@ class AppModel {
     };
     const end = () => { this.talk = undefined; this.changed(); };
     // The language can change in the middle of the conversation.
-    this.talk = new Talk({ ears: (events) => listen(this.language, events, this.sampleWords), mouth: mouthFor(() => this.language), partner: { send, news }, changed: this.changed, ended: end });
+    // It listens through pauses and decides itself when the person is done, so it can answer as soon as they stop.
+    const ears = (events: EarEvents, mode?: { overSpeech?: boolean }) => listen(this.language, events, this.sampleWords, { continuous: true, overSpeech: mode?.overSpeech, transcribe: this.transcribe });
+    this.talk = new Talk({ ears, mouth: mouthFor(() => this.language), partner: { send, news }, changed: this.changed, ended: end, hearsOverSpeech: hearsOverSpeech() });
     const { talk } = this;
     this.unwatchTalk = this.subscribe(() => { if (this.talk === talk) setTimeout(() => talk.notice(), 0); });
     talk.start(t('I’m listening. What can I do for you?'));
