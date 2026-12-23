@@ -489,8 +489,47 @@ test('hotels, restaurants and stores answer in all five languages, and sell only
   }
 });
 
+test('food is ordered before arriving, changed until the yes, and picked up by number', () => {
+  const now = new Date(2026, 11, 23, 12, 0).getTime();
+  for (const { id: language } of languages) {
+    const chat = new ShopChat(shops.find((shop) => shop.id === 'drive')!, { language, changed: () => {}, now: () => new Date(now), phone: '+1 5125550147' });
+    const last = () => chat.messages[chat.messages.length - 1].body;
+    const lines = () => chat.basket.map(({ name, count }) => `${count} ${name}`);
+    const ask = (text: string) => chat.ask(translate(language, text), language);
+    ask('What’s on the menu?');
+    assert.ok(last().kind === 'items', language);
+    ask('My orders');
+    assert.equal(last().kind, 'check', language);
+    ask('2 cheeseburgers and fries');
+    assert.deepEqual(lines(), ['2 Cheeseburger', '1 Fries'], language);
+    ask('Coffee');
+    assert.deepEqual(lines(), ['2 Cheeseburger', '1 Fries', '1 Coffee'], language);
+    const quote = chat.quotes[chat.quotes.length - 1];
+    chat.changeLine(quote.id, 'i0', -1);
+    chat.changeLine(quote.id, 'i2', -1);
+    assert.deepEqual([lines(), chat.quotes[chat.quotes.length - 1].item.price], [['1 Cheeseburger', '1 Coffee'], 8], language);
+    assert.equal(chat.orders.length, 0);
+    chat.approve(quote.id, language);
+    chat.changeLine(quote.id, 'i0', 1);
+    assert.deepEqual([chat.orders.length, chat.orders[0].item.price, chat.basket], [1, 8, []], 'an approved order stays as it was');
+    chat.arrive(chat.orders[0].code, language);
+    assert.ok(chat.orders[0].pickup!.hereAt);
+    const body = last();
+    assert.ok(body.kind === 'text' && body.text.includes(String(chat.orders[0].pickup!.number)));
+    ask('I have an allergy');
+    assert.equal(last().kind, 'contact');
+  }
+  const chat = new ShopChat(shops.find((shop) => shop.id === 'drive')!, { language: 'en', changed: () => {}, now: () => new Date(now) });
+  chat.ask('three burgers, a coffee and an iced tea', 'en');
+  assert.deepEqual(chat.basket.map(({ count }) => count), [3, 1, 1]);
+  chat.ask('no wait, remove the coffee', 'en');
+  assert.deepEqual(chat.basket.map(({ name }) => name), ['Cheeseburger', 'Iced tea']);
+  chat.ask('is this answered?', 'en');
+  assert.equal(chat.basket.length, 2);
+});
+
 test('AI finds the right business, and only the small business plan is free', () => {
-  for (const [text, id] of [['flights to Dallas', 'airline'], ['find me a hotel', 'hotel'], ['message Pebblewick', 'store'], ['book a table for 2', 'restaurant'], ['get an Uber to the hotel', undefined], ['order dinner', undefined], ['find a movie', undefined], ['mute Alex', undefined]] as const) {
+  for (const [text, id] of [['flights to Dallas', 'airline'], ['find me a hotel', 'hotel'], ['message Pebblewick', 'store'], ['book a table for 2', 'restaurant'], ['drive-through near me', 'drive'], ['order at the drive through', 'drive'], ['get an Uber to the hotel', undefined], ['order dinner', undefined], ['find a movie', undefined], ['mute Alex', undefined]] as const) {
     assert.equal(businessFor(text), id, text);
   }
   assert.deepEqual(businessPlans.filter((plan) => !plan.isDaily).map((plan) => businessPrice(plan, 'month')), ['$20', '$50', '$150']);

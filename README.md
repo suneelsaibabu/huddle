@@ -38,6 +38,20 @@ Claude Opus needs 30-day data retention on your Claude account.
 Before launch: real sign-in, because a new phone pass is free and brings new answers; Apple's and Google's receipts for Plus, which also say the country that sets its limits; a database; `https` hosting;
 a privacy policy that names Anthropic and Google; and a check of Google's rules for showing and keeping place details.
 
+## The business demo
+
+The sample airline, hotels, restaurants, drive-through and stores show how a business connects a large system. With the server on:
+
+1. Claude picks what to look up from a short list, such as "my bookings" or "find products" (`server/desk.mjs`).
+2. The server checks who the customer is, then calls the business's API for just those records (`server/airline.mjs`, `server/shop.mjs`).
+3. Claude answers from only what came back. An answer with a price, time or number of 10 or more that wasn't looked up is not shown.
+4. Bookings, purchases and changes happen only after the customer's yes, at the exact price they saw.
+
+Each pretend business's system (`server/airline-api.mjs`, `server/shop-api.mjs`) starts with the server. They hold thousands of other made-up customers, and everyone who tries them gets something of their own to ask about.
+To connect a real one, write its version of `airline.mjs` or `shop.mjs`, and pass `sendCode` to `makeDesk` so check codes go to the customer's phone by text. Until then, codes show on screen, so use made-up records only.
+
+At the drive-through, Tumbleweed Burgers, customers order in the chat, get a pickup number, and tap "I'm here". A real one needs a pickup lane or window, and its kitchen system must take orders by API.
+
 ## About the test server
 
 The server is for testing: no accounts, no encryption, and messages are lost when it stops.
@@ -54,6 +68,7 @@ Installed release builds block plain `http` addresses by default, so use an `htt
 - `src/core/aiServer.ts`, `claudeTasks.ts`, `server/ai.mjs`: Huddle AI through the server, which holds the keys and the limits.
 - `src/core/news.ts`, `server/news.mjs`: topics for the Status cards, and the news summaries. A story is shown only if its link was in the search results.
 - `src/core/events.ts`, `server/events.mjs`: finds concerts, games and shows, and sends an event's card to a friend. "Buy tickets" only opens known ticket sites.
+- `src/core/airline.ts`, `shops.ts`: the sample businesses on the phone. `airlineLive.ts`, `shopsLive.ts`: the same chats answered through the server.
 - `src/core/places.ts`: finds any kind of place and sends its details card to a friend.
 - `src/core/catalog.ts`: made-up movies, theaters and prices.
 - `src/core/rides.ts`: Uber trips, also for someone else ("book a cab for my dad in India", with sample rupee prices). After the payer approves, their phone opens Uber's link; they confirm and pay there.

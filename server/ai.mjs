@@ -8,6 +8,7 @@ import { askPrompt, askSchema, rules } from '../src/core/claudeTasks.ts';
 import { findCountry } from '../src/core/countries.ts';
 import { topicNameLength } from '../src/core/news.ts';
 import { cityIn, eventsFrom, geohash, searchFor } from './events.mjs';
+import { makeDesk } from './desk.mjs';
 import { maxSearches, newsRequest, storiesFrom } from './news.mjs';
 import { isBuiltIn } from '../src/core/language.ts';
 import { moreLanguages } from '../src/core/moreLanguages.ts';
@@ -29,11 +30,14 @@ const retryNewsMs = 10 * 60_000;
 const newTopicsPerPhone = 30;
 /** Languages nobody had used yet, for one phone in a day. */
 const newLanguagesPerPhone = 3;
+/** Questions to a business's AI, for one phone in a day. The business's plan pays for them, not the person's. */
+const deskQuestionsPerPhone = 40;
 /** Ticketmaster's free key allows 5,000 searches a day for everyone together, and a question can take two. */
 const [eventSearchesPerPhone, eventSearchesPerDay] = [40, 2400];
 
 const price = ({ input, output }, tokensIn, tokensOut) => (tokensIn * input + tokensOut * output) / 1e6;
 const mostForNews = maxSearches * webSearchPrice + price(haiku, 100_000, maxTokens);
+const mostForDeskAnswer = price(haiku, 20_000, 2000);
 const mostForWords = price(haiku, 10_000, 16_000);
 const hash = (token) => createHash('sha256').update(token).digest('hex');
 const dayOf = (time) => new Date(time).toISOString().slice(0, 10);
@@ -47,7 +51,7 @@ class Problem extends Error {
 }
 
 /** `claude` is an Anthropic client. `dailyDollars` stops everything for the day once it's spent. */
-export function makeAI({ claude, placesKey, eventsKey, file, dailyDollars = 2, allowsTestPurchases = false, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
+export function makeAI({ claude, placesKey, eventsKey, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
   if (!(dailyDollars >= 0)) throw new Error('The daily spending limit must be a number of dollars.');
   const saved = { spent: { day: '', dollars: 0 }, phones: {}, news: {} };
   try { if (file) Object.assign(saved, JSON.parse(readFileSync(file, 'utf8'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -286,6 +290,34 @@ export function makeAI({ claude, placesKey, eventsKey, file, dailyDollars = 2, a
     });
   };
 
+  const askForDesk = (request) => billed(mostForDeskAnswer, (costs) => callClaude(haiku, { max_tokens: 2000, ...request }, costs));
+  const desks = new Map(Object.entries(businesses).map(([name, business]) => [name, makeDesk({ business, now, log, ask: askForDesk })]));
+  let deskAsked = { day: '', phones: new Map() };
+  /** A customer's request to a business. What it does is in desk.mjs. */
+  const askDesk = async (id, name, action, body) => {
+    const desk = desks.get(name);
+    if (!desk) throw new Problem(501, 'business');
+    const day = dayOf(now());
+    const today = /^\d{4}-\d\d-\d\d$/.test(body.today) && Number.isFinite(Date.parse(body.today)) ? body.today : day;
+    try {
+      if (action !== 'answer') return await desk[action](id, { ...body, today });
+      const [question, language] = [text(body.question, 1000), isLanguage(body.language) ? body.language : 'en'];
+      if (!question || !Array.isArray(body.history ?? [])) throw new Problem(400, 'request');
+      if (deskAsked.day !== day) deskAsked = { day, phones: new Map() };
+      const count = deskAsked.phones.get(id) ?? 0;
+      if (count >= deskQuestionsPerPhone) throw new Problem(429, 'questions');
+      deskAsked.phones.set(id, count + 1);
+      const history = (body.history ?? []).slice(-8).map((line) => ({ isMe: line?.isMe === true, text: text(line?.text, 500) })).filter((line) => line.text);
+      return await desk.answer(id, { phone: body.phone, lines: body.lines, question, history, language, today });
+    } catch (error) {
+      if (error instanceof Problem) throw error;
+      const { code } = error;
+      if (!['locked', 'expired', 'mismatch', 'changed', 'request', 'claude', 'business'].includes(code)) throw error;
+      if (code === 'business') log(`Business ${name}: its system didn’t answer`);
+      throw new Problem({ request: 400, mismatch: 403, expired: 403, changed: 409, locked: 429 }[code] ?? 502, code);
+    }
+  };
+
   const translator = makeTranslator({ file, ask: (request) => billed(mostForWords, (costs) => callClaude(haiku, request, costs)) });
   /** The app's screens in one more language. Everyone shares a translation, so it isn't one of the person's answers. */
   const moreWords = async (id, body) => {
@@ -335,6 +367,8 @@ export function makeAI({ claude, placesKey, eventsKey, file, dailyDollars = 2, a
       if (method === 'POST' && path === 'accounts') return { status: 200, body: join(address) };
       if (!isKnown) throw new Problem(401, 'phone');
       const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body) }[`${method} ${path}`];
+      const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more)$/.exec(path) ?? [];
+      if (action && method === 'POST') return { status: 200, body: await askDesk(id, name, action, body) };
       if (!work) throw new Problem(404, 'request');
       return { status: 200, body: { ...(await work()), use: useOf(id) } };
     } catch (error) {

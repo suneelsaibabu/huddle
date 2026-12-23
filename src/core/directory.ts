@@ -1,13 +1,18 @@
 // Every business a customer can find, and the paid account a business needs to be here.
 import { AirlineChat, airline, isFlightAsk } from './airline.ts';
+import { LiveAirlineChat } from './airlineLive.ts';
 import { countryPrices, type CountryPrices, type Period } from './aiLimit.ts';
-import type { BusinessInfo, BusinessKind, ChatOptions } from './business.ts';
+import type { BusinessInfo, BusinessKind, ChatOptions, Desk } from './business.ts';
 import { ShopChat, shops } from './shops.ts';
+import { LiveShopChat } from './shopsLive.ts';
 import { fold, matcher, tokensOf } from './understand.ts';
 
 export const businesses: BusinessInfo[] = [airline, ...shops];
 export type AnyBusinessChat = AirlineChat | ShopChat;
-export const businessChats = (options: ChatOptions): AnyBusinessChat[] => [new AirlineChat(options), ...shops.map((shop) => new ShopChat(shop, options))];
+/** With `deskFor`, each business answers from its own system through Huddle's server. */
+export const businessChats = (options: ChatOptions, deskFor?: (id: string) => Desk): AnyBusinessChat[] => (deskFor
+  ? [new LiveAirlineChat({ ...options, desk: deskFor(airline.id) }), ...shops.map((shop) => new LiveShopChat(shop, { ...options, desk: deskFor(shop.id) }))]
+  : [new AirlineChat(options), ...shops.map((shop) => new ShopChat(shop, options))]);
 
 export const cardsPerPage = 4;
 export const cardsRefreshMs = 5 * 60_000;
@@ -20,6 +25,7 @@ export function businessPages<Item>(items: Item[], now: number): Item[][] {
 
 const riding = matcher('uber taxi* cab ride eats ఉబర్* టాక్సీ* उबर* टैक्सी*');
 const asksFor: [string, ReturnType<typeof matcher>][] = [
+  ['drive', matcher('drivethru* drivethrough* drive-thr* thru')],
   ['hotel', matcher('hotel* హోటల్* होटल*')],
   ['restaurant', matcher('table mesa tavolo టేబుల్* टेबल*')],
 ];
@@ -31,6 +37,7 @@ export function businessFor(text: string): string | undefined {
   const asked = ` ${fold(text)} `;
   const named = businesses.find(({ name }) => asked.includes(` ${fold(name.split(' ')[0])} `));
   if (named) return named.id;
+  if (asked.includes(' drive through ')) return 'drive';
   return isFlightAsk(text) ? 'airline' : asksFor.find(([, test]) => tokens.some(test))?.[0];
 }
 

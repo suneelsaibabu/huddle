@@ -1,6 +1,6 @@
 // A made-up airline: prices, bookings, changes and refunds, answered only from its own data.
 // Everything here is sample data. A real business would connect its booking system in place of this file.
-import { BusinessChat, addDays, dateIn, is as common, type BaseQuote, type BusinessInfo, type ChatOptions } from './business.ts';
+import { BusinessChat, addDays, dateIn, is as common, type BaseQuote, type BusinessInfo, type ChatOptions, type DeskCard } from './business.ts';
 import type { Language } from './language.ts';
 import { matcher, tokensOf } from './understand.ts';
 import { makeID } from './room.ts';
@@ -22,12 +22,14 @@ export const airline: BusinessInfo = {
   quickAsks: ['Where’s my refund?', 'Change my flight', 'Flights to Dallas Friday', 'My bookings', 'Talk to a person'],
 };
 
-export type Flight = { number: string; to: string; duration: string; departsAt: number; price: number };
+/** `id`, `minutesLate` and `gate` come from an airline's own system. */
+export type Flight = { id?: string; minutesLate?: number; gate?: string; number: string; to: string; duration: string; departsAt: number; price: number };
+export type Refund = { amount: number; route: string; sentAt: number; expectedAt: number };
 export type Booking = { code: string; flight: Flight };
 /** For a change, `amount` is the fare difference and may be below zero. */
 export type FlightQuote = BaseQuote & { flight: Flight; changing?: Booking; amount: number };
 
-export type AirlineBody = { kind: 'booking'; booking: Booking } | { kind: 'refund' } | { kind: 'flights'; flights: Flight[]; changing?: Booking };
+export type AirlineBody = { kind: 'booking'; booking: Booking } | { kind: 'refund'; refund: Refund } | { kind: 'flights'; flights: Flight[]; changing?: Booking };
 
 const day = 86_400_000;
 const times = [{ hour: 7, minute: 5, extra: 0 }, { hour: 12, minute: 40, extra: 24 }, { hour: 18, minute: 15, extra: 12 }];
@@ -88,7 +90,7 @@ export function isFlightAsk(text: string): boolean {
 
 export class AirlineChat extends BusinessChat<AirlineBody, FlightQuote> {
   bookings: Booking[];
-  readonly refund: { amount: number; route: string; sentAt: number; expectedAt: number };
+  readonly refund: Refund;
 
   constructor(options: ChatOptions) {
     super(airline, options);
@@ -104,7 +106,7 @@ export class AirlineChat extends BusinessChat<AirlineBody, FlightQuote> {
       case 'refund':
         return this.askPrivate(language, () => {
           this.say('Your refund was approved and sent to your card.', language);
-          this.add('ai', { kind: 'refund' });
+          this.add('ai', { kind: 'refund', refund: this.refund });
         });
       case 'person': return this.talkToPerson(language);
       case 'call': return this.offerContact('You can call customer care or chat with a person.', language);
@@ -126,6 +128,9 @@ export class AirlineChat extends BusinessChat<AirlineBody, FlightQuote> {
     }
   }
 
+  /** Only with a server. See airlineLive.ts. */
+  protected showCard(_card: DeskCard) {}
+
   offerChange(booking: Booking, language: Language, date?: Date) {
     const city = cities.find((item) => item.name === booking.flight.to)!;
     const flights = nextFlights(city, date ?? new Date(booking.flight.departsAt), this.now(), booking.flight);
@@ -133,16 +138,19 @@ export class AirlineChat extends BusinessChat<AirlineBody, FlightQuote> {
     this.add('ai', { kind: 'flights', flights, changing: booking });
   }
 
+  /** Whether a booking shown earlier is still as it was. */
+  isCurrent({ code, flight }: Booking) { return this.bookings.some((item) => item.code === code && item.flight.number === flight.number && item.flight.departsAt === flight.departsAt); }
+
   protected recordCodes() { return this.bookings.map((booking) => booking.code); }
 
   pick(flight: Flight, changing?: Booking) { this.offer({ id: makeID(), flight, changing, amount: flight.price - (changing?.flight.price ?? 0) }); }
 
   /** A change can be approved only while its booking is still as it was. */
-  protected isStillOffered({ flight, changing }: FlightQuote) { return flight.departsAt > this.now().getTime() && (!changing || this.bookings.includes(changing)); }
+  protected isStillOffered({ flight, changing }: FlightQuote) { return flight.departsAt > this.now().getTime() && (!changing || this.isCurrent(changing)); }
 
   protected complete({ flight, changing }: FlightQuote, language: Language) {
     const booking = { code: changing?.code ?? this.newCode('BF'), flight };
-    this.bookings = changing ? this.bookings.map((item) => (item === changing ? booking : item)) : [...this.bookings, booking];
+    this.bookings = changing ? this.bookings.map((item) => (item.code === changing.code ? booking : item)) : [...this.bookings, booking];
     this.say(changing ? 'Your flight is changed. This is a test, so no money moved.' : 'You’re booked. This is a test, so no money was charged.', language);
     this.add('ai', { kind: 'booking', booking });
   }

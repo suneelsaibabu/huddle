@@ -3,6 +3,7 @@ import type { AIUse, Period } from './aiLimit.ts';
 import { huddleAssistant, type Answer, type Assistant } from './assistant.ts';
 import { answerFrom, type AskOutput } from './claudeTasks.ts';
 import { dayOf, timesOf, type EventAsk, type LiveEvent } from './events.ts';
+import type { Desk } from './business.ts';
 import type { News } from './news.ts';
 import type { Place, PlaceAsk } from './places.ts';
 
@@ -103,6 +104,9 @@ export class AIServer {
     }
     throw new ServerProblem('translate');
   }
+
+  /** A business's AI. It never uses the person's own answers. */
+  readonly deskFor = (business: string): Desk => (action, body) => this.call(`business/${business}/${action}`, 'POST', body);
 
   async news(topic: string, language: string, country?: string): Promise<News> { return (await this.call('news', 'POST', { topic, language, country })).card; }
 

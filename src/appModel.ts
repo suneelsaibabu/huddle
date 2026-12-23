@@ -608,7 +608,7 @@ class AppModel {
 
   private begin(profile: Profile) {
     this.profile = profile;
-    this.businesses = businessChats({ language: this.language, changed: this.changed, phone: profile.phone });
+    this.businesses = businessChats({ language: this.language, changed: this.changed, phone: profile.phone }, this.aiServer?.deskFor);
     this.sessions = demoFriends.map((friend) => new ChatSession({
       id: friend.chatID, me: profile.id, myName: profile.name, isDemo: true, settings: this.sessionSettings, changed: this.changed,
       transport: localTransport(demoHistory(profile.id, profile.name, Date.now(), friend)),
