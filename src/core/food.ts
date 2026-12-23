@@ -25,16 +25,21 @@ export const dishLimit = 9;
 
 export const deliverySteps = ['placed', 'cooking', 'driving', 'delivered'] as const;
 export type Delivery = { step: (typeof deliverySteps)[number]; /** Of the drive, from 0 to 1. */ progress: number; minutesLeft: number };
-export const sampleDriver = { name: 'Jordan', car: 'Silver Toyota Prius' };
+/** The number is one of those kept for made-up people, so it reaches nobody. */
+export const sampleDriver = { name: 'Jordan', car: 'Silver Toyota Prius', plate: 'HDL 0142', phone: '+1 512 555 0142' };
+export const driverNoteLength = 160;
 
-/** A sample delivery, sped up to about a minute. The order can change only while it's just placed. Real tracking needs the delivery company's updates. */
+/** A sample delivery, sped up to under two minutes. Real tracking needs the delivery company's updates. */
 export function deliveryAt(placedAt: number, now: number): Delivery {
-  const [cooking, driving, delivered] = [20, 30, 75];
+  const [cooking, driving, delivered] = [20, 60, 105];
   const seconds = Math.max(0, now - placedAt) / 1000;
   if (seconds >= delivered) return { step: 'delivered', progress: 1, minutesLeft: 0 };
   const progress = Math.max(0, (seconds - driving) / (delivered - driving));
   return { step: seconds < cooking ? 'placed' : seconds < driving ? 'cooking' : 'driving', progress, minutesLeft: Math.max(1, Math.ceil(12 * (1 - progress))) };
 }
+
+/** From here on nothing can be added to the order. */
+export const isPickedUp = (placedAt: number, now: number) => ['driving', 'delivered'].includes(deliveryAt(placedAt, now).step);
 
 export const findRestaurant = (id?: string) => restaurants.find((item) => item.id === id);
 /** The restaurant a request hints at, such as "order pizza". */

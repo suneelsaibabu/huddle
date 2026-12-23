@@ -2,7 +2,7 @@
 import { findMovie, findShow, isMovieAsk, theatersFor } from './catalog.ts';
 import { findRestaurant, restaurants } from './food.ts';
 import { isTripReady, ridesFor } from './rides.ts';
-import { activeCard, envelope, orderFor, quoteFor, rideQuoteFor, type Envelope, type Room, type RoomEvent } from './room.ts';
+import { activeCard, envelope, isTooLate, orderFor, quoteFor, rideQuoteFor, type Envelope, type Room, type RoomEvent } from './room.ts';
 
 export const alexID = 'demo-alex';
 
@@ -42,6 +42,7 @@ export function alexNext(room: Room, me: string, alexID: string = demoFriends[0]
     const quote = rideQuoteFor(card);
     return quote ? [{ type: 'approveRide', cardID: card.id, quote }, { type: 'message', text: 'Sure, this one is on me!' }] : [];
   }
+  if (card?.kind === 'food' && isTooLate(card, Date.now())) return [];
   if (card?.kind === 'food' && card.isRequest && !card.isChanging && !card.approval && card.payer === alexID) {
     const order = orderFor(card);
     return order ? [{ type: 'approveOrder', cardID: card.id, order }, { type: 'message', text: 'Sure, this one is on me!' }] : [];

@@ -862,7 +862,7 @@ test('an order can change until the restaurant starts, and then needs a new yes'
   const add = { type: 'changeDish', cardID: 'food', dishID: 'garlic-knots', by: 1 } as const;
 
   const own = at(sendAll(agreed(), [['ana', { type: 'openFood', cardID: 'food', restaurantID: 'corner' }], ['ana', { ...add, dishID: 'margherita' }]]), 'ana', approve, 1000);
-  assert.deepEqual(food(at(own, 'ana', change, 26_000)), food(own), 'too late once the food is being made');
+  assert.deepEqual(food(at(own, 'ana', change, 62_000)), food(own), 'too late once the driver has it');
   const reopened = at(own, 'ana', change, 5000);
   assert.deepEqual([food(reopened).approval, food(reopened).placedAt], [undefined, undefined]);
   assert.equal(food(at(at(reopened, 'ana', add, 6000), 'ana', approve, 7000)).approval, undefined, 'the old total is no longer valid');
@@ -924,6 +924,33 @@ test('a friend can be asked to pay for a ride, and books it for the person who a
   assert.ok(!alexNext(editing, 'me').some((event) => event.type === 'chooseRide'), 'Alex waits while it is being changed');
 });
 
+test('while the restaurant cooks dishes can only be added, and nothing after pickup', () => {
+  const at = (room: Room, event: RoomEvent, seconds: number, sender = 'ana') => applyEvent(room, envelope(sender, event, seconds * 1000));
+  const dish = (dishID: string, by: 1 | -1) => ({ type: 'changeDish', cardID: 'food', dishID, by }) as const;
+  const change = { type: 'changeOrder', cardID: 'food' } as const;
+  const approve = (room: Room) => ({ type: 'approveOrder', cardID: 'food', order: orderFor(food(room))! }) as const;
+  const picked = sendAll(agreed(), [['ana', { type: 'openFood', cardID: 'food', restaurantID: 'corner' }], ['ana', dish('margherita', 1)]]);
+  const placed = at(picked, approve(picked), 0);
+  const open = at(placed, change, 30);
+  assert.equal(food(open).before?.order.totalCents, 1600);
+  assert.deepEqual(food(at(open, dish('margherita', -1), 31)).dishes.ana, { margherita: 1 }, 'what is being made stays');
+  assert.equal(food(at(open, { type: 'chooseRestaurant', cardID: 'food', restaurantID: 'lantern' }, 31)).restaurantID, 'corner');
+  const added = at(open, dish('garlic-knots', 1), 32);
+  const updated = food(at(added, approve(added), 40));
+  assert.deepEqual([updated.approval?.totalCents, updated.placedAt, updated.before], [2250, 0, undefined], 'the same delivery goes on');
+  assert.equal(food(at(added, approve(added), 61)).approval, undefined, 'too late after pickup');
+  assert.deepEqual(food(at(open, dish('garlic-knots', 1), 61)), food(open));
+  const kept = food(at(added, { type: 'keepOrder', cardID: 'food' }, 61));
+  assert.deepEqual([kept.approval, kept.dishes, kept.placedAt], [food(placed).approval, food(placed).dishes, 0], 'the first order is still coming');
+
+  const tell = (seconds: number, sender = 'ana') => food(at(placed, { type: 'tellDriver', cardID: 'food', note: ' Leave it at the door ' }, seconds, sender)).driverNote;
+  assert.equal(tell(70), 'Leave it at the door');
+  assert.equal(tell(200), undefined, 'nobody to tell once it is delivered');
+  const asked = at(agreed(), { type: 'requestPayment', cardID: 'food', order: orderFor(food(picked))! }, 0);
+  const paid = at(asked, approve(asked), 0, 'ben');
+  assert.equal(food(at(paid, { type: 'tellDriver', cardID: 'food', note: 'x' }, 5, 'ben')).driverNote, undefined, 'only the person getting the food');
+});
+
 test('Alex pays when asked, once', () => {
   let room = demoHistory('me', 'Me').reduce(applyEvent, emptyRoom);
   room = send(room, 'me', { type: 'requestPayment', cardID: 'food', order: { restaurantID: 'corner', lines: [{ dishID: 'margherita', count: 1, cents: 1600 }], totalCents: 1600 } });
@@ -933,7 +960,7 @@ test('Alex pays when asked, once', () => {
 });
 
 test('a delivery goes through each step in order', () => {
-  const steps = [0, 25, 35, 65, 75, 9999].map((seconds) => deliveryAt(1000, 1000 + seconds * 1000));
+  const steps = [0, 25, 65, 95, 105, 9999].map((seconds) => deliveryAt(1000, 1000 + seconds * 1000));
   assert.deepEqual(steps.map((item) => item.step), ['placed', 'cooking', 'driving', 'driving', 'delivered', 'delivered']);
   assert.ok(steps[2].minutesLeft > steps[3].minutesLeft && steps[3].progress > steps[2].progress);
   assert.equal(deliveryAt(5000, 0).step, 'placed', 'another phone\'s clock may be behind');

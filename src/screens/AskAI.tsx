@@ -75,6 +75,8 @@ function Turn({ turn }: { turn: AITurn }) {
   const order = app.aiChat.orderIn(turn);
   const food = order?.card.kind === 'food' ? order.card : undefined;
   const total = food && orderFor(food);
+  /** An order that's already being made can't go to someone else, even while more is added. */
+  const canHandOver = !!order && !order.card.approval && !food?.before;
   const ride = order?.card.kind === 'ride' && !order.card.approval ? rideQuoteFor(order.card) : undefined;
   const askToPay = (session: ChatSession) => {
     if (!total && !ride) return;
@@ -108,9 +110,9 @@ function Turn({ turn }: { turn: AITurn }) {
           <>
             {order.card.kind === 'ride' ? <RideCard session={order.person} card={order.card} />
               : <FoodCard session={order.person} card={order.card} isSolo orderMore={() => app.aiChat.orderMore(t('Order more'), food?.restaurantID)} />}
-            {total && !order.card.approval && <SendTo label="Ask someone to pay" icon="send" isQuiet pick={askToPay} message={() => payMessage(total)} />}
+            {total && canHandOver && <SendTo label="Ask someone to pay" icon="send" isQuiet pick={askToPay} message={() => payMessage(total)} />}
             {ride && (ride.pickup ? <SendTo label="Ask someone to pay" icon="send" isQuiet pick={askToPay} message={() => payRideMessage(ride)} /> : <T size={13} tone={color.muted}>{say(pickupFirst)}</T>)}
-            {!order.card.approval && <PlainButton icon="share" label="Share it instead" text="Share it instead" tone={color.soft} onPress={() => app.aiChat.dropOrder(id)} style={{ marginVertical: -4 }} />}
+            {canHandOver && <PlainButton icon="share" label="Share it instead" text="Share it instead" tone={color.soft} onPress={() => app.aiChat.dropOrder(id)} style={{ marginVertical: -4 }} />}
           </>
         )}
         {answer?.kind === 'food' && !order && (

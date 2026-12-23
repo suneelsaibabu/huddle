@@ -1,7 +1,7 @@
 // A chat is an ordered list of events. Every phone replays the same list through `applyEvent`,
 // so both friends always see the same Together Tab.
 // AI suggestions are never events until the person taps Share.
-import { deliveryAt, dishLimit, findRestaurant } from './food.ts';
+import { deliveryAt, dishLimit, driverNoteLength, findRestaurant, isPickedUp } from './food.ts';
 import { dayLabel, feePerTicketCents, findMovie, findShow, isSeat, isTaken, money, suggestedSeats, ticketCount } from './catalog.ts';
 import { isTripReady, pickupLabel, priceLabel, regionIn, ridesFor, tidyPlace, type Trip } from './rides.ts';
 
@@ -50,6 +50,9 @@ export type RoomEvent =
   | { type: 'requestRide'; cardID: string; quote: RideQuote }
   /** Opens a placed or requested order again. It then needs a new yes. */
   | { type: 'changeOrder' | 'askAgain'; cardID: string }
+  /** Drops what was being added and keeps the order that's already being made. */
+  | { type: 'keepOrder'; cardID: string }
+  | { type: 'tellDriver'; cardID: string; note: string }
   | { type: 'sendCardToChat'; cardID: string };
 
 export type Envelope = { id: string; sender: string; sentAt: number; event: RoomEvent };
@@ -86,6 +89,10 @@ export type FoodCard = {
   isRequest?: boolean;
   /** The request is being changed, so the friend can't pay yet. */
   isChanging?: boolean;
+  /** The order as it was when more was being added while the restaurant cooks. Its dishes stay, and its delivery goes on. */
+  before?: Pick<FoodCard, 'dishes' | 'payer'> & { order: FoodOrder; placedAt: number };
+  /** Instructions for the driver, such as "Leave it at the door". */
+  driverNote?: string;
 };
 export type Card = MovieCard | RideCard | FoodCard;
 export type Stage = 'picking' | 'approving' | 'payment' | 'booked';
@@ -167,9 +174,15 @@ export function orderFor(card: FoodCard): FoodOrder | undefined {
 export const canEditFood = (card: FoodCard, person: string) =>
   !card.approval && (!card.isRequest || (card.openedBy === person && (!!card.isChanging || card.payer === person)));
 
-/** Whether this person can open the order again: until the restaurant starts, and never someone else's request. */
+/** Whether this person can open the order again: until the driver picks it up, and never someone else's request. */
 export const canReopen = (card: FoodCard, person: string, now: number) =>
-  (!card.isRequest || card.openedBy === person) && (card.approval ? deliveryAt(card.placedAt ?? 0, now).step === 'placed' : !canEditFood(card, person));
+  (!card.isRequest || card.openedBy === person) && (card.approval ? !isPickedUp(card.placedAt ?? 0, now) : !canEditFood(card, person));
+
+/** How many of a dish the restaurant is already making, which can't be taken off. */
+export const beingMade = (card: FoodCard, person: string, dishID: string) => card.before?.dishes[person]?.[dishID] ?? 0;
+
+/** The driver left while more was being added, so it's too late for it. */
+export const isTooLate = (card: FoodCard, now: number) => !!card.before && isPickedUp(card.before.placedAt, now);
 
 const sameOrder = (a: FoodOrder, b: FoodOrder) => {
   const key = ({ restaurantID, lines, totalCents }: FoodOrder) => [restaurantID, totalCents, ...lines.map((line) => `${line.dishID}*${line.count}@${line.cents}`)].join();
@@ -329,15 +342,15 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
       post({ kind: 'notice', text: 'Uber Eats order opened in the Together Tab' });
       break;
     case 'chooseRestaurant':
-      changeFood(event.cardID, (card) => (!canEditFood(card, sender) || !findRestaurant(event.restaurantID) || card.restaurantID === event.restaurantID ? undefined
+      changeFood(event.cardID, (card) => (!canEditFood(card, sender) || card.before || !findRestaurant(event.restaurantID) || card.restaurantID === event.restaurantID ? undefined
         : { restaurantID: event.restaurantID, dishes: {} }));
       break;
     case 'changeDish':
       // Each person changes only their own dishes.
       changeFood(event.cardID, (card) => {
-        if (!canEditFood(card, sender) || !findRestaurant(card.restaurantID)?.menu.some((dish) => dish.id === event.dishID)) return undefined;
+        if (!canEditFood(card, sender) || isTooLate(card, sentAt) || !findRestaurant(card.restaurantID)?.menu.some((dish) => dish.id === event.dishID)) return undefined;
         const mine = card.dishes[sender] ?? {};
-        const count = Math.min(dishLimit, Math.max(0, (mine[event.dishID] ?? 0) + (event.by === 1 ? 1 : -1)));
+        const count = Math.min(dishLimit, Math.max(beingMade(card, sender, event.dishID), (mine[event.dishID] ?? 0) + (event.by === 1 ? 1 : -1)));
         return { dishes: { ...card.dishes, [sender]: { ...mine, [event.dishID]: count } } };
       });
       break;
@@ -345,9 +358,9 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
       // Only the payer, and only for exactly what's on the card now. This is a test order: a real one needs a payment and Uber's approved API here.
       changeFood(event.cardID, (card) => {
         const order = orderFor(card);
-        if (card.payer !== sender || (card.isChanging && card.openedBy !== sender) || !order || !sameOrder(order, event.order)) return undefined;
-        const approved = { ...card, approval: order, placedAt: sentAt, isChanging: false };
-        post({ kind: 'card', title: 'Order placed', detail: cardSummary(approved) });
+        if (card.payer !== sender || isTooLate(card, sentAt) || (card.isChanging && card.openedBy !== sender) || !order || !sameOrder(order, event.order)) return undefined;
+        const approved = { ...card, approval: order, placedAt: card.before?.placedAt ?? sentAt, isChanging: false, before: undefined };
+        post({ kind: 'card', title: card.before ? 'Order updated' : 'Order placed', detail: cardSummary(approved) });
         return approved;
       });
       break;
@@ -385,17 +398,31 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
       const card = room.cards.find((item) => item.id === event.cardID);
       if (card?.kind !== 'food' || !canReopen(card, sender, sentAt)) break;
       // The old yes was for the old order, so it's gone.
-      const open: FoodCard = { ...card, approval: undefined, placedAt: undefined, isChanging: !!card.isRequest };
+      const { approval, placedAt = 0, dishes, payer } = card;
+      const before = approval && deliveryAt(placedAt, sentAt).step !== 'placed' ? { order: approval, placedAt, dishes, payer } : card.before;
+      const open: FoodCard = { ...card, before, approval: undefined, placedAt: undefined, isChanging: !!card.isRequest };
       next.cards = room.cards.map((item) => (item.id === card.id ? open : item));
       post({ kind: 'notice', text: 'The food order is being changed' });
       break;
     }
     case 'askAgain':
       changeFood(event.cardID, (card) => {
-        if (!card.isChanging || card.openedBy !== sender || !orderFor(card)) return undefined;
+        if (!card.isChanging || card.openedBy !== sender || isTooLate(card, sentAt) || !orderFor(card)) return undefined;
         post({ kind: 'payRequest', cardID: card.id });
         return { isChanging: false };
       });
+      break;
+    case 'keepOrder':
+      changeFood(event.cardID, (card) => {
+        if (!card.before || (card.isRequest && card.openedBy !== sender && !isTooLate(card, sentAt))) return undefined;
+        const { order, ...before } = card.before;
+        return { ...before, approval: order, isChanging: false, before: undefined };
+      });
+      break;
+    case 'tellDriver':
+      next.cards = next.cards.map((card) => (card.id === event.cardID && card.kind === 'food' && card.approval
+        && (!card.isRequest || card.openedBy === sender) && deliveryAt(card.placedAt ?? 0, sentAt).step !== 'delivered'
+        ? { ...card, driverNote: event.note.trim().slice(0, driverNoteLength) } : card));
       break;
     case 'startTracking': {
       const progress = readProgress(event);

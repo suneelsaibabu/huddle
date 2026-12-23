@@ -2,7 +2,8 @@ import { t } from '../core/language.ts';
 import { Pressable, ScrollView, View } from 'react-native';
 import { money } from '../core/catalog.ts';
 import { dishLimit, findRestaurant, restaurants, type Dish } from '../core/food.ts';
-import { canEditFood, orderFor, type FoodCard as Card } from '../core/room.ts';
+import { beingMade, canEditFood, isTooLate, orderFor, type FoodCard as Card } from '../core/room.ts';
+import { useNow } from './useNow.ts';
 import { Delivery } from './Delivery.tsx';
 import { PayerAsk, type CardPerson } from './HandOff.tsx';
 import { Icon } from '../ui/icons.tsx';
@@ -16,7 +17,11 @@ type OrderProps = Props & { /** Starts another order from the same place. */ ord
 export function FoodCard({ session, card, isSolo, orderMore }: OrderProps) {
   const restaurant = findRestaurant(card.restaurantID);
   const order = card.approval ?? orderFor(card);
-  const canEdit = canEditFood(card, session.me);
+  const now = useNow(!!card.before);
+  const isLate = isTooLate(card, now);
+  const canEdit = canEditFood(card, session.me) && !isLate;
+  /** What adding to a paid order costs on top. */
+  const extra = (order?.totalCents ?? 0) - (card.before?.order.totalCents ?? 0);
   const isMyRequest = !!card.isRequest && card.openedBy === session.me;
   const menu = restaurant?.menu.filter((dish) => canEdit || order?.lines.some((line) => line.dishID === dish.id)) ?? [];
   return (
@@ -31,7 +36,7 @@ export function FoodCard({ session, card, isSolo, orderMore }: OrderProps) {
         <T bold size={12} tone={color.soft}>{isSolo ? t('Just for you') : card.isRequest ? card.openedBy === session.me ? t('Your order') : t('{who} asked you to pay', { who: session.nameOf(card.openedBy) }) : card.openedBy === session.me ? t('Opened by you with AI') : t('Opened by {who} with AI', { who: session.nameOf(card.openedBy) })}</T>
       </View>
 
-      {canEdit && (
+      {canEdit && !card.before && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6 }}>
           {restaurants.map((item) => {
             const isChosen = item.id === card.restaurantID;
@@ -44,21 +49,27 @@ export function FoodCard({ session, card, isSolo, orderMore }: OrderProps) {
           })}
         </ScrollView>
       )}
-      {menu.map((dish) => <DishRow key={dish.id} session={session} card={card} isSolo={isSolo} dish={dish} />)}
+      {menu.map((dish) => <DishRow key={dish.id} session={session} card={card} isSolo={isSolo} dish={dish} canEdit={canEdit} />)}
+      {card.before && !card.approval && (
+        <View style={[styles.box, { gap: 8 }]}>
+          <T size={13} tone={color.soft} aria-live="polite">{t(isLate ? 'The driver just picked up the food, so nothing more can be added. Your first order is on its way.' : 'The restaurant is already making your first order. You can add dishes until the driver picks it up.')}</T>
+          {(isLate || !card.isRequest || isMyRequest) && <Button small label={isLate ? 'See my order' : 'Don’t add anything'} finish="graphite" onPress={() => void session.perform({ type: 'keepOrder', cardID: card.id })} />}
+        </View>
+      )}
 
-      {card.approval ? <Delivery session={session} card={card} orderMore={orderMore} />
+      {isLate ? null : card.approval ? <Delivery session={session} card={card} orderMore={orderMore} />
         : card.isChanging && card.payer !== card.openedBy ? (
           isMyRequest ? (
             <View style={[styles.box, { gap: 8, borderWidth: 1, borderColor: color.dashed }]}>
               <T bold size={16}>{t('Total {total}', { total: money(order?.totalCents ?? 0) })}</T>
-              <Button small icon="send" label={t('Ask {who} again', { who: session.nameOf(card.payer) })} disabled={!order} onPress={() => void session.perform({ type: 'askAgain', cardID: card.id })} />
+              <Button small icon="send" label={t('Ask {who} again', { who: session.nameOf(card.payer) })} disabled={!order || (!!card.before && extra <= 0)} onPress={() => void session.perform({ type: 'askAgain', cardID: card.id })} />
             </View>
           ) : <T size={13} tone={color.soft}>{t('{who} is changing the order. You can pay when it’s ready.', { who: session.nameOf(card.openedBy) })}</T>
-        ) : order && (
+        ) : order && !(card.before && extra <= 0) && (
           <>
             <PayerAsk key={JSON.stringify(order)} session={session} card={card} summary={t('Total {total}', { total: money(order.totalCents) })}
-              question={t('AI: Place this order for {total}? This is a test, so nobody is charged and no food will come.', { total: money(order.totalCents) })}
-              approveLabel={card.isRequest && !isMyRequest ? 'Pay and place order' : 'Place order'}
+              question={card.before ? t('AI: Add {extra} to this order? {paid} is already paid. This is a test, so nobody is charged and no food will come.', { extra: money(extra), paid: money(card.before.order.totalCents) }) : t('AI: Place this order for {total}? This is a test, so nobody is charged and no food will come.', { total: money(order.totalCents) })}
+              approveLabel={card.before ? 'Add to order' : card.isRequest && !isMyRequest ? 'Pay and place order' : 'Place order'}
               approve={() => void session.perform({ type: 'approveOrder', cardID: card.id, order })} />
             {isMyRequest && !canEdit && <Button small label="Change order" finish="graphite" onPress={() => void session.perform({ type: 'changeOrder', cardID: card.id })} />}
           </>
@@ -67,7 +78,7 @@ export function FoodCard({ session, card, isSolo, orderMore }: OrderProps) {
   );
 }
 
-function DishRow({ session, card, isSolo, dish }: Props & { dish: Dish }) {
+function DishRow({ session, card, isSolo, dish, canEdit }: Props & { dish: Dish; canEdit: boolean }) {
   const mine = card.dishes[session.me]?.[dish.id] ?? 0;
   const people = Object.entries(card.dishes).filter(([, dishes]) => dishes[dish.id]);
   const change = (by: 1 | -1) => () => void session.perform({ type: 'changeDish', cardID: card.id, dishID: dish.id, by });
@@ -79,9 +90,9 @@ function DishRow({ session, card, isSolo, dish }: Props & { dish: Dish }) {
           {[money(dish.cents), ...(isSolo ? [] : people).map(([id, dishes]) => `${t(session.nameOf(id))} ${dishes[dish.id]}`)].join(' · ')}
         </T>
       </View>
-      {!canEditFood(card, session.me) ? <T bold size={15}>× {people.reduce((sum, [, dishes]) => sum + dishes[dish.id], 0)}</T> : (
+      {!canEdit ? <T bold size={15}>× {people.reduce((sum, [, dishes]) => sum + dishes[dish.id], 0)}</T> : (
         <>
-          {mine > 0 && <RoundButton icon="minus" label={`Remove one ${dish.name}`} onPress={change(-1)} />}
+          {mine > beingMade(card, session.me, dish.id) && <RoundButton icon="minus" label={`Remove one ${dish.name}`} onPress={change(-1)} />}
           {mine > 0 && <T bold size={15} style={{ minWidth: 16, textAlign: 'center' }}>{mine}</T>}
           <RoundButton icon="plus" label={`Add one ${dish.name}`} disabled={mine >= dishLimit} onPress={change(1)} />
         </>
