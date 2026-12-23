@@ -1,0 +1,203 @@
+import { t, translate, type Values } from '../core/language.ts';
+import { languageOf } from '../core/understand.ts';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { app } from '../appModel.ts';
+import { spellingFix } from '../core/assistant.ts';
+import { dayLabel, findMovie, findShow, timeLabel } from '../core/catalog.ts';
+import { findRestaurant } from '../core/food.ts';
+import { pickupLabel, priceLabel, ridesFor } from '../core/rides.ts';
+import type { Booking, ChatMessage } from '../core/room.ts';
+import type { ChatSession } from '../core/session.ts';
+import { Icon } from '../ui/icons.tsx';
+import { Avatar, Button, Metal, PlainButton, PrivateBox, T, Wallpaper, styles } from '../ui/kit.tsx';
+import { color } from '../ui/theme.ts';
+import { Composer } from './Composer.tsx';
+import { AINote } from './ChatOptions.tsx';
+import { LiveTrip } from './LiveTrip.tsx';
+import { TogetherPanel } from './Together.tsx';
+
+/** Together Tab on top, chat below, private AI just above the message box. */
+export function Chat({ session }: { session: ChatSession }) {
+  const insets = useSafeAreaInsets();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [isTyping, setTyping] = useState(false);
+  const { width } = useWindowDimensions();
+
+  useEffect(() => {
+    session.setOpen(true);
+    return () => session.setOpen(false);
+  }, [session]);
+
+  // Opening the Together Tab or a new card puts the keyboard away so it can be seen.
+  const myCardID = session.card?.openedBy === session.me ? session.card.id : undefined;
+  useEffect(() => { if (session.showTogether) Keyboard.dismiss(); }, [session.showTogether, myCardID]);
+
+  // On a phone the keyboard needs the room, so the Together Tab steps aside while typing.
+  const showsTogether = session.showTogether && !isTyping;
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
+      <Wallpaper />
+      <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 6, paddingBottom: 4, backgroundColor: color.black, borderBottomWidth: 1, borderColor: '#1F2024', flexDirection: 'row', alignItems: 'center' }}>
+        <PlainButton icon="back" label="Back to chats" onPress={() => app.set({ openChatID: undefined })} />
+        {width >= 350 && <Avatar name={session.friendName} size={36} />}
+        <T bold size={16} numberOfLines={1} style={{ flexShrink: 1, marginLeft: 8, marginRight: 6 }}>{session.friendName}</T>
+        <View style={{ flex: 1 }} accessibilityLabel={app.isMuted(session.id) ? 'Muted' : undefined}>{app.isMuted(session.id) && <Icon name="muted" size={14} color={color.muted} />}</View>
+        <Pressable role="button" aria-expanded={session.showTogether} accessibilityLabel={session.showTogether ? 'Hide Together Tab' : 'Open Together Tab'}
+          onPress={() => session.setTogether(!session.showTogether)}
+          style={[styles.chip, styles.row, { gap: 5, borderColor: color.graphiteLine }]}>
+          <Metal finish={session.showTogether ? 'silver' : 'graphite'} />
+          <Icon name="together" size={14} color={session.showTogether ? color.ink : color.white} />
+          <T bold size={12} tone={session.showTogether ? color.ink : color.white}>{t('Together')}</T>
+        </Pressable>
+        <PlainButton icon="video" label="Video call" onPress={() => app.set({ call: { session, name: session.friendName, isVideo: true } })} />
+        <PlainButton icon="phone" label="Voice call" onPress={() => app.set({ call: { session, name: session.friendName, isVideo: false } })} style={{ marginLeft: -4 }} />
+      </View>
+      {session.offline && <Banner text={`Not connected: ${session.offline}`} />}
+      {session.sendProblem && <Banner text={`Not sent: ${session.sendProblem}`} onClose={() => session.clearProblem()} />}
+
+      {showsTogether && <TogetherPanel session={session} />}
+
+      <ScrollView ref={scroll} style={{ flex: 1, minHeight: 76 }} contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1, justifyContent: 'flex-end' }}
+        keyboardShouldPersistTaps="handled" onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
+        onLayout={() => scroll.current?.scrollToEnd({ animated: false })}>
+        {!session.friend && <T size={13} tone={color.muted} style={{ textAlign: 'center' }}>Ask your friend to join with the same room code.</T>}
+        {session.room.messages.map((message) => (
+          <Bubble key={message.id} session={session} message={message} isMine={message.sender === session.me}
+            openTogether={() => { Keyboard.dismiss(); session.setTogether(true); }} />
+        ))}
+      </ScrollView>
+
+      {app.note && <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}><AINote /></View>}
+      <AIPanel session={session} />
+      <Composer key={session.id} session={session} setTyping={setTyping} />
+    </KeyboardAvoidingView>
+  );
+}
+
+function Banner({ text, onClose }: { text: string; onClose?: () => void }) {
+  return (
+    <View role="alert" style={[styles.row, { paddingHorizontal: 14, paddingVertical: 6, backgroundColor: color.surface }]}>
+      <T size={13} tone={color.soft} style={{ flex: 1 }}>{text}</T>
+      {onClose && <PlainButton icon="close" label="Dismiss" onPress={onClose} />}
+    </View>
+  );
+}
+
+function Bubble({ session, message, isMine, openTogether }: { session: ChatSession; message: ChatMessage; isMine: boolean; openTogether: () => void }) {
+  const { body } = message;
+  if (body.kind === 'notice') {
+    return <T size={12} tone={color.muted} style={{ alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, overflow: 'hidden', backgroundColor: color.surface }}>{noticeText(body.text)}</T>;
+  }
+  const ride = body.kind === 'trip' ? session.room.cards.find((card) => card.id === body.cardID) : undefined;
+  const content = (
+    <View style={{
+      alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: '82%', width: ride ? 270 : undefined, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1,
+      borderBottomRightRadius: isMine ? 4 : 16, borderBottomLeftRadius: isMine ? 16 : 4,
+      borderColor: isMine ? color.lineStrong : color.line, backgroundColor: isMine ? '#32353B' : color.surface, gap: 2,
+    }}>
+      {body.kind === 'sharedAnswer' && <T bold size={12} tone={color.soft}>{isMine ? 'AI answer you shared' : 'Shared AI answer'}</T>}
+      {(body.kind === 'text' || body.kind === 'sharedAnswer') && <T>{body.text}</T>}
+      {ride?.kind === 'ride' && <LiveTrip session={session} card={ride} />}
+      {body.kind === 'card' && <Ticket title={body.title} detail={body.detail} footer={t('Open in Together Tab')} />}
+      {body.kind === 'ticket' && <Ticket title={`${t('Movie tickets')} · ${findMovie(body.booking.quote.movieID)?.title}`} detail={ticketDetail(body.booking)} footer={`Sample tickets · ${body.booking.reference}`} />}
+      <T size={11} tone={isMine ? color.soft : color.faint} style={{ alignSelf: 'flex-end' }}>{timeLabel(message.sentAt)}</T>
+    </View>
+  );
+  return body.kind === 'card' || body.kind === 'ticket'
+    ? <Pressable role="button" onPress={openTogether}>{content}</Pressable> : content;
+}
+
+function Ticket({ title, detail, footer }: { title: string; detail: string; footer: string }) {
+  return (
+    <>
+      <T bold>{title}</T>
+      <T size={13} tone={color.soft}>{detail}</T>
+      <T size={12} tone={color.muted}>{footer}</T>
+    </>
+  );
+}
+
+function ticketDetail({ quote }: Booking): string {
+  const found = findShow(quote.movieID, quote.showID);
+  return found ? `${found.theater.name}, ${dayLabel(quote.day)} ${found.show.time} · ${quote.seats.join(', ')}` : '';
+}
+
+/** Notices are saved in English, so each phone shows them in its own language. */
+function noticeText(text: string): string {
+  const found = text.match(/^(.+) (arrived|stopped sharing)( the ride)?$/);
+  return found ? t(`{who} ${found[2]}`, { who: found[1] }) : t(text);
+}
+
+/** Everything here stays on this phone until the person taps Share or Send. */
+function AIPanel({ session }: { session: ChatSession }) {
+  const { panel } = session;
+  // An answer uses the language of its question.
+  const say = (text: string, values?: Values) => translate(panel.language ?? app.language, text, values);
+  const fix = app.ai.privateIdeas && languageOf(session.draft, app.language) === 'en' ? spellingFix(session.draft) : undefined;
+  if (!fix && !session.hasPanel) return null;
+  // A plain suggestion stays small; asking brings the full list.
+  const movies = panel.movies?.movies.slice(0, panel.question ? 3 : 1) ?? [];
+
+  return (
+    <View style={{ paddingHorizontal: 12, paddingBottom: 10 }}>
+      <PrivateBox onClose={session.hasPanel ? () => session.clearPanel() : undefined}>
+        {fix && (
+          <View style={styles.row}>
+            <T size={14} tone={color.soft} style={{ flex: 1 }}>
+              Spelling: <T size={14} tone={color.faint} style={{ textDecorationLine: 'line-through' }}>{fix.wrong}</T> → <T bold size={14}>{fix.right}</T>
+            </T>
+            <Button small label="Fix" onPress={() => session.setDraft(fix.corrected)} />
+          </View>
+        )}
+        {panel.question !== '' && <T size={12} tone={color.muted} numberOfLines={2}>{say('You asked: {text}', { text: panel.question })}</T>}
+        {panel.isThinking && <T size={14} tone={color.soft}>{say('Looking…')}</T>}
+        {panel.problem && <T size={14} tone={color.soft}>{panel.problem}</T>}
+        {panel.answer && (
+          <>
+            <ScrollView style={{ maxHeight: 140, flexGrow: 0 }}><T size={14}>{panel.answer}</T></ScrollView>
+            <Button small label="Share in chat" icon="share" onPress={() => session.shareAnswer()} />
+          </>
+        )}
+        {panel.replies.length > 0 && (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {panel.replies.map((reply) => (
+              <Pressable key={reply} role="button" onPress={() => session.useReply(reply)} style={styles.chip}><T size={13}>{reply}</T></Pressable>
+            ))}
+          </View>
+        )}
+        {panel.trip && (
+          <View style={[styles.box, styles.row, { padding: 10 }]}>
+            <View style={{ flex: 1 }}>
+              <T bold size={14}>{panel.trip.dropoff ? say('Uber to {place}', { place: panel.trip.dropoff }) : say('Uber ride')}</T>
+              <T size={12} tone={color.muted}>
+                {say('From {place}', { place: say(pickupLabel(panel.trip)) })} · {panel.trip.dropoff ? say('sample {price}', { price: priceLabel(ridesFor(panel.trip)[0]) }) : say('add the drop-off next')}
+              </T>
+            </View>
+            <Button small label="Share" icon="share" hint="Share Uber ride to the Together Tab" onPress={() => session.shareRide()} />
+          </View>
+        )}
+        {panel.food && (
+          <View style={[styles.box, styles.row, { padding: 10 }]}>
+            <View style={{ flex: 1 }}>
+              <T bold size={14}>{say('Uber Eats order')}</T>
+              <T size={12} tone={color.muted}>{findRestaurant(panel.food.restaurantID)?.name ?? say('Pick a place together')} · {say('sample menus')}</T>
+            </View>
+            <Button small label="Share" icon="share" hint="Share Uber Eats order to the Together Tab" onPress={() => session.shareFood()} />
+          </View>
+        )}
+        {panel.movies && movies.map((movie) => (
+          <View key={movie.id} style={[styles.box, styles.row, { padding: 10 }]}>
+            <View style={{ flex: 1 }}>
+              <T bold size={14}>{movie.title}</T>
+              <T size={12} tone={color.muted}>{say('{count} sample shows', { count: movie.starline.length + movie.grand.length })} · {dayLabel(panel.movies!.day)}</T>
+            </View>
+            <Button small label="Share" icon="share" hint={`Share ${movie.title} to the Together Tab`} onPress={() => session.share(movie)} />
+          </View>
+        ))}
+      </PrivateBox>
+    </View>
+  );
+}

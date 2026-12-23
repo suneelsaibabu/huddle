@@ -1,0 +1,61 @@
+import type { ChatCommand } from './chatCommands.ts';
+import { translate, type Language } from './language.ts';
+import { requestIn } from './understand.ts';
+import { isMovieAsk, searchMovies, type MovieSearchResult } from './catalog.ts';
+import { isFoodAsk, restaurantIn } from './food.ts';
+import { isRideAsk, tripFrom, type Trip } from './rides.ts';
+
+export type ChatLine = { isMe: boolean; text: string };
+export type Answer = { kind: 'movies'; result: MovieSearchResult } | { kind: 'ride'; trip: Trip } | { kind: 'food'; restaurantID?: string } | { kind: 'command'; command: ChatCommand } | { kind: 'text'; text: string };
+
+/** An assistant can only suggest and search. It has no way to send, share, book or pay. */
+export interface Assistant {
+  ask(question: string, history: ChatLine[], language: Language): Promise<Answer>;
+  replies(history: ChatLine[]): Promise<string[]>;
+}
+
+/** Simple rules that run on the phone, so the app works without any account. */
+export const huddleAssistant: Assistant = {
+  async ask(question, _history, language) {
+    const request = language === 'en' ? undefined : requestIn(question, language);
+    if (request) return request.kind === 'movies' ? { kind: 'movies', result: searchMovies(question) } : request;
+    if (isFoodAsk(question)) return { kind: 'food', restaurantID: restaurantIn(question) };
+    if (isRideAsk(question)) return { kind: 'ride', trip: tripFrom(question) };
+    if (isMovieAsk(question)) return { kind: 'movies', result: searchMovies(question) };
+    return { kind: 'text', text: translate(language, 'I can help with movies, Uber rides, food, and finding or muting chats. Try “find movie tickets”, “get an Uber to the airport” or “order dinner”.') };
+  },
+  async replies(history) {
+    const last = history[history.length - 1];
+    if (!last || last.isMe) return [];
+    if (last.text.includes('approved')) return ['Looks good, checking the total', 'Can we change seats?'];
+    if (last.text.includes('See you there')) return ['See you there!', 'Dinner after?'];
+    if (last.text.includes('UberX works')) return ["Great, I'll check the price", 'Do we need a bigger car?'];
+    if (/for me please|sounds good$/.test(last.text)) return ['Great, adding mine now', 'Want to share a side?'];
+    if (isMovieAsk(last.text)) return ["Let's do the 7:15 show", "I'll find the tickets"];
+    if (last.text.endsWith('?')) return ['Yes, works for me', 'Let me check'];
+    return ['Sounds good', 'Tell me more'];
+  },
+};
+
+const slips: Record<string, string> = {
+  shwo: 'show', teh: 'the', hte: 'the', adn: 'and', nad: 'and', tiem: 'time', tikets: 'tickets', tickts: 'tickets',
+  moive: 'movie', movei: 'movie', mvoie: 'movie', wiht: 'with', waht: 'what', taht: 'that', thsi: 'this', yuo: 'you',
+  jsut: 'just', liek: 'like', konw: 'know', dinne: 'dinner', tomorow: 'tomorrow', tommorow: 'tomorrow',
+  tommorrow: 'tomorrow', tonite: 'tonight', saterday: 'saturday', satuday: 'saturday', theather: 'theater', recieve: 'receive',
+  freind: 'friend', freinds: 'friends', grup: 'group', studnets: 'students', nieghbors: 'neighbors', definately: 'definitely', probaly: 'probably', wierd: 'weird', becuase: 'because', seet: 'seat', seets: 'seats',
+};
+
+export type SpellingFix = { wrong: string; right: string; corrected: string };
+
+/** Checks a short list of common slips on the phone, so names and other languages are left alone. */
+export function spellingFix(text: string): SpellingFix | undefined {
+  // Words must be followed by something, so a word still being typed isn't flagged.
+  for (const match of text.matchAll(/[A-Za-z]+(?=[^A-Za-z])/g)) {
+    const right = Object.hasOwn(slips, match[0]) ? slips[match[0]] : undefined;
+    if (right) {
+      const start = match.index;
+      return { wrong: match[0], right, corrected: text.slice(0, start) + right + text.slice(start + match[0].length) };
+    }
+  }
+  return undefined;
+}

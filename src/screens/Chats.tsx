@@ -1,0 +1,158 @@
+import { useState } from 'react';
+import { Pressable, ScrollView, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { app } from '../appModel.ts';
+import { t } from '../core/language.ts';
+import { languageRequestIn } from '../core/languageRequest.ts';
+import { commandIn } from '../core/understand.ts';
+import { findGroups } from '../core/groups.ts';
+import { timeLabel } from '../core/catalog.ts';
+import { cardTitle, isFinal } from '../core/room.ts';
+import type { ChatSession } from '../core/session.ts';
+import { BusinessRow } from './Business.tsx';
+import { memberText } from './Groups.tsx';
+import { isBusinessMatch } from './FindBusinesses.tsx';
+import { AINote, ChatOptions } from './ChatOptions.tsx';
+import { Icon, type IconName } from '../ui/icons.tsx';
+import { Avatar, Button, Metal, PlainButton, PrivateBox, RoundButton, T, Title, Wallpaper, styles } from '../ui/kit.tsx';
+import { color } from '../ui/theme.ts';
+
+const filters = {
+  All: () => true,
+  Unread: (session: ChatSession) => session.unread > 0,
+  Together: (session: ChatSession) => !!session.card,
+};
+type Filter = keyof typeof filters;
+
+export function Chats() {
+  const insets = useSafeAreaInsets();
+  const [filter, setFilter] = useState<Filter>('All');
+  const [search, setSearch] = useState('');
+  const [optionsFor, setOptionsFor] = useState<ChatSession>();
+  const query = search.trim().toLowerCase();
+  const command = commandIn(search, app.language) ?? languageRequestIn(search);
+  const archived = app.sessions.filter((session) => app.isArchived(session.id));
+  // A search looks everywhere, so an archived chat can always be found.
+  const visible = query ? app.sessions.filter((session) => session.friendName.toLowerCase().includes(query))
+    : app.showsArchived ? archived : app.sessions.filter((session) => !app.isArchived(session.id)).filter(filters[filter]);
+  const askAI = () => { if (app.runChatCommand(search)) setSearch(''); };
+
+  return (
+    <View style={{ flex: 1 }}>
+      <Wallpaper />
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: insets.top + 16, paddingHorizontal: 20, gap: 14 }}>
+        <View style={[styles.row, { justifyContent: 'space-between' }]}>
+          {app.showsArchived ? (
+            <View style={[styles.row, { gap: 12 }]}>
+              <RoundButton icon="back" label="Back to all chats" onPress={() => app.set({ showsArchived: false, note: undefined })} />
+              <Title size={24}>{t('Archived')}</Title>
+            </View>
+          ) : <Title tone={color.brand}>Huddle</Title>}
+          <RoundButton icon="compose" label="Chat with a real friend" finish="silver" onPress={() => app.set({ tab: 'you' })} />
+        </View>
+        <View style={[styles.row, { height: 46, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: color.line, backgroundColor: color.field }]}>
+          <Icon name="search" size={18} color={color.muted} />
+          <TextInput accessibilityLabel={t('Search chats')} placeholder={t('Search, or ask where a chat is')} placeholderTextColor={color.faint} value={search} onChangeText={setSearch} onSubmitEditing={askAI}
+            keyboardAppearance="dark" style={{ flex: 1, minWidth: 0, height: 44, color: color.white, fontSize: 16 }} />
+        </View>
+        {command && (
+          <PrivateBox>
+            <View style={styles.row}>
+              <T size={14} tone={color.soft} style={{ flex: 1 }}>{t('AI can help with that.')}</T>
+              <Button small label="Ask AI" onPress={askAI} />
+            </View>
+          </PrivateBox>
+        )}
+        <AINote />
+        {!app.showsArchived && !query && <View style={styles.row}>
+          {(Object.keys(filters) as Filter[]).map((name) => (
+            <Pressable key={name} role="button" aria-selected={filter === name} onPress={() => setFilter(name)} style={styles.chip}>
+              {filter === name && <Metal finish="silver" />}
+              <T bold size={13} tone={filter === name ? color.ink : color.soft}>{t(name)}</T>
+            </Pressable>
+          ))}
+        </View>}
+        <View style={{ marginHorizontal: -8, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 18, borderWidth: 1, borderColor: color.line, backgroundColor: color.panel }}>
+          {archived.length > 0 && !app.showsArchived && !query && (
+            <Pressable role="button" onPress={() => app.set({ showsArchived: true, note: undefined })} style={[styles.row, { gap: 12, minHeight: 48 }]}>
+              <View style={[styles.center, { width: 52 }]}><Icon name="archive" color={color.muted} /></View>
+              <T bold size={15} tone={color.soft} style={{ flex: 1 }}>{t('Archived')}</T>
+              <T size={13} tone={color.muted}>{archived.length}</T>
+            </Pressable>
+          )}
+          {visible.map((session) => <Row key={session.id} session={session} showOptions={() => setOptionsFor(session)} />)}
+          {!visible.length && !command && <T tone={color.muted} style={{ textAlign: 'center', paddingVertical: 32 }}>{t('No chats here')}</T>}
+        </View>
+        {!app.showsArchived && filter === 'All' && (
+          <>
+            <T bold size={13} tone={color.muted} style={{ alignSelf: 'flex-start', backgroundColor: color.wallpaper, paddingHorizontal: 6 }}>{t('Businesses and groups')}</T>
+            <View style={{ marginTop: -6, marginBottom: 16, marginHorizontal: -8, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: color.line, backgroundColor: color.panel }}>
+              {app.businesses.filter((chat) => (query ? isBusinessMatch(chat.info, query) : chat.hasStarted)).map((chat) => <BusinessRow key={chat.info.id} chat={chat} />)}
+              {query.length > 1 && findGroups(app.groups, query, t).slice(0, 4).map((group) => (
+                <LinkRow key={group.id} icon="together" title={group.name} detail={memberText(group)} onPress={() => app.set({ showsGroups: true, groupStart: { openID: group.id } })} />
+              ))}
+              <LinkRow icon="search" title={t('Find businesses')} detail={t('Airlines, hotels, restaurants, stores')} onPress={() => app.set({ findsBusinesses: true })} />
+              <LinkRow icon="together" title={t('Community groups')} detail={t('Travel routes, students, neighbors, jobs')} onPress={() => app.set({ showsGroups: true, groupStart: undefined })} />
+            </View>
+          </>
+        )}
+      </ScrollView>
+      {optionsFor && <ChatOptions session={optionsFor} close={() => setOptionsFor(undefined)} />}
+    </View>
+  );
+}
+
+function LinkRow({ icon, title, detail, onPress }: { icon: IconName; title: string; detail: string; onPress: () => void }) {
+  return (
+    <Pressable role="button" onPress={onPress} style={[styles.row, { gap: 12, minHeight: 56 }]}>
+      <View style={[styles.center, { width: 52 }]}><Icon name={icon} color={color.muted} /></View>
+      <View style={{ flex: 1 }}>
+        <T bold size={15}>{title}</T>
+        <T size={13} tone={color.muted}>{detail}</T>
+      </View>
+      <Icon name="next" size={16} color={color.faint} />
+    </Pressable>
+  );
+}
+
+function preview(session: ChatSession): string {
+  if (app.hidesPreviews) return t('Message hidden');
+  const card = session.card;
+  if (card && !isFinal(card)) return `● ${t('Together Tab live')} · ${t(cardTitle(card))}`;
+  const body = session.room.messages[session.room.messages.length - 1]?.body;
+  if (!body) return 'Live room';
+  if (body.kind === 'trip') return t('Live ride');
+  if (body.kind === 'ticket') return t('Movie tickets');
+  return body.kind === 'card' ? body.title : body.kind === 'notice' ? t(body.text) : body.text;
+}
+
+function Row({ session, showOptions }: { session: ChatSession; showOptions: () => void }) {
+  const isMuted = app.isMuted(session.id);
+  const last = session.room.messages[session.room.messages.length - 1];
+  return (
+    <View style={styles.row}>
+    <Pressable role="button" onPress={() => app.openChat(session)} onLongPress={showOptions} style={({ pressed }) => [styles.row, { flex: 1, minWidth: 0, gap: 12, paddingVertical: 10, opacity: pressed ? 0.7 : 1 }]}>
+      <Avatar name={session.friendName} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <View style={styles.row}>
+          <T bold size={16}>{session.friendName}</T>
+          {session.isDemo && <T size={11} tone={color.soft} style={{ borderWidth: 1, borderColor: color.lineStrong, borderRadius: 10, paddingHorizontal: 7 }}>Demo</T>}
+          {isMuted && <View accessibilityLabel="Muted"><Icon name="muted" size={14} color={color.muted} /></View>}
+          {app.isArchived(session.id) && !app.showsArchived && <T size={12} tone={color.muted}>{t('Archived')}</T>}
+          <T size={12} tone={color.faint} style={{ marginLeft: 'auto' }}>{last && timeLabel(last.sentAt)}</T>
+        </View>
+        <View style={styles.row}>
+          <T size={14} tone={color.muted} numberOfLines={1} style={{ flex: 1 }}>{preview(session)}</T>
+          {session.unread > 0 && (
+            <View accessibilityLabel={`${session.unread} unread`} style={[styles.center, { minWidth: 22, height: 22, paddingHorizontal: 6, borderRadius: 11, overflow: 'hidden' }]}>
+              <Metal finish={isMuted ? 'graphite' : 'silver'} />
+              <T bold size={12} tone={isMuted ? color.soft : color.ink}>{session.unread}</T>
+            </View>
+          )}
+        </View>
+      </View>
+    </Pressable>
+    <PlainButton icon="more" label={`Options for ${session.friendName}`} tone={color.muted} onPress={showOptions} style={{ marginRight: -10 }} />
+    </View>
+  );
+}

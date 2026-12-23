@@ -1,0 +1,126 @@
+import { t } from '../core/language.ts';
+import { useState } from 'react';
+import { Pressable, View } from 'react-native';
+import { rideQuoteFor, type RideCard as Card } from '../core/room.ts';
+import { pickupLabel, placeLength, priceLabel, ridesFor, uberLink } from '../core/rides.ts';
+import { end, startTracking } from '../rideTracker.ts';
+import { HandOff } from './HandOff.tsx';
+import { LiveTrip } from './LiveTrip.tsx';
+import type { ChatSession } from '../core/session.ts';
+import { Icon } from '../ui/icons.tsx';
+import { Button, Field, PlainButton, T, Title, styles } from '../ui/kit.tsx';
+import { color } from '../ui/theme.ts';
+
+type Props = { session: ChatSession; card: Card };
+
+/** An Uber ride both friends can see and change. Only the payer can approve it. */
+export function RideCard({ session, card }: Props) {
+  const [isEditing, setEditing] = useState(false);
+  const shown = card.approval ?? rideQuoteFor(card);
+  const canEdit = !card.approval;
+  return (
+    <>
+      <View style={[styles.box, { gap: 8 }]}>
+        <View style={styles.row}>
+          <Icon name="car" color={color.bright} />
+          <View style={{ flex: 1 }}><Title size={18}>{t('Uber ride')}</Title></View>
+          {canEdit && !isEditing && card.dropoff !== '' && <PlainButton label="Edit trip" text="Edit" tone={color.soft} onPress={() => setEditing(true)} style={{ marginVertical: -10 }} />}
+        </View>
+        {canEdit && (isEditing || !card.dropoff)
+          ? <TripEditor session={session} card={card} close={() => setEditing(false)} />
+          : (
+            <>
+              <Place label="Pickup" value={t(pickupLabel(card))} />
+              <Place label="Drop-off" value={card.dropoff} />
+            </>
+          )}
+        <T bold size={12} tone={color.soft}>{card.openedBy === session.me ? t('Opened by you with AI') : t('Opened by {who} with AI', { who: session.nameOf(card.openedBy) })}</T>
+      </View>
+
+      {canEdit && card.dropoff !== '' && (
+        <View style={{ gap: 6 }}>
+          <T size={12} tone={color.muted}>{t('Sample prices and times, not from Uber yet')}</T>
+          {ridesFor(card).map((ride) => {
+            const isChosen = ride.id === card.productID;
+            return (
+              <Pressable key={ride.id} role="button" aria-selected={isChosen}
+                accessibilityLabel={`${ride.name}, ${priceLabel(ride)}, pickup in ${ride.minutesAway} minutes, up to ${ride.people} people`}
+                onPress={() => void session.perform({ type: 'chooseRide', cardID: card.id, productID: ride.id })}
+                style={[styles.row, { minHeight: 52, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1.5, borderColor: isChosen ? color.bright : color.line, backgroundColor: isChosen ? '#2B2D33' : color.surface }]}>
+                <View style={{ flex: 1 }}>
+                  <T bold size={14}>{ride.name}</T>
+                  <T size={12} tone={color.muted}>{t('Pickup in {minutes} min · up to {people}', { minutes: ride.minutesAway, people: ride.people })}</T>
+                </View>
+                <T bold size={15}>{priceLabel(ride)}</T>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+      {shown && (
+        <HandOff session={session} card={card} appName="Uber" url={uberLink(shown)} isApproved={!!card.approval}
+          summary={`${shown.name} ${priceLabel(shown)}`} approveLabel="Approve ride"
+          question={t('AI: Open Uber for this ride? You confirm the real price there.')}
+          nextStep={t('Not booked yet. Check the addresses, choose {ride}, then confirm and pay in Uber.', { ride: shown.name })}
+          approve={() => void session.perform({ type: 'approveRide', cardID: card.id, quote: shown })} />
+      )}
+      {card.approval && <ShareRide session={session} card={card} />}
+    </>
+  );
+}
+
+function Place({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={[styles.row, { alignItems: 'flex-start' }]}>
+      <T size={13} tone={color.muted} style={{ width: 72 }}>{t(label)}</T>
+      <T size={14} selectable style={{ flex: 1 }}>{value}</T>
+    </View>
+  );
+}
+
+function TripEditor({ session, card, close }: Props & { close: () => void }) {
+  const [pickup, setPickup] = useState(card.pickup);
+  const [dropoff, setDropoff] = useState(card.dropoff);
+  const save = () => {
+    if (!dropoff.trim()) return;
+    void session.perform({ type: 'setTrip', cardID: card.id, pickup, dropoff });
+    close();
+  };
+  return (
+    <>
+      <Field label="Pickup address" placeholder="Pickup (blank: payer's location)" value={pickup} onChangeText={setPickup} maxLength={placeLength} />
+      <Field label="Drop-off address" placeholder="Where to?" value={dropoff} onChangeText={setDropoff} maxLength={placeLength} onSubmitEditing={save} />
+      <Button small label="Show rides" disabled={!dropoff.trim()} onPress={save} />
+    </>
+  );
+}
+
+/** Live tracking. It starts only when the person in the car taps Share. */
+function ShareRide({ session, card }: Props) {
+  const [isStarting, setStarting] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const { tracking } = card;
+  const start = async () => {
+    setStarting(true);
+    setProblem(await startTracking(session, card));
+    setStarting(false);
+  };
+  return (
+    <View style={[styles.box, { gap: 8 }]}>
+      <LiveTrip session={session} card={card} />
+      {tracking?.state === 'live' && tracking.by === session.me && (
+        <>
+          {!session.isDemo && <T size={12} tone={color.muted}>Keep Huddle open. Updates pause while you use another app.</T>}
+          <Button small label="Stop sharing" finish="graphite" onPress={() => end(session, card.id, false)} />
+        </>
+      )}
+      {(!tracking || tracking.state === 'stopped') && (
+        <>
+          <T size={13} tone={color.soft}>{t('In the car? {who} can follow your ride until you arrive. They see the distance and time left, not your exact location.', { who: session.friendName })}</T>
+          <Button small label={isStarting ? 'Starting…' : 'Share my ride live'} finish="graphite" disabled={isStarting} onPress={() => void start()} />
+          {problem && <T size={13} tone={color.dangerText}>{problem}</T>}
+        </>
+      )}
+    </View>
+  );
+}

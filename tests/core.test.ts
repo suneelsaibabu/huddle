@@ -1,0 +1,711 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { huddleAssistant, spellingFix, type Assistant } from '../src/core/assistant.ts';
+import { dayLabel, isMovieAsk, isTaken, money, nextSaturday, searchMovies } from '../src/core/catalog.ts';
+import { alexID, alexNext, demoHistory } from '../src/core/demoFriend.ts';
+import { activeCard, applyEvent, emptyRoom, envelope, orderFor, quoteFor, rideQuoteFor, stageOf, totalCents, type Room, type RoomEvent } from '../src/core/room.ts';
+import { chatCommandIn } from '../src/core/chatCommands.ts';
+import { cardFor, defaultTopics, tidyTopics, viewpoints } from '../src/core/news.ts';
+import { isFoodAsk, restaurantIn } from '../src/core/food.ts';
+import { isRideAsk, ridesFor, tripFrom, uberLink } from '../src/core/rides.ts';
+import { answersLeft, countryPrices, plans, priceLabels, pricesFor, usageToday } from '../src/core/aiLimit.ts';
+import { AirlineChat, airlineAskIn, isFlightAsk } from '../src/core/airline.ts';
+import { businessFor, businessPlans, businessPrice } from '../src/core/directory.ts';
+import { ShopChat, shops } from '../src/core/shops.ts';
+import { groupRequestIn, groupSearchIn, isSameGroupName, tidyGroupName } from '../src/core/groupName.ts';
+import { findGroups, isRoute, routeCodes, sameGroup, sampleGroups } from '../src/core/groups.ts';
+import { languageRequestIn } from '../src/core/languageRequest.ts';
+import { translateApp } from '../src/core/claude.ts';
+import { moreLanguages } from '../src/core/moreLanguages.ts';
+import { addLanguage, languages, translate, words } from '../src/core/language.ts';
+import { commandIn, isSameName, languageOf, requestIn } from '../src/core/understand.ts';
+import { ChatSession } from '../src/core/session.ts';
+import { liveTransport, localTransport } from '../src/core/transport.ts';
+import { makeServer } from '../server/server.mjs';
+
+const cardID = 'card';
+const evening = 'midnight-harbor/starline/7:15 PM';
+const late = 'midnight-harbor/starline/10:20 PM';
+const send = (room: Room, sender: string, event: RoomEvent) => applyEvent(room, envelope(sender, event));
+const sendAll = (room: Room, events: [string, RoomEvent][]) => events.reduce((next, [sender, event]) => send(next, sender, event), room);
+const card = (room: Room) => {
+  const found = activeCard(room);
+  assert.ok(found?.kind === 'movie');
+  return found;
+};
+const ride = (room: Room) => {
+  const found = activeCard(room);
+  assert.ok(found?.kind === 'ride');
+  return found;
+};
+
+/** Ana opened the card (so Ana pays) and both picked the same show. */
+const agreed = () => sendAll(emptyRoom, [
+  ['ana', { type: 'joined', name: 'Ana' }],
+  ['ben', { type: 'joined', name: 'Ben' }],
+  ['ana', { type: 'openCard', cardID, movieID: 'midnight-harbor', day: '2026-12-26' }],
+  ['ana', { type: 'pickShow', cardID, showID: evening }],
+  ['ben', { type: 'pickShow', cardID, showID: evening }],
+]);
+
+test('the total matches the design', () => assert.equal(money(totalCents(quoteFor(card(agreed()))!)), '$32.00'));
+
+test('no total until both pick the same show', () => {
+  const room = send(agreed(), 'ben', { type: 'pickShow', cardID, showID: late });
+  assert.equal(quoteFor(card(room)), undefined);
+  assert.equal(stageOf(card(room)), 'picking');
+});
+
+test('books only after the friend and then the payer approve', () => {
+  let room = agreed();
+  const quote = quoteFor(card(room))!;
+  const steps: [string, RoomEvent][] = [
+    ['ana', { type: 'approvePayment', cardID, quote }], // the payer alone can't book
+    ['ana', { type: 'approveChoice', cardID, quote }],
+    ['ana', { type: 'approvePayment', cardID, quote }],
+    ['ben', { type: 'approveChoice', cardID, quote }], // agreeing on a show is not paying
+    ['ben', { type: 'approvePayment', cardID, quote }], // only the payer approves the total
+  ];
+  for (const [sender, event] of steps) {
+    room = send(room, sender, event);
+    assert.equal(card(room).booking, undefined, `${sender} ${event.type}`);
+  }
+  room = send(room, 'ana', { type: 'approvePayment', cardID, quote });
+  assert.equal(card(room).booking?.paidBy, 'ana');
+});
+
+test('a different total needs a fresh yes', () => {
+  let room = agreed();
+  const quote = quoteFor(card(room))!;
+  room = send(room, 'ben', { type: 'approveChoice', cardID, quote });
+  for (const stale of [{ ...quote, ticketCents: 1 }, { ...quote, feeCents: 0 }, { ...quote, seats: ['E1', 'E2'] }, { ...quote, day: 'x' }]) {
+    assert.equal(card(send(room, 'ana', { type: 'approvePayment', cardID, quote: stale })).booking, undefined);
+  }
+});
+
+test('any change clears approvals', () => {
+  const approved = send(agreed(), 'ben', { type: 'approveChoice', cardID, quote: quoteFor(card(agreed()))! });
+  assert.deepEqual(card(approved).approvals, ['ben']);
+  const changes: RoomEvent[] = [
+    { type: 'toggleSeat', cardID, seat: 'G7' }, { type: 'pickShow', cardID, showID: late },
+    { type: 'offerToPay', cardID }, { type: 'chooseMovie', cardID, movieID: 'paper-planets' },
+  ];
+  for (const change of changes) assert.deepEqual(card(send(approved, 'ben', change)).approvals, [], change.type);
+});
+
+test('an approval is never reused and a booking is final', () => {
+  let room = agreed();
+  const quote = quoteFor(card(room))!;
+  const yes = envelope('ana', { type: 'approvePayment', cardID, quote });
+  room = applyEvent(send(room, 'ben', { type: 'approveChoice', cardID, quote }), yes);
+  const booked = card(room);
+  room = applyEvent(room, yes);
+  room = sendAll(room, [['ana', { type: 'approvePayment', cardID, quote }], ['ben', { type: 'pickShow', cardID, showID: late }]]);
+  assert.deepEqual(card(room), booked);
+  assert.equal(room.messages.filter((message) => message.body.kind === 'ticket').length, 1);
+});
+
+test('taken seats and third people are ignored', () => {
+  const taken = ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8'].find((seat) => isTaken(evening, seat))!;
+  assert.deepEqual(card(send(agreed(), 'ana', { type: 'toggleSeat', cardID, seat: taken })).seats, ['G7', 'G8']);
+  const room = sendAll(agreed(), [['cat', { type: 'joined', name: 'Cat' }], ['cat', { type: 'message', text: 'hi' }]]);
+  assert.equal(room.participants.length, 2);
+  assert.ok(!room.messages.some((message) => message.sender === 'cat'));
+});
+
+test('Alex follows and approves, but never pays', () => {
+  let room = demoHistory('me', 'Me').reduce(applyEvent, emptyRoom);
+  room = sendAll(room, [
+    ['me', { type: 'openCard', cardID, movieID: 'midnight-harbor', day: '2026-12-26' }],
+    ['me', { type: 'pickShow', cardID, showID: late }],
+  ]);
+  for (let i = 0; i < 10; i++) for (const event of alexNext(room, 'me')) room = send(room, alexID, event);
+  assert.equal(stageOf(card(room)), 'payment');
+  assert.deepEqual(alexNext(room, 'me'), []);
+});
+
+test('movie asks, dates and spelling', async () => {
+  assert.ok(isMovieAsk('Near by movie tickets chudu'));
+  assert.ok(!isMovieAsk('See you at lunch'));
+  assert.equal(searchMovies('tickets for paper planets').movies[0].id, 'paper-planets');
+  assert.equal(nextSaturday(new Date(2026, 11, 23)), '2026-12-26');
+  assert.equal(nextSaturday(new Date(2026, 11, 26)), '2027-01-02');
+  assert.equal(dayLabel('2026-12-26'), 'Sat, Dec 26');
+  assert.equal(spellingFix("Let's catch the 7 PM shwo.")?.corrected, "Let's catch the 7 PM show.");
+  assert.equal(spellingFix('shwo'), undefined, 'still typing');
+  assert.equal(spellingFix('movie chudu constructor '), undefined);
+  assert.equal((await huddleAssistant.ask('hello', [], 'en')).kind, 'text');
+});
+
+test('status cards follow their topic, and politics stays balanced', () => {
+  for (const name of ['Politics', 'US politics', 'Election 2028']) assert.deepEqual(cardFor(name).stories.map((story) => story.source), viewpoints);
+  assert.ok(cardFor('Cricket').stories.every((story) => story.headline.includes('Cricket')));
+  const topic = (name: string) => ({ id: name, name, isOn: true });
+  assert.deepEqual(tidyTopics([topic(' Cricket '), topic('cricket'), topic('  '), topic('Food')]).map((item) => item.name), ['Cricket', 'Food']);
+  assert.deepEqual(tidyTopics(defaultTopics), defaultTopics);
+});
+
+test('only the payer can approve a ride, and only the one on the card', () => {
+  const start = sendAll(agreed(), [
+    ['ana', { type: 'openRide', cardID: 'ride', pickup: '', dropoff: 'Airport' }],
+    ['ben', { type: 'chooseRide', cardID: 'ride', productID: 'uberx' }],
+  ]);
+  const quote = rideQuoteFor(ride(start))!;
+  const approve = (room: Room, sender: string, asked = quote) => ride(send(room, sender, { type: 'approveRide', cardID: 'ride', quote: asked })).approval;
+  assert.equal(approve(start, 'ben'), undefined);
+  assert.equal(approve(start, 'ana', { ...quote, highDollars: 1 }), undefined);
+  for (const change of [
+    { type: 'chooseRide', cardID: 'ride', productID: 'uberxl' }, { type: 'setTrip', cardID: 'ride', pickup: '', dropoff: 'Mall' }, { type: 'offerToPay', cardID: 'ride' },
+  ] satisfies RoomEvent[]) assert.equal(approve(send(start, 'ben', change), 'ana'), undefined, change.type);
+  const done = send(start, 'ana', { type: 'approveRide', cardID: 'ride', quote });
+  assert.deepEqual(ride(done).approval, quote);
+  assert.deepEqual(ride(send(done, 'ben', { type: 'setTrip', cardID: 'ride', pickup: '', dropoff: 'Mall' })), ride(done), 'an approved ride is final');
+});
+
+test('Alex picks a ride once and never approves it', () => {
+  let room = demoHistory('me', 'Me').reduce(applyEvent, emptyRoom);
+  room = send(room, 'me', { type: 'openRide', cardID: 'ride', pickup: '', dropoff: 'Airport' });
+  room = send(room, alexID, { type: 'offerToPay', cardID: 'ride' });
+  for (let i = 0; i < 10; i++) for (const event of alexNext(room, 'me')) room = send(room, alexID, event);
+  assert.equal(ride(room).productID, 'uberx');
+  assert.equal(ride(room).approval, undefined);
+  assert.deepEqual(alexNext(room, 'me'), []);
+});
+
+test('ride asks and the Uber link', async () => {
+  assert.deepEqual(tripFrom('get an Uber to the airport'), { pickup: '', dropoff: 'the airport' });
+  assert.deepEqual(tripFrom('Uber from 1 Main St to 5th Ave & Pine please'), { pickup: '1 Main St', dropoff: '5th Ave & Pine' });
+  assert.deepEqual(tripFrom('taxi to the mall from here?'), { pickup: '', dropoff: 'the mall' });
+  assert.deepEqual(tripFrom('book an uber'), { pickup: '', dropoff: '' });
+  assert.ok(isRideAsk('can you book a ride to work') && !isRideAsk('nice bike ride today') && !isRideAsk('a cabin'));
+  assert.equal((await huddleAssistant.ask('uber to the movie theater', [], 'en')).kind, 'ride');
+  const url = new URL(uberLink({ pickup: '', dropoff: '5th Ave & Pine' }));
+  assert.equal(url.origin + url.pathname, 'https://m.uber.com/ul/');
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    action: 'setPickup', pickup: 'my_location', 'dropoff[nickname]': '5th Ave & Pine', 'dropoff[formatted_address]': '5th Ave & Pine',
+  });
+  assert.deepEqual(ridesFor({ pickup: '', dropoff: 'X' }), ridesFor({ pickup: '', dropoff: 'x' }));
+});
+
+test('only the person sharing a ride moves it, after approval, until arrival', () => {
+  const at = (progress: number) => ({ cardID: 'ride', progress, milesLeft: 4 * (1 - progress), minutesLeft: 10 });
+  let room = sendAll(agreed(), [
+    ['ana', { type: 'openRide', cardID: 'ride', pickup: '', dropoff: 'Airport' }],
+    ['ana', { type: 'chooseRide', cardID: 'ride', productID: 'uberx' }],
+    ['ana', { type: 'startTracking', ...at(0) }],
+  ]);
+  assert.equal(ride(room).tracking, undefined, 'not approved yet');
+  room = sendAll(room, [['ana', { type: 'approveRide', cardID: 'ride', quote: rideQuoteFor(ride(room))! }], ['ana', { type: 'startTracking', ...at(0) }]]);
+  room = sendAll(room, [['ben', { type: 'trackRide', ...at(0.9) }], ['ben', { type: 'endTracking', cardID: 'ride', arrived: true }], ['ben', { type: 'startTracking', ...at(0) }]]);
+  assert.deepEqual([ride(room).tracking?.by, ride(room).tracking?.progress, ride(room).tracking?.state], ['ana', 0, 'live']);
+  room = sendAll(room, [['ana', { type: 'trackRide', ...at(0.5) }], ['ana', { type: 'trackRide', ...at(NaN) }]]);
+  assert.equal(ride(room).tracking?.progress, 0.5);
+  room = sendAll(room, [['ana', { type: 'endTracking', cardID: 'ride', arrived: true }], ['ana', { type: 'trackRide', ...at(0.2) }], ['ana', { type: 'startTracking', ...at(0) }]]);
+  assert.deepEqual([ride(room).tracking?.progress, ride(room).tracking?.state], [1, 'arrived']);
+});
+
+test('mute and archive requests', async () => {
+  const cases: [string, ReturnType<typeof chatCommandIn>][] = [
+    ['@AI mute this chat', { action: 'mute', name: '', length: '8 hours' }],
+    ['mute Maya for a week', { action: 'mute', name: 'maya', length: 'a week' }],
+    ['Please mute it forever', { action: 'mute', name: '', length: 'always' }],
+    ['unmute maya', { action: 'unmute', name: 'maya' }],
+    ['archive this chat', { action: 'archive', name: '' }],
+    ['@AI unarchive Maya', { action: 'unarchive', name: 'maya' }],
+    ['Can you put Maya back in my chats?', { action: 'unarchive', name: 'maya' }],
+    ['move maya to archive', { action: 'archive', name: 'maya' }],
+    ["@AI where's my chat with Maya?", { action: 'find', name: 'maya' }],
+    ['where are my archived chats', { action: 'find', name: '' }],
+    ['how do I archive a chat?', { action: 'help' }],
+  ];
+  for (const [text, expected] of cases) assert.deepEqual(chatCommandIn(text), expected, text);
+  for (const text of ['find movie tickets', 'where should we chat', 'get an uber to the archive cafe', 'Maya', 'bring snacks back', 'take a cab back']) assert.equal(chatCommandIn(text), undefined, text);
+
+  const session = new ChatSession({ id: 'demo', me: 'me', myName: 'Me', isDemo: true, transport: localTransport(demoHistory('me', 'Me')),
+    settings: { ...settings(), runChatCommand: (text) => !!chatCommandIn(text) }, changed: () => {}, alexDelay: 5 });
+  const before = session.room.messages.length;
+  session.setDraft('@AI mute this chat');
+  await session.sendDraft();
+  assert.equal(session.room.messages.length, before, 'the friend never sees it');
+  session.stop();
+});
+
+const food = (room: Room) => {
+  const found = activeCard(room);
+  assert.ok(found?.kind === 'food');
+  return found;
+};
+
+test('friends fill one food order, and only the payer approves exactly what it holds', () => {
+  const start = sendAll(agreed(), [
+    ['ana', { type: 'openFood', cardID: 'food' }],
+    ['ben', { type: 'changeDish', cardID: 'food', dishID: 'pad-thai', by: 1 }],
+    ['ben', { type: 'chooseRestaurant', cardID: 'food', restaurantID: 'lantern' }],
+    ['ana', { type: 'changeDish', cardID: 'food', dishID: 'pad-thai', by: 1 }],
+    ['ben', { type: 'changeDish', cardID: 'food', dishID: 'pad-thai', by: 1 }],
+    ['ben', { type: 'changeDish', cardID: 'food', dishID: 'thai-tea', by: 1 }],
+    ['ana', { type: 'changeDish', cardID: 'food', dishID: 'thai-tea', by: -1 }],
+    ['ana', { type: 'changeDish', cardID: 'food', dishID: 'margherita', by: 1 }],
+  ]);
+  const order = orderFor(food(start))!;
+  assert.deepEqual(order, { restaurantID: 'lantern', lines: [{ dishID: 'pad-thai', count: 2, cents: 1450 }, { dishID: 'thai-tea', count: 1, cents: 450 }], totalCents: 3350 });
+  const approve = (room: Room, sender: string, asked = order) => food(send(room, sender, { type: 'approveOrder', cardID: 'food', order: asked })).approval;
+  assert.equal(approve(start, 'ben'), undefined);
+  assert.equal(approve(start, 'ana', { ...order, totalCents: 1 }), undefined);
+  for (const change of [
+    { type: 'changeDish', cardID: 'food', dishID: 'soup', by: 1 }, { type: 'sendCardToChat', cardID: 'food' },
+  ] satisfies RoomEvent[]) assert.deepEqual(approve(send(start, 'ben', change), 'ana'), order, 'nothing changed');
+  for (const change of [
+    { type: 'changeDish', cardID: 'food', dishID: 'green-curry', by: 1 }, { type: 'chooseRestaurant', cardID: 'food', restaurantID: 'corner' }, { type: 'offerToPay', cardID: 'food' },
+  ] satisfies RoomEvent[]) assert.equal(approve(send(start, 'ben', change), 'ana'), undefined, change.type);
+  const done = send(start, 'ana', { type: 'approveOrder', cardID: 'food', order });
+  assert.deepEqual(food(send(done, 'ben', { type: 'changeDish', cardID: 'food', dishID: 'pad-thai', by: 1 })), food(done), 'an approved order is final');
+});
+
+test('Alex orders one dish and never approves', () => {
+  let room = demoHistory('me', 'Me').reduce(applyEvent, emptyRoom);
+  room = send(room, 'me', { type: 'openFood', cardID: 'food' });
+  room = send(room, alexID, { type: 'offerToPay', cardID: 'food' });
+  for (let i = 0; i < 10; i++) for (const event of alexNext(room, 'me')) room = send(room, alexID, event);
+  assert.equal(orderFor(food(room))?.totalCents, 1450);
+  assert.equal(food(room).approval, undefined);
+  assert.deepEqual(alexNext(room, 'me'), []);
+});
+
+test('food asks are told apart from rides and movies', async () => {
+  const kind = async (text: string) => (await huddleAssistant.ask(text, [], 'en')).kind;
+  for (const text of ['order dinner from Uber Eats', 'ubereats', 'get pizza', 'find us some lunch']) assert.equal(await kind(text), 'food', text);
+  assert.equal(await kind('get an Uber to dinner'), 'ride');
+  assert.equal(await kind('find movie tickets before dinner'), 'movies');
+  assert.ok(!isFoodAsk('Dinner after?'));
+  assert.equal(restaurantIn('order pizza'), 'corner');
+  assert.equal(restaurantIn('order dinner'), undefined);
+});
+
+test('in AI mode nothing goes to the friend, and a suggested reply switches back', async () => {
+  const session = new ChatSession({ id: 'demo', me: 'me', myName: 'Me', isDemo: true, transport: localTransport(demoHistory('me', 'Me')),
+    settings: settings(), changed: () => {}, alexDelay: 5 });
+  const before = session.room.messages.length;
+  session.setAsking(true);
+  for (const text of ['order pizza', '@AI order pizza']) {
+    session.setDraft(text);
+    await session.submitDraft();
+    assert.deepEqual([session.panel.question, session.panel.food?.restaurantID, session.draft], ['order pizza', 'corner', '']);
+  }
+  assert.equal(session.room.messages.length, before);
+  assert.equal(session.room.cards.length, 0);
+  assert.equal(session.isAsking, true, 'stays on for the next question');
+  session.useReply('Sounds good');
+  assert.equal(session.isAsking, false);
+  await session.submitDraft();
+  assert.equal(session.room.messages.length, before + 1);
+  session.stop();
+});
+
+test('AI understands everyday requests in Telugu, Hindi, Spanish and Italian', () => {
+  const commands: [string, string, ReturnType<typeof chatCommandIn>][] = [
+    ['naa Maya chat ekkada?', 'te', { action: 'find', name: 'Maya' }],
+    ['నా మాయ చాట్ ఎక్కడ ఉంది?', 'te', { action: 'find', name: 'మాయ' }],
+    ['ఈ చాట్ మ్యూట్ చేయి', 'te', { action: 'mute', name: '', length: '8 hours' }],
+    ['Alex chat tirigi tisukura', 'te', { action: 'unarchive', name: 'Alex' }],
+    ['mera Maya ka chat kahan hai', 'hi', { action: 'find', name: 'Maya' }],
+    ['Maya ko ek hafte ke liye mute karo', 'hi', { action: 'mute', name: 'Maya', length: 'a week' }],
+    ['एलेक्स की चैट वापस लाओ', 'hi', { action: 'unarchive', name: 'एलेक्स' }],
+    ['¿Dónde está mi chat con Maya?', 'es', { action: 'find', name: 'Maya' }],
+    ['archiva este chat', 'es', { action: 'archive', name: '' }],
+    ['silencia a Maya para siempre', 'es', { action: 'mute', name: 'Maya', length: 'always' }],
+    ['desarchiva Maya', 'es', { action: 'unarchive', name: 'Maya' }],
+    ['¿cómo archivo un chat?', 'es', { action: 'help' }],
+    ["dov'è la mia chat con Maya?", 'it', { action: 'find', name: 'Maya' }],
+    ['ripristina la chat con Maya', 'it', { action: 'unarchive', name: 'Maya' }],
+  ];
+  for (const [text, language, expected] of commands) {
+    assert.equal(languageOf(text, 'en'), language, text);
+    assert.deepEqual(commandIn(text, 'en'), expected, text);
+  }
+  const requests: [string, ReturnType<typeof requestIn>][] = [
+    ['airport ki uber book cheyyi', { kind: 'ride', trip: { pickup: '', dropoff: 'airport' } }],
+    ['ఎయిర్‌పోర్ట్‌కి ఉబర్ బుక్ చేయి', { kind: 'ride', trip: { pickup: '', dropoff: 'ఎయిర్‌పోర్ట్' } }],
+    ['office se airport tak uber chahiye', { kind: 'ride', trip: { pickup: 'office', dropoff: 'airport' } }],
+    ['मुझे एयरपोर्ट के लिए उबर बुक करो', { kind: 'ride', trip: { pickup: '', dropoff: 'एयरपोर्ट' } }],
+    ['pide un Uber al aeropuerto por favor', { kind: 'ride', trip: { pickup: '', dropoff: 'aeropuerto' } }],
+    ['quiero un taxi de la oficina a la estación de tren', { kind: 'ride', trip: { pickup: 'oficina', dropoff: 'estación de tren' } }],
+    ["prenota un Uber da casa all'aeroporto", { kind: 'ride', trip: { pickup: 'casa', dropoff: 'aeroporto' } }],
+    ['naaku sinima ticketlu kavali', { kind: 'movies' }],
+    ['busca entradas de cine', { kind: 'movies' }],
+    ['పిజ్జా ఆర్డర్ చేయి', { kind: 'food', restaurantID: 'corner' }],
+    ['mujhe khana order karna hai', { kind: 'food', restaurantID: undefined }],
+    ['ordina la cena', { kind: 'food', restaurantID: undefined }],
+    ['ciao come va', undefined],
+  ];
+  for (const [text, expected] of requests) {
+    const language = languageOf(text, 'en');
+    assert.notEqual(language, 'en', text);
+    assert.equal(commandIn(text, 'en'), undefined, text);
+    assert.deepEqual(requestIn(text, language), expected, text);
+  }
+  assert.equal(languageOf('get an Uber to the airport', 'te'), 'en');
+  assert.equal(languageOf('pizza', 'hi'), 'hi');
+  for (const asked of ['alex', 'అలెక్స్', 'అలెక్స్‌తో', 'एलेक्स']) assert.ok(isSameName('Alex Kim', asked), asked);
+  assert.ok(isSameName('Maya', 'మాయ') && isSameName('Maya', 'माया') && !isSameName('Alex', 'మాయ'));
+});
+
+test('the airline answers from its own data and books only what the customer approves', async () => {
+  const now = new Date(2026, 11, 23, 10, 0); // A Wednesday
+  const chat = new AirlineChat({ language: 'en', changed: () => {}, now: () => now, delay: 5 });
+  const last = () => chat.messages[chat.messages.length - 1].body;
+  chat.ask('Where’s my refund?', 'en');
+  assert.equal(last().kind, 'check', 'private, so the customer confirms first');
+  assert.equal(chat.confirm(chat.check!.code, 'en'), undefined);
+  assert.equal(last().kind, 'refund');
+
+  chat.ask('Flights to Dallas Friday?', 'en');
+  const options = last();
+  assert.ok(options.kind === 'flights' && options.flights.length === 3);
+  assert.ok(options.flights.every((flight) => flight.to === 'Dallas' && new Date(flight.departsAt).getDate() === 25));
+  chat.pick(options.flights[0]);
+  chat.pick(options.flights[1]);
+  assert.equal(chat.bookings.length, 1, 'picking books nothing');
+  chat.approve(chat.quotes[0].id, 'en');
+  assert.equal(chat.bookings.length, 1, 'an older offer can no longer be approved');
+  chat.approve(chat.quotes[1].id, 'en');
+  chat.approve(chat.quotes[1].id, 'en');
+  assert.deepEqual(chat.bookings.map((item) => item.flight.to), ['Denver', 'Dallas'], 'booked once');
+
+  chat.ask('change my Denver flight to Sunday', 'en');
+  const changes = last();
+  assert.ok(changes.kind === 'flights' && changes.changing?.code === 'BF7Q2K');
+  chat.pick(changes.flights[1], changes.changing);
+  const quote = chat.quotes[2];
+  assert.equal(quote.amount, changes.flights[1].price - chat.bookings[0].flight.price);
+  chat.decline(quote.id, 'en');
+  chat.approve(quote.id, 'en');
+  assert.equal(new Date(chat.bookings[0].flight.departsAt).getDate(), 28, 'no means no');
+  chat.pick(changes.flights[1], changes.changing);
+  chat.approve(chat.quotes[3].id, 'en');
+  assert.equal(new Date(chat.bookings[0].flight.departsAt).getDate(), 27);
+  assert.equal(chat.bookings[0].code, 'BF7Q2K');
+  chat.pick(changes.flights[0], changes.changing);
+  assert.equal(chat.canApprove(chat.quotes[4]), false, 'an offer for the old booking is void');
+
+  chat.ask('talk to a person', 'en');
+  await until(() => chat.messages.some((message) => message.from === 'person'));
+  const count = chat.messages.length;
+  chat.ask('where is my refund', 'en');
+  assert.equal(chat.messages.length, count + 1, 'AI stays out while a person helps');
+  chat.backToAI('en');
+  chat.stop();
+});
+
+test('the airline understands all five languages', () => {
+  const now = new Date(2026, 11, 23, 10, 0);
+  const kinds: [string, string][] = [['Where’s my refund?', 'refund'], ['Change my flight', 'change'], ['Flights to Dallas Friday', 'flights'], ['My bookings', 'booking'], ['Talk to a person', 'person']];
+  for (const { id } of languages) {
+    for (const [text, kind] of kinds) {
+      const ask = airlineAskIn(translate(id, text), now);
+      assert.equal(ask.kind, kind, `${id}: ${text}`);
+      if (ask.kind === 'flights') assert.ok(ask.city?.name === 'Dallas' && ask.date?.getDate() === 25, id);
+    }
+  }
+  for (const [text, kind] of [['how much is a flight to New York tomorrow', 'flights'], ['book a flight', 'where'], ['cancel my flight', 'cancel'], ['what time is my flight', 'booking'], ['can I call you', 'call'],
+    ['Dallas ki repu flight entha', 'flights'], ['mera refund kahan hai', 'refund'], ['naa flight marchu', 'change'], ['quiero hablar con un agente', 'person'], ['hello', 'help']] as const) {
+    assert.equal(airlineAskIn(text, now).kind, kind, text);
+  }
+  assert.ok(isFlightAsk('flights to Dallas Friday') && isFlightAsk('డల్లాస్‌కు ఫ్లైట్లు'));
+  assert.ok(!isFlightAsk('get an Uber to the airport for my flight') && !isFlightAsk('order dinner'));
+});
+
+test('AI shows private records only to a customer who confirmed', () => {
+  let now = new Date(2026, 11, 23, 10, 0).getTime();
+  const chat = new AirlineChat({ language: 'en', changed: () => {}, now: () => new Date(now), phone: '+1 5125550147' });
+  const last = () => chat.messages[chat.messages.length - 1].body;
+  const shown = () => chat.messages.filter(({ body }) => body.kind === 'refund' || body.kind === 'booking').length;
+  chat.ask('Flights to Dallas', 'en');
+  assert.equal(last().kind, 'flights', 'prices need no check');
+  for (const ask of ['my bookings', 'change my flight', 'where is my refund']) {
+    chat.ask(ask, 'en');
+    assert.equal(last().kind, 'check', ask);
+  }
+  assert.equal(chat.confirm('000000', 'en'), 'That didn’t match. Try again.');
+  assert.equal(shown(), 0);
+  const old = chat.check!.code;
+  now += 11 * 60_000;
+  assert.equal(chat.confirm(old, 'en'), 'That code has expired. Get a new one.');
+  chat.ask('bf7q2k', 'en');
+  assert.equal(last().kind, 'refund', 'a booking number typed as a message works too');
+  assert.ok(!chat.messages.some(({ body }) => body.kind === 'text' && body.text === 'bf7q2k'), 'and is hidden');
+  chat.ask('my bookings', 'en');
+  assert.equal(shown(), 2, 'no second check for a while');
+  now += 31 * 60_000;
+  chat.ask('my bookings', 'en');
+  assert.equal(last().kind, 'check', 'then it asks again');
+  for (let i = 0; i < 5; i++) chat.confirm('wrong', 'en');
+  assert.ok(last().kind === 'contact' && !chat.check);
+  chat.ask('my bookings', 'en');
+  assert.ok(last().kind === 'contact' && !chat.check, 'too many wrong tries sends the customer to a person');
+  chat.stop();
+});
+
+test('hotels, restaurants and stores answer in all five languages, and sell only what is approved', () => {
+  const now = new Date(2026, 11, 23, 20, 0); // Wednesday evening
+  const expected: Record<string, Record<string, string>> = {
+    hotel: { 'Rooms for Friday': 'items', 'What time is check-in?': 'Check-in starts at 3 PM and check-out is by 11 AM.', 'Is breakfast included?': 'Breakfast is included with every room. Parking is $15 a night.', 'My bookings': 'order' },
+    restaurant: { 'Table for 2 tonight': 'items', 'Table for 4 on Friday': 'items', 'What’s on the menu?': 'On the menu: tamarind noodles $14, roast squash $16 and lamb stew $21.', 'I have an allergy': 'contact', 'My bookings': 'You have no bookings here yet.' },
+    store: { 'Where’s my order?': 'delivery', 'What do you sell?': 'items', 'Show me earbuds': 'items', 'How do returns work?': 'Returns are free for 30 days. The refund goes back to your card 3 to 5 days after we get the item.' },
+  };
+  for (const shop of shops) {
+    for (const { id: language } of languages) {
+      const chat = new ShopChat(shop, { language, changed: () => {}, now: () => now });
+      const last = () => chat.messages[chat.messages.length - 1].body;
+      assert.deepEqual(shop.quickAsks.slice(0, -1), Object.keys(expected[shop.id]));
+      for (const [ask, answer] of Object.entries(expected[shop.id])) {
+        chat.ask(translate(language, ask), language);
+        if (chat.check) chat.confirm(chat.check.code, language);
+        const body = last();
+        assert.equal(body.kind === 'text' ? body.text : body.kind, body.kind === 'text' ? translate(language, answer) : answer, `${language}: ${ask}`);
+        if (body.kind !== 'items') continue;
+        if (ask.includes('Friday')) assert.ok(body.items.every((item) => new Date(item.at!).getDate() === 25), `${language}: ${ask}`);
+        if (ask.includes('4')) assert.equal(body.items[0].values!.count, 4);
+        if (ask.includes('tonight')) assert.equal(body.items.length, 1, 'times that have passed are left out');
+        if (ask.includes('earbuds')) assert.deepEqual(body.items.map((item) => item.name), ['Wireless earbuds']);
+        const count = chat.orders.length;
+        chat.pick(body.items[0]);
+        assert.equal(chat.orders.length, count, 'picking buys nothing');
+        chat.decline(chat.quotes[chat.quotes.length - 1].id, language);
+      }
+      chat.ask(translate(language, shop.quickAsks[0]), language);
+      chat.pick({ name: 'Test', detail: '', price: 5 });
+      const quote = chat.quotes[chat.quotes.length - 1];
+      const count = chat.orders.length;
+      chat.approve(quote.id, language);
+      chat.approve(quote.id, language);
+      assert.equal(chat.orders.length, count + 1, 'bought once');
+      chat.stop();
+    }
+  }
+});
+
+test('AI finds the right business, and only the small business plan is free', () => {
+  for (const [text, id] of [['flights to Dallas', 'airline'], ['find me a hotel', 'hotel'], ['message Pebblewick', 'store'], ['book a table for 2', 'restaurant'], ['get an Uber to the hotel', undefined], ['order dinner', undefined], ['find a movie', undefined], ['mute Alex', undefined]] as const) {
+    assert.equal(businessFor(text), id, text);
+  }
+  assert.deepEqual(businessPlans.filter((plan) => !plan.isDaily).map((plan) => businessPrice(plan, 'month')), ['$20', '$50', '$150']);
+  assert.deepEqual(businessPlans.filter((plan) => plan.isDaily).map((plan) => [plan.id, plan.answers]), [['free', 10]]);
+  const starter = businessPlans.find((plan) => plan.id === 'starter')!;
+  assert.equal(businessPrice(starter, 'year'), '$200');
+  assert.equal(businessPrice(starter, 'month', pricesFor('+91 98')), '₹396');
+});
+
+test('AI understands requests to change the language', () => {
+  const cases: [string, string | undefined][] = [
+    ['switch to Telugu', 'te'], ['@AI please change the language to Hindi', 'hi'], ['change from English to Spanish', 'es'], ['switch to Telugu from Hindi', 'te'],
+    ['Italiano', 'it'], ['speak Tamil', 'ta-IN'], ['use Chinese', 'zh-CN'], ['put the app in French', 'fr-FR'], ['in English please', 'en'],
+    ['Telugu lo marchu', 'te'], ['telugulo kavali', 'te'], ['తెలుగులోకి మార్చు', 'te'], ['భాషను ఇంగ్లీష్‌కి మార్చండి', 'en'],
+    ['Hindi mein karo', 'hi'], ['भाषा हिंदी करो', 'hi'], ['अंग्रेज़ी में बदलो', 'en'],
+    ['cambia el idioma a inglés', 'en'], ['pon la app en español', 'es'], ['metti in inglese', 'en'], ["cambia la lingua in italiano", 'it'],
+    ['change language', undefined], ['భాష మార్చు', undefined], ['भाषा बदलो', undefined], ['cambiar idioma', undefined], ['cambia lingua', undefined], ['language', undefined],
+  ];
+  for (const [text, language] of cases) assert.deepEqual(languageRequestIn(text), language ? { language } : {}, text);
+  for (const text of ['show Hindi movies', 'order Thai food', 'find a movie in Telugu', 'I want to learn Spanish', 'translate this to Hindi', 'does Alex speak Spanish', 'mute this chat',
+    'cambia el asiento', 'get an uber to the airport', 'naa Maya chat ekkada?', 'Maya', 'busca entradas de cine', 'పిజ్జా ఆర్డర్ చేయి', 'mujhe airport ke liye uber chahiye', 'turn off my reply ideas']) {
+    assert.equal(languageRequestIn(text), undefined, text);
+  }
+});
+
+test('every translation is filled in and keeps its blanks', () => {
+  const blanks = (text: string) => [...new Set(text.match(/\{\w+\}/g) ?? [])].sort().join();
+  for (const text of Object.keys(words)) {
+    for (const { id } of languages) {
+      const shown = translate(id, text);
+      assert.ok(shown.trim(), `${id}: ${text}`);
+      assert.equal(blanks(shown), blanks(text), `${id}: ${text}`);
+    }
+  }
+});
+
+test('Claude translates the app, and broken translations stay in English', async () => {
+  const realFetch = globalThis.fetch;
+  let isShort = false;
+  globalThis.fetch = (async (_url: string, options: { body: string }) => {
+    const prompt: string = JSON.parse(options.body).messages[0].content;
+    assert.match(prompt, /into French/);
+    const texts: string[] = JSON.parse(prompt.slice(prompt.lastIndexOf('\n') + 1));
+    const translations = texts.map((text) => (text === 'You asked: {text}' ? 'fr sans blanc' : `fr ${text}`)).slice(isShort ? 1 : 0);
+    return new Response(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ translations }) }] }));
+  }) as unknown as typeof fetch;
+  try {
+    const french = await translateApp('key', 'fr-FR');
+    assert.equal(Object.keys(french).length, Object.keys(words).length - 1);
+    addLanguage('fr-FR', french);
+    assert.equal(translate('fr-FR', 'Total {total}', { total: '$5' }), 'fr Total $5');
+    assert.equal(translate('fr-FR', 'You asked: {text}', { text: 'x' }), 'You asked: x');
+    isShort = true;
+    await assert.rejects(translateApp('key', 'fr-FR'), /finish the translation/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal(languageOf('où est la conversation avec Maya', 'fr-FR'), 'fr-FR');
+  assert.equal(new Set(moreLanguages.map((item) => item.id)).size, moreLanguages.length);
+  for (const item of moreLanguages) assert.ok(/^[a-z]{2,3}-[A-Z]{2}$/.test(item.id) && item.name && item.english, item.id);
+  console.log(`languages: ${moreLanguages.length + languages.length}`);
+});
+
+const settings = (assistant: Assistant = huddleAssistant) => ({ assistant: () => assistant, readsChats: true, privateIdeas: true });
+const until = async (check: () => boolean) => {
+  for (let i = 0; i < 200; i++) { if (check()) return; await new Promise((resolve) => setTimeout(resolve, 10)); }
+  assert.fail('timed out');
+};
+const demo = (assistant?: Assistant) => new ChatSession({
+  id: 'demo', me: 'me', myName: 'Me', isDemo: true, transport: localTransport(demoHistory('me', 'Me')),
+  settings: settings(assistant), changed: () => {}, alexDelay: 5,
+});
+
+test('the daily AI limit counts answers, starts again each day and stops questions without sending them', async () => {
+  const night = new Date(2026, 11, 23, 23, 59);
+  let use = { ...usageToday(undefined, night), used: plans.free };
+  assert.equal(answersLeft(use), 0);
+  use = { ...use, extra: plans.topUp };
+  assert.equal(answersLeft(use), plans.topUp);
+  assert.equal(answersLeft(usageToday(use, new Date(2026, 11, 24, 0, 0))), plans.free, 'a top-up is for one day');
+  assert.equal(answersLeft(usageToday({ ...use, plus: 'year' }, new Date(2026, 11, 24))), plans.plus);
+
+  let left = 1;
+  const session = new ChatSession({ id: 'demo', me: 'me', myName: 'Me', isDemo: true, transport: localTransport(demoHistory('me', 'Me')),
+    settings: { ...settings(), canAsk: () => left > 0, answered: () => { left--; } }, changed: () => {}, alexDelay: 5 });
+  const before = session.room.messages.length;
+  session.setAsking(true);
+  session.setDraft('order pizza');
+  await session.submitDraft();
+  assert.ok(session.panel.food);
+  assert.equal(left, 0);
+  session.setDraft('order sushi');
+  await session.submitDraft();
+  assert.equal(session.draft, 'order sushi', 'the question is kept');
+  session.setOpen(false);
+  assert.ok(session.isAsking, 'and still addressed to AI');
+  session.setAsking(false);
+  session.setDraft('@AI order pizza');
+  await session.submitDraft();
+  assert.equal(session.room.messages.length, before);
+  session.setDraft('hello');
+  await session.submitDraft();
+  assert.equal(session.room.messages.length, before + 1, 'chat still works');
+  session.stop();
+});
+
+test('AI plans use the price of the person\'s country, and a year is ten months', () => {
+  assert.deepEqual(priceLabels(pricesFor('+91 9876543210'), 'en-IN'), { month: '₹99', year: '₹990', topUp: '₹19' });
+  assert.deepEqual(priceLabels(pricesFor('+1 5125550147'), 'en-US'), { month: '$4.99', year: '$49.90', topUp: '$0.99' });
+  assert.equal(pricesFor('+999 1').id, 'US');
+  assert.equal(new Set(countryPrices.map((item) => item.phone)).size, countryPrices.length);
+});
+
+test('trip groups all get the same style of name', () => {
+  for (const typed of ['delhi to chicho', 'delhi to chicgo', 'DELHI TO CHICAGO', 'Delhi - chicago', 'dehli->chicago', 'delhi 2 chicago', 'from delhi to chicago trip', 'de delhi a chicago', 'दिल्ली से शिकागो', 'ఢిల్లీ నుంచి చికాగో']) {
+    assert.equal(tidyGroupName(typed), 'Delhi → Chicago', typed);
+  }
+  assert.equal(tidyGroupName('hyd to dallas dec 2026'), 'Hyderabad → Dallas · Dec 2026');
+});
+
+test('group names that are not trips stay plain', () => {
+  assert.equal(tidyGroupName('welcome to chicago'), 'Welcome to Chicago');
+  assert.equal(tidyGroupName('casa a la playa'), 'Casa a la playa');
+  assert.equal(tidyGroupName('college freinds!!!'), 'College friends!');
+  assert.equal(tidyGroupName('dallas tech referrals'), 'Dallas tech referrals');
+  assert.equal(tidyGroupName('NEW PARENTS IN DALLAS'), 'New parents in Dallas');
+  assert.equal(tidyGroupName(''), '');
+});
+
+test('a person can keep their spelling, still in the group style', () => {
+  assert.equal(tidyGroupName('delhi to chicho', false), 'Delhi → Chicho');
+});
+
+test('every sample group already follows the naming rule', () => {
+  for (const { name, kind } of sampleGroups) {
+    assert.equal(tidyGroupName(name), name);
+    assert.equal(isRoute(name), kind === 'Travel routes');
+  }
+});
+
+test('a tidy name does not change when tidied again', () => {
+  for (const typed of ['delhi to chicho', 'hyd to dallas dec 2026', 'college freinds', 'delhi to dubai to newyork']) {
+    const name = tidyGroupName(typed);
+    assert.equal(tidyGroupName(name), name);
+  }
+});
+
+test('groups are found however the route is typed, and repeats are noticed', () => {
+  const mine = { id: 'm', kind: 'Travel routes', name: 'Delhi → Chicago', members: 1, isPublic: true } as const;
+  const groups = [...sampleGroups, mine];
+  for (const typed of ['delhi to chicago', 'delhi to chcago', 'delhi']) assert.deepEqual(findGroups(groups, typed), [mine], typed);
+  assert.deepEqual(findGroups(groups, 'chicgo').map((group) => group.name), ['Hyderabad → Chicago', 'Delhi → Chicago']);
+  assert.equal(sameGroup(groups, 'hyd to chicgo')?.id, 'hyd-ord');
+  assert.equal(sameGroup(groups, 'chicago to delhi'), undefined);
+  assert.ok(isSameGroupName('Delhi to Chicago', 'dehli -> chicgo'));
+  assert.equal(routeCodes('Delhi → Chicago'), 'DEL → ORD');
+  assert.equal(routeCodes('Delhi → Chicho'), 'Delhi → Chicho');
+});
+
+test('AI understands asks to make or find a group', () => {
+  assert.equal(groupRequestIn('create a group delhi to chicho'), 'delhi to chicho');
+  assert.equal(groupRequestIn('new group'), '');
+  assert.equal(groupRequestIn('see you with the group later'), undefined);
+  assert.equal(groupSearchIn('find the delhi to chicgo group'), 'Delhi → Chicago');
+  assert.equal(groupSearchIn('show me groups'), undefined);
+});
+
+test('private results stay private until Share', async () => {
+  const session = demo();
+  session.setOpen(true);
+  await until(() => session.panel.replies.length === 2);
+  assert.ok(session.panel.movies);
+  const before = session.room.applied.length;
+  session.setDraft('find movie tickets');
+  await session.askPrivately();
+  assert.equal(session.panel.movies?.movies.length, 3);
+  assert.equal(session.room.applied.length, before, 'nothing was sent');
+  session.share(session.panel.movies!.movies[0]);
+  await until(() => session.card?.kind === 'movie' && !!session.card.picks[alexID]);
+  session.stop();
+});
+
+test('a dismissed question does not come back', async () => {
+  let finish = () => {};
+  const slow: Assistant = { ask: () => new Promise((resolve) => { finish = () => resolve({ kind: 'text', text: 'late' }); }), replies: async () => [] };
+  const session = demo(slow);
+  session.setDraft('hello');
+  const asking = session.askPrivately();
+  session.clearPanel();
+  finish();
+  await asking;
+  assert.equal(session.panel.answer, undefined);
+  session.stop();
+});
+
+test('two people book together through the server', async () => {
+  const server = makeServer({ waitMs: 500 });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const address = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const join = (me: string, myName: string) => new ChatSession({
+    id: 'live', me, myName, isDemo: false, transport: liveTransport(address, 'test-room', me), settings: settings(), changed: () => {},
+  });
+  const ana = join('ana', 'Ana');
+  const ben = join('ben', 'Ben');
+  try {
+    await until(() => ana.friendName === 'Ben' && ben.friendName === 'Ana');
+    ana.setDraft('@AI find movie tickets nearby');
+    await ana.sendDraft();
+    await until(() => !!ben.card);
+    const id = ben.card!.id;
+    await ben.perform({ type: 'pickShow', cardID: id, showID: evening });
+    await ana.perform({ type: 'pickShow', cardID: id, showID: evening });
+    await until(() => !!quoteFor(card(ben.room)));
+    await ben.perform({ type: 'approveChoice', cardID: id, quote: quoteFor(card(ben.room))! });
+    await until(() => stageOf(card(ana.room)) === 'payment');
+    await ana.perform({ type: 'approvePayment', cardID: id, quote: quoteFor(card(ana.room))! });
+    await until(() => !!card(ben.room).booking && !!card(ana.room).booking);
+    assert.deepEqual(ana.room, ben.room);
+  } finally {
+    ana.stop(); ben.stop(); server.closeAllConnections(); server.close();
+  }
+});

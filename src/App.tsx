@@ -1,0 +1,122 @@
+import { t } from './core/language.ts';
+import { SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk/700Bold';
+import { useFonts } from 'expo-font';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { BackHandler, Platform, Pressable, View } from 'react-native';
+import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { app, useApp, type Tab } from './appModel.ts';
+import { AIPlans } from './screens/AIPlans.tsx';
+import { BusinessChat, BusinessPage } from './screens/Business.tsx';
+import { BusinessAccount } from './screens/BusinessAccount.tsx';
+import { BusinessData } from './screens/BusinessData.tsx';
+import { Groups } from './screens/Groups.tsx';
+import { FindBusinesses } from './screens/FindBusinesses.tsx';
+import { Call, Calls } from './screens/Calls.tsx';
+import { Chat } from './screens/Chat.tsx';
+import { Chats } from './screens/Chats.tsx';
+import { ConnectAI } from './screens/ConnectAI.tsx';
+import { Settings } from './screens/Settings.tsx';
+import { SignIn } from './screens/SignIn.tsx';
+import { Status } from './screens/Status.tsx';
+import { TogetherList } from './screens/Together.tsx';
+import { TopBar } from './screens/TopBar.tsx';
+import { You } from './screens/You.tsx';
+import { Icon, type IconName } from './ui/icons.tsx';
+import { T, styles } from './ui/kit.tsx';
+import { color } from './ui/theme.ts';
+
+export default function App() {
+  const [fontsLoaded, fontProblem] = useFonts({ SpaceGrotesk_700Bold });
+  const { isLoaded } = useApp();
+  useEffect(() => { void app.start(); }, []);
+
+  return (
+    <SafeAreaProvider style={{ backgroundColor: color.black }}>
+      <StatusBar style="light" />
+      {/* On a wide screen the web preview keeps a phone's width. */}
+      <View style={{ flex: 1, width: '100%', maxWidth: Platform.OS === 'web' ? 460 : undefined, alignSelf: 'center' }}>
+        {isLoaded && (fontsLoaded || fontProblem) ? <Page /> : null}
+      </View>
+    </SafeAreaProvider>
+  );
+}
+
+/** The bar on top holds the language and AI, so the page under it starts below the phone's status bar. */
+function Page() {
+  const insets = useSafeAreaInsets();
+  // A chat has its own AI button beside the message box.
+  const isInChat = !!app.openSession && app.tab === 'chats' && !app.isConnectingAI && !app.showsSettings && !app.call && !app.openBusiness && !app.findsBusinesses && !app.showsGroups && !app.showsBusinessAccount;
+  return (
+    <>
+      {!app.showsPlans && <TopBar hidesAI={isInChat} />}
+      <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}><View style={{ flex: 1 }}><Screens /></View></SafeAreaInsetsContext.Provider>
+      {app.showsPlans && <AIPlans />}
+    </>
+  );
+}
+
+const tabs: { id: Tab; label: string; icon: IconName; Screen: () => React.ReactNode }[] = [
+  { id: 'chats', label: 'Chats', icon: 'chats', Screen: Chats },
+  { id: 'status', label: 'Status', icon: 'status', Screen: Status },
+  { id: 'calls', label: 'Calls', icon: 'phone', Screen: Calls },
+  { id: 'together', label: 'Together', icon: 'together', Screen: TogetherList },
+  { id: 'you', label: 'You', icon: 'person', Screen: You },
+];
+
+/** Android's back button closes whatever is on top. */
+function goBack(): boolean {
+  if (app.call) app.set({ call: undefined });
+  else if (app.isConnectingAI) app.set({ isConnectingAI: false });
+  else if (app.showsSettings) app.set({ showsSettings: false });
+  else if (app.connectsBusinessData) app.set({ connectsBusinessData: false });
+  else if (app.showsBusinessAccount) app.set({ showsBusinessAccount: false });
+  else if (app.showsBusinessPage) app.set({ showsBusinessPage: false });
+  else if (app.businessID) app.set({ businessID: undefined });
+  else if (app.showsGroups) app.set({ showsGroups: false, groupStart: undefined });
+  else if (app.findsBusinesses) app.set({ findsBusinesses: false });
+  else if (app.openChatID) app.set({ openChatID: undefined });
+  else if (app.showsArchived && app.tab === 'chats') app.set({ showsArchived: false, note: undefined });
+  else if (app.profile && app.tab !== 'chats') app.set({ tab: 'chats' });
+  else return false;
+  return true;
+}
+
+function Screens() {
+  useApp();
+  const insets = useSafeAreaInsets();
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', goBack);
+    return () => subscription.remove();
+  }, []);
+
+  if (!app.profile) return <SignIn />;
+  if (app.call) return <Call {...app.call} />;
+  if (app.isConnectingAI) return <ConnectAI />;
+  if (app.showsSettings) return <Settings />;
+  if (app.connectsBusinessData && app.businessAccount) return <BusinessData />;
+  if (app.showsBusinessAccount) return <BusinessAccount />;
+  if (app.openBusiness) return app.showsBusinessPage ? <BusinessPage chat={app.openBusiness} /> : <BusinessChat key={app.businessID} chat={app.openBusiness} />;
+  if (app.showsGroups) return <Groups />;
+  if (app.findsBusinesses) return <FindBusinesses />;
+  if (app.openSession && app.tab === 'chats') return <Chat session={app.openSession} />;
+
+  const { Screen } = tabs.find((tab) => tab.id === app.tab)!;
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ flex: 1 }}><Screen key={app.tab} /></View>
+      <View role="tablist" style={{ flexDirection: 'row', borderTopWidth: 1, borderColor: '#1F2024', backgroundColor: color.black, paddingTop: 6, paddingBottom: insets.bottom + 8 }}>
+        {tabs.map((tab) => {
+          const isActive = tab.id === app.tab;
+          const tone = isActive ? color.white : color.faint;
+          return (
+            <Pressable key={tab.id} role="tab" aria-selected={isActive} onPress={() => app.set({ tab: tab.id })} style={[styles.center, { flex: 1, minHeight: 46, gap: 2 }]}>
+              <Icon name={tab.icon} color={tone} />
+              <T bold size={11} tone={tone}>{t(tab.label)}</T>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}

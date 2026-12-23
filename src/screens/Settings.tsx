@@ -1,0 +1,77 @@
+import { Linking, ScrollView, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { app } from '../appModel.ts';
+import { t } from '../core/language.ts';
+import { isWebPreview } from '../storage.ts';
+import { Icon, type IconName } from '../ui/icons.tsx';
+import { Button, Choice, RoundButton, T, Title, styles } from '../ui/kit.tsx';
+import { color } from '../ui/theme.ts';
+import { LanguagePicker, MoreLanguages } from './LanguagePicker.tsx';
+
+const facts = [
+  'Your friend sees AI results only when you tap Share or send @AI in the chat.',
+  'Huddle AI runs on this phone. If you connect Claude, your questions go to Anthropic, with up to 12 recent messages when an AI switch above is on.',
+  "Speech and address lookup use your phone's own services, which may send data to Apple or Google.",
+  'Uber gets a pickup and drop-off only when you open it from an approved ride.',
+  'Live ride sharing sends your friend the distance and time left, not your exact location.',
+  'Your profile, posts and privacy choices are saved on this phone. Signing out deletes them.',
+];
+
+export function Settings() {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={[styles.row, { gap: 12, paddingTop: insets.top + 12, paddingHorizontal: 16, paddingBottom: 8 }]}>
+        <RoundButton icon="back" label="Back" onPress={() => app.set({ showsSettings: false })} />
+        <View style={{ flex: 1 }}><Title size={22}>{t('Privacy and settings')}</Title></View>
+      </View>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: insets.bottom + 24 }}>
+        <Heading text="Language" />
+        <LanguagePicker />
+        <MoreLanguages />
+
+        <Heading text="AI" />
+        <AIControls />
+
+        <Heading text="Chats" />
+        <View style={[styles.box, { paddingVertical: 4 }]}>
+          <Choice label={t('Show messages in the chat list')} value={!app.hidesPreviews} onChange={(isShown) => app.setHidesPreviews(!isShown)} />
+        </View>
+
+        <Heading text="Permissions" />
+        <View style={[styles.box, { gap: 12 }]}>
+          <Permission icon="car" text="Location: only while you share a ride" />
+          <Permission icon="mic" text="Microphone: only while you talk to AI" />
+          {!isWebPreview && <Button small label="Open phone settings" finish="graphite" onPress={() => void Linking.openSettings().catch(() => {})} />}
+        </View>
+
+        <Heading text="Where your information goes" />
+        <View style={[styles.box, { gap: 10 }]}>
+          {facts.map((fact) => <T key={fact} size={14} tone={color.soft}>{t(fact)}</T>)}
+          <T bold size={14}>{t("Test version: chats with real friends aren't encrypted yet, so don't send anything sensitive.")}</T>
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+/** Also shown where the person connects their AI. */
+export function AIControls() {
+  return (
+    <View style={[styles.box, { paddingVertical: 4 }]}>
+      <Choice label={t('Read recent messages when you ask')} value={app.ai.readsChats} onChange={(readsChats) => app.choose({ readsChats })} />
+      <Choice label={t('Private reply and spelling ideas')} value={app.ai.privateIdeas} onChange={(privateIdeas) => app.choose({ privateIdeas })} />
+      <View style={[styles.row, { minHeight: 48 }]}>
+        <T size={14} style={{ flex: 1 }}>{t('Book or pay')}</T>
+        <Icon name="lock" size={13} color={color.soft} />
+        <T bold size={12} tone={color.soft} style={{ flexShrink: 1 }}>{t('Always asks you first')}</T>
+      </View>
+    </View>
+  );
+}
+
+const Heading = ({ text }: { text: string }) => <T bold size={13} tone={color.muted} style={{ marginTop: 6 }}>{t(text)}</T>;
+
+const Permission = ({ icon, text }: { icon: IconName; text: string }) => (
+  <View style={styles.row}><Icon name={icon} size={18} color={color.soft} /><T size={14} style={{ flex: 1 }}>{t(text)}</T></View>
+);

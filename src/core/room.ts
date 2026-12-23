@@ -1,0 +1,337 @@
+// A chat is an ordered list of events. Every phone replays the same list through `applyEvent`,
+// so both friends always see the same Together Tab.
+// AI suggestions are never events until the person taps Share.
+import { dishLimit, findRestaurant } from './food.ts';
+import { dayLabel, feePerTicketCents, findMovie, findShow, isSeat, isTaken, money, suggestedSeats, ticketCount } from './catalog.ts';
+import { pickupLabel, priceLabel, ridesFor, tidyPlace, type Trip } from './rides.ts';
+
+/** Exactly what a person said yes to. Any difference means asking again. */
+export type Quote = { movieID: string; showID: string; day: string; seats: string[]; ticketCents: number; feeCents: number };
+
+/** The ride and estimate the payer said yes to. */
+export type RideQuote = Trip & { productID: string; name: string; lowDollars: number; highDollars: number };
+
+/** The dishes and food total the payer said yes to. Fees, tax and tip come on top in Uber Eats. */
+export type FoodOrder = { restaurantID: string; lines: { dishID: string; count: number; cents: number }[]; totalCents: number };
+
+/** How far along a shared ride is. `progress` runs from 0 to 1. */
+export type Progress = { progress: number; milesLeft: number; minutesLeft: number };
+export type Tracking = Progress & { by: string; state: 'live' | 'arrived' | 'stopped'; updatedAt: number };
+
+export type RoomEvent =
+  | { type: 'joined'; name: string }
+  | { type: 'message'; text: string }
+  | { type: 'sharedAnswer'; text: string }
+  | { type: 'openCard'; cardID: string; movieID: string; day: string }
+  | { type: 'chooseMovie'; cardID: string; movieID: string }
+  | { type: 'pickShow'; cardID: string; showID: string }
+  | { type: 'toggleSeat'; cardID: string; seat: string }
+  | { type: 'offerToPay'; cardID: string }
+  | { type: 'approveChoice'; cardID: string; quote: Quote }
+  | { type: 'approvePayment'; cardID: string; quote: Quote }
+  | { type: 'openRide'; cardID: string; pickup: string; dropoff: string }
+  | { type: 'setTrip'; cardID: string; pickup: string; dropoff: string }
+  | { type: 'chooseRide'; cardID: string; productID: string }
+  | { type: 'approveRide'; cardID: string; quote: RideQuote }
+  | ({ type: 'startTracking' | 'trackRide'; cardID: string } & Progress)
+  | { type: 'endTracking'; cardID: string; arrived: boolean }
+  | { type: 'openFood'; cardID: string; restaurantID?: string }
+  | { type: 'chooseRestaurant'; cardID: string; restaurantID: string }
+  | { type: 'changeDish'; cardID: string; dishID: string; by: 1 | -1 }
+  | { type: 'approveOrder'; cardID: string; order: FoodOrder }
+  | { type: 'sendCardToChat'; cardID: string };
+
+export type Envelope = { id: string; sender: string; sentAt: number; event: RoomEvent };
+export type Participant = { id: string; name: string };
+export type Booking = { quote: Quote; paidBy: string; reference: string };
+
+export type MessageBody =
+  | { kind: 'text' | 'sharedAnswer' | 'notice'; text: string }
+  | { kind: 'card'; title: string; detail: string }
+  | { kind: 'trip'; cardID: string }
+  | { kind: 'ticket'; booking: Booking };
+export type ChatMessage = { id: string; sender: string; sentAt: number; body: MessageBody };
+
+export type MovieCard = {
+  kind: 'movie';
+  id: string; openedBy: string; day: string; movieID: string; payer: string;
+  picks: Record<string, string>; seats: string[]; approvals: string[]; booking?: Booking;
+};
+export type RideCard = Trip & {
+  kind: 'ride'; id: string; openedBy: string; payer: string; productID?: string; approval?: RideQuote; tracking?: Tracking;
+};
+export type FoodCard = {
+  kind: 'food'; id: string; openedBy: string; payer: string; restaurantID?: string;
+  /** How many of each dish, for each person. */
+  dishes: Record<string, Record<string, number>>; approval?: FoodOrder;
+};
+export type Card = MovieCard | RideCard | FoodCard;
+export type Stage = 'picking' | 'approving' | 'payment' | 'booked';
+
+export type Room = { participants: Participant[]; messages: ChatMessage[]; cards: Card[]; applied: string[] };
+
+export const emptyRoom: Room = { participants: [], messages: [], cards: [], applied: [] };
+
+let counter = 0;
+export const makeID = () =>
+  `${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 10)}`.toUpperCase();
+
+export const envelope = (sender: string, event: RoomEvent, sentAt = Date.now()): Envelope =>
+  ({ id: makeID(), sender, sentAt, event });
+
+export const activeCard = (room: Room): Card | undefined => room.cards[room.cards.length - 1];
+
+/** The show both friends picked, if they agree. */
+export function agreedShowID(card: MovieCard): string | undefined {
+  const picks = Object.values(card.picks);
+  return picks.length === 2 && picks[0] === picks[1] ? picks[0] : undefined;
+}
+
+export function quoteFor(card: MovieCard): Quote | undefined {
+  const showID = agreedShowID(card);
+  const found = showID && findShow(card.movieID, showID);
+  if (!found || card.seats.length !== ticketCount) return undefined;
+  return {
+    movieID: card.movieID, showID, day: card.day, seats: [...card.seats].sort(),
+    ticketCents: found.theater.ticketCents, feeCents: feePerTicketCents * card.seats.length,
+  };
+}
+
+export const totalCents = (quote: Quote) => quote.ticketCents * quote.seats.length + quote.feeCents;
+
+export const sameQuote = (a?: Quote, b?: Quote) =>
+  !!a && !!b && a.movieID === b.movieID && a.showID === b.showID && a.day === b.day
+  && a.ticketCents === b.ticketCents && a.feeCents === b.feeCents && a.seats.join() === b.seats.join();
+
+export function stageOf(card: MovieCard): Stage {
+  if (card.booking) return 'booked';
+  if (!quoteFor(card)) return 'picking';
+  return card.approvals.some((id) => id !== card.payer) ? 'payment' : 'approving';
+}
+
+export function rideQuoteFor(card: RideCard): RideQuote | undefined {
+  const ride = card.dropoff ? ridesFor(card).find((item) => item.id === card.productID) : undefined;
+  return ride && {
+    pickup: card.pickup, dropoff: card.dropoff, productID: ride.id, name: ride.name, lowDollars: ride.lowDollars, highDollars: ride.highDollars,
+  };
+}
+
+const sameRide = (a: RideQuote, b: RideQuote) =>
+  a.pickup === b.pickup && a.dropoff === b.dropoff && a.productID === b.productID && a.lowDollars === b.lowDollars && a.highDollars === b.highDollars;
+
+export function orderFor(card: FoodCard): FoodOrder | undefined {
+  const restaurant = findRestaurant(card.restaurantID);
+  const lines = (restaurant?.menu ?? []).flatMap(({ id, cents }) => {
+    const count = Object.values(card.dishes).reduce((sum, dishes) => sum + (dishes[id] ?? 0), 0);
+    return count ? [{ dishID: id, count, cents }] : [];
+  });
+  if (!restaurant || !lines.length) return undefined;
+  return { restaurantID: restaurant.id, lines, totalCents: lines.reduce((sum, line) => sum + line.count * line.cents, 0) };
+}
+
+const sameOrder = (a: FoodOrder, b: FoodOrder) => {
+  const key = ({ restaurantID, lines, totalCents }: FoodOrder) => [restaurantID, totalCents, ...lines.map((line) => `${line.dishID}*${line.count}@${line.cents}`)].join();
+  return key(a) === key(b);
+};
+
+/** The choices on a finished card can't change any more. */
+export const isFinal = (card: Card) => (card.kind === 'movie' ? !!card.booking : !!card.approval);
+
+export const cardTitle = (card: Card) =>
+  (card.kind === 'movie' ? findMovie(card.movieID)?.title ?? 'Movie' : card.kind === 'ride' ? 'Uber ride' : 'Uber Eats');
+
+export function cardSummary(card: Card): string {
+  if (card.kind === 'ride') {
+    const { approval } = card;
+    if (approval) return `To ${card.dropoff} · ${approval.name}, about ${priceLabel(approval)}`;
+    return card.dropoff ? `${pickupLabel(card)} to ${card.dropoff}` : 'Choosing where to go';
+  }
+  if (card.kind === 'food') {
+    const order = card.approval ?? orderFor(card);
+    const name = findRestaurant(card.restaurantID)?.name;
+    if (!name) return 'Choosing where to eat';
+    const count = order?.lines.reduce((sum, line) => sum + line.count, 0);
+    return order ? `${name} · ${count} ${count === 1 ? 'dish' : 'dishes'}, ${money(order.totalCents)}` : `${name} · choosing dishes`;
+  }
+  const showID = agreedShowID(card);
+  const found = showID && findShow(card.movieID, showID);
+  return found ? `${found.theater.name}, ${dayLabel(card.day)} ${found.show.time}` : `${dayLabel(card.day)} · still choosing a show`;
+}
+
+const readProgress = ({ progress, milesLeft, minutesLeft }: Progress): Progress | undefined =>
+  [progress, milesLeft, minutesLeft].every(Number.isFinite)
+    ? { progress: Math.min(1, Math.max(0, progress)), milesLeft: Math.max(0, milesLeft), minutesLeft: Math.max(0, minutesLeft) } : undefined;
+
+export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope): Room {
+  if (room.applied.includes(id)) return room;
+  const next: Room = { ...room, applied: [...room.applied, id] };
+
+  if (event.type === 'joined') {
+    if (room.participants.some((person) => person.id === sender)) {
+      next.participants = room.participants.map((person) => (person.id === sender ? { ...person, name: event.name } : person));
+    } else if (room.participants.length < 2) {
+      next.participants = [...room.participants, { id: sender, name: event.name }];
+    }
+    return next;
+  }
+  if (!room.participants.some((person) => person.id === sender)) return next;
+
+  const post = (body: MessageBody) => { next.messages = [...next.messages, { id, sender, sentAt, body }]; };
+  const change = (cardID: string, update: (card: MovieCard) => Partial<MovieCard> | undefined) => {
+    next.cards = next.cards.map((card) => (card.id === cardID && card.kind === 'movie' && !isFinal(card) ? { ...card, ...update(card) } : card));
+  };
+  const changeRide = (cardID: string, update: (card: RideCard) => Partial<RideCard> | undefined) => {
+    next.cards = next.cards.map((card) => (card.id === cardID && card.kind === 'ride' && !isFinal(card) ? { ...card, ...update(card) } : card));
+  };
+
+  const changeFood = (cardID: string, update: (card: FoodCard) => Partial<FoodCard> | undefined) => {
+    next.cards = next.cards.map((card) => (card.id === cardID && card.kind === 'food' && !isFinal(card) ? { ...card, ...update(card) } : card));
+  };
+
+  /** Tracking starts only on an approved ride, and only the person sharing can update or end it. */
+  const track = (cardID: string, update: (tracking?: Tracking) => Tracking | undefined): boolean => {
+    let isChanged = false;
+    next.cards = next.cards.map((card) => {
+      const tracking = card.id === cardID && card.kind === 'ride' && card.approval ? update(card.tracking) : undefined;
+      if (!tracking) return card;
+      isChanged = true;
+      return { ...card, tracking } as RideCard;
+    });
+    return isChanged;
+  };
+  const senderName = room.participants.find((person) => person.id === sender)?.name;
+
+  switch (event.type) {
+    case 'message':
+      post({ kind: 'text', text: event.text });
+      break;
+    case 'sharedAnswer':
+      post({ kind: 'sharedAnswer', text: event.text });
+      break;
+    case 'openCard':
+      if (!findMovie(event.movieID) || room.cards.some((card) => card.id === event.cardID)) break;
+      next.cards = [...room.cards, {
+        kind: 'movie', id: event.cardID, openedBy: sender, day: event.day, movieID: event.movieID, payer: sender,
+        picks: {}, seats: suggestedSeats, approvals: [],
+      }];
+      post({ kind: 'notice', text: 'Movie options opened in the Together Tab' });
+      break;
+    case 'chooseMovie':
+      if (!findMovie(event.movieID)) break;
+      change(event.cardID, (card) => card.movieID === event.movieID ? undefined
+        : { movieID: event.movieID, picks: {}, seats: suggestedSeats, approvals: [] });
+      break;
+    case 'pickShow':
+      change(event.cardID, (card) => !findShow(card.movieID, event.showID) || card.picks[sender] === event.showID ? undefined
+        : { picks: { ...card.picks, [sender]: event.showID }, seats: suggestedSeats, approvals: [] });
+      break;
+    case 'toggleSeat':
+      change(event.cardID, (card) => {
+        const showID = agreedShowID(card);
+        if (!showID || !isSeat(event.seat) || isTaken(showID, event.seat)) return undefined;
+        const seats = card.seats.includes(event.seat)
+          ? card.seats.filter((seat) => seat !== event.seat)
+          : [...card.seats, event.seat].slice(-ticketCount);
+        return { seats, approvals: [] };
+      });
+      break;
+    case 'offerToPay':
+      change(event.cardID, (card) => card.payer === sender ? undefined : { payer: sender, approvals: [] });
+      changeRide(event.cardID, () => ({ payer: sender }));
+      changeFood(event.cardID, () => ({ payer: sender }));
+      break;
+    case 'approveChoice':
+      change(event.cardID, (card) => !sameQuote(quoteFor(card), event.quote) || card.approvals.includes(sender) ? undefined
+        : { approvals: [...card.approvals, sender] });
+      break;
+    case 'approvePayment':
+      // The only way a booking can happen: the friend has approved this choice,
+      // and the payer says yes to this exact total.
+      change(event.cardID, (card) => {
+        const quote = quoteFor(card);
+        if (card.payer !== sender || stageOf(card) !== 'payment' || !quote || !sameQuote(quote, event.quote)) return undefined;
+        const booking = { quote, paidBy: sender, reference: `HD-${id.slice(-6)}` };
+        post({ kind: 'ticket', booking });
+        return { approvals: [...card.approvals.filter((person) => person !== sender), sender], booking };
+      });
+      break;
+    case 'openRide':
+      if (room.cards.some((card) => card.id === event.cardID)) break;
+      next.cards = [...room.cards, {
+        kind: 'ride', id: event.cardID, openedBy: sender, payer: sender, pickup: tidyPlace(event.pickup), dropoff: tidyPlace(event.dropoff),
+      }];
+      post({ kind: 'notice', text: 'Uber ride opened in the Together Tab' });
+      break;
+    case 'setTrip':
+      changeRide(event.cardID, () => ({ pickup: tidyPlace(event.pickup), dropoff: tidyPlace(event.dropoff), productID: undefined }));
+      break;
+    case 'chooseRide':
+      changeRide(event.cardID, (card) => (ridesFor(card).some((ride) => ride.id === event.productID) ? { productID: event.productID } : undefined));
+      break;
+    case 'approveRide':
+      // Only the payer, and only for the ride and estimate now on the card. This books nothing: it lets the payer's phone open Uber.
+      changeRide(event.cardID, (card) => {
+        const quote = rideQuoteFor(card);
+        if (card.payer !== sender || !quote || !sameRide(quote, event.quote)) return undefined;
+        const approved = { ...card, approval: quote };
+        post({ kind: 'card', title: 'Uber ride approved', detail: cardSummary(approved) });
+        return approved;
+      });
+      break;
+    case 'openFood':
+      if (room.cards.some((card) => card.id === event.cardID)) break;
+      next.cards = [...room.cards, {
+        kind: 'food', id: event.cardID, openedBy: sender, payer: sender, restaurantID: findRestaurant(event.restaurantID)?.id, dishes: {},
+      }];
+      post({ kind: 'notice', text: 'Uber Eats order opened in the Together Tab' });
+      break;
+    case 'chooseRestaurant':
+      changeFood(event.cardID, (card) => (!findRestaurant(event.restaurantID) || card.restaurantID === event.restaurantID ? undefined
+        : { restaurantID: event.restaurantID, dishes: {} }));
+      break;
+    case 'changeDish':
+      // Each person changes only their own dishes.
+      changeFood(event.cardID, (card) => {
+        if (!findRestaurant(card.restaurantID)?.menu.some((dish) => dish.id === event.dishID)) return undefined;
+        const mine = card.dishes[sender] ?? {};
+        const count = Math.min(dishLimit, Math.max(0, (mine[event.dishID] ?? 0) + (event.by === 1 ? 1 : -1)));
+        return { dishes: { ...card.dishes, [sender]: { ...mine, [event.dishID]: count } } };
+      });
+      break;
+    case 'approveOrder':
+      // Only the payer, and only for exactly what's on the card now. This orders nothing: it lets the payer open Uber Eats.
+      changeFood(event.cardID, (card) => {
+        const order = orderFor(card);
+        if (card.payer !== sender || !order || !sameOrder(order, event.order)) return undefined;
+        const approved = { ...card, approval: order };
+        post({ kind: 'card', title: 'Uber Eats order approved', detail: cardSummary(approved) });
+        return approved;
+      });
+      break;
+    case 'startTracking': {
+      const progress = readProgress(event);
+      if (progress && track(event.cardID, (now) => (now && now.state !== 'stopped' ? undefined : { ...progress, by: sender, state: 'live', updatedAt: sentAt }))) {
+        post({ kind: 'trip', cardID: event.cardID });
+      }
+      break;
+    }
+    case 'trackRide': {
+      const progress = readProgress(event);
+      if (progress) track(event.cardID, (now) => (now?.by === sender && now.state === 'live' ? { ...now, ...progress, updatedAt: sentAt } : undefined));
+      break;
+    }
+    case 'endTracking':
+      if (track(event.cardID, (now) => (now?.by === sender && now.state === 'live'
+        ? { ...now, ...(event.arrived && { progress: 1, milesLeft: 0, minutesLeft: 0 }), state: event.arrived ? 'arrived' : 'stopped', updatedAt: sentAt } : undefined))) {
+        post({ kind: 'notice', text: event.arrived ? `${senderName} arrived` : `${senderName} stopped sharing the ride` });
+      }
+      break;
+    case 'sendCardToChat': {
+      const card = room.cards.find((item) => item.id === event.cardID);
+      if (!card) break;
+      post(card.kind === 'movie' && card.booking ? { kind: 'ticket', booking: card.booking } : { kind: 'card', title: cardTitle(card), detail: cardSummary(card) });
+      break;
+    }
+  }
+  return next;
+}

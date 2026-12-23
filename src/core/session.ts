@@ -1,0 +1,302 @@
+import type { ChatCommand } from './chatCommands.ts';
+import type { Language } from './language.ts';
+import { languageOf } from './understand.ts';
+import type { Assistant, ChatLine } from './assistant.ts';
+import { findShow, isMovieAsk, searchMovies, type Movie, type MovieSearchResult } from './catalog.ts';
+import { alexID, alexNext } from './demoFriend.ts';
+import type { Trip } from './rides.ts';
+import { activeCard, applyEvent, emptyRoom, envelope, makeID, type Room, type RoomEvent } from './room.ts';
+import type { Transport, TransportUpdate } from './transport.ts';
+
+/** Everything in the "Only you see this" box. */
+export type PrivatePanel = {
+  replies: string[]; question: string; isThinking: boolean;
+  movies?: MovieSearchResult; /** The language of the question. */ language?: Language; trip?: Trip; food?: { restaurantID?: string }; answer?: string; problem?: string;
+};
+const emptyPanel: PrivatePanel = { replies: [], question: '', isThinking: false };
+
+export type SessionSettings = { assistant(): Assistant; readsChats: boolean; privateIdeas: boolean;
+  /** Mutes, archives or finds a chat if that's what the text asks. Returns whether it did. */
+  runChatCommand?(text: string, chatID: string): boolean;
+  /** The same, for a request the assistant has already understood. */
+  doChatCommand?(command: ChatCommand, chatID: string, language: Language): void;
+  language?: Language;
+  /** Whether the person may ask AI now. If not, this shows them why. */
+  canAsk?(): boolean;
+  /** AI gave an answer, which counts toward the day's limit. */
+  answered?(): void;
+};
+
+/** One conversation. `room` is shared with the friend; `panel` and `draft` never leave this phone. */
+export class ChatSession {
+  room: Room = emptyRoom;
+  panel = emptyPanel;
+  draft = '';
+  /** The message box is talking to private AI instead of the friend. */
+  isAsking = false;
+  showTogether = false;
+  /** An older card this person went back to. */
+  private chosenCardID?: string;
+  offline?: string;
+  sendProblem?: string;
+
+  readonly id: string;
+  readonly me: string;
+  readonly isDemo: boolean;
+  private readonly myName: string;
+  private readonly transport: Transport;
+  private readonly settings: SessionSettings;
+  private readonly changed: () => void;
+  private readonly alexDelay: number;
+  private readonly stopTransport: () => void;
+  private isOpen = false;
+  private readCount = 0;
+  /** Raised to make any answer still on its way arrive to nobody. */
+  private askNumber = 0;
+  private alexTimer?: ReturnType<typeof setTimeout>;
+
+  constructor(options: {
+    id: string; me: string; myName: string; isDemo: boolean; transport: Transport;
+    settings: SessionSettings; changed: () => void; alexDelay?: number;
+  }) {
+    this.id = options.id;
+    this.me = options.me;
+    this.myName = options.myName;
+    this.isDemo = options.isDemo;
+    this.transport = options.transport;
+    this.settings = options.settings;
+    this.changed = options.changed;
+    this.alexDelay = options.alexDelay ?? 1600;
+    this.stopTransport = this.transport.start((update) => this.receive(update));
+  }
+
+  stop() {
+    this.stopTransport();
+    clearTimeout(this.alexTimer);
+    this.askNumber++;
+  }
+
+  // Reading
+
+  get friend() { return this.room.participants.find((person) => person.id !== this.me); }
+  get friendName() { return this.friend?.name ?? 'Waiting for a friend'; }
+  /** The card on this screen: the newest, unless the person picked another. */
+  get card() { return this.room.cards.find((card) => card.id === this.chosenCardID) ?? activeCard(this.room); }
+  get unread() { return this.room.messages.slice(this.readCount).filter((message) => message.sender !== this.me).length; }
+  get hasPanel() { return this.panel !== emptyPanel; }
+
+  nameOf(id: string) {
+    return id === this.me ? 'You' : this.room.participants.find((person) => person.id === id)?.name ?? 'Friend';
+  }
+
+  setOpen(isOpen: boolean) {
+    this.isOpen = isOpen;
+    // A question left in the box stays addressed to AI, so it can't go to the friend by mistake.
+    this.isAsking = this.isAsking && !!this.draft.trim();
+    if (isOpen) {
+      this.readCount = this.room.messages.length;
+      this.refreshSuggestions();
+    }
+    this.changed();
+  }
+
+  setAsking(isAsking: boolean) { this.isAsking = isAsking; this.changed(); }
+  setDraft(text: string) { this.draft = text; this.changed(); }
+  setTogether(isShown: boolean) { this.showTogether = isShown; this.changed(); }
+  showCard(id: string) { this.chosenCardID = id; this.changed(); }
+  clearProblem() { this.sendProblem = undefined; this.changed(); }
+
+  // Shared actions
+
+  /** Sends the message box to whoever it's set to: private AI or the friend. */
+  submitDraft() { return this.isAsking ? this.askPrivately() : this.sendDraft(); }
+
+  async sendDraft() {
+    const text = this.draft.trim();
+    if (!text) return;
+    this.draft = '';
+    this.clearPanel();
+    // Asking AI to mute or archive the chat isn't something the friend should see.
+    if (/^@ai\b/i.test(text)) {
+      if (this.settings.runChatCommand?.(text, this.id)) return;
+      if (this.settings.canAsk?.() === false) return this.setDraft(text);
+    }
+    if (!(await this.perform({ type: 'message', text }))) {
+      if (!this.draft) this.setDraft(text);
+      return;
+    }
+    if (/^@ai\b/i.test(text)) await this.ask(text.slice(3), true);
+  }
+
+  async perform(event: RoomEvent): Promise<boolean> {
+    try {
+      await this.transport.send(envelope(this.me, event));
+      return true;
+    } catch (error) {
+      this.sendProblem = error instanceof Error ? error.message : 'No connection';
+      this.changed();
+      return false;
+    }
+  }
+
+  // Private AI
+
+  /** Takes the text in the message box as a private question. */
+  async askPrivately() {
+    const question = this.draft.trim().replace(/^@ai\b[\s,:]*/i, '');
+    if (!question) return;
+    this.draft = '';
+    if (this.settings.runChatCommand?.(question, this.id)) return this.clearPanel();
+    if (this.settings.canAsk?.() === false) return this.setDraft(question);
+    await this.ask(question, false);
+  }
+
+  /** Asks from another page, leaving anything typed here alone. */
+  askFromElsewhere(question: string) { void this.ask(question, false); }
+
+  share(movie: Movie) {
+    this.isAsking = false;
+    if (this.panel.movies) this.openCard(movie, this.panel.movies.day);
+    this.clearPanel();
+  }
+
+  shareRide() {
+    this.isAsking = false;
+    if (this.panel.trip) this.openRide(this.panel.trip);
+    this.clearPanel();
+  }
+
+  shareFood() {
+    this.isAsking = false;
+    if (this.panel.food) this.openFood(this.panel.food.restaurantID);
+    this.clearPanel();
+  }
+
+  shareAnswer() {
+    this.isAsking = false;
+    if (this.panel.answer) void this.perform({ type: 'sharedAnswer', text: this.panel.answer });
+    this.clearPanel();
+  }
+
+  useReply(reply: string) {
+    this.draft = reply;
+    this.isAsking = false; // A suggested reply is for the friend.
+    this.clearPanel();
+  }
+
+  clearPanel() {
+    this.askNumber++;
+    this.panel = emptyPanel;
+    this.changed();
+  }
+
+  private async ask(text: string, askedInChat: boolean) {
+    const question = text.trim();
+    if (!question) return;
+    const number = ++this.askNumber;
+    const language = languageOf(question, this.settings.language ?? 'en');
+    const show = (panel: Partial<PrivatePanel>) => { this.panel = { ...emptyPanel, question, language, ...panel }; this.changed(); };
+    show({ isThinking: true });
+    try {
+      const answer = await this.settings.assistant().ask(question, this.settings.readsChats ? this.recentLines : [], language);
+      this.settings.answered?.();
+      if (number !== this.askNumber) return;
+      if (answer.kind === 'command') {
+        this.clearPanel();
+        this.settings.doChatCommand?.(answer.command, this.id, language);
+      } else if (answer.kind === 'text') show({ answer: answer.text });
+      else if (answer.kind === 'ride') {
+        const trip = { ...answer.trip, dropoff: answer.trip.dropoff || this.bookedTheater };
+        if (!askedInChat) return show({ trip });
+        this.clearPanel();
+        this.openRide(trip);
+      } else if (answer.kind === 'food') {
+        if (!askedInChat) return show({ food: { restaurantID: answer.restaurantID } });
+        this.clearPanel();
+        this.openFood(answer.restaurantID);
+      } else if (!askedInChat) show({ movies: answer.result });
+      else {
+        // Asked out loud with @AI, so the result is for both friends.
+        this.clearPanel();
+        this.openCard(answer.result.movies[0], answer.result.day);
+      }
+    } catch (error) {
+      if (number === this.askNumber) show({ problem: error instanceof Error ? error.message : 'Something went wrong. Try again.' });
+    }
+  }
+
+  openRide(trip: Trip) {
+    this.showTogether = true;
+    this.chosenCardID = undefined;
+    void this.perform({ type: 'openRide', cardID: makeID(), ...trip });
+  }
+
+  openFood(restaurantID?: string) {
+    this.showTogether = true;
+    this.chosenCardID = undefined;
+    void this.perform({ type: 'openFood', cardID: makeID(), restaurantID });
+  }
+
+  /** Where to go when an ask for a ride doesn't say. */
+  private get bookedTheater(): string {
+    const booking = this.room.cards.flatMap((card) => (card.kind === 'movie' && card.booking ? [card.booking] : [])).pop();
+    return (booking && findShow(booking.quote.movieID, booking.quote.showID)?.theater.name) ?? '';
+  }
+
+  private openCard(movie: Movie, day: string) {
+    this.showTogether = true;
+    this.chosenCardID = undefined;
+    void this.perform({ type: 'openCard', cardID: makeID(), movieID: movie.id, day });
+  }
+
+  /** Offers replies when the friend wrote last, and movie options when they're talking about one. */
+  private async refreshSuggestions() {
+    const last = this.room.messages[this.room.messages.length - 1];
+    if (!this.settings.privateIdeas || !this.isOpen || this.panel.question
+      || !last || last.sender === this.me || last.body.kind !== 'text') return;
+    const number = ++this.askNumber;
+    const movieIdea = !this.card && isMovieAsk(last.body.text) ? searchMovies(last.body.text) : undefined;
+    this.panel = movieIdea ? { ...emptyPanel, movies: movieIdea } : emptyPanel;
+    const replies = await this.settings.assistant().replies(this.recentLines).catch(() => []);
+    if (number !== this.askNumber || !replies.length) return;
+    this.panel = { ...emptyPanel, movies: movieIdea, replies };
+    this.changed();
+  }
+
+  private get recentLines(): ChatLine[] {
+    return this.room.messages.slice(-12).flatMap(({ sender, body }) =>
+      body.kind === 'text' || body.kind === 'sharedAnswer' ? [{ isMe: sender === this.me, text: body.text }] : []);
+  }
+
+  // Incoming
+
+  private receive(update: TransportUpdate) {
+    switch (update.type) {
+      case 'connected':
+        this.offline = undefined;
+        if (!this.room.participants.some((person) => person.id === this.me)) void this.perform({ type: 'joined', name: this.myName });
+        break;
+      case 'disconnected':
+        this.offline = update.reason;
+        break;
+      case 'reset':
+        this.room = emptyRoom;
+        this.readCount = 0;
+        break;
+      case 'events':
+        this.room = update.events.reduce(applyEvent, this.room);
+        if (this.isOpen) this.readCount = this.room.messages.length;
+        if (update.events.some((item) => item.sender !== this.me)) void this.refreshSuggestions();
+        if (this.isDemo) this.letAlexRespond();
+        break;
+    }
+    this.changed();
+  }
+
+  private letAlexRespond() {
+    clearTimeout(this.alexTimer);
+    this.alexTimer = setTimeout(() => {
+      for (const event of alexNext(this.room, this.me)) void this.transport.send(envelope(alexID, event));
+    }, this.alexDelay);
+  }
+}

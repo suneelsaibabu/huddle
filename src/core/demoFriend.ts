@@ -1,0 +1,74 @@
+// Alex, the scripted friend in the demo chat. Alex acts through the same events a real friend would.
+import { findMovie, findShow, isMovieAsk, theatersFor } from './catalog.ts';
+import { findRestaurant, restaurants } from './food.ts';
+import { activeCard, envelope, quoteFor, type Envelope, type Room, type RoomEvent } from './room.ts';
+
+export const alexID = 'demo-alex';
+
+export function demoHistory(me: string, myName: string, now = Date.now()): Envelope[] {
+  const at = (minutesAgo: number) => now - minutesAgo * 60_000;
+  return [
+    envelope(me, { type: 'joined', name: myName }, at(31)),
+    envelope(alexID, { type: 'joined', name: 'Alex' }, at(31)),
+    envelope(alexID, { type: 'message', text: 'Free Saturday evening?' }, at(30)),
+    envelope(me, { type: 'message', text: "Yeah, I'm free. Movie?" }, at(29)),
+    envelope(alexID, { type: 'message', text: 'Heard Midnight Harbor is really good' }, at(27)),
+  ];
+}
+
+/** What Alex does next, or nothing. Every reply changes the room, so this always settles. */
+export function alexNext(room: Room, me: string): RoomEvent[] {
+  const card = activeCard(room);
+  if (card?.kind === 'ride' && !card.approval && card.dropoff && !card.productID) {
+    return [{ type: 'chooseRide', cardID: card.id, productID: 'uberx' }, { type: 'message', text: 'UberX works for me' }];
+  }
+  if (card?.kind === 'food' && !card.approval) {
+    const restaurant = findRestaurant(card.restaurantID);
+    if (!restaurant) {
+      const [first] = restaurants;
+      return [{ type: 'chooseRestaurant', cardID: card.id, restaurantID: first.id }, { type: 'message', text: `${first.name} sounds good` }];
+    }
+    // An entry stays after a dish is removed, so Alex orders once per restaurant.
+    if (!card.dishes[alexID]) {
+      const [dish] = restaurant.menu;
+      return [{ type: 'changeDish', cardID: card.id, dishID: dish.id, by: 1 }, { type: 'message', text: `${dish.name} for me please` }];
+    }
+  }
+  const movie = card?.kind === 'movie' && findMovie(card.movieID);
+  if (card?.kind === 'movie' && movie && !card.booking) {
+    const theirs = card.picks[alexID];
+    const mine = card.picks[me];
+    if (!theirs) {
+      const starline = theatersFor(movie)[0].shows;
+      const evening = starline.find((show) => show.time === '7:15 PM') ?? starline[0];
+      return [{ type: 'pickShow', cardID: card.id, showID: mine ?? evening.id }];
+    }
+    if (mine && mine !== theirs) {
+      return [{ type: 'pickShow', cardID: card.id, showID: mine }, { type: 'message', text: 'That time works for me too' }];
+    }
+    const quote = quoteFor(card);
+    const found = quote && findShow(quote.movieID, quote.showID);
+    if (quote && found && !card.approvals.includes(alexID)) {
+      return [
+        { type: 'approveChoice', cardID: card.id, quote },
+        { type: 'message', text: `${found.show.time}, seats ${quote.seats.join(' and ')}? I approved it` },
+      ];
+    }
+  }
+  const last = room.messages[room.messages.length - 1];
+  if (!last || last.sender !== me) return [];
+  switch (last.body.kind) {
+    case 'ticket': return [{ type: 'message', text: 'Got the tickets. See you there!' }];
+    case 'card':
+      if (card?.kind === 'ride' && card.approval) return [{ type: 'message', text: 'Great, see you at pickup!' }];
+      if (card?.kind === 'food' && card.approval) return [{ type: 'message', text: 'Yum, thanks for ordering!' }];
+      return [{ type: 'message', text: 'Nice, thanks for sharing' }];
+    case 'sharedAnswer': return [{ type: 'message', text: 'Nice, thanks for sharing' }];
+    case 'text':
+      if (/^@ai\b/i.test(last.body.text)) return [];
+      return [{ type: 'message', text: isMovieAsk(last.body.text) ? 'Yes! Can you find us a show?' : 'Sounds good to me' }];
+    case 'notice':
+      return card?.kind === 'ride' && card.tracking?.state === 'arrived' ? [{ type: 'message', text: 'Glad you made it!' }] : [];
+    default: return [];
+  }
+}

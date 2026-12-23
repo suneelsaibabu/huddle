@@ -1,0 +1,390 @@
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { app } from '../appModel.ts';
+import { AirlineChat, home, type AirlineBody, type Booking, type Flight } from '../core/airline.ts';
+import type { BusinessInfo, CommonBody, Message as ChatMessage } from '../core/business.ts';
+import type { AnyBusinessChat } from '../core/directory.ts';
+import { ShopChat, type Delivery, type Item, type Order, type ShopBody } from '../core/shops.ts';
+import { timeLabel } from '../core/catalog.ts';
+import { localeOf, t } from '../core/language.ts';
+import { Icon, type IconName } from '../ui/icons.tsx';
+import { Avatar, Button, Field, PlainButton, RoundButton, T, Title, Wallpaper, styles } from '../ui/kit.tsx';
+import { color } from '../ui/theme.ts';
+
+const call = (info: BusinessInfo) => app.set({ call: { name: info.name, isVideo: false } });
+const dollars = (amount: number) => `$${Math.abs(amount)}`;
+const dateLabel = (at: number) => new Date(at).toLocaleDateString(localeOf(app.language), { weekday: 'short', month: 'short', day: 'numeric' });
+
+/** The business in the chat list. */
+export function BusinessRow({ chat, about }: { chat: AnyBusinessChat; about?: string }) {
+  const { info } = chat;
+  const last = chat.messages[chat.messages.length - 1];
+  const preview = app.hidesPreviews ? t('Message hidden') : last.body.kind === 'text' ? last.body.text : t(info.kind);
+  return (
+    <Pressable role="button" onPress={() => app.set({ businessID: info.id })} style={({ pressed }) => [styles.row, { gap: 12, paddingVertical: 10, opacity: pressed ? 0.7 : 1 }]}>
+      <Avatar name={info.name} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <NameLine info={info} size={16} />
+        <T size={14} tone={color.muted} numberOfLines={1}>{about ?? preview}</T>
+      </View>
+    </Pressable>
+  );
+}
+
+function NameLine({ info, size }: { info: BusinessInfo; size: number }) {
+  return (
+    <View style={[styles.row, { gap: 6 }]}>
+      <T bold size={size} numberOfLines={1} style={{ flexShrink: 1 }}>{info.name}</T>
+      <View accessibilityLabel={t('Verified business')} style={[styles.center, { width: 16, height: 16, borderRadius: 8, backgroundColor: color.bright }]}><Icon name="check" size={11} color={color.ink} /></View>
+      <T size={11} tone={color.soft} style={{ borderWidth: 1, borderColor: color.lineStrong, borderRadius: 10, paddingHorizontal: 7 }}>{t('Sample')}</T>
+    </View>
+  );
+}
+
+/** What a business shows its customers. */
+export function BusinessPage({ chat }: { chat: AnyBusinessChat }) {
+  const { info } = chat;
+  const insets = useSafeAreaInsets();
+  return (
+    <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 14 }}>
+      <RoundButton icon="back" label="Back" onPress={() => app.set({ showsBusinessPage: false })} />
+      <View style={[styles.center, { gap: 10 }]}>
+        <Avatar name={info.name} size={84} />
+        <NameLine info={info} size={20} />
+        <T size={14} tone={color.muted} style={{ textAlign: 'center' }}>{t(info.kind)} · {t(info.about, info.aboutValues)}</T>
+      </View>
+      <View style={[styles.row, { gap: 10 }]}>
+        <Button label="Chat" icon="chats" onPress={() => app.set({ showsBusinessPage: false })} style={{ flex: 1 }} />
+        <Button label="Call" icon="phone" finish="graphite" onPress={() => call(info)} style={{ flex: 1 }} />
+      </View>
+      <Section title="What AI can help with">
+        {info.canHelp.map((item) => <Line key={item} icon="sparkle" text={t(item)} />)}
+        <T size={13} tone={color.muted}>{t('AI answers only from this business’s own information, and always asks before booking or paying.')}</T>
+        <Line icon="lock" text={t('You confirm it’s you before AI shows your bookings, orders or refunds.')} />
+      </Section>
+      <Section title="Customer care">
+        <Line icon="status" text={t('AI: any time')} />
+        <Line icon="person" text={info.hours[1] === 24 ? t('People: any time') : t('People: every day, {from} to {to}', { from: hour(info.hours[0]), to: hour(info.hours[1]) })} />
+        <Button small label="Chat with a person" finish="graphite" onPress={() => { chat.talkToPerson(app.language); app.set({ showsBusinessPage: false }); }} />
+      </Section>
+      <T size={12} tone={color.faint}>{t('This business is made up. Its prices, bookings, orders and staff are samples, and nothing is really booked or charged.')}</T>
+    </ScrollView>
+  );
+}
+
+const hour = (value: number) => new Date(2026, 0, 1, value).toLocaleTimeString(localeOf(app.language), { hour: 'numeric', minute: '2-digit' });
+
+const Section = ({ title, children }: { title: string; children: ReactNode }) => (
+  <View style={[styles.box, { gap: 10, padding: 14 }]}><T bold size={15}>{t(title)}</T>{children}</View>
+);
+const Line = ({ icon, text }: { icon: IconName; text: string }) => (
+  <View style={styles.row}><Icon name={icon} size={16} color={color.soft} /><T size={14} tone={color.soft} style={{ flex: 1 }}>{text}</T></View>
+);
+
+export function BusinessChat({ chat }: { chat: AnyBusinessChat }) {
+  const { info } = chat;
+  const insets = useSafeAreaInsets();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [text, setText] = useState('');
+  const send = (question: string) => { if (question.trim()) { setText(''); app.askBusiness(question.trim()); } };
+  useEffect(() => { scroll.current?.scrollToEnd({ animated: true }); }, [chat.messages.length]);
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
+      <Wallpaper />
+      <View style={{ paddingHorizontal: 6, paddingVertical: 4, backgroundColor: color.black, borderBottomWidth: 1, borderColor: '#1F2024', flexDirection: 'row', alignItems: 'center' }}>
+        <PlainButton icon="back" label="Back to chats" onPress={() => app.set({ businessID: undefined })} />
+        <Pressable role="button" accessibilityLabel={`${info.name}. ${t('Business info')}`} onPress={() => app.set({ showsBusinessPage: true })} style={[styles.row, { flex: 1, minWidth: 0, minHeight: 48 }]}>
+          <Avatar name={info.name} size={36} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <NameLine info={info} size={15} />
+            <T size={12} tone={color.muted} numberOfLines={1}>{chat.isWithPerson ? `${info.person} · ${t('Customer care')}` : t('AI answers first')}</T>
+          </View>
+        </Pressable>
+        <PlainButton icon="phone" label="Call customer care" onPress={() => call(info)} />
+      </View>
+
+      <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1, justifyContent: 'flex-end' }} keyboardShouldPersistTaps="handled"
+        onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
+        {chat.messages.map((message) => <Message key={message.id} message={message} chat={chat} />)}
+      </ScrollView>
+
+      <View style={{ paddingTop: 10, paddingBottom: insets.bottom + 12, gap: 10, backgroundColor: color.black, borderTopWidth: 1, borderColor: '#1F2024' }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, paddingHorizontal: 12 }}>
+          {chat.isWithPerson
+            ? <Chip text={t('Back to AI')} onPress={() => chat.backToAI(app.language)} />
+            : info.quickAsks.map((ask) => <Chip key={ask} text={t(ask)} onPress={() => send(t(ask))} />)}
+        </ScrollView>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12 }}>
+          <TextInput accessibilityLabel={t('Message')} placeholder={chat.isWithPerson ? t('Message {who}', { who: info.person }) : t('Ask {who}', { who: info.name })} placeholderTextColor={color.faint}
+            value={text} onChangeText={setText} onSubmitEditing={() => send(text)} submitBehavior="submit" returnKeyType="send" keyboardAppearance="dark"
+            style={{ flex: 1, minWidth: 0, height: 44, borderRadius: 22, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.field, paddingHorizontal: 16, fontSize: 16, color: color.white }} />
+          <RoundButton icon="send" label="Send" finish="silver" disabled={!text.trim()} onPress={() => send(text)} />
+        </View>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+const Chip = ({ text, onPress }: { text: string; onPress: () => void }) => (
+  <Pressable role="button" onPress={onPress} style={[styles.chip, { minHeight: 40 }]}><T size={13}>{text}</T></Pressable>
+);
+
+type AnyBody = AirlineBody | ShopBody | CommonBody;
+
+function Message({ message, chat }: { message: ChatMessage<AnyBody>; chat: AnyBusinessChat }) {
+  const { from, body, at } = message;
+  const isMine = from === 'me';
+  const isCard = body.kind !== 'text';
+  return (
+    <View style={{
+      alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: isCard ? '94%' : '84%', width: isCard ? 340 : undefined, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1,
+      borderBottomRightRadius: isMine ? 4 : 16, borderBottomLeftRadius: isMine ? 16 : 4, borderColor: isMine ? color.lineStrong : color.line, backgroundColor: isMine ? '#32353B' : color.surface, gap: 4,
+    }}>
+      {!isMine && !isCard && (
+        <View style={[styles.row, { gap: 4 }]}>
+          <Icon name={from === 'ai' ? 'sparkle' : 'person'} size={11} color={color.muted} />
+          <T bold size={11} tone={color.muted}>{from === 'ai' ? 'AI' : chat.info.person}</T>
+        </View>
+      )}
+      <Body body={body} chat={chat} />
+      {!isCard && <T size={11} tone={isMine ? color.soft : color.faint} style={{ alignSelf: 'flex-end' }}>{timeLabel(at)}</T>}
+    </View>
+  );
+}
+
+function Body({ body, chat }: { body: AnyBody; chat: AnyBusinessChat }) {
+  if (body.kind === 'text') return <T>{body.text}</T>;
+  if (body.kind === 'contact') {
+    return (
+      <View style={{ gap: 8, paddingVertical: 4 }}>
+        <Button small label="Chat with a person" icon="person" onPress={() => chat.talkToPerson(app.language)} />
+        <Button small label="Call customer care" icon="phone" finish="graphite" onPress={() => call(chat.info)} />
+      </View>
+    );
+  }
+  if (body.kind === 'check') return <CheckCard chat={chat} id={body.checkID} />;
+  if (chat instanceof AirlineChat) {
+    switch (body.kind) {
+      case 'refund': return <RefundCard chat={chat} />;
+      case 'booking': return <BookingCard chat={chat} booking={body.booking} />;
+      case 'flights': return <FlightsCard chat={chat} flights={body.flights} changing={body.changing} />;
+      case 'quote': return <FlightQuoteCard chat={chat} id={body.quoteID} />;
+    }
+  } else {
+    switch (body.kind) {
+      case 'items': return <ItemsCard chat={chat} items={body.items} />;
+      case 'order': return <OrderCard chat={chat} order={body.order} />;
+      case 'delivery': return <DeliveryCard delivery={body.delivery} />;
+      case 'quote': return <ItemQuoteCard chat={chat} id={body.quoteID} />;
+    }
+  }
+  return null;
+}
+
+/** Confirms who the customer is before AI shows their records. */
+function CheckCard({ chat, id }: { chat: AnyBusinessChat; id: string }) {
+  const [answer, setAnswer] = useState('');
+  const [problem, setProblem] = useState<string>();
+  const { check } = chat;
+  if (check?.id !== id) return <T size={14} tone={color.soft}>{t(chat.passedChecks.includes(id) ? 'You confirmed it’s you.' : 'This check has ended.')}</T>;
+  const confirm = () => {
+    setProblem(chat.confirm(answer, app.language));
+    setAnswer('');
+  };
+  return (
+    <View style={{ gap: 10, paddingVertical: 4 }}>
+      <View style={styles.row}><Icon name="lock" size={16} color={color.soft} /><T bold size={15}>{t('Confirm it’s you')}</T></View>
+      <T size={13} tone={color.muted}>{t('Enter the code for your phone ending in {digits}, or your booking or order number.', { digits: chat.phone.slice(-2) })}</T>
+      <Field label="Code or booking number" value={answer} onChangeText={setAnswer} onSubmitEditing={confirm} autoCapitalize="characters" autoCorrect={false} autoComplete="one-time-code" maxLength={12} />
+      {problem && <T aria-live="polite" size={13} tone={color.dangerText}>{t(problem)}</T>}
+      <T size={12} tone={color.muted}>{t('Test version: no text was sent. Your code is {code}.', { code: check.code })}</T>
+      <View style={styles.row}>
+        <Button small label="Confirm" disabled={!answer.trim()} onPress={confirm} style={{ flex: 1 }} />
+        <Button small label="New code" finish="graphite" onPress={() => { chat.sendNewCode(); setProblem(undefined); }} />
+      </View>
+    </View>
+  );
+}
+
+type Step = { name: string; when: string; isDone: boolean };
+
+function Steps({ steps }: { steps: Step[] }) {
+  return steps.map(({ name, when, isDone }) => (
+    <View key={name} style={styles.row}>
+      <View accessibilityLabel={t(isDone ? 'Done' : 'Not yet done')} style={[styles.center, { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: isDone ? color.bright : color.lineStrong, backgroundColor: isDone ? color.bright : 'transparent' }]}>
+        {isDone && <Icon name="check" size={13} color={color.ink} />}
+      </View>
+      <T bold={isDone} size={14} tone={isDone ? color.white : color.soft} style={{ flex: 1 }}>{name}</T>
+      <T size={12} tone={color.muted}>{when}</T>
+    </View>
+  ));
+}
+
+function RefundCard({ chat }: { chat: AirlineChat }) {
+  const { amount, route, sentAt, expectedAt } = chat.refund;
+  return (
+    <View style={{ gap: 10, paddingVertical: 4 }}>
+      <View style={[styles.row, { justifyContent: 'space-between' }]}><Title size={18}>{t('Refund')}</Title><T bold size={18}>{dollars(amount)}</T></View>
+      <T size={13} tone={color.muted}>{route}</T>
+      <Steps steps={[
+        { name: t('Approved'), when: dateLabel(sentAt), isDone: true },
+        { name: t('Sent to your card'), when: dateLabel(sentAt), isDone: true },
+        { name: t('In your account'), when: t('By {date}', { date: dateLabel(expectedAt) }), isDone: false },
+      ]} />
+    </View>
+  );
+}
+
+function DeliveryCard({ delivery: { code, item, packedAt, shippedAt, expectedAt } }: { delivery: Delivery }) {
+  return (
+    <View style={{ gap: 10, paddingVertical: 4 }}>
+      <T bold size={13} tone={color.muted}>{t('Order {code}', { code })}</T>
+      <T bold size={15}>{t(item.name)}</T>
+      <Steps steps={[
+        { name: t('Packed'), when: dateLabel(packedAt), isDone: true },
+        { name: t('Shipped'), when: dateLabel(shippedAt), isDone: true },
+        { name: t('Delivered'), when: t('By {date}', { date: dateLabel(expectedAt) }), isDone: false },
+      ]} />
+    </View>
+  );
+}
+
+function FlightLines({ flight }: { flight: Flight }) {
+  return (
+    <View style={{ flex: 1, gap: 2 }}>
+      <T bold size={15}>{dateLabel(flight.departsAt)}, {timeLabel(flight.departsAt)}</T>
+      <T size={12} tone={color.muted}>{home} → {flight.to} · {flight.number} · {flight.duration}</T>
+    </View>
+  );
+}
+
+function BookingCard({ chat, booking }: { chat: AirlineChat; booking: Booking }) {
+  const isCurrent = chat.bookings.includes(booking);
+  return (
+    <View style={{ gap: 10, paddingVertical: 4 }}>
+      <T bold size={13} tone={color.muted}>{t('Booking {code}', { code: booking.code })}</T>
+      <View style={styles.row}><FlightLines flight={booking.flight} /><T bold size={15}>{dollars(booking.flight.price)}</T></View>
+      {isCurrent ? <Button small label="Change this flight" finish="graphite" onPress={() => chat.offerChange(booking, app.language)} />
+        : <T size={12} tone={color.muted}>{t('This booking has changed since.')}</T>}
+    </View>
+  );
+}
+
+function FlightsCard({ chat, flights, changing }: { chat: AirlineChat; flights: Flight[]; changing?: Booking }) {
+  const isOpen = !changing || chat.bookings.includes(changing);
+  return (
+    <View style={{ gap: 8, paddingVertical: 4 }}>
+      {flights.map((flight) => {
+        const difference = flight.price - (changing?.flight.price ?? 0);
+        const price = !changing ? dollars(flight.price) : difference > 0 ? `+${dollars(difference)}` : difference < 0 ? `−${dollars(difference)}` : t('Same price');
+        return (
+          <OptionRow key={flight.number + flight.departsAt} label={`${flight.number}, ${dateLabel(flight.departsAt)}, ${timeLabel(flight.departsAt)}, ${price}`} price={price} isOpen={isOpen} onPress={() => chat.pick(flight, changing)}>
+            <FlightLines flight={flight} />
+          </OptionRow>
+        );
+      })}
+      <T size={12} tone={color.muted}>{t('Prices for 1 traveler, taxes included.')}</T>
+    </View>
+  );
+}
+
+function OptionRow({ label, price, isOpen = true, onPress, children }: { label: string; price: string; isOpen?: boolean; onPress: () => void; children: ReactNode }) {
+  return (
+    <Pressable role="button" disabled={!isOpen} onPress={onPress} accessibilityLabel={label}
+      style={({ pressed }) => [styles.row, { minHeight: 56, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.field, opacity: pressed || !isOpen ? 0.6 : 1 }]}>
+      {children}
+      <T bold size={15}>{price}</T>
+    </Pressable>
+  );
+}
+
+function FlightQuoteCard({ chat, id }: { chat: AirlineChat; id: string }) {
+  const quote = chat.quotes.find((item) => item.id === id)!;
+  const { flight, changing, amount } = quote;
+  const question = !changing ? t('AI: Book this flight for {total}?', { total: dollars(amount) })
+    : amount > 0 ? t('AI: Change to this flight and pay {total} more?', { total: dollars(amount) })
+      : amount < 0 ? t('AI: Change to this flight and get {total} back?', { total: dollars(amount) }) : t('AI: Change to this flight at no extra cost?');
+  return (
+    <View style={{ gap: 10, paddingVertical: 4 }}>
+      {changing && (
+        <View style={{ opacity: 0.6, gap: 4 }}><T size={12} tone={color.muted}>{t('Now')}</T><FlightLines flight={changing.flight} /></View>
+      )}
+      <View style={{ gap: 4 }}>
+        {changing && <T size={12} tone={color.muted}>{t('New flight')}</T>}
+        <View style={styles.row}><FlightLines flight={flight} /><T bold size={15}>{dollars(flight.price)}</T></View>
+      </View>
+      <Approval question={question} label={changing ? 'Approve change' : 'Approve and book'} result={quote.result} canApprove={chat.canApprove(quote)}
+        approve={() => chat.approve(id, app.language)} decline={() => chat.decline(id, app.language)} />
+    </View>
+  );
+}
+
+function Approval({ question, label, result, canApprove, approve, decline }: { question: string; label: string; result?: 'approved' | 'declined'; canApprove: boolean; approve: () => void; decline: () => void }) {
+  return (
+    <>
+      <T bold size={14}>{question}</T>
+      {result ? <T size={13} tone={color.soft}>{t(result === 'approved' ? 'You approved this.' : 'You said not now.')}</T>
+        : canApprove ? (
+          <>
+            <T size={12} tone={color.muted}>{t('Test only: no money moves.')}</T>
+            <View style={styles.row}>
+              <Button small label={label} onPress={approve} style={{ flex: 1 }} />
+              <Button small label="Not yet" finish="graphite" onPress={decline} />
+            </View>
+          </>
+        ) : <T size={13} tone={color.soft}>{t('This offer has been replaced.')}</T>}
+    </>
+  );
+}
+
+// Hotels, restaurants and stores
+
+const priceOf = (item: Item) => (item.price ? dollars(item.price) : t('Free'));
+const detailOf = (item: Item, when: 'day' | 'time' | undefined) =>
+  [item.detail && t(item.detail, item.values), item.at && when && (when === 'day' ? dateLabel(item.at) : `${dateLabel(item.at)}, ${timeLabel(item.at)}`)].filter(Boolean).join(' · ');
+
+function ItemLines({ item, when }: { item: Item; when?: 'day' | 'time' }) {
+  return (
+    <View style={{ flex: 1, gap: 2 }}>
+      <T bold size={15}>{t(item.name, item.values)}</T>
+      <T size={12} tone={color.muted}>{detailOf(item, when)}</T>
+    </View>
+  );
+}
+
+function ItemsCard({ chat, items }: { chat: ShopChat; items: Item[] }) {
+  const { when, priceNote } = chat.shop;
+  return (
+    <View style={{ gap: 8, paddingVertical: 4 }}>
+      {items.map((item) => (
+        <OptionRow key={item.name + item.at} label={`${t(item.name, item.values)}, ${detailOf(item, when)}, ${priceOf(item)}`} price={priceOf(item)} onPress={() => chat.pick(item)}>
+          <ItemLines item={item} when={when} />
+        </OptionRow>
+      ))}
+      <T size={12} tone={color.muted}>{t(priceNote)}</T>
+    </View>
+  );
+}
+
+function OrderCard({ chat, order: { code, item } }: { chat: ShopChat; order: Order }) {
+  return (
+    <View style={{ gap: 10, paddingVertical: 4 }}>
+      <T bold size={13} tone={color.muted}>{t(chat.shop.when ? 'Booking {code}' : 'Order {code}', { code })}</T>
+      <View style={styles.row}><ItemLines item={item} when={chat.shop.when} /><T bold size={15}>{priceOf(item)}</T></View>
+    </View>
+  );
+}
+
+function ItemQuoteCard({ chat, id }: { chat: ShopChat; id: string }) {
+  const quote = chat.quotes.find((item) => item.id === id)!;
+  const { when, question, approve } = chat.shop;
+  return (
+    <View style={{ gap: 10, paddingVertical: 4 }}>
+      <View style={styles.row}><ItemLines item={quote.item} when={when} /><T bold size={15}>{priceOf(quote.item)}</T></View>
+      <Approval question={t(question, { total: dollars(quote.item.price) })} label={approve} result={quote.result} canApprove={chat.canApprove(quote)}
+        approve={() => chat.approve(id, app.language)} decline={() => chat.decline(id, app.language)} />
+    </View>
+  );
+}

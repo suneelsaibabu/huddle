@@ -1,0 +1,498 @@
+import { useSyncExternalStore } from 'react';
+import { huddleAssistant } from './core/assistant.ts';
+import { answersLeft, plans, usageToday, type AIUse, type Period } from './core/aiLimit.ts';
+import { businessChats, businessFor, type AnyBusinessChat, type BusinessAccount } from './core/directory.ts';
+import { groupRequestIn, groupSearchIn, tidyGroupName } from './core/groupName.ts';
+import { sampleGroups, type Group, type GroupTrip } from './core/groups.ts';
+import { claudeAssistant, translateApp } from './core/claude.ts';
+import { muteLengths, type ChatCommand, type MuteLength } from './core/chatCommands.ts';
+import { addLanguage, deviceLanguage, hasLanguage, isBuiltIn, nativeNameOf, showLanguage, t, translate, type Language } from './core/language.ts';
+import { languageRequestIn } from './core/languageRequest.ts';
+import { commandIn, isSameName, languageOf } from './core/understand.ts';
+import { demoHistory } from './core/demoFriend.ts';
+import { defaultTopics, type Topic } from './core/news.ts';
+import { makeID } from './core/room.ts';
+import { ChatSession } from './core/session.ts';
+import { liveTransport, localTransport } from './core/transport.ts';
+import { stopTrackingIn } from './rideTracker.ts';
+import { claudeKeyStore, load, save } from './storage.ts';
+
+export type Tab = 'chats' | 'status' | 'calls' | 'together' | 'you';
+export type Profile = { id: string; name: string; phone: string };
+export type LiveRoom = { server: string; code: string };
+export type Post = { id: string; text: string; at: number; source?: string };
+/** Kept on this phone. The friend isn't told. `mutedUntil: null` means always. */
+type ChatChoices = { mutedUntil?: number | null; isArchived?: boolean };
+type Provider = 'huddle' | 'claude';
+type AIChoices = { provider: Provider; readsChats: boolean; privateIdeas: boolean };
+
+const isGroupAsk = (text: string) => /\b(groups?|grupos?|grupp[oi]|community|communities|comunidad|comunità)\b/i.test(text) || /గ్రూప్|ग्रुप|समूह/.test(text);
+
+class AppModel {
+  isLoaded = false;
+  profile?: Profile;
+  liveRoom?: LiveRoom;
+  sessions: ChatSession[] = [];
+  tab: Tab = 'chats';
+  openChatID?: string;
+  isConnectingAI = false;
+  showsSettings = false;
+  showsPlans = false;
+  private savedUse?: AIUse;
+  /** Keeps message text off the chat list. */
+  hidesPreviews = false;
+  /** A call with a friend, or with a business, which has only a name. */
+  call?: { session?: ChatSession; name: string; isVideo: boolean };
+  /** The business that's open, and whether its page is over the chat. */
+  businessID?: string;
+  showsBusinessPage = false;
+  findsBusinesses = false;
+  businesses: AnyBusinessChat[] = [];
+  showsGroups = false;
+  /** Where Community groups opens: a new group with this name, a search, or one group. */
+  groupStart?: { create?: string; search?: string; openID?: string };
+  private myGroups: Group[] = [];
+  /** Trips this person posted, by group. */
+  myTrips: Record<string, GroupTrip[]> = {};
+  /** Connect requests, by the traveler's trip. */
+  tripLinks: Record<string, 'sent' | 'chat' | 'blocked'> = {};
+  /** The person's own business on Huddle. */
+  businessAccount?: BusinessAccount;
+  showsBusinessAccount = false;
+  connectsBusinessData = false;
+  chatChoices: Record<string, ChatChoices> = {};
+  showsArchived = false;
+  language: Language = 'en';
+  /** Shown after the language changes, with a way back. */
+  languageNote?: { text: string; previous?: Language };
+  /** What's open over the page, from the bar on top. */
+  sheet?: 'language' | 'ai';
+  /** A question that couldn't be asked yet, such as when the day's AI ran out. */
+  unsentAsk = '';
+  /** The language Claude is translating the app into now. */
+  translating?: Language;
+  /** What AI just did with a chat. */
+  note?: string;
+  posts: Post[] = [];
+  /** Bookings whose post idea was already answered. */
+  handledIdeas: string[] = [];
+  topics: Topic[] = defaultTopics;
+  claudeKey?: string;
+  ai: AIChoices = { provider: 'huddle', readsChats: true, privateIdeas: true };
+
+  private version = 0;
+  private listeners = new Set<() => void>();
+  subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
+  getVersion = () => this.version;
+  private changed = () => { this.version++; this.listeners.forEach((listener) => listener()); };
+
+  /** Changes what's on screen: `app.set({ tab: 'you' })`. */
+  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'isConnectingAI' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'showsBusinessAccount' | 'connectsBusinessData' | 'call' | 'showsArchived' | 'note'>>) {
+    Object.assign(this, values);
+    this.changed();
+  }
+
+  async start() {
+    const [profile, liveRoom, ai, posts, topics, chatChoices, language, hidesPreviews, aiUse, businessAccount, myGroups, key] = await Promise.all([
+      load<Profile>('profile'), load<LiveRoom>('liveRoom'), load<AIChoices>('ai'),
+      load<Post[]>('posts'), load<Topic[]>('topics'), load<Record<string, ChatChoices>>('chatChoices'), load<Language>('language'), load<boolean>('hidesPreviews'), load<AIUse>('aiUse'), load<BusinessAccount>('businessAccount'), load<Group[]>('myGroups'), claudeKeyStore.read(),
+    ]);
+    this.claudeKey = key ?? undefined;
+    this.ai = { ...this.ai, ...ai };
+    this.posts = posts ?? [];
+    this.topics = topics ?? defaultTopics;
+    this.chatChoices = chatChoices ?? {};
+    const added = language && !isBuiltIn(language) ? await load<Record<string, string>>(`words.${language}`) : undefined;
+    if (language && added) addLanguage(language, added);
+    this.language = language && hasLanguage(language) ? language : deviceLanguage();
+    showLanguage(this.language);
+    this.hidesPreviews = hidesPreviews ?? false;
+    this.savedUse = aiUse;
+    this.businessAccount = businessAccount;
+    this.myGroups = myGroups ?? [];
+    if (!this.claudeKey) this.ai.provider = 'huddle';
+    this.liveRoom = liveRoom;
+    if (profile) this.begin(profile);
+    this.isLoaded = true;
+    this.changed();
+  }
+
+  signIn(name: string, phone: string) {
+    const profile = { id: makeID(), name, phone };
+    save('profile', profile);
+    this.begin(profile);
+    this.changed();
+  }
+
+  async signOut() {
+    await this.removeClaude();
+    this.sessions.forEach((session) => { stopTrackingIn(session); session.stop(); });
+    this.sessions = [];
+    this.profile = this.liveRoom = this.openChatID = this.note = this.languageNote = this.businessID = this.businessAccount = undefined;
+    this.unsentAsk = '';
+    this.businesses.forEach((chat) => chat.stop());
+    this.myGroups = [];
+    this.myTrips = {};
+    this.tripLinks = {};
+    this.groupStart = undefined;
+    this.showsGroups = this.showsBusinessPage = this.findsBusinesses = this.showsBusinessAccount = this.connectsBusinessData = false;
+    this.chatChoices = {};
+    this.showsArchived = this.showsSettings = this.hidesPreviews = false;
+    this.posts = [];
+    this.handledIdeas = [];
+    this.topics = defaultTopics;
+    this.tab = 'chats';
+    this.ai = { provider: 'huddle', readsChats: true, privateIdeas: true };
+    ['profile', 'liveRoom', 'ai', 'posts', 'topics', 'chatChoices', 'hidesPreviews', 'businessAccount', 'myGroups'].forEach((key) => save(key, undefined));
+    this.changed();
+  }
+
+  get openSession() { return this.sessions.find((session) => session.id === this.openChatID); }
+
+  openChat(session: ChatSession, together = false) {
+    if (together) session.setTogether(true);
+    this.set({ tab: 'chats', openChatID: session.id, call: undefined, note: undefined });
+  }
+
+  /** Returns what's wrong with the address or code, or nothing when the room was joined. */
+  joinRoom(server: string, code: string): string | undefined {
+    const room = { server: server.trim(), code: code.trim().toLowerCase() };
+    if (!/^https?:\/\/[^\s/]+\/?$/.test(room.server)) return 'Enter a server address such as http://192.168.1.20:8787.';
+    if (!/^[a-z0-9-]{4,40}$/.test(room.code)) return 'Use 4 or more letters, numbers or dashes for the room code.';
+    this.leaveRoom();
+    this.liveRoom = room;
+    save('liveRoom', room);
+    this.addLiveSession();
+    const session = this.sessions.find((item) => !item.isDemo);
+    if (session) this.openChat(session);
+    return undefined;
+  }
+
+  leaveRoom() {
+    this.sessions.filter((session) => !session.isDemo).forEach((session) => { stopTrackingIn(session); session.stop(); });
+    this.keepChoices('live', undefined);
+    this.sessions = this.sessions.filter((session) => session.isDemo);
+    this.liveRoom = undefined;
+    save('liveRoom', undefined);
+    this.changed();
+  }
+
+  // Mute and archive
+
+  isArchived(id: string) { return !!this.chatChoices[id]?.isArchived; }
+  isMuted(id: string) {
+    const until = this.chatChoices[id]?.mutedUntil;
+    return until === null || (until !== undefined && until > Date.now());
+  }
+
+  /** Mutes the chat, or unmutes it when no length is given. */
+  mute(id: string, length?: MuteLength) {
+    const mutedUntil = length && (length === 'always' ? null : Date.now() + muteLengths[length]);
+    this.keepChoices(id, { ...this.chatChoices[id], mutedUntil });
+  }
+
+  archive(id: string, isArchived = true) { this.keepChoices(id, { ...this.chatChoices[id], isArchived }); }
+
+  private keepChoices(id: string, choices?: ChatChoices) {
+    this.chatChoices = { ...this.chatChoices };
+    if (choices) this.chatChoices[id] = choices;
+    else delete this.chatChoices[id];
+    save('chatChoices', this.chatChoices);
+    this.changed();
+  }
+
+  setHidesPreviews(hidesPreviews: boolean) {
+    this.hidesPreviews = hidesPreviews;
+    save('hidesPreviews', hidesPreviews);
+    this.changed();
+  }
+
+  /** Changes the app's language and offers a way back. */
+  setLanguage(language: Language) {
+    const previous = this.language;
+    this.sheet = undefined;
+    this.applyLanguage(language);
+    if (language !== previous) this.showLanguageNote({ text: t('The app is now in {language}.', { language: nativeNameOf(language) }), previous });
+  }
+
+  private showLanguageNote(languageNote: { text: string; previous?: Language }) {
+    this.set({ languageNote });
+    setTimeout(() => { if (this.languageNote === languageNote) this.set({ languageNote: undefined }); }, 10_000);
+  }
+
+  undoLanguage() {
+    if (this.languageNote?.previous) this.applyLanguage(this.languageNote.previous);
+    this.set({ languageNote: undefined });
+  }
+
+  /** Does what a request such as "switch to Telugu" asks. Returns false if the text isn't one. */
+  private runLanguageRequest(text: string): boolean {
+    const request = languageRequestIn(text);
+    if (!request) return false;
+    const { language } = request;
+    if (!language) this.set({ sheet: 'language' });
+    else if (isBuiltIn(language)) this.setLanguage(language);
+    else {
+      this.set({ sheet: undefined });
+      void this.useMoreLanguage(language).then((problem) => { if (problem) this.showLanguageNote({ text: t(problem) }); });
+    }
+    return true;
+  }
+
+  /** A question from the bar on top of any page. Returns what to tell the person if it can't be asked here. */
+  askAnywhere(text: string): string | undefined {
+    if (this.runLanguageRequest(text)) return undefined;
+    if (!this.profile) return 'I can change the language now. Sign in to ask me more.';
+    if (this.call) return "You're on a call. I can change the language now. Ask me the rest after the call.";
+    const chats: Partial<AppModel> = { sheet: undefined, tab: 'chats', isConnectingAI: false, showsSettings: false, showsPlans: false, businessID: undefined, showsBusinessPage: false, findsBusinesses: false, showsBusinessAccount: false, connectsBusinessData: false, showsGroups: false };
+    const newGroup = groupRequestIn(text);
+    if (newGroup !== undefined || isGroupAsk(text)) {
+      this.set({ ...chats, showsGroups: true, groupStart: newGroup === undefined ? { search: groupSearchIn(text) } : { create: newGroup } });
+      return undefined;
+    }
+    const business = businessFor(text);
+    if (business) { this.set({ ...chats, businessID: business }); this.askBusiness(text); return undefined; }
+    if (this.runChatCommand(text, this.openChatID)) { this.set(chats); return undefined; }
+    const session = this.openSession ?? this.sessions.find((item) => !this.isArchived(item.id)) ?? this.sessions[0];
+    if (!this.sessionSettings.canAsk()) {
+      this.unsentAsk = text;
+      this.set({ sheet: undefined });
+      return undefined;
+    }
+    session.askFromElsewhere(text);
+    this.set({ ...chats, openChatID: session.id, note: undefined });
+    return undefined;
+  }
+
+  get groups() { return [...sampleGroups, ...this.myGroups]; }
+
+  /** Makes a group under the name AI gave it, so every group looks alike and is easy to find. */
+  createGroup(group: Pick<Group, 'name' | 'kind' | 'isPublic'>): Group {
+    const made: Group = { ...group, id: `mine-${makeID()}`, name: tidyGroupName(group.name, false), members: 1, isMine: true };
+    this.myGroups = [...this.myGroups, made];
+    save('myGroups', this.myGroups);
+    this.changed();
+    return made;
+  }
+
+  postTrip(groupID: string, trip: Omit<GroupTrip, 'id' | 'name' | 'isVerified' | 'isMine'>) {
+    const mine: GroupTrip = { ...trip, id: makeID(), name: this.profile?.name ?? '', isVerified: true, isMine: true };
+    this.myTrips = { ...this.myTrips, [groupID]: [mine, ...(this.myTrips[groupID] ?? [])] };
+    this.changed();
+  }
+
+  linkTrip(id: string, link?: 'sent' | 'chat' | 'blocked') {
+    this.tripLinks = { ...this.tripLinks };
+    if (link) this.tripLinks[id] = link;
+    else delete this.tripLinks[id];
+    this.changed();
+  }
+
+  get openBusiness() { return this.businesses.find((chat) => chat.info.id === this.businessID); }
+
+  /** A message to the open business. Its AI's answers never use the customer's daily AI: the business's plan pays for them. */
+  askBusiness(text: string) {
+    const chat = this.openBusiness;
+    if (!chat || (!chat.isWithPerson && this.runLanguageRequest(text))) return;
+    chat.ask(text, languageOf(text, this.language));
+  }
+
+  /** Keeps the business account: a test purchase, its data choices, or its end. */
+  setBusinessAccount(account?: BusinessAccount) {
+    this.businessAccount = account;
+    save('businessAccount', account);
+    this.changed();
+  }
+
+  private applyLanguage(language: Language) {
+    this.language = language;
+    showLanguage(language);
+    save('language', language);
+    this.changed();
+  }
+
+  /** Switches to a language outside the built-in ones, translating the app the first time. Returns what went wrong, if anything. */
+  async useMoreLanguage(language: Language): Promise<string | undefined> {
+    if (this.translating) return undefined;
+    if (!hasLanguage(language)) {
+      const saved = await load<Record<string, string>>(`words.${language}`);
+      if (saved) addLanguage(language, saved);
+      else if (!this.claudeKey) return 'To use more languages, connect Claude in the phone app. Huddle then translates its screens and AI answers in your language.';
+      else {
+        this.translating = language;
+        this.changed();
+        try {
+          const translations = await translateApp(this.claudeKey, language);
+          addLanguage(language, translations);
+          save(`words.${language}`, translations);
+        } catch (error) {
+          return error instanceof Error ? error.message : 'Something went wrong. Try again.';
+        } finally {
+          this.translating = undefined;
+          this.changed();
+        }
+      }
+    }
+    this.setLanguage(language);
+    return undefined;
+  }
+
+  /** Changes the language, or does what a request such as "unarchive Maya" asks, in any of the app's languages. Returns false if the text isn't one. */
+  runChatCommand(text: string, currentID?: string): boolean {
+    if (this.runLanguageRequest(text)) return true;
+    const newGroup = currentID ? groupRequestIn(text) : undefined;
+    if (newGroup !== undefined) {
+      this.set({ showsGroups: true, groupStart: { create: newGroup } });
+      return true;
+    }
+    const business = currentID && businessFor(text);
+    if (business) {
+      this.set({ businessID: business });
+      this.askBusiness(text);
+      return true;
+    }
+    const command = commandIn(text, this.language);
+    if (command) this.doChatCommand(command, currentID, languageOf(text, this.language));
+    return !!command;
+  }
+
+  doChatCommand(command: ChatCommand, currentID: string | undefined, language: Language) {
+    const say = (note: string, screen: { openChatID?: undefined; showsArchived?: boolean } = {}, who = '') =>
+      this.set({ note: translate(language, note, { who }), ...screen });
+    if (command.action === 'help') {
+      return say('Hold a chat, or tap the dots beside it, to mute or archive it. Archived chats are in the Archived row at the top of Chats. You can also just ask me.');
+    }
+
+    const { action, name } = command;
+    const chat = name ? this.sessions.find((session) => session.friend && isSameName(session.friendName, name))
+      : action === 'find' ? undefined : this.sessions.find((session) => session.id === currentID);
+    const archive = { openChatID: undefined, showsArchived: true };
+    if (!chat) {
+      if (name) return say('I couldn\'t find a chat with “{who}”.', {}, name);
+      if (action === 'find' || action === 'unarchive') {
+        return this.sessions.some((session) => this.isArchived(session.id)) ? say('Here are your archived chats.', archive) : say('You have no archived chats.');
+      }
+      return say('Which chat? Add the name, like “mute Alex”.');
+    }
+    const who = chat.friendName;
+    const list = currentID === chat.id ? {} : { openChatID: undefined, showsArchived: false };
+    switch (action) {
+      case 'mute':
+        this.mute(chat.id, command.length);
+        return say(command.length === 'always' ? 'Muted {who} until you unmute it.' : `Muted {who} for ${command.length}.`, {}, who);
+      case 'unmute':
+        this.mute(chat.id);
+        return say('{who} is unmuted.', {}, who);
+      case 'archive':
+        this.archive(chat.id);
+        return say('{who} is now in Archived. To get it back, ask me to “unarchive {who}”.', { openChatID: undefined, showsArchived: false }, who);
+      case 'unarchive':
+        this.archive(chat.id, false);
+        return say('{who} is back in Chats.', list, who);
+      case 'find':
+        return this.isArchived(chat.id) ? say('{who} is here, in Archived. Say “unarchive {who}” to move it back.', archive, who) : say('{who} is in your Chats list.', list, who);
+    }
+  }
+
+  // Status
+
+  post(text: string, source?: string) { this.keepPosts([{ id: makeID(), text, source, at: Date.now() }, ...this.posts]); }
+  deletePost(id: string) { this.keepPosts(this.posts.filter((item) => item.id !== id)); }
+  private keepPosts(posts: Post[]) {
+    this.posts = posts;
+    save('posts', posts);
+    this.changed();
+  }
+
+  handleIdea(reference: string) {
+    this.handledIdeas = [...this.handledIdeas, reference];
+    this.changed();
+  }
+
+  setTopics(topics: Topic[]) {
+    this.topics = topics;
+    save('topics', topics);
+    this.changed();
+  }
+
+  // AI
+
+  get usesOwnAI() { return this.ai.provider === 'claude' && !!this.claudeKey; }
+
+  // The day's use stays after signing out, so signing in again doesn't reset the limit.
+  get aiUse(): AIUse { return usageToday(this.savedUse, new Date()); }
+  private keepUse(values: Partial<AIUse>) {
+    this.savedUse = { ...this.aiUse, ...values };
+    save('aiUse', this.savedUse);
+    this.changed();
+  }
+
+  /** A test purchase. The finished app must use Apple's and Google's in-app purchases here and never charge without the person's yes. */
+  buy(purchase: Period | 'topUp') {
+    this.keepUse(purchase === 'topUp' ? { extra: this.aiUse.extra + plans.topUp } : { plus: purchase });
+  }
+  endPlus() { this.keepUse({ plus: undefined }); }
+
+  choose(values: Partial<AIChoices>) {
+    this.ai = { ...this.ai, ...values };
+    save('ai', this.ai);
+    this.changed();
+  }
+
+  async connectClaude(key: string) {
+    await claudeKeyStore.save(key);
+    this.claudeKey = key;
+    this.choose({ provider: 'claude' });
+  }
+
+  async removeClaude() {
+    await claudeKeyStore.remove();
+    this.claudeKey = undefined;
+    this.choose({ provider: 'huddle' });
+  }
+
+  private sessionSettings = (() => {
+    const app = this;
+    return {
+      assistant: () => (app.usesOwnAI ? claudeAssistant(app.claudeKey!) : huddleAssistant),
+      canAsk: () => {
+        const canAsk = app.usesOwnAI || answersLeft(app.aiUse) > 0;
+        if (!canAsk) app.set({ showsPlans: true });
+        return canAsk;
+      },
+      answered: () => { if (!app.usesOwnAI) app.keepUse({ used: app.aiUse.used + 1 }); },
+      runChatCommand: (text: string, chatID: string) => app.runChatCommand(text, chatID),
+      doChatCommand: (command: ChatCommand, chatID: string, language: Language) => app.doChatCommand(command, chatID, language),
+      get language() { return app.language; },
+      get readsChats() { return app.ai.readsChats; },
+      get privateIdeas() { return app.ai.privateIdeas; },
+    };
+  })();
+
+  private begin(profile: Profile) {
+    this.profile = profile;
+    this.businesses = businessChats({ language: this.language, changed: this.changed, phone: profile.phone });
+    this.sessions = [new ChatSession({
+      id: 'demo', me: profile.id, myName: profile.name, isDemo: true, settings: this.sessionSettings, changed: this.changed,
+      transport: localTransport(demoHistory(profile.id, profile.name)),
+    })];
+    this.addLiveSession();
+  }
+
+  private addLiveSession() {
+    if (!this.profile || !this.liveRoom) return;
+    const { id, name } = this.profile;
+    this.sessions = [new ChatSession({
+      id: 'live', me: id, myName: name, isDemo: false, settings: this.sessionSettings, changed: this.changed,
+      transport: liveTransport(this.liveRoom.server, this.liveRoom.code, id),
+    }), ...this.sessions];
+  }
+}
+
+export const app = new AppModel();
+
+/** Redraws the component whenever anything in the app changes. */
+export function useApp() {
+  useSyncExternalStore(app.subscribe, app.getVersion, app.getVersion);
+  return app;
+}

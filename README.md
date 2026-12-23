@@ -1,0 +1,59 @@
+# Huddle
+
+Chat with a friend, get private AI help, and plan together in the shared Together Tab.
+One codebase for iPhone and Android, built with Expo (React Native) and TypeScript.
+
+## Run it
+
+    npm install
+    npm run web          # in a browser
+    npm start            # then open it on a phone or simulator from the menu
+    npm test             # booking rules, AI privacy, chat server
+    npm run typecheck
+    npm run preview      # builds the shareable web preview into dist-preview/
+
+To get an installable app without Xcode or Android Studio, use Expo's cloud build: `npx eas-cli build`.
+It needs an Expo account, and iPhone builds also need an Apple Developer account.
+Change `com.example.huddle` in `app.json` to your own ID first.
+
+## Two real phones
+
+1. Run `HOST=0.0.0.0 npm run server` on a computer on the same Wi-Fi.
+2. On both phones open You, enter `http://<computer's address>:8787` and the same room code.
+
+The server is for testing: no accounts, no encryption, and messages are lost when it stops.
+Installed release builds block plain `http` addresses by default, so use an `https` address there.
+
+## How it fits together
+
+- `src/core/room.ts`: the shared chat and booking rules. Both phones replay the same events.
+  A booking needs the friend's approval, then the payer's approval of the exact total.
+- `src/core/session.ts`: one conversation. AI results stay here until the person taps Share.
+- `src/core/assistant.ts`, `claude.ts`: the built-in helper and Claude. Neither can send, book or pay.
+- `src/core/catalog.ts`: made-up movies, theaters and prices.
+- `src/core/rides.ts`: Uber trips. After the payer approves, their phone opens Uber's link; they confirm and pay there.
+  Before release, add an Uber client ID, map coordinates for addresses, and Uber's approved price API.
+- `src/core/food.ts`: Uber Eats orders, with made-up restaurants. After the payer approves, Uber Eats opens and they enter the dishes there.
+  Real menus and ordering need Uber's approved Consumer Delivery API.
+- `src/rideTracker.ts`: live ride sharing. Friends get distance and time left, never coordinates. It needs Huddle open.
+- `src/screens/Composer.tsx`, `src/voice.ts`: the ✦ button. Tap to type to private AI, hold to talk. Speech uses the phone's own recognizer,
+  which may send audio to Apple or Google. The web preview plays a sample instead.
+- `src/core/aiLimit.ts`: the free daily AI limit, Huddle Plus and top-ups, with sample prices. Purchases are tests: before launch, connect
+  Apple's and Google's in-app purchases and keep the count on a server, because a count on the phone can be reset by reinstalling.
+- `src/core/business.ts`: the chat every business page shares. `airline.ts` and `shops.ts` hold the made-up businesses, and `directory.ts` lists them with the paid business plans.
+  A real business needs a server that checks who owns it, connects its own data, checks who the customer is, and takes payment.
+- `src/core/groups.ts`: community groups with sample members. `groupName.ts` gives every group the same style of name, such as "Delhi → Chicago".
+  Groups made here stay on this phone. Sharing them with other people needs a server.
+- `src/core/language.ts`: the app's words in English, Telugu, Hindi, Spanish and Italian. Drafts: have native speakers check them.
+  Status, calls and the Connect AI screen are still in English.
+- `src/core/moreLanguages.ts`: more languages, translated by Claude with the person's own key the first time, then saved.
+  For a public release, translate these once yourself and ship them, so nobody needs a key.
+- `src/core/languageRequest.ts`: "switch to Telugu", in any of the built-in languages. The bar on top of every page is `src/screens/TopBar.tsx`.
+- `src/core/understand.ts`: short requests to AI in those languages, also in English letters. Claude, when connected, answers in any language.
+- `src/core/chatCommands.ts`: “mute this chat”, “unarchive Maya” and similar, handled on the phone.
+- `src/screens`, `src/ui`: what you see.
+
+## Not real yet
+
+Notifications (so muting only quiets the unread badge), sign-in codes (shown on screen, no text is sent), movie listings, Uber prices and pickup times, restaurants and menus, tickets and payment, audio and video in calls,
+friends' status updates, news and market cards on Status (`src/core/news.ts`), and ChatGPT. Chats aren't saved when the app closes.

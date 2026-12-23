@@ -1,0 +1,57 @@
+import { View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+
+const circle = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${r * 2} 0a${r} ${r} 0 1 0 ${-r * 2} 0`;
+
+// Drawn as single strokes on a 24-point grid, matching the design canvas.
+export const iconPaths = {
+  logo: 'M4 5h11a2 2 0 012 2v6a2 2 0 01-2 2H9l-4 3v-3H4a2 2 0 01-2-2V7a2 2 0 012-2zM19 9h1a2 2 0 012 2v5a2 2 0 01-2 2h-1v2l-3-2',
+  back: 'M15 18l-6-6 6-6',
+  next: 'M9 6l6 6-6 6',
+  close: 'M6 6l12 12M18 6L6 18',
+  check: 'M5 12l5 5 9-10',
+  plus: 'M12 5v14M5 12h14',
+  search: `${circle(11, 11, 7)}M20 20l-4-4`,
+  compose: 'M12 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-6M10 14l1-4 8-8 3 3-8 8z',
+  send: 'M4 12l16-8-6 16-3-7z',
+  share: 'M12 15V4M8 8l4-4 4 4M5 13v6h14v-6',
+  sparkle: 'M12 2l2.2 6.6L21 11l-6.8 2.4L12 20l-2.2-6.6L3 11l6.8-2.4z',
+  lock: 'M7 11h10a2 2 0 012 2v6a2 2 0 01-2 2H7a2 2 0 01-2-2v-6a2 2 0 012-2zM8 11V8a4 4 0 018 0v3',
+  chats: 'M4 5h16v11H9l-5 4z',
+  status: `${circle(12, 12, 9)}${circle(12, 12, 4)}`,
+  phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2',
+  hangUp: 'M3 14c5-5 13-5 18 0l-2 3-4-1v-3a10 10 0 00-6 0v3l-4 1z',
+  video: 'M4 6h10a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V8a2 2 0 012-2zM16 10l6-3v10l-6-3z',
+  together: 'M6 3h6a3 3 0 013 3v6a3 3 0 01-3 3H6a3 3 0 01-3-3V6a3 3 0 013-3zM12 9h6a3 3 0 013 3v6a3 3 0 01-3 3h-6a3 3 0 01-3-3v-6a3 3 0 013-3z',
+  person: `${circle(12, 8, 4)}M4 21a8 8 0 0116 0`,
+  film: 'M5 4h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2zM8 4v16M16 4v16M3 9h5M3 15h5M16 9h5M16 15h5',
+  muted: 'M6 9a6 6 0 0112 0v4l2 4H4l2-4zM10 20h4M4 3l16 18',
+  archive: 'M3 4h18v5H3zM5 9v11h14V9M10 13h4',
+  more: `${circle(5, 12, 0.6)}${circle(12, 12, 0.6)}${circle(19, 12, 0.6)}`,
+  minus: 'M5 12h14',
+  food: 'M7 3v18M4 3v5a3 3 0 006 0V3M17 21v-7M17 14c-3 0-3-11 0-11z',
+  car: `M3 16v-4l2-6h14l2 6v4zM3 12h18${circle(7, 17.5, 1.8)}${circle(17, 17.5, 1.8)}`,
+  store: 'M4 10v10h16V10M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0M10 20v-5h4v5',
+  mic: 'M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM5 11a7 7 0 0014 0M12 18v3',
+  micOff: 'M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM5 11a7 7 0 0014 0M12 18v3M4 3l16 18',
+  speaker: 'M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 010 6M19 6a8 8 0 010 12',
+  videoOff: 'M4 6h10a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V8a2 2 0 012-2zM16 10l6-3v10l-6-3zM3 3l18 18',
+  heart: 'M12 20C5 15 3 12 3 9a4.5 4.5 0 019-1 4.5 4.5 0 019 1c0 3-2 6-9 11z',
+  globe: `${circle(12, 12, 9)}M3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18`,
+  smile: `${circle(12, 12, 9)}M8 14a4.5 4.5 0 008 0M9 9v1M15 9v1`,
+  pin: `M12 21c-5-6-7-8.5-7-11.5a7 7 0 0114 0c0 3-2 5.5-7 11.5z${circle(12, 9.5, 2.5)}`,
+  ticket: 'M3 7h18v3a2 2 0 000 4v3H3v-3a2 2 0 000-4zM14 7v2M14 11v2M14 15v2',
+  music: `M9 17.5V5l11-2v12.5${circle(6.5, 17.5, 2.5)}${circle(17.5, 15.5, 2.5)}`,
+};
+export type IconName = keyof typeof iconPaths;
+
+export function Icon({ name, size = 22, color = '#FFFFFF' }: { name: IconName; size?: number; color?: string }) {
+  return (
+    // The View keeps the icon above a button's gradient on the web.
+    <View aria-hidden>
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+        <Path d={iconPaths[name]} stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      </Svg>
+    </View>
+  );
+}
