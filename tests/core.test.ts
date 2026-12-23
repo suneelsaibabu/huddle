@@ -4,7 +4,7 @@ import { huddleAssistant, spellingFix, type Assistant } from '../src/core/assist
 import { AIChat } from '../src/core/aiChat.ts';
 import { dayLabel, isMovieAsk, isTaken, money, nextSaturday, searchMovies } from '../src/core/catalog.ts';
 import { alexID, alexNext, demoFriends, demoHistory } from '../src/core/demoFriend.ts';
-import { activeCard, applyEvent, emptyRoom, envelope, orderFor, quoteFor, rideQuoteFor, stageOf, totalCents, type Room, type RoomEvent } from '../src/core/room.ts';
+import { activeCard, applyEvent, emptyRoom, envelope, orderFor, quoteFor, rideQuoteFor, stageOf, totalCents, type RideCard, type Room, type RoomEvent } from '../src/core/room.ts';
 import { chatCommandIn } from '../src/core/chatCommands.ts';
 import { cardFor, defaultTopics, tidyTopics, viewpoints } from '../src/core/news.ts';
 import { deliveryAt, isFoodAsk, restaurantIn } from '../src/core/food.ts';
@@ -879,6 +879,49 @@ test('an order can change until the restaurant starts, and then needs a new yes'
   assert.equal(food(at(paid, 'ana', change, 2000)).isChanging, true, 'and again after it was paid');
   const empty = sendAll(changing, [['ana', { ...add, dishID: 'margherita', by: -1 }], ['ana', { type: 'askAgain', cardID: 'food' }]]);
   assert.equal(food(empty).isChanging, true, 'an empty order cannot be sent');
+});
+
+test('"for me" is not part of an address', () => {
+  assert.deepEqual(tripFrom('get me an uber to the airport for me'), { pickup: '', dropoff: 'the airport' });
+  assert.deepEqual(tripFrom('book an uber for me from work to the airport'), { pickup: 'work', dropoff: 'the airport' });
+});
+
+test('a friend can be asked to pay for a ride, and books it for the person who asked', () => {
+  const trip = { pickup: '12 Oak St', dropoff: 'Airport' };
+  const [first, second] = ridesFor(trip);
+  const quote = (ride = first, extra = {}) => ({ ...trip, productID: ride.id, name: ride.name, low: ride.low, high: ride.high, ...extra });
+  const ride = (room: Room) => room.cards[room.cards.length - 1] as RideCard;
+  const ask = { type: 'requestRide', cardID: 'ride', quote: quote() } as const;
+  const start = send(agreed(), 'ana', ask);
+  const name = start.participants.find((person) => person.id === 'ana')!.name;
+  assert.deepEqual([ride(start).payer, ride(start).openedBy, ride(start).rider, start.messages[start.messages.length - 1].body.kind], ['ben', 'ana', name, 'payRequest']);
+  for (const wrong of [quote(first, { low: 1 }), quote(first, { pickup: '' }), quote(first, { dropoff: '' })]) {
+    assert.equal(send(agreed(), 'ana', { ...ask, quote: wrong }).cards.length, agreed().cards.length, 'a made-up price or a missing place is ignored');
+  }
+  const approve = { type: 'approveRide', cardID: 'ride', quote: rideQuoteFor(ride(start))! } as const;
+  assert.equal(ride(send(start, 'ana', approve)).approval, undefined, 'the person asking cannot say yes for the payer');
+  for (const event of [{ type: 'chooseRide', cardID: 'ride', productID: second.id }, { type: 'setTrip', cardID: 'ride', pickup: 'x', dropoff: 'y' }] satisfies RoomEvent[]) {
+    assert.deepEqual(ride(send(start, 'ben', event)), ride(start), 'the payer cannot change where it goes');
+  }
+  const changed = send(start, 'ana', { type: 'chooseRide', cardID: 'ride', productID: second.id });
+  assert.equal(ride(send(changed, 'ben', approve)).approval, undefined, 'a changed ride needs a new yes');
+  assert.equal(ride(send(start, 'ben', approve)).approval?.rider, name);
+  const own = send(start, 'ana', { type: 'offerToPay', cardID: 'ride' });
+  assert.deepEqual([ride(own).payer, ride(own).rider], ['ana', undefined], 'paying for your own ride needs no rider');
+  assert.equal(ride(send(own, 'ben', { type: 'offerToPay', cardID: 'ride' })).rider, name);
+  assert.equal(ride(send(agreed(), 'ana', { ...ask, quote: quote(first, { rider: 'Dad' }) })).rider, 'Dad');
+
+  const shared = sendAll(agreed(), [['ana', { type: 'openRide', cardID: 'ride', ...trip }], ['ana', { type: 'chooseRide', cardID: 'ride', productID: first.id }]]);
+  assert.equal(ride(send(shared, 'ben', ask)).isRequest, undefined, 'only the person who opened it can ask');
+  const asked = send(shared, 'ana', ask);
+  assert.deepEqual([asked.cards.length, ride(asked).payer], [shared.cards.length, 'ben'], 'a ride already open becomes the request');
+
+  let demo = send(demoHistory('me', 'Me').reduce(applyEvent, emptyRoom), 'me', ask);
+  for (const event of alexNext(demo, 'me')) demo = send(demo, alexID, event);
+  assert.equal(ride(demo).approval?.rider, 'Me');
+  assert.deepEqual(alexNext(demo, 'me'), []);
+  const editing = send(send(demoHistory('me', 'Me').reduce(applyEvent, emptyRoom), 'me', ask), 'me', { type: 'setTrip', cardID: 'ride', ...trip });
+  assert.ok(!alexNext(editing, 'me').some((event) => event.type === 'chooseRide'), 'Alex waits while it is being changed');
 });
 
 test('Alex pays when asked, once', () => {

@@ -7,14 +7,14 @@ import { dayLabel, money } from '../core/catalog.ts';
 import { findRestaurant } from '../core/food.ts';
 import { t, translate, type Values } from '../core/language.ts';
 import { isTripReady, pickupLabel, priceLabel, ridesFor, uberLink, type Trip } from '../core/rides.ts';
-import { orderFor, type FoodOrder } from '../core/room.ts';
+import { orderFor, rideQuoteFor, type FoodOrder, type RideQuote } from '../core/room.ts';
 import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Button, PlainButton, T, Title, Wallpaper, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { isSampleVoice } from '../voice';
 import { FoodCard } from './FoodCard.tsx';
-import { RideCard } from './RideCard.tsx';
+import { pickupFirst, RideCard } from './RideCard.tsx';
 import { SendTo } from './SendTo.tsx';
 import { AskBox } from './AskBox.tsx';
 import { useVoice } from './useVoice.ts';
@@ -75,11 +75,14 @@ function Turn({ turn }: { turn: AITurn }) {
   const order = app.aiChat.orderIn(turn);
   const food = order?.card.kind === 'food' ? order.card : undefined;
   const total = food && orderFor(food);
+  const ride = order?.card.kind === 'ride' && !order.card.approval ? rideQuoteFor(order.card) : undefined;
   const askToPay = (session: ChatSession) => {
-    if (!total) return;
+    if (!total && !ride) return;
     const who = session.friendName;
     // The chat opens right away, so the request can't be sent twice.
-    void session.requestPayment(total).then((isSent) => { if (isSent) app.aiChat.orderSent(id, say('I asked {who} to pay for your order. Follow it in your chat with {who}.', { who })); });
+    void (total ? session.requestPayment(total) : session.requestRide(ride!)).then((isSent) => {
+      if (isSent) app.aiChat.orderSent(id, say(total ? 'I asked {who} to pay for your order. Follow it in your chat with {who}.' : 'I asked {who} to pay for your ride. Follow it in your chat with {who}.', { who }));
+    });
     app.openChat(session, true);
   };
   // An answer uses the language of its question.
@@ -106,6 +109,7 @@ function Turn({ turn }: { turn: AITurn }) {
             {order.card.kind === 'ride' ? <RideCard session={order.person} card={order.card} />
               : <FoodCard session={order.person} card={order.card} isSolo orderMore={() => app.aiChat.orderMore(t('Order more'), food?.restaurantID)} />}
             {total && !order.card.approval && <SendTo label="Ask someone to pay" icon="send" isQuiet pick={askToPay} message={() => payMessage(total)} />}
+            {ride && (ride.pickup ? <SendTo label="Ask someone to pay" icon="send" isQuiet pick={askToPay} message={() => payRideMessage(ride)} /> : <T size={13} tone={color.muted}>{say(pickupFirst)}</T>)}
             {!order.card.approval && <PlainButton icon="share" label="Share it instead" text="Share it instead" tone={color.soft} onPress={() => app.aiChat.dropOrder(id)} style={{ marginVertical: -4 }} />}
           </>
         )}
@@ -125,6 +129,10 @@ function payMessage(order: FoodOrder): string {
   const dishes = order.lines.map((line) => `${line.count} × ${restaurant?.menu.find((dish) => dish.id === line.dishID)?.name}`).join(', ');
   return t('Could you pay for my order? {place}: {dishes}. Total {total}. This is a test order in Huddle, so please don’t send money.', { place: restaurant?.name ?? '', dishes, total: money(order.totalCents) });
 }
+
+/** Whoever opens the link books and pays in their own Uber. */
+const payRideMessage = (ride: RideQuote) =>
+  t('Could you book and pay for this {ride}? From {pickup} to {place}, for {who}. In Uber, set the rider to {who}: {link}', { ride: ride.name, pickup: ride.pickup, place: ride.dropoff, who: ride.rider || (app.profile?.name ?? ''), link: uberLink(ride) });
 
 /** Uber's own link, which works for anyone. */
 const rideMessage = (trip: Trip) => (isTripReady(trip) ? `${t('Uber to {place}', { place: trip.dropoff })}: ${uberLink(trip)}` : t('Shall we take an Uber together?'));

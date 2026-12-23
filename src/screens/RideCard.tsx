@@ -1,7 +1,7 @@
 import { t } from '../core/language.ts';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { rideQuoteFor, type RideCard as Card } from '../core/room.ts';
+import { canEditRide, rideQuoteFor, type RideCard as Card } from '../core/room.ts';
 import { isTripReady, pickupLabel, placeLength, priceLabel, ridesFor, uberLink } from '../core/rides.ts';
 import { end, startTracking } from '../rideTracker.ts';
 import { HandOff, type CardPerson } from './HandOff.tsx';
@@ -13,11 +13,16 @@ import { color } from '../ui/theme.ts';
 
 type Props = { session: CardPerson; card: Card };
 
+/** Someone else's phone doesn't know where this person is. */
+export const pickupFirst = 'Want someone else to pay? Tap Edit and add your pickup address first.';
+
 /** An Uber ride both friends can see and change. Only the payer can approve it. */
 export function RideCard({ session, card, chat }: Props & { /** Missing when no friend is in it. */ chat?: ChatSession }) {
   const [isEditing, setEditing] = useState(false);
   const shown = card.approval ?? rideQuoteFor(card);
-  const canEdit = !card.approval;
+  const canEdit = canEditRide(card, session.me);
+  /** This person was asked to pay for someone else's ride. */
+  const isAsked = card.isRequest && card.payer === session.me && card.openedBy !== session.me;
   return (
     <>
       <View style={[styles.box, { gap: 8 }]}>
@@ -58,15 +63,20 @@ export function RideCard({ session, card, chat }: Props & { /** Missing when no 
           })}
         </View>
       )}
+      {!canEdit && !card.approval && (shown ? <T size={12} tone={color.muted}>{t('Sample prices and times, not from Uber yet')}</T>
+        : <T size={13} tone={color.soft}>{t('{who} is changing the ride. You can pay when it’s ready.', { who: session.nameOf(card.openedBy) })}</T>)}
       {shown && (
         <HandOff session={session} card={card} appName="Uber" url={uberLink(shown)} isApproved={!!card.approval}
-          summary={`${shown.name} ${priceLabel(shown)}`} approveLabel="Approve ride"
-          question={t('AI: Open Uber for this ride? You confirm the real price there.')}
+          summary={`${shown.name} ${priceLabel(shown)}`} approveLabel={isAsked ? 'Pay for this ride' : 'Approve ride'}
+          question={isAsked ? t('AI: {who} asked you to pay. Book this ride in your own Uber? You see the real price and pay there.', { who: session.nameOf(card.openedBy) }) : t('AI: Open Uber for this ride? You confirm the real price there.')}
           nextStep={[t('Not booked yet. Check the addresses, choose {ride}, then confirm and pay in Uber.', { ride: shown.name }),
             card.rider && t('In Uber, set the rider to {who} and add their phone number, so the driver can reach them.', { who: card.rider })].filter(Boolean).join(' ')}
           approve={() => void session.perform({ type: 'approveRide', cardID: card.id, quote: shown })} />
       )}
-      {card.approval && chat && !card.rider && <ShareRide session={chat} card={card} />}
+      {shown && chat && canEdit && !card.isRequest && card.payer === session.me && card.openedBy === session.me && (card.pickup
+        ? <Button small icon="send" finish="graphite" label={t('Ask {who} to pay', { who: chat.friendName })} onPress={() => void chat.requestRide(shown, card.id)} />
+        : <T size={13} tone={color.muted}>{t(pickupFirst)}</T>)}
+      {card.approval && chat && (card.isForAsker ? card.openedBy === session.me || !!card.tracking : !card.rider) && <ShareRide session={chat} card={card} canStart={!card.isForAsker || card.openedBy === session.me} />}
     </>
   );
 }
@@ -84,7 +94,7 @@ function TripEditor({ session, card, close }: Props & { close: () => void }) {
   const [pickup, setPickup] = useState(card.pickup);
   const [dropoff, setDropoff] = useState(card.dropoff);
   const [rider, setRider] = useState(card.rider ?? '');
-  const isReady = isTripReady({ pickup: pickup.trim(), dropoff: dropoff.trim(), rider: rider.trim() });
+  const isReady = isTripReady({ pickup: pickup.trim(), dropoff: dropoff.trim(), rider: rider.trim() }) && (!card.isRequest || !!pickup.trim());
   const save = () => {
     if (!isReady) return;
     void session.perform({ type: 'setTrip', cardID: card.id, pickup, dropoff, rider, region: card.region });
@@ -93,8 +103,8 @@ function TripEditor({ session, card, close }: Props & { close: () => void }) {
   return (
     <>
       {rider.trim() !== '' && !isReady && <T size={13} tone={color.soft}>{t('Where should the driver pick up {who}, and where are they going?', { who: rider.trim() })}</T>}
-      <Field label="Who is riding?" placeholder="Who is riding? (blank: the payer)" value={rider} onChangeText={setRider} maxLength={40} />
-      <Field label="Pickup address" placeholder={rider.trim() ? 'Pickup address' : "Pickup (blank: payer's location)"} value={pickup} onChangeText={setPickup} maxLength={placeLength} />
+      <Field label="Who is riding?" placeholder={card.isRequest ? 'Who is riding?' : 'Who is riding? (blank: the payer)'} value={rider} onChangeText={setRider} maxLength={40} />
+      <Field label="Pickup address" placeholder={rider.trim() || card.isRequest ? 'Pickup address' : "Pickup (blank: payer's location)"} value={pickup} onChangeText={setPickup} maxLength={placeLength} />
       <Field label="Drop-off address" placeholder="Where to?" value={dropoff} onChangeText={setDropoff} maxLength={placeLength} onSubmitEditing={save} />
       <Button small label="Show rides" disabled={!isReady} onPress={save} />
     </>
@@ -102,7 +112,7 @@ function TripEditor({ session, card, close }: Props & { close: () => void }) {
 }
 
 /** Live tracking. It starts only when the person in the car taps Share. */
-function ShareRide({ session, card }: { session: ChatSession; card: Card }) {
+function ShareRide({ session, card, canStart }: { session: ChatSession; card: Card; canStart: boolean }) {
   const [isStarting, setStarting] = useState(false);
   const [problem, setProblem] = useState<string>();
   const { tracking } = card;
@@ -120,7 +130,7 @@ function ShareRide({ session, card }: { session: ChatSession; card: Card }) {
           <Button small label="Stop sharing" finish="graphite" onPress={() => end(session, card.id, false)} />
         </>
       )}
-      {(!tracking || tracking.state === 'stopped') && (
+      {canStart && (!tracking || tracking.state === 'stopped') && (
         <>
           <T size={13} tone={color.soft}>{t('In the car? {who} can follow your ride until you arrive. They see the distance and time left, not your exact location.', { who: session.friendName })}</T>
           <Button small label={isStarting ? 'Starting…' : 'Share my ride live'} finish="graphite" disabled={isStarting} onPress={() => void start()} />

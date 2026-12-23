@@ -2,7 +2,7 @@
 import { findMovie, findShow, isMovieAsk, theatersFor } from './catalog.ts';
 import { findRestaurant, restaurants } from './food.ts';
 import { isTripReady, ridesFor } from './rides.ts';
-import { activeCard, envelope, orderFor, quoteFor, type Envelope, type Room, type RoomEvent } from './room.ts';
+import { activeCard, envelope, orderFor, quoteFor, rideQuoteFor, type Envelope, type Room, type RoomEvent } from './room.ts';
 
 export const alexID = 'demo-alex';
 
@@ -34,9 +34,13 @@ export function demoHistory(me: string, myName: string, now = Date.now(), friend
 /** What Alex does next, or nothing. Every reply changes the room, so this always settles. */
 export function alexNext(room: Room, me: string, alexID: string = demoFriends[0].id): RoomEvent[] {
   const card = activeCard(room);
-  if (card?.kind === 'ride' && !card.approval && isTripReady(card) && !card.productID) {
+  if (card?.kind === 'ride' && !card.isRequest && !card.approval && isTripReady(card) && !card.productID) {
     const [first] = ridesFor(card);
     return [{ type: 'chooseRide', cardID: card.id, productID: first.id }, { type: 'message', text: `${first.name} works for me` }];
+  }
+  if (card?.kind === 'ride' && card.isRequest && !card.approval && card.payer === alexID) {
+    const quote = rideQuoteFor(card);
+    return quote ? [{ type: 'approveRide', cardID: card.id, quote }, { type: 'message', text: 'Sure, this one is on me!' }] : [];
   }
   if (card?.kind === 'food' && card.isRequest && !card.isChanging && !card.approval && card.payer === alexID) {
     const order = orderFor(card);

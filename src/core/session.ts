@@ -5,7 +5,7 @@ import type { Assistant, ChatLine } from './assistant.ts';
 import { findShow, isMovieAsk, searchMovies, type Movie, type MovieSearchResult } from './catalog.ts';
 import { alexNext } from './demoFriend.ts';
 import type { Trip } from './rides.ts';
-import { activeCard, applyEvent, emptyRoom, envelope, makeID, type FoodOrder, type Room, type RoomEvent } from './room.ts';
+import { activeCard, applyEvent, emptyRoom, envelope, makeID, type FoodOrder, type RideQuote, type Room, type RoomEvent } from './room.ts';
 import type { Transport, TransportUpdate } from './transport.ts';
 
 /** Everything in the "Only you see this" box. */
@@ -246,6 +246,13 @@ export class ChatSession {
     this.setTogether(true);
     this.chosenCardID = undefined;
     return this.perform({ type: 'requestPayment', cardID: makeID(), order });
+  }
+
+  /** Asks the friend to book and pay for a ride. Returns whether the request was sent. */
+  requestRide(quote: RideQuote, cardID = makeID()) {
+    this.setTogether(true);
+    this.chosenCardID = undefined;
+    return this.perform({ type: 'requestRide', cardID, quote });
   }
 
   /** Where to go when an ask for a ride doesn't say. */

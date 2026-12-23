@@ -60,7 +60,7 @@ const riderPhrase = new RegExp(`\\s*\\bfor\\s+(?:my\\s+)?(${relatives})\\b(?:\\s
 export function tripFrom(request: string): Trip {
   const rider = request.match(riderPhrase)?.[1];
   const region = regionIn(request);
-  const text = rider ? request.replace(riderPhrase, '') : request;
+  const text = (rider ? request.replace(riderPhrase, '') : request).replace(/\s+(just\s+)?for\s+(just\s+)?(me|myself)\b/i, '');
   const place = (word: string, other: string) => {
     const found = text.match(new RegExp(`\\b${word}\\s+(.+?)(?=\\s+${other}\\b|\\s+(?:please|now)\\b|[?.!,]*$)`, 'i'))?.[1] ?? '';
     return tidyPlace(found.replace(/^(go|get) to\s+/i, ''));

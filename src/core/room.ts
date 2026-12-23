@@ -46,6 +46,8 @@ export type RoomEvent =
   | { type: 'approveOrder'; cardID: string; order: FoodOrder }
   /** Asks the friend to pay for an order this person already picked. */
   | { type: 'requestPayment'; cardID: string; order: FoodOrder }
+  /** Asks the friend to book and pay for a ride. It can be one already open in the chat. */
+  | { type: 'requestRide'; cardID: string; quote: RideQuote }
   /** Opens a placed or requested order again. It then needs a new yes. */
   | { type: 'changeOrder' | 'askAgain'; cardID: string }
   | { type: 'sendCardToChat'; cardID: string };
@@ -69,6 +71,10 @@ export type MovieCard = {
 };
 export type RideCard = Trip & {
   kind: 'ride'; id: string; openedBy: string; payer: string; productID?: string; approval?: RideQuote; tracking?: Tracking;
+  /** The friend was asked to pay for it. Only the person who asked can change it. */
+  isRequest?: boolean;
+  /** The person who asked is the one riding. */
+  isForAsker?: boolean;
 };
 export type FoodCard = {
   kind: 'food'; id: string; openedBy: string; payer: string; restaurantID?: string;
@@ -132,6 +138,16 @@ export function rideQuoteFor(card: RideCard): RideQuote | undefined {
     ...(ride.currency && { currency: ride.currency }), ...(card.rider && { rider: card.rider }), ...(card.region && { region: card.region }),
   };
 }
+
+/** Whether this person can change the trip and the kind of ride now. */
+export const canEditRide = (card: RideCard, person: string) => !card.approval && (!card.isRequest || card.openedBy === person);
+
+/** Whoever pays from their own Uber must name the rider, so a requested ride has one unless the rider pays. */
+const withRider = (card: RideCard, askerName: string): RideCard => {
+  if (!card.isRequest) return card;
+  const isForAsker = !card.rider || card.rider === askerName;
+  return { ...card, isForAsker, rider: isForAsker ? (card.payer === card.openedBy ? undefined : askerName) : card.rider };
+};
 
 const sameRide = (a: RideQuote, b: RideQuote) =>
   a.pickup === b.pickup && a.dropoff === b.dropoff && a.productID === b.productID && a.low === b.low && a.high === b.high
@@ -225,6 +241,7 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
     });
     return isChanged;
   };
+  const nameOf = (personID: string) => tidyPlace(room.participants.find((person) => person.id === personID)?.name ?? '');
   const senderName = room.participants.find((person) => person.id === sender)?.name;
 
   switch (event.type) {
@@ -263,7 +280,7 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
       break;
     case 'offerToPay':
       change(event.cardID, (card) => card.payer === sender ? undefined : { payer: sender, approvals: [] });
-      changeRide(event.cardID, () => ({ payer: sender }));
+      changeRide(event.cardID, (card) => withRider({ ...card, payer: sender }, nameOf(card.openedBy)));
       changeFood(event.cardID, () => ({ payer: sender }));
       break;
     case 'approveChoice':
@@ -289,10 +306,10 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
       post({ kind: 'notice', text: 'Uber ride opened in the Together Tab' });
       break;
     case 'setTrip':
-      changeRide(event.cardID, () => ({ ...tidyTrip(event), productID: undefined }));
+      changeRide(event.cardID, (card) => (canEditRide(card, sender) ? withRider({ ...card, ...tidyTrip(event), productID: undefined }, nameOf(card.openedBy)) : undefined));
       break;
     case 'chooseRide':
-      changeRide(event.cardID, (card) => (ridesFor(card).some((ride) => ride.id === event.productID) ? { productID: event.productID } : undefined));
+      changeRide(event.cardID, (card) => (canEditRide(card, sender) && ridesFor(card).some((ride) => ride.id === event.productID) ? { productID: event.productID } : undefined));
       break;
     case 'approveRide':
       // Only the payer, and only for the ride and estimate now on the card. This books nothing: it lets the payer's phone open Uber.
@@ -347,6 +364,20 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
       const real = orderFor(card);
       if (!real || !sameOrder(real, order)) break;
       next.cards = [...room.cards, card];
+      post({ kind: 'payRequest', cardID: card.id });
+      break;
+    }
+    case 'requestRide': {
+      const friend = room.participants.find((person) => person.id !== sender);
+      const open = room.cards.find((card) => card.id === event.cardID);
+      if (!friend || (open && (open.kind !== 'ride' || open.openedBy !== sender || open.isRequest || isFinal(open)))) break;
+      const card = withRider({
+        kind: 'ride', id: event.cardID, openedBy: sender, payer: friend.id, isRequest: true, ...tidyTrip(event.quote), productID: event.quote.productID,
+      }, nameOf(sender));
+      // The estimate is worked out here, never taken from the request. Without a pickup there is none: the payer's phone is somewhere else.
+      const real = rideQuoteFor(card);
+      if (!real || !sameRide(real, { ...event.quote, rider: card.rider })) break;
+      next.cards = [...room.cards.filter((item) => item !== open), card];
       post({ kind: 'payRequest', cardID: card.id });
       break;
     }
