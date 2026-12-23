@@ -27,9 +27,9 @@ export const deliverySteps = ['placed', 'cooking', 'driving', 'delivered'] as co
 export type Delivery = { step: (typeof deliverySteps)[number]; /** Of the drive, from 0 to 1. */ progress: number; minutesLeft: number };
 export const sampleDriver = { name: 'Jordan', car: 'Silver Toyota Prius' };
 
-/** A sample delivery, sped up to a minute. Real tracking needs the delivery company's updates. */
+/** A sample delivery, sped up to about a minute. The order can change only while it's just placed. Real tracking needs the delivery company's updates. */
 export function deliveryAt(placedAt: number, now: number): Delivery {
-  const [cooking, driving, delivered] = [6, 16, 60];
+  const [cooking, driving, delivered] = [20, 30, 75];
   const seconds = Math.max(0, now - placedAt) / 1000;
   if (seconds >= delivered) return { step: 'delivered', progress: 1, minutesLeft: 0 };
   const progress = Math.max(0, (seconds - driving) / (delivered - driving));

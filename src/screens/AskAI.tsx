@@ -99,7 +99,7 @@ function Turn({ turn }: { turn: AITurn }) {
         )}
         {order && (
           <>
-            <FoodCard session={order.person} card={order.card} isSolo />
+            <FoodCard session={order.person} card={order.card} isSolo orderMore={() => app.aiChat.orderMore(t('Order more'), order.card.restaurantID)} />
             {total && !order.card.approval && <FriendButtons label="Ask someone to pay" friendLabel="Ask {who} to pay" icon="send" isQuiet pick={askToPay} />}
             {!order.card.approval && <PlainButton icon="share" label="Share it instead" text="Share it instead" tone={color.soft} onPress={() => app.aiChat.dropOrder(id)} style={{ marginVertical: -4 }} />}
           </>

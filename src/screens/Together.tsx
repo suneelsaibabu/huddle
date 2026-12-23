@@ -41,7 +41,7 @@ export function TogetherPanel({ session }: { session: ChatSession }) {
             </ScrollView>
           )}
           {card.kind === 'movie' ? <Movie session={session} card={card} />
-            : card.kind === 'food' ? <FoodCard session={session} card={card} />
+            : card.kind === 'food' ? <FoodCard session={session} card={card} orderMore={() => session.openFood(card.restaurantID)} />
             : <RideCard key={card.id} session={session} card={card} />}
           <PlainButton icon="share" label={card.kind === 'movie' && card.booking ? 'Send tickets to chat again' : 'Send card to chat'} text={card.kind === 'movie' && card.booking ? 'Send tickets to chat again' : 'Send card to chat'}
             tone={color.soft} onPress={() => void session.perform({ type: 'sendCardToChat', cardID: card.id })} style={{ marginVertical: -6 }} />

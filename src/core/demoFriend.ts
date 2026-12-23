@@ -22,7 +22,7 @@ export function alexNext(room: Room, me: string): RoomEvent[] {
   if (card?.kind === 'ride' && !card.approval && card.dropoff && !card.productID) {
     return [{ type: 'chooseRide', cardID: card.id, productID: 'uberx' }, { type: 'message', text: 'UberX works for me' }];
   }
-  if (card?.kind === 'food' && card.isRequest && !card.approval && card.payer === alexID) {
+  if (card?.kind === 'food' && card.isRequest && !card.isChanging && !card.approval && card.payer === alexID) {
     const order = orderFor(card);
     return order ? [{ type: 'approveOrder', cardID: card.id, order }, { type: 'message', text: 'Sure, this one is on me!' }] : [];
   }

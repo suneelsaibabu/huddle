@@ -759,6 +759,33 @@ test('a friend can be asked to pay for an order, and only their yes places exact
   assert.deepEqual(food(send(send(start, 'ana', { type: 'offerToPay', cardID: 'food' }), 'ana', approve)).approval, order, 'or they pay after all');
 });
 
+test('an order can change until the restaurant starts, and then needs a new yes', () => {
+  const order = { restaurantID: 'corner', lines: [{ dishID: 'margherita', count: 1, cents: 1600 }], totalCents: 1600 };
+  const at = (room: Room, sender: string, event: RoomEvent, time: number) => applyEvent(room, envelope(sender, event, time));
+  const change = { type: 'changeOrder', cardID: 'food' } as const;
+  const approve = { type: 'approveOrder', cardID: 'food', order } as const;
+  const add = { type: 'changeDish', cardID: 'food', dishID: 'garlic-knots', by: 1 } as const;
+
+  const own = at(sendAll(agreed(), [['ana', { type: 'openFood', cardID: 'food', restaurantID: 'corner' }], ['ana', { ...add, dishID: 'margherita' }]]), 'ana', approve, 1000);
+  assert.deepEqual(food(at(own, 'ana', change, 26_000)), food(own), 'too late once the food is being made');
+  const reopened = at(own, 'ana', change, 5000);
+  assert.deepEqual([food(reopened).approval, food(reopened).placedAt], [undefined, undefined]);
+  assert.equal(food(at(at(reopened, 'ana', add, 6000), 'ana', approve, 7000)).approval, undefined, 'the old total is no longer valid');
+
+  const asked = send(agreed(), 'ana', { type: 'requestPayment', cardID: 'food', order });
+  assert.deepEqual(food(send(asked, 'ben', change)), food(asked), 'only the person who asked can change it');
+  const changing = send(asked, 'ana', change);
+  assert.equal(food(send(changing, 'ben', approve)).approval, undefined, 'no paying halfway through a change');
+  assert.deepEqual(food(send(changing, 'ben', add)), food(changing));
+  const ready = sendAll(changing, [['ana', add], ['ana', { type: 'askAgain', cardID: 'food' }]]);
+  assert.equal(food(send(ready, 'ben', approve)).approval, undefined);
+  const paid = at(ready, 'ben', { ...approve, order: orderFor(food(ready))! }, 1000);
+  assert.equal(food(paid).approval?.totalCents, 2250);
+  assert.equal(food(at(paid, 'ana', change, 2000)).isChanging, true, 'and again after it was paid');
+  const empty = sendAll(changing, [['ana', { ...add, dishID: 'margherita', by: -1 }], ['ana', { type: 'askAgain', cardID: 'food' }]]);
+  assert.equal(food(empty).isChanging, true, 'an empty order cannot be sent');
+});
+
 test('Alex pays when asked, once', () => {
   let room = demoHistory('me', 'Me').reduce(applyEvent, emptyRoom);
   room = send(room, 'me', { type: 'requestPayment', cardID: 'food', order: { restaurantID: 'corner', lines: [{ dishID: 'margherita', count: 1, cents: 1600 }], totalCents: 1600 } });
@@ -768,7 +795,7 @@ test('Alex pays when asked, once', () => {
 });
 
 test('a delivery goes through each step in order', () => {
-  const steps = [0, 10, 20, 50, 60, 9999].map((seconds) => deliveryAt(1000, 1000 + seconds * 1000));
+  const steps = [0, 25, 35, 65, 75, 9999].map((seconds) => deliveryAt(1000, 1000 + seconds * 1000));
   assert.deepEqual(steps.map((item) => item.step), ['placed', 'cooking', 'driving', 'driving', 'delivered', 'delivered']);
   assert.ok(steps[2].minutesLeft > steps[3].minutesLeft && steps[3].progress > steps[2].progress);
   assert.equal(deliveryAt(5000, 0).step, 'placed', 'another phone\'s clock may be behind');

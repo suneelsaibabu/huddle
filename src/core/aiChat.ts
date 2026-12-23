@@ -77,6 +77,13 @@ export class AIChat {
     this.update(id, { solo: events.reduce((room, event) => applyEvent(room, envelope(me, event)), emptyRoom) });
   }
 
+  /** Another order for this person, beside one that can't change any more. */
+  orderMore(question: string, restaurantID?: string) {
+    const { id } = this.add(question);
+    this.update(id, { answer: { kind: 'food', restaurantID } });
+    this.orderForMe(id);
+  }
+
   /** Goes back to asking who the order is for. */
   dropOrder(id: string) { this.update(id, { solo: undefined }); }
 

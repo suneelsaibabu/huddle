@@ -105,7 +105,7 @@ function Bubble({ session, message, isMine, openTogether }: { session: ChatSessi
       {ride?.kind === 'ride' && <LiveTrip session={session} card={ride} />}
       {request?.kind === 'food' && (
         <Ticket title={isMine ? t('You asked {who} to pay', { who: session.friendName }) : t('{who} asked you to pay', { who: session.friendName })} detail={cardSummary(request)}
-          footer={request.approval ? t('Order placed') : t(request.payer === session.me ? 'Tap to check and pay' : 'Waiting for {who} to approve.', { who: session.friendName })} />
+          footer={request.approval ? t('Order placed') : request.isChanging ? t('The food order is being changed') : t(request.payer === session.me ? 'Tap to check and pay' : 'Waiting for {who} to approve.', { who: session.friendName })} />
       )}
       {body.kind === 'card' && <Ticket title={t(body.title)} detail={body.detail} footer={t('Open in Together Tab')} />}
       {body.kind === 'ticket' && <Ticket title={`${t('Movie tickets')} · ${findMovie(body.booking.quote.movieID)?.title}`} detail={ticketDetail(body.booking)} footer={`Sample tickets · ${body.booking.reference}`} />}
