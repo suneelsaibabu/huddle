@@ -285,3 +285,24 @@ test('strangers and nonsense are turned away', () => withAI({}, async ({ url, ph
   for (let i = 0; i < 21; i++) joined.push(await post('accounts', '{}'));
   assert.equal(joined[20], 429, 'one address can only add so many phones a day');
 }));
+
+test('Claude suggests changes to a shared doc, which count as one answer and are checked on the phone', () => withAI({}, async ({ asked, phone, reply }) => {
+  const ana = phone();
+  const doc = { kind: 'sheet', title: 'Budget', rows: [['Item', 'Amount'], ['Rent', '1200']] };
+  reply({ content: [{ type: 'text', text: JSON.stringify({ summary: 'Adds a row for snacks', changes: [
+    { op: 'insert', row: 2, col: 0, text: '', cells: ['Snacks', '25'] },
+    { op: 'delete', row: 9, col: 0, text: '', cells: [] },
+  ] }) }] });
+  const edit = await ana.server.editDoc(doc, 'add snacks for 25', 'en');
+  assert.equal(edit.summary, 'Adds a row for snacks');
+  assert.deepEqual(edit.changes, [{ op: 'insert', row: 2, cells: ['Snacks', '25'] }], 'a row that isn’t there is dropped');
+  const [{ body }] = asked;
+  assert.equal(body.output_config.format.type, 'json_schema');
+  assert.match(body.messages[0].content, /A2=Rent \| B2=1200[\s\S]*add snacks for 25/);
+  assert.equal(ana.use.used, 1);
+
+  const huge = { kind: 'doc', title: 'Long', rows: Array.from({ length: 300 }, () => ['x'.repeat(200)]) };
+  await assert.rejects(ana.server.editDoc(huge, 'shorten it', 'en'), /too long for AI/);
+  await assert.rejects(ana.server.editDoc({ kind: 'slides', rows: [] }, 'hi', 'en'));
+  assert.equal(asked.length, 1);
+}));

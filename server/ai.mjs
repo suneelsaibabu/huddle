@@ -5,6 +5,8 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { answersLeft, count, countryPrices, countsFor, placesLeft, topUpAnswers, usageToday } from '../src/core/aiLimit.ts';
 import { askPrompt, askSchema, rules } from '../src/core/claudeTasks.ts';
+import { docPrompt, docRules, docSchema } from '../src/core/docAI.ts';
+import { docText, tidyContent } from '../src/core/docs.ts';
 import { findCountry } from '../src/core/countries.ts';
 import { topicNameLength } from '../src/core/news.ts';
 import { cityIn, eventsFrom, geohash, searchFor } from './events.mjs';
@@ -39,6 +41,10 @@ const price = ({ input, output }, tokensIn, tokensOut) => (tokensIn * input + to
 const mostForNews = maxSearches * webSearchPrice + price(haiku, 100_000, maxTokens);
 const mostForDeskAnswer = price(haiku, 20_000, 2000);
 const mostForWords = price(haiku, 10_000, 16_000);
+/** A doc longer than this is too long to send to AI, about 12,000 tokens. */
+const maxDocCharacters = 40_000;
+const maxDocTokens = 8000;
+const maxDocPromptTokens = 15_000;
 const hash = (token) => createHash('sha256').update(token).digest('hex');
 const dayOf = (time) => new Date(time).toISOString().slice(0, 10);
 const isLanguage = (language) => isBuiltIn(language) || moreLanguages.some((item) => item.id === language);
@@ -159,6 +165,36 @@ export function makeAI({ claude, placesKey, eventsKey, businesses = {}, file, da
       try {
         if (message.stop_reason !== 'end_turn') throw new Error(message.stop_reason);
         return { output: JSON.parse(message.content.filter((block) => block.type === 'text').pop().text) };
+      } catch {
+        log(`Claude stopped: ${message.stop_reason}`);
+        throw new Problem(502, 'claude');
+      }
+    });
+  };
+
+  /** AI suggests changes to a shared doc. It counts as one answer, like a question. The phone shows them before anything is saved. */
+  const editDoc = (id, body) => {
+    const content = tidyContent(body ?? {});
+    const request = text(body.ask, 500);
+    if (!content || !request) throw new Problem(400, 'request');
+    if (docText(content).length > maxDocCharacters) throw new Problem(413, 'doc-size');
+    const language = isLanguage(body.language) ? body.language : 'en';
+    const use = useOf(id);
+    if (answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
+    const counts = countsFor(use, now());
+    const model = counts.includes('strong') ? opus : haiku;
+    return paid(id, price(model, maxDocPromptTokens, maxDocTokens), counts, async (costs) => {
+      const message = await callClaude(model, {
+        max_tokens: maxDocTokens, system: docRules, metadata: { user_id: id },
+        output_config: { effort: 'low', format: { type: 'json_schema', schema: docSchema } },
+        messages: [{ role: 'user', content: docPrompt(content, request, language) }],
+        ...(model === opus && { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
+      }, costs);
+      try {
+        if (message.stop_reason !== 'end_turn') throw new Error(message.stop_reason);
+        const output = JSON.parse(message.content.filter((block) => block.type === 'text').pop().text);
+        if (typeof output.summary !== 'string' || !Array.isArray(output.changes)) throw new Error('shape');
+        return { output };
       } catch {
         log(`Claude stopped: ${message.stop_reason}`);
         throw new Problem(502, 'claude');
@@ -366,7 +402,7 @@ export function makeAI({ claude, placesKey, eventsKey, businesses = {}, file, da
     try {
       if (method === 'POST' && path === 'accounts') return { status: 200, body: join(address) };
       if (!isKnown) throw new Problem(401, 'phone');
-      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body) }[`${method} ${path}`];
+      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body) }[`${method} ${path}`];
       const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];
       if (action && method === 'POST') return { status: 200, body: await askDesk(id, name, action, body) };
       if (!work) throw new Problem(404, 'request');

@@ -149,6 +149,8 @@ function preview(session: ChatSession): string {
   if (body.kind === 'trip') return t('Live ride');
   if (body.kind === 'payRequest') return t('Payment request');
   if (body.kind === 'ticket') return t('Movie tickets');
+  if (body.kind === 'doc') return t('Shared a doc');
+  if (body.kind === 'docUpdate') return t(body.byAI ? 'Saved AI’s changes to a doc' : 'Edited a doc');
   if (body.kind === 'place') return body.place.name;
   if (body.kind === 'event') return body.event.name;
   return body.kind === 'card' ? body.title : body.kind === 'notice' ? t(body.text) : body.text;

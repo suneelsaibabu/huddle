@@ -4,6 +4,8 @@ import { huddleAssistant, type Answer, type Assistant } from './assistant.ts';
 import { answerFrom, type AskOutput } from './claudeTasks.ts';
 import { dayOf, timesOf, type EventAsk, type LiveEvent } from './events.ts';
 import type { Desk } from './business.ts';
+import type { DocOutput } from './docAI.ts';
+import { changesFrom, type DocContent, type DocEdit } from './docs.ts';
 import type { News } from './news.ts';
 import type { Place, PlaceAsk } from './places.ts';
 
@@ -28,6 +30,7 @@ const problems: Record<string, string> = {
   news: "Couldn't get the news. Try again in a few minutes.",
   topics: "That's enough new topics for today. Try again tomorrow.",
   off: "Huddle AI isn't set up on the server yet.",
+  'doc-size': 'This doc is too long for AI to change. Edit it by hand, or ask about a shorter one.',
 };
 const offline = "Couldn't reach Huddle AI. Check your connection and try again.";
 
@@ -103,6 +106,12 @@ export class AIServer {
       if (isReady) return words;
     }
     throw new ServerProblem('translate');
+  }
+
+  /** AI's suggested changes to a doc, checked against the version the person is looking at. Nothing is saved here. */
+  async editDoc(content: DocContent, ask: string, language: string): Promise<DocEdit> {
+    const { output } = await this.call('doc', 'POST', { kind: content.kind, title: content.title, rows: content.rows, ask, language }) as { output: DocOutput };
+    return { summary: String(output.summary ?? '').slice(0, 160), changes: changesFrom(content, output.changes ?? []) };
   }
 
   /** A business's AI. It never uses the person's own answers. */

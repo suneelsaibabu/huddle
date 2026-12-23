@@ -14,6 +14,7 @@ import { commandIn, isSameName, languageOf } from './core/understand.ts';
 import { demoFriends, demoHistory } from './core/demoFriend.ts';
 import { defaultTopics, type Topic } from './core/news.ts';
 import { makeID } from './core/room.ts';
+import type { DocContent } from './core/docs.ts';
 import { ChatSession } from './core/session.ts';
 import { liveTransport, localTransport } from './core/transport.ts';
 import { deleteVideo, keepVideo, wasKept } from './adVideos.ts';
@@ -587,6 +588,7 @@ class AppModel {
       answered: (answer: Answer) => { if (!app.aiServer && answer.kind === 'text') app.keepUse(count(app.aiUse, countsFor(app.aiUse))); },
       runChatCommand: (text: string, chatID: string) => app.runChatCommand(text, chatID),
       doChatCommand: (command: ChatCommand, chatID: string, language: Language) => app.doChatCommand(command, chatID, language),
+      get editDoc() { return app.aiServer ? (content: DocContent, ask: string, language: Language) => app.aiServer!.editDoc(content, ask, language) : undefined; },
       get language() { return app.language; },
       get readsChats() { return app.readsChats; },
       get privateIdeas() { return app.ai.privateIdeas; },

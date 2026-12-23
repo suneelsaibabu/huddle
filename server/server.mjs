@@ -4,7 +4,8 @@ import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const MAX_BODY = 64 * 1024;
+// Room for a shared doc or sheet of a few hundred rows.
+const MAX_BODY = 512 * 1024;
 const MAX_EVENTS = 10_000;
 const MAX_ROOMS = 200;
 

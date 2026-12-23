@@ -1,13 +1,15 @@
 import { app } from '../appModel.ts';
 import { answersLeft, leftText } from '../core/aiLimit.ts';
 import { t } from '../core/language.ts';
+import { useState } from 'react';
 import { TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ChatSession } from '../core/session.ts';
 import { isSampleVoice } from '../voice';
 import { useVoice } from './useVoice.ts';
 import { Icon } from '../ui/icons.tsx';
-import { RoundButton, T, styles } from '../ui/kit.tsx';
+import { PlainButton, RoundButton, T, styles } from '../ui/kit.tsx';
+import { SendDoc } from './SendDoc.tsx';
 import { color } from '../ui/theme.ts';
 
 /** The message box. The AI button switches it between the friend and private AI; holding the button talks to AI. */
@@ -15,6 +17,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
   const insets = useSafeAreaInsets();
   const { isAsking } = session;
   const isEmpty = !session.draft.trim();
+  const [isSendingDoc, setSendingDoc] = useState(false);
   const { isListening, problem, start, stop, clearProblem } = useVoice({
     begin: () => session.setAsking(true),
     heard: (text) => session.setDraft(text),
@@ -39,6 +42,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
           finish={isAsking ? 'silver' : 'graphite'} selected={isAsking}
           onPress={() => { clearProblem(); if (isListening) stop(); else session.setAsking(!isAsking); }}
           onLongPress={start} onPressOut={stop} />
+        {!isAsking && <PlainButton icon="attach" label="Send a doc or sheet" onPress={() => setSendingDoc(true)} style={{ minWidth: 34, marginHorizontal: -4 }} />}
         <TextInput accessibilityLabel={t('Message')} placeholder={t(isAsking ? 'Ask AI anything' : 'Message')} placeholderTextColor={color.faint} multiline
           value={session.draft} onChangeText={(text) => { clearProblem(); session.setDraft(text); }} editable={!isListening}
           onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} keyboardAppearance="dark" rows={1}
@@ -51,6 +55,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
           ? <RoundButton icon="mic" label={isListening ? 'Stop listening' : 'Talk to AI'} finish="silver" onPress={isListening ? stop : start} />
           : <RoundButton icon="send" label={isAsking ? 'Ask AI' : 'Send'} finish="silver" disabled={isEmpty} onPress={() => void session.submitDraft()} />}
       </View>
+      {isSendingDoc && <SendDoc session={session} close={() => setSendingDoc(false)} />}
     </View>
   );
 }

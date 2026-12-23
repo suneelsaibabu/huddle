@@ -7,6 +7,7 @@ import { tidyPlaceCard, type Place } from './places.ts';
 import { findCountry, localCents, moneyIn, regionIn, type Region } from './countries.ts';
 import { dayLabel, feePerTicketCents, findMovie, findShow, isSeat, isTaken, suggestedSeats, ticketCount } from './catalog.ts';
 import { isTripReady, pickupLabel, priceLabel, ridesFor, tidyPlace, type Trip } from './rides.ts';
+import { applyChanges, docLimits, tidyContent, type DocChange, type DocContent, type SharedDoc } from './docs.ts';
 
 /** Exactly what a person said yes to. Any difference means asking again. */
 export type Quote = { movieID: string; showID: string; day: string; seats: string[]; ticketCents: number; feeCents: number };
@@ -70,7 +71,11 @@ export type RoomEvent =
   /** Drops what was being added and keeps the order that's already being made. */
   | { type: 'keepOrder'; cardID: string }
   | { type: 'tellDriver'; cardID: string; note: string }
-  | { type: 'sendCardToChat'; cardID: string };
+  | { type: 'sendCardToChat'; cardID: string }
+  /** Sends a doc or sheet into the chat, where everyone can open and edit it. */
+  | { type: 'shareDoc'; docID: string; doc: DocContent; fileName?: string }
+  /** Changes a shared doc, by hand or as AI suggested and the sender saved. */
+  | { type: 'editDoc'; docID: string; changes: DocChange[]; summary?: string; byAI?: boolean };
 
 export type Envelope = { id: string; sender: string; sentAt: number; event: RoomEvent };
 export type Participant = { id: string; name: string };
@@ -83,7 +88,10 @@ export type MessageBody =
   | { kind: 'payRequest'; cardID: string }
   | { kind: 'place'; place: Place }
   | { kind: 'event'; event: LiveEvent }
-  | { kind: 'ticket'; booking: Booking };
+  | { kind: 'ticket'; booking: Booking }
+  | { kind: 'doc'; docID: string }
+  /** A doc was changed. Edits one after another by the same person show as one line. */
+  | { kind: 'docUpdate'; docID: string; edits: number; summary?: string; byAI?: boolean };
 export type ChatMessage = { id: string; sender: string; sentAt: number; body: MessageBody };
 
 export type MovieCard = {
@@ -123,9 +131,11 @@ export type FoodCard = {
 export type Card = MovieCard | RideCard | FoodCard;
 export type Stage = 'picking' | 'approving' | 'payment' | 'booked';
 
-export type Room = { participants: Participant[]; messages: ChatMessage[]; cards: Card[]; applied: string[] };
+export type Room = { participants: Participant[]; messages: ChatMessage[]; cards: Card[]; applied: string[]; /** Docs and sheets shared in the chat, each at its newest version. */ docs?: SharedDoc[] };
 
-export const emptyRoom: Room = { participants: [], messages: [], cards: [], applied: [] };
+export const emptyRoom: Room = { participants: [], messages: [], cards: [], applied: [], docs: [] };
+
+export const findDoc = (room: Room, id: string) => room.docs?.find((doc) => doc.id === id);
 
 let counter = 0;
 export const makeID = () =>
@@ -528,6 +538,30 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
         post({ kind: 'notice', text: event.arrived ? `${senderName} arrived` : `${senderName} stopped sharing the ride` });
       }
       break;
+    case 'shareDoc': {
+      const doc = tidyContent(event.doc ?? {});
+      if (!doc || typeof event.docID !== 'string' || !event.docID || findDoc(room, event.docID)) break;
+      const fileName = typeof event.fileName === 'string' ? event.fileName.slice(0, docLimits.title + 10) : undefined;
+      next.docs = [...(room.docs ?? []), { ...doc, id: event.docID, sharedBy: sender, version: 1, updatedBy: sender, updatedAt: sentAt, ...(fileName && { fileName }) }];
+      post({ kind: 'doc', docID: event.docID });
+      break;
+    }
+    case 'editDoc': {
+      const doc = findDoc(room, event.docID);
+      if (!doc || !Array.isArray(event.changes) || event.changes.length > docLimits.changes) break;
+      // Changes made over someone else's newer ones are skipped, so nobody's edit is lost.
+      const rows = applyChanges(doc, event.changes);
+      if (!rows) break;
+      next.docs = (room.docs ?? []).map((item) => (item.id === doc.id ? { ...item, rows, version: item.version + 1, updatedBy: sender, updatedAt: sentAt } : item));
+      const summary = typeof event.summary === 'string' ? event.summary.slice(0, 160) : undefined;
+      const byAI = event.byAI === true;
+      const last = room.messages[room.messages.length - 1];
+      // Typing one cell after another shows as one line, not one each.
+      if (!byAI && last?.sender === sender && last.body.kind === 'docUpdate' && last.body.docID === doc.id && !last.body.byAI) {
+        next.messages = [...room.messages.slice(0, -1), { ...last, sentAt, body: { ...last.body, edits: last.body.edits + 1 } }];
+      } else post({ kind: 'docUpdate', docID: doc.id, edits: 1, ...(summary && { summary }), ...(byAI && { byAI }) });
+      break;
+    }
     case 'sendCardToChat': {
       const card = room.cards.find((item) => item.id === event.cardID);
       if (!card) break;

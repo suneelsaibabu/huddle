@@ -8,7 +8,8 @@ import type { Answer, Assistant, ChatLine } from './assistant.ts';
 import { findShow, isMovieAsk, searchMovies, type Movie, type MovieSearchResult } from './catalog.ts';
 import { alexNext } from './demoFriend.ts';
 import type { Trip } from './rides.ts';
-import { activeCard, applyEvent, emptyRoom, envelope, makeID, type FoodCard, type FoodOrder, type RideCard, type RideQuote, type Room, type RoomEvent } from './room.ts';
+import { activeCard, applyEvent, emptyRoom, envelope, findDoc, makeID, type FoodCard, type FoodOrder, type RideCard, type RideQuote, type Room, type RoomEvent } from './room.ts';
+import { phoneEdit, phoneEditHelp, preview, type DocChange, type DocContent, type DocEdit } from './docs.ts';
 import type { Transport, TransportUpdate } from './transport.ts';
 
 /** Everything in the "Only you see this" box. */
@@ -18,9 +19,14 @@ export type PrivatePanel = {
 };
 const emptyPanel: PrivatePanel = { replies: [], question: '', isThinking: false };
 
+/** AI's suggested change to a shared doc. It stays on this phone until the person taps Save. */
+export type DocAsk = { docID: string; ask: string; isThinking: boolean; edit?: DocEdit; problem?: string };
+
 export type SessionSettings = { assistant(): Assistant; readsChats: boolean; privateIdeas: boolean;
   /** Mutes, archives or finds a chat if that's what the text asks. Returns whether it did. */
   runChatCommand?(text: string, chatID: string): boolean;
+  /** Asks Huddle's server for doc changes, for requests too hard for the phone. Missing without a server. */
+  editDoc?(content: DocContent, ask: string, language: Language): Promise<DocEdit>;
   /** The same, for a request the assistant has already understood. */
   doChatCommand?(command: ChatCommand, chatID: string, language: Language): void;
   language?: Language;
@@ -44,6 +50,10 @@ export class ChatSession {
   private chosenCardID?: string;
   offline?: string;
   sendProblem?: string;
+  /** The shared doc open on this screen. */
+  openDocID?: string;
+  docAsk?: DocAsk;
+  private docAskNumber = 0;
 
   readonly id: string;
   readonly me: string;
@@ -115,6 +125,72 @@ export class ChatSession {
   minimizeTogether(isMinimized: boolean) { this.isTogetherMinimized = isMinimized; this.changed(); }
   showCard(id: string) { this.chosenCardID = id; this.changed(); }
   clearProblem() { this.sendProblem = undefined; this.changed(); }
+
+  // Docs and sheets
+
+  get openDoc() { return this.openDocID ? findDoc(this.room, this.openDocID) : undefined; }
+
+  /** Sends a doc or sheet into the chat. Returns whether it went. */
+  async shareDoc(doc: DocContent, fileName?: string) {
+    const docID = makeID();
+    const isSent = await this.perform({ type: 'shareDoc', docID, doc, fileName });
+    if (isSent) this.showDoc(docID);
+    return isSent;
+  }
+
+  showDoc(docID?: string) {
+    if (docID !== this.openDocID) this.clearDocAsk();
+    this.openDocID = docID;
+    this.changed();
+  }
+
+  /** A change made by hand goes to everyone at once. */
+  editDoc(docID: string, changes: DocChange[]) {
+    return changes.length ? this.perform({ type: 'editDoc', docID, changes }) : Promise.resolve(false);
+  }
+
+  /** Asks AI to change the open doc. Its changes show only here until Save. */
+  async askDoc(docID: string, question: string) {
+    const doc = findDoc(this.room, docID);
+    const ask = question.trim();
+    if (!doc || !ask) return;
+    const number = ++this.docAskNumber;
+    const show = (value: Partial<DocAsk>) => { this.docAsk = { docID, ask, isThinking: false, ...value }; this.changed(); };
+    // Simple requests are worked out on the phone, for free.
+    const simple = phoneEdit(doc, ask);
+    if (simple) return show({ edit: simple });
+    if (!this.settings.editDoc) return show({ problem: phoneEditHelp });
+    show({ isThinking: true });
+    try {
+      const edit = await this.settings.editDoc(doc, ask, languageOf(ask, this.settings.language ?? 'en'));
+      if (number !== this.docAskNumber) return;
+      show(edit.changes.length ? { edit } : { problem: edit.summary || 'AI didn’t find anything to change. Try saying which line or cell.' });
+    } catch (error) {
+      if (number === this.docAskNumber) show({ problem: error instanceof Error ? error.message : 'Something went wrong. Try again.' });
+    }
+  }
+
+  /** How many of AI's changes still fit the doc, which someone may have changed since. */
+  get docAskFit() {
+    const doc = this.docAsk && findDoc(this.room, this.docAsk.docID);
+    const changes = this.docAsk?.edit?.changes ?? [];
+    return doc ? { fits: preview(doc, changes).applied, of: changes.length } : { fits: 0, of: changes.length };
+  }
+
+  /** The person's yes to AI's changes. Only now does anyone else see them. */
+  async saveDocAsk() {
+    const { docAsk } = this;
+    if (!docAsk?.edit || !this.docAskFit.fits) return false;
+    const isSent = await this.perform({ type: 'editDoc', docID: docAsk.docID, changes: docAsk.edit.changes, summary: docAsk.edit.summary, byAI: true });
+    if (isSent) this.clearDocAsk();
+    return isSent;
+  }
+
+  clearDocAsk() {
+    this.docAskNumber++;
+    this.docAsk = undefined;
+    this.changed();
+  }
 
   // Shared actions
 

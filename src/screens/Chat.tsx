@@ -8,7 +8,8 @@ import { spellingFix } from '../core/assistant.ts';
 import { dayLabel, findMovie, findShow, timeLabel } from '../core/catalog.ts';
 import { findRestaurant } from '../core/food.ts';
 import { pickupLabel, priceLabel, ridesFor } from '../core/rides.ts';
-import { cardSummary, type Booking, type ChatMessage } from '../core/room.ts';
+import { cardSummary, findDoc, type Booking, type ChatMessage } from '../core/room.ts';
+import { sizeLabel } from '../core/docs.ts';
 import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, Button, Metal, PlainButton, PrivateBox, T, Wallpaper, styles } from '../ui/kit.tsx';
@@ -20,6 +21,7 @@ import { EventDetails } from './EventCard.tsx';
 import { PlaceDetails, placesOver } from './PlaceCard.tsx';
 import { LiveTrip } from './LiveTrip.tsx';
 import { TogetherPanel } from './Together.tsx';
+import { DocView } from './DocView.tsx';
 
 /** Together Tab on top, chat below, private AI just above the message box. */
 export function Chat({ session }: { session: ChatSession }) {
@@ -77,6 +79,7 @@ export function Chat({ session }: { session: ChatSession }) {
       {app.note && <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}><AINote /></View>}
       <AIPanel session={session} />
       <Composer key={session.id} session={session} setTyping={setTyping} />
+      <DocView session={session} />
     </KeyboardAvoidingView>
   );
 }
@@ -95,17 +98,28 @@ function Bubble({ session, message, isMine, openTogether }: { session: ChatSessi
   if (body.kind === 'notice') {
     return <T size={12} tone={color.muted} style={{ alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, overflow: 'hidden', backgroundColor: color.surface }}>{noticeText(body.text)}</T>;
   }
+  if (body.kind === 'docUpdate') {
+    const doc = findDoc(session.room, body.docID);
+    const who = isMine ? t('You') : session.nameOf(message.sender);
+    const text = body.byAI ? t('{who} saved AI’s changes to {title}', { who, title: doc?.title ?? '' }) : t('{who} edited {title}', { who, title: doc?.title ?? '' });
+    return (
+      <Pressable role="button" accessibilityHint={t('Opens it')} onPress={() => session.showDoc(body.docID)} style={{ alignSelf: 'center', maxWidth: '90%', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, backgroundColor: color.surface }}>
+        <T size={12} tone={color.muted} style={{ textAlign: 'center' }}>{text}{body.summary ? `: ${body.summary}` : ''}</T>
+      </Pressable>
+    );
+  }
   const ride = body.kind === 'trip' ? session.room.cards.find((card) => card.id === body.cardID) : undefined;
   const request = body.kind === 'payRequest' ? session.room.cards.find((card) => card.id === body.cardID) : undefined;
   const content = (
     <View style={{
-      alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: '82%', width: ride || body.kind === 'place' || body.kind === 'event' ? 270 : undefined, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1,
+      alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: '82%', width: ride || body.kind === 'place' || body.kind === 'event' || body.kind === 'doc' ? 270 : undefined, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1,
       borderBottomRightRadius: isMine ? 4 : 16, borderBottomLeftRadius: isMine ? 16 : 4,
       borderColor: isMine ? color.lineStrong : color.line, backgroundColor: isMine ? '#32353B' : color.surface, gap: 2,
     }}>
       {body.kind === 'sharedAnswer' && <T bold size={12} tone={color.soft}>{isMine ? 'AI answer you shared' : 'Shared AI answer'}</T>}
       {(body.kind === 'text' || body.kind === 'sharedAnswer') && <T>{body.text}</T>}
       {body.kind === 'place' && <PlaceDetails place={body.place} />}
+      {body.kind === 'doc' && <DocDetails session={session} docID={body.docID} />}
       {body.kind === 'event' && <EventDetails event={body.event} />}
       {ride?.kind === 'ride' && <LiveTrip session={session} card={ride} />}
       {request?.kind === 'ride' && (
@@ -121,8 +135,27 @@ function Bubble({ session, message, isMine, openTogether }: { session: ChatSessi
       <T size={11} tone={isMine ? color.soft : color.faint} style={{ alignSelf: 'flex-end' }}>{timeLabel(message.sentAt)}</T>
     </View>
   );
+  if (body.kind === 'doc') return <Pressable role="button" accessibilityHint={t('Opens it')} onPress={() => session.showDoc(body.docID)}>{content}</Pressable>;
   return body.kind === 'card' || body.kind === 'ticket' || request
     ? <Pressable role="button" onPress={() => { if (request) session.showCard(request.id); openTogether(); }}>{content}</Pressable> : content;
+}
+
+/** A shared doc in the chat. It always shows the newest version. */
+function DocDetails({ session, docID }: { session: ChatSession; docID: string }) {
+  const doc = findDoc(session.room, docID);
+  if (!doc) return null;
+  const first = doc.rows.map((row) => row.filter(Boolean).join(' · ')).filter(Boolean).slice(0, 2);
+  return (
+    <View style={{ gap: 4 }}>
+      <View style={styles.row}>
+        <Icon name={doc.kind === 'sheet' ? 'sheet' : 'doc'} size={18} color={color.bright} />
+        <T bold numberOfLines={1} style={{ flex: 1 }}>{doc.title}</T>
+      </View>
+      <T size={12} tone={color.muted}>{doc.fileName ?? t(doc.kind === 'sheet' ? 'Sheet' : 'Doc')} · {sizeLabel(doc)}</T>
+      {first.map((line, index) => <T key={index} size={13} tone={color.soft} numberOfLines={1}>{line}</T>)}
+      <T size={12} tone={color.muted}>{t(doc.version > 1 ? 'Tap to open · edited by {who}' : 'Tap to open, edit or ask AI', { who: session.nameOf(doc.updatedBy) })}</T>
+    </View>
+  );
 }
 
 function Ticket({ title, detail, footer }: { title: string; detail: string; footer: string }) {

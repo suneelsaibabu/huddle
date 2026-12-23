@@ -99,6 +99,12 @@ Installed release builds block plain `http` addresses by default, so use an `htt
   For a public release, translate these once yourself and ship them, so nobody needs a key.
 - `src/core/languageRequest.ts`: "switch to Telugu", in any of the built-in languages. The bar on top of every page is `src/screens/TopBar.tsx`.
 - `src/core/understand.ts`: short requests to AI in those languages, also in English letters. Claude, when connected, answers in any language.
+- `src/core/docs.ts`, `src/screens/DocView.tsx`: docs and sheets in a chat. The paperclip by the message box sends a Word (.docx), Excel (.xlsx), CSV or text file, or starts a new doc or sheet.
+  Anyone in the chat can tap a line or cell to change it, and everyone sees the newest version. Edits use what the person saw, so a change typed over someone else's newer one is skipped, not lost.
+  Asking AI to change it shows the changes only to the person who asked, until they tap Save. Simple requests ("add a line for Friday's budget", "set B2 to 40", "add a total") are handled on the phone;
+  the rest go to Claude through the server (`src/core/docAI.ts`, `POST /ai/doc`) and count as one answer.
+  `src/core/officeFiles.ts` and `zip.ts` read and write the files with no extra library. Only words and values come across: formatting, pictures, formulas and other sheets stay in the original.
+  The download button saves a Word or Excel copy on the web and opens one in another app on a phone. Shared docs live in the chat's events, so like chats they aren't kept yet.
 - `src/core/chatCommands.ts`: “mute this chat”, “unarchive Maya” and similar, handled on the phone.
 - `src/screens`, `src/ui`: what you see.
 

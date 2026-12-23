@@ -44,5 +44,5 @@ test('bad requests are refused', () => withServer(async ({ base, get }) => {
   assert.equal((await fetch(base, { method: 'POST', body: '{' })).status, 400);
   assert.equal((await fetch(base, { method: 'POST', body: 'null' })).status, 400);
   assert.equal((await get('ana', -1)).status, 400);
-  assert.equal((await fetch(base, { method: 'POST', body: 'x'.repeat(70_000) })).status, 413);
+  assert.equal((await fetch(base, { method: 'POST', body: 'x'.repeat(600_000) })).status, 413);
 }));
