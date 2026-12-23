@@ -87,7 +87,7 @@ export function Chats() {
           <>
             <T bold size={13} tone={color.muted} style={{ alignSelf: 'flex-start', backgroundColor: color.wallpaper, paddingHorizontal: 6 }}>{t('Businesses and groups')}</T>
             <View style={{ marginTop: -6, marginBottom: 16, marginHorizontal: -8, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: color.line, backgroundColor: color.panel }}>
-              {app.businesses.filter((chat) => (query ? isBusinessMatch(chat.info, query) : chat.hasStarted)).map((chat) => <BusinessRow key={chat.info.id} chat={chat} />)}
+              {app.businesses.filter((chat) => (query ? isBusinessMatch(chat.info, query) : chat.hasStarted || app.follows.includes(chat.info.id))).map((chat) => <BusinessRow key={chat.info.id} chat={chat} />)}
               {query.length > 1 && findGroups(app.groups, query, t).slice(0, 4).map((group) => (
                 <LinkRow key={group.id} icon="together" title={group.name} detail={memberText(group)} onPress={() => app.set({ showsGroups: true, groupStart: { openID: group.id } })} />
               ))}

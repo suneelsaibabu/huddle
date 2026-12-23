@@ -42,6 +42,8 @@ Installed release builds block plain `http` addresses by default, so use an `htt
   Apple's and Google's in-app purchases and keep the count on a server, because a count on the phone can be reset by reinstalling.
 - `src/core/business.ts`: the chat every business page shares. `airline.ts` and `shops.ts` hold the made-up businesses, and `directory.ts` lists them with the paid business plans.
   A real business needs a server that checks who owns it, connects its own data, checks who the customer is, and takes payment.
+- `src/core/ads.ts`: business posts and paid ads on Status. Ads are picked on the phone from Status cards and posts, never chats, health or politics.
+  Real ads need a server, a check of each ad, payment, and each country's ad and age rules.
 - `src/core/groups.ts`: community groups with sample members. `groupName.ts` gives every group the same style of name, such as "Delhi → Chicago".
   Groups made here stay on this phone. Sharing them with other people needs a server.
 - `src/core/language.ts`: the app's words in English, Telugu, Hindi, Spanish and Italian. Drafts: have native speakers check them.

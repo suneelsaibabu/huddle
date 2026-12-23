@@ -5,6 +5,8 @@ import { dayLabel, findMovie, findShow, timeLabel } from '../core/catalog.ts';
 import { cardFor, maxTopics, tidyTopics, topicIdeas, topicNameLength, type Story, type Topic } from '../core/news.ts';
 import { makeID } from '../core/room.ts';
 import { Avatar, Button, Choice, Field, Metal, Page, PlainButton, PrivateBox, T, Title, styles } from '../ui/kit.tsx';
+import { t } from '../core/language.ts';
+import { BusinessPosts, SponsoredCard } from './Ads.tsx';
 import { color } from '../ui/theme.ts';
 
 const friends = [
@@ -13,6 +15,7 @@ const friends = [
   { name: 'Priya', time: '1 hour ago', text: 'Finally finished that book. Worth it.' },
 ];
 const me = 'me';
+const myBusiness = 'my-business';
 
 export function Status() {
   const [text, setText] = useState('');
@@ -28,6 +31,7 @@ export function Status() {
     post(text.trim());
     setText('');
   };
+  const [first, second] = app.sponsored;
   const topics = app.topics.filter((topic) => topic.isOn);
 
   return (
@@ -37,6 +41,7 @@ export function Status() {
         <Field label="Post an update" placeholder="What's happening?" value={text} onChangeText={setText} maxLength={140} onSubmitEditing={postText} style={{ flex: 1, minWidth: 0 }} />
         <Button label="Post" disabled={!text.trim()} onPress={postText} />
       </View>
+      {first && <SponsoredCard key={first.ad.id} shown={first} />}
       {isEditing ? <TopicEditor close={() => setEditing(false)} /> : (
         <Swiper names={['Your activity', ...topics.map((topic) => topic.name)]} edit={() => setEditing(true)}>
           {[
@@ -45,28 +50,37 @@ export function Status() {
           ]}
         </Swiper>
       )}
-      <T size={13} tone={color.faint}>Friends' updates are samples. In version one your updates stay on this phone, so friends can't see them yet.</T>
+      {second && <SponsoredCard key={second.ad.id} shown={second} />}
+      <View style={[styles.box, { padding: 14, gap: 10 }]}>
+        <T bold size={16}>{app.businessAccount ? app.businessAccount.name : t('Have a business?')}</T>
+        <T size={13} tone={color.muted}>{t('Post to your followers for free, or pay to reach people who like what you offer.')}</T>
+        <Button small label={app.businessAccount ? 'Post to Status' : 'Huddle for Business'} finish="graphite" onPress={() => app.set(app.businessAccount ? { createsAd: true } : { showsBusinessAccount: true })} />
+      </View>
+      <T size={13} tone={color.faint}>Friends' updates and these ads are samples. In version one your updates stay on this phone, so friends can't see them yet.</T>
     </Page>
   );
 }
 
-/** Everyone's status in a row. Tapping a person shows what they posted. */
+/** Everyone's status in a row, then followed businesses. Tapping one shows what they posted. */
 function People({ shown, show }: { shown: string; show: (name: string) => void }) {
   const friend = friends.find((person) => person.name === shown);
-  const people = [{ id: me, name: app.profile?.name ?? '', label: 'You' }, ...friends.map(({ name }) => ({ id: name, name, label: name }))];
+  const followed = app.businesses.filter(({ info }) => app.follows.includes(info.id)).map(({ info: { id, name } }) => ({ id, name, label: name.split(' ')[0], ads: app.adsBy(id) }));
+  const businesses = [...(app.businessAccount && app.runningAds.length ? [{ id: myBusiness, name: app.businessAccount.name, label: app.businessAccount.name, ads: app.runningAds }] : []), ...followed];
+  const business = businesses.find((item) => item.id === shown);
+  const people = [{ id: me, name: app.profile?.name ?? '', label: 'You' }, ...friends.map(({ name }) => ({ id: name, name, label: name })), ...businesses];
   return (
     <View style={{ gap: 12 }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, justifyContent: 'space-between', gap: 10 }}>
         {people.map((person) => (
           <Pressable key={person.id} role="button" aria-selected={shown === person.id} accessibilityLabel={person.id === me ? 'Your status' : `${person.name}'s status`}
             onPress={() => show(person.id)} style={[styles.center, { gap: 4, minWidth: 64, opacity: shown === person.id ? 1 : 0.65 }]}>
             <Avatar name={person.name} isMe={person.id === me} size={50} ring={person.id !== me || app.posts.length > 0} />
-            <T bold size={12} tone={shown === person.id ? color.white : color.muted}>{person.label}</T>
+            <T bold size={12} numberOfLines={1} tone={shown === person.id ? color.white : color.muted} style={{ maxWidth: 76 }}>{person.label}</T>
           </Pressable>
         ))}
-      </View>
+      </ScrollView>
       <View style={[styles.box, { gap: 8, paddingHorizontal: 14 }]}>
-        {friend ? (
+        {business ? <BusinessPosts ads={business.ads} /> : friend ? (
           <View>
             <T>{friend.text}</T>
             <T size={12} tone={color.muted}>{friend.name} · {friend.time}</T>

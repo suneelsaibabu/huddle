@@ -14,6 +14,7 @@ import { businessFor, businessPlans, businessPrice } from '../src/core/directory
 import { ShopChat, shops } from '../src/core/shops.ts';
 import { groupRequestIn, groupSearchIn, isSameGroupName, tidyGroupName } from '../src/core/groupName.ts';
 import { findGroups, isRoute, routeCodes, sameGroup, sampleGroups } from '../src/core/groups.ts';
+import { adsFor, endOf, interestsIn, interestsOf, sampleAds, usualAdChoices, type Ad } from '../src/core/ads.ts';
 import { languageRequestIn } from '../src/core/languageRequest.ts';
 import { translateApp } from '../src/core/claude.ts';
 import { moreLanguages } from '../src/core/moreLanguages.ts';
@@ -652,6 +653,28 @@ test('AI understands asks to make or find a group', () => {
   assert.equal(groupRequestIn('see you with the group later'), undefined);
   assert.equal(groupSearchIn('find the delhi to chicgo group'), 'Delhi → Chicago');
   assert.equal(groupSearchIn('show me groups'), undefined);
+});
+
+test('ads follow interests, and never health or politics', () => {
+  assert.deepEqual(interestsIn(defaultTopics.map((topic) => topic.name)), []);
+  assert.deepEqual(interestsIn(['Health', 'my doctor says rest', 'election day', 'Volunteering at the clinic']), []);
+  assert.deepEqual(interestsIn(['Cricket', 'Booked a flight to Rome!']), ['Travel', 'Sports']);
+  assert.deepEqual(interestsOf(['Food', 'Music'], { ...usualAdChoices, added: ['Movies'], removed: ['Music'] }), ['Food', 'Movies']);
+});
+
+test('ads on Status respect follows, hiding, choices and time', () => {
+  const now = Date.now();
+  const ids = (values: Partial<Parameters<typeof adsFor>[1]>, ads: Ad[] = sampleAds) =>
+    adsFor(ads, { likes: ['Travel'], follows: [], choices: usualAdChoices, now, ...values }).map(({ ad, because }) => [ad.businessID, because]);
+  assert.deepEqual(ids({}), [['airline', 'Travel'], ['hotel', 'Travel']]);
+  assert.deepEqual(ids({ follows: ['airline'] }), [['hotel', 'Travel']]);
+  assert.deepEqual(ids({ choices: { ...usualAdChoices, hidden: ['airline', 'hotel'] } }), [['restaurant', undefined]]);
+  assert.deepEqual(ids({ choices: { ...usualAdChoices, usesInterests: false } }), [['airline', undefined]]);
+  assert.deepEqual(ids({ likes: [] }).length, 1);
+  const mine: Ad = { ...sampleAds[0], id: 'x', businessID: 'mine', isMine: true, endsAt: endOf(1, now) };
+  assert.equal(ids({}, [mine, ...sampleAds])[0][0], 'mine');
+  assert.equal(ids({}, [{ ...mine, isPaid: false }, ...sampleAds])[0][0], 'airline');
+  assert.equal(ids({ now: endOf(2, now) }, [mine, ...sampleAds])[0][0], 'airline');
 });
 
 test('private results stay private until Share', async () => {

@@ -1,0 +1,212 @@
+import { useState } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { app } from '../appModel.ts';
+import { adLengths, adTextLength, adTitleLength, followerPostDays, interests, type Ad, type AdLength, type Interest, type ShownAd } from '../core/ads.ts';
+import { pricesFor } from '../core/aiLimit.ts';
+import { businessPrice } from '../core/directory.ts';
+import { localeOf, t } from '../core/language.ts';
+import { Avatar, Button, Choice, Field, Metal, PlainButton, RoundButton, T, Title, styles } from '../ui/kit.tsx';
+import { color } from '../ui/theme.ts';
+import { Chips } from './BusinessAccount.tsx';
+
+export function FollowButton({ id, name }: { id: string; name: string }) {
+  const follows = app.follows.includes(id);
+  return <Button small label={follows ? 'Following' : 'Follow'} hint={t(follows ? 'Unfollow {name}' : 'Follow {name}', { name })} finish="graphite" onPress={() => app.follow(id, !follows)} style={{ flex: 1 }} />;
+}
+
+const daysText = (days: number) => (days === 1 ? t('1 day') : t('{count} days', { count: days }));
+const priceOf = (length: AdLength) => businessPrice(length, 'month', pricesFor(app.profile?.phone), localeOf(app.language));
+const dateText = (at: number) => new Date(at).toLocaleDateString(localeOf(app.language), { month: 'short', day: 'numeric' });
+
+/** The words of an ad. Samples are translated. A person's own ad stays as they wrote it. */
+function Words({ ad }: { ad: Pick<Ad, 'title' | 'text' | 'isMine'> }) {
+  return (
+    <View style={{ gap: 2 }}>
+      <T bold size={17}>{ad.isMine ? ad.title : t(ad.title)}</T>
+      {!!ad.text && <T size={14} tone={color.soft}>{ad.isMine ? ad.text : t(ad.text)}</T>}
+    </View>
+  );
+}
+
+const AskButton = ({ ad }: { ad: Ad }) => (ad.ask ? <Button small label={ad.ask} icon="chats" onPress={() => app.askFromAd(ad)} style={{ flex: 2 }} /> : null);
+
+/** What a followed business, or the person's own, shows when it's tapped in the row on top of Status. */
+export function BusinessPosts({ ads }: { ads: Ad[] }) {
+  if (!ads.length) return <T tone={color.muted}>{t('Nothing new from this business.')}</T>;
+  return ads.map((ad) => (
+    <View key={ad.id} style={{ gap: 10, paddingVertical: 4 }}>
+      <Words ad={ad} />
+      <T size={12} tone={color.muted}>{ad.name} · {ad.isMine ? `${t(ad.isPaid ? 'Paid ad' : 'For followers')} · ${t('Ends {date}', { date: dateText(ad.endsAt) })}` : t('You follow this business')}</T>
+      <View style={styles.row}>
+        {ad.isMine ? <Button small label="Remove" hint={t('Remove {title}', { title: ad.title })} finish="graphite" onPress={() => app.removeAd(ad.id)} style={{ flex: 1 }} /> : <><AskButton ad={ad} /><FollowButton id={ad.businessID} name={ad.name} /></>}
+      </View>
+    </View>
+  ));
+}
+
+/** A paid ad among the updates, always marked, with why it's here and a way to hide it. */
+export function SponsoredCard({ shown: { ad, because } }: { shown: ShownAd }) {
+  const [isOpen, setOpen] = useState(false);
+  const [isReported, setReported] = useState(false);
+  return (
+    <View accessibilityLabel={`${t('Sponsored')}: ${ad.name}`} style={[styles.box, { gap: 10, padding: 14, borderWidth: 1, borderColor: color.line }]}>
+      <View style={[styles.row, { gap: 10 }]}>
+        <Avatar name={ad.name} size={40} />
+        <View style={{ flex: 1 }}>
+          <T bold size={15}>{ad.name}</T>
+          <T size={12} tone={color.muted}>{t('Sponsored')}{ad.isMine ? ` · ${t('Your ad')}` : ` · ${t('Sample')}`}</T>
+        </View>
+        <PlainButton icon="more" label={t('About this ad from {name}', { name: ad.name })} tone={color.muted} onPress={() => setOpen(!isOpen)} />
+      </View>
+      <Words ad={ad} />
+      {!ad.isMine && <View style={styles.row}><AskButton ad={ad} /><FollowButton id={ad.businessID} name={ad.name} /></View>}
+      {isOpen && (
+        <View style={{ gap: 10, paddingTop: 10, borderTopWidth: 1, borderColor: color.line }}>
+          <T bold size={14}>{t('Why you see this')}</T>
+          <T size={13} tone={color.soft}>
+            {ad.isMine ? t('This is your own ad, so you can see how it looks to others.')
+              : because ? t('You like {interest}. Huddle works this out on your phone from your Status cards and posts, never from your chats.', { interest: t(because) })
+                : t('It’s shown to everyone. It isn’t based on your interests.')}
+          </T>
+          {isReported && <T aria-live="polite" size={13} tone={color.soft}>{t('Thanks. In the finished app, our team checks every report.')}</T>}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {!ad.isMine && <Button small label="Hide this business" finish="graphite" onPress={() => app.chooseAds({ hidden: [...app.adChoices.hidden, ad.businessID] })} />}
+            {!ad.isMine && <Button small label="Report ad" finish="graphite" disabled={isReported} onPress={() => setReported(true)} />}
+            <Button small label="Ad choices" finish="graphite" onPress={() => app.set({ showsSettings: true })} />
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** In Privacy and settings. */
+export function AdChoicesBox() {
+  const { adChoices, likes } = app;
+  const toggle = (interest: Interest) => {
+    const { added, removed } = adChoices;
+    const without = (list: Interest[]) => list.filter((item) => item !== interest);
+    app.chooseAds(likes.includes(interest) ? { added: without(added), removed: [...without(removed), interest] } : { added: [...without(added), interest], removed: without(removed) });
+  };
+  return (
+    <View style={[styles.box, { gap: 10, paddingVertical: 4, paddingBottom: 12 }]}>
+      <Choice label={t('Pick ads by my interests')} value={adChoices.usesInterests} onChange={(usesInterests) => app.chooseAds({ usesInterests })} />
+      {adChoices.usesInterests && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {interests.map((interest) => {
+            const isOn = likes.includes(interest);
+            return (
+              <Pressable key={interest} role="checkbox" aria-checked={isOn} onPress={() => toggle(interest)} style={[styles.chip, { minHeight: 44 }]}>
+                {isOn && <Metal finish="silver" />}
+                <T bold size={13} tone={isOn ? color.ink : color.soft}>{t(interest)}</T>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+      <T size={13} tone={color.muted}>{t('Your interests come from your Status cards and posts, and stay on this phone. Chats, health and politics are never used for ads.')}</T>
+      {adChoices.hidden.length > 0 && <Button small label="Show hidden businesses again" finish="graphite" onPress={() => app.chooseAds({ hidden: [] })} />}
+    </View>
+  );
+}
+
+const audiences = [
+  { isPaid: false, name: 'My followers', detail: 'Shows for 1 day on their Status.' },
+  { isPaid: true, name: 'Followers and new people', detail: 'Also shows to people who like your topic, marked “Sponsored”.' },
+];
+
+/** Where a business writes a post for its followers or a paid ad. Nothing is paid without a yes here. */
+export function CreateAd() {
+  const insets = useSafeAreaInsets();
+  const [title, setTitle] = useState('');
+  const [text, setText] = useState('');
+  const [interest, setInterest] = useState<Interest>();
+  const [isPaid, setPaid] = useState(false);
+  const [length, setLength] = useState<AdLength>(adLengths[0]);
+  const [isConfirming, setConfirming] = useState(false);
+  const { name } = app.businessAccount!;
+  const words = { title: title.trim(), text: text.trim(), isMine: true };
+  const canPost = !!words.title && (!isPaid || !!interest);
+  /** Any change after the price was shown needs a new yes. */
+  const change = <Value,>(set: (value: Value) => void) => (value: Value) => { set(value); setConfirming(false); };
+  const post = () => app.postAd({ title: words.title, text: words.text, interest: interest ?? interests[0], isPaid, days: isPaid ? length.days : followerPostDays });
+
+  return (
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 14 }}>
+      <View style={[styles.row, { gap: 12 }]}>
+        <RoundButton icon="back" label="Back" onPress={() => app.set({ createsAd: false })} />
+        <View style={{ flex: 1 }}>
+          <Title size={22}>{t('Post to Status')}</Title>
+          <T size={13} tone={color.muted}>{name}</T>
+        </View>
+      </View>
+      <Field label="Ad title" value={title} maxLength={adTitleLength} onChangeText={change(setTitle)} />
+      <Field label="Details (optional)" value={text} maxLength={adTextLength} multiline onChangeText={change(setText)} style={{ minHeight: 84, paddingTop: 14 }} />
+      <T bold size={13} tone={color.muted}>{t('Who sees it')}</T>
+      <View role="radiogroup" style={{ gap: 8 }}>
+        {audiences.map((audience) => {
+          const isChosen = audience.isPaid === isPaid;
+          const price = audience.isPaid ? t('From {price}', { price: priceOf(adLengths[0]) }) : t('Free');
+          return (
+            <Pressable key={audience.name} role="radio" aria-checked={isChosen} accessibilityLabel={`${t(audience.name)}, ${price}`} onPress={() => change(setPaid)(audience.isPaid)}
+              style={[styles.row, { padding: 14, borderRadius: 16, borderWidth: 1.5, borderColor: isChosen ? color.bright : color.line, backgroundColor: color.field }]}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <T bold size={16}>{t(audience.name)}</T>
+                <T size={13} tone={color.muted}>{t(audience.detail)}</T>
+              </View>
+              <T bold size={15}>{price}</T>
+            </Pressable>
+          );
+        })}
+      </View>
+      {isPaid && (
+        <>
+          <T bold size={13} tone={color.muted}>{t('Show to people who like')}</T>
+          <Chips options={interests} chosen={interest} onChoose={change(setInterest)} />
+          <T bold size={13} tone={color.muted}>{t('How long')}</T>
+          <View role="radiogroup" style={styles.row}>
+            {adLengths.map((item) => {
+              const isChosen = item === length;
+              return (
+                <Pressable key={item.days} role="radio" aria-checked={isChosen} accessibilityLabel={`${daysText(item.days)}, ${priceOf(item)}`} onPress={() => change(setLength)(item)}
+                  style={[styles.center, { flex: 1, padding: 12, gap: 2, borderRadius: 16, borderWidth: 1.5, borderColor: isChosen ? color.bright : color.line, backgroundColor: color.field }]}>
+                  <T bold size={15}>{daysText(item.days)}</T>
+                  <T size={13} tone={color.muted}>{priceOf(item)}</T>
+                </Pressable>
+              );
+            })}
+          </View>
+        </>
+      )}
+      {!!words.title && (
+        <View style={[styles.box, { padding: 14, gap: 8 }]}>
+          <T size={12} tone={color.muted}>{t('How it looks')}</T>
+          <View style={[styles.row, { gap: 10 }]}>
+            <Avatar name={name} size={36} />
+            <View style={{ flex: 1 }}><T bold size={15}>{name}</T>{isPaid && <T size={12} tone={color.muted}>{t('Sponsored')}</T>}</View>
+          </View>
+          <Words ad={words} />
+        </View>
+      )}
+      <T size={13} tone={color.muted}>{t('Ads must be honest and about your own business. Political ads and health claims aren’t allowed.')}</T>
+      {isConfirming && canPost ? (
+        <View style={[styles.box, { padding: 14, gap: 8 }]}>
+          <T bold size={15}>{t('Show this ad for {days}: {price}?', { days: daysText(length.days), price: priceOf(length) })}</T>
+          <T size={13} tone={color.muted}>{t('You pay once. It stops by itself and never renews.')}</T>
+          <T size={13} tone={color.muted}>{t('Test version: no money is charged. Plans and prices are samples.')}</T>
+          <View style={styles.row}>
+            <Button small label="Confirm test purchase" onPress={post} style={{ flex: 1 }} />
+            <Button small label="Cancel" finish="graphite" onPress={() => setConfirming(false)} />
+          </View>
+        </View>
+      ) : (
+        <>
+          {!canPost && <T size={13} tone={color.soft}>{t(isPaid ? 'Add a title and pick who it’s for.' : 'Add a title to go on.')}</T>}
+          <Button label={isPaid ? 'Continue' : 'Post for free'} disabled={!canPost} onPress={() => (isPaid ? setConfirming(true) : post())} />
+        </>
+      )}
+      <T size={12} tone={color.faint}>{t('For now your posts show only on this phone. Reaching other people needs Huddle’s server and an ad check.')}</T>
+    </ScrollView>
+  );
+}

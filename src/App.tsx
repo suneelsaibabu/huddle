@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { BackHandler, Platform, Pressable, View } from 'react-native';
 import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp, type Tab } from './appModel.ts';
+import { CreateAd } from './screens/Ads.tsx';
 import { AIPlans } from './screens/AIPlans.tsx';
 import { BusinessChat, BusinessPage } from './screens/Business.tsx';
 import { BusinessAccount } from './screens/BusinessAccount.tsx';
@@ -46,7 +47,7 @@ export default function App() {
 function Page() {
   const insets = useSafeAreaInsets();
   // A chat has its own AI button beside the message box.
-  const isInChat = !!app.openSession && app.tab === 'chats' && !app.isConnectingAI && !app.showsSettings && !app.call && !app.openBusiness && !app.findsBusinesses && !app.showsGroups && !app.showsBusinessAccount;
+  const isInChat = !!app.openSession && app.tab === 'chats' && !app.isConnectingAI && !app.showsSettings && !app.call && !app.openBusiness && !app.findsBusinesses && !app.showsGroups && !app.showsBusinessAccount && !app.createsAd;
   return (
     <>
       {!app.showsPlans && <TopBar hidesAI={isInChat} />}
@@ -69,6 +70,7 @@ function goBack(): boolean {
   if (app.call) app.set({ call: undefined });
   else if (app.isConnectingAI) app.set({ isConnectingAI: false });
   else if (app.showsSettings) app.set({ showsSettings: false });
+  else if (app.createsAd) app.set({ createsAd: false });
   else if (app.connectsBusinessData) app.set({ connectsBusinessData: false });
   else if (app.showsBusinessAccount) app.set({ showsBusinessAccount: false });
   else if (app.showsBusinessPage) app.set({ showsBusinessPage: false });
@@ -94,6 +96,7 @@ function Screens() {
   if (app.call) return <Call {...app.call} />;
   if (app.isConnectingAI) return <ConnectAI />;
   if (app.showsSettings) return <Settings />;
+  if (app.createsAd && app.businessAccount) return <CreateAd />;
   if (app.connectsBusinessData && app.businessAccount) return <BusinessData />;
   if (app.showsBusinessAccount) return <BusinessAccount />;
   if (app.openBusiness) return app.showsBusinessPage ? <BusinessPage chat={app.openBusiness} /> : <BusinessChat key={app.businessID} chat={app.openBusiness} />;

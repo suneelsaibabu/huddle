@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { huddleAssistant } from './core/assistant.ts';
 import { answersLeft, plans, usageToday, type AIUse, type Period } from './core/aiLimit.ts';
 import { businessChats, businessFor, type AnyBusinessChat, type BusinessAccount } from './core/directory.ts';
+import { adsFor, endOf, interestsOf, isRunning, sampleAds, usualAdChoices, type Ad, type AdChoices } from './core/ads.ts';
 import { groupRequestIn, groupSearchIn, tidyGroupName } from './core/groupName.ts';
 import { sampleGroups, type Group, type GroupTrip } from './core/groups.ts';
 import { claudeAssistant, translateApp } from './core/claude.ts';
@@ -60,6 +61,12 @@ class AppModel {
   businessAccount?: BusinessAccount;
   showsBusinessAccount = false;
   connectsBusinessData = false;
+  createsAd = false;
+  /** What the person's own business put on Status. */
+  private myAds: Ad[] = [];
+  /** Businesses whose posts show in the row on top of Status. */
+  follows: string[] = [];
+  adChoices: AdChoices = usualAdChoices;
   chatChoices: Record<string, ChatChoices> = {};
   showsArchived = false;
   language: Language = 'en';
@@ -87,15 +94,15 @@ class AppModel {
   private changed = () => { this.version++; this.listeners.forEach((listener) => listener()); };
 
   /** Changes what's on screen: `app.set({ tab: 'you' })`. */
-  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'isConnectingAI' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'showsBusinessAccount' | 'connectsBusinessData' | 'call' | 'showsArchived' | 'note'>>) {
+  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'isConnectingAI' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'call' | 'showsArchived' | 'note'>>) {
     Object.assign(this, values);
     this.changed();
   }
 
   async start() {
-    const [profile, liveRoom, ai, posts, topics, chatChoices, language, hidesPreviews, aiUse, businessAccount, myGroups, key] = await Promise.all([
+    const [profile, liveRoom, ai, posts, topics, chatChoices, language, hidesPreviews, aiUse, businessAccount, myGroups, myAds, follows, adChoices, key] = await Promise.all([
       load<Profile>('profile'), load<LiveRoom>('liveRoom'), load<AIChoices>('ai'),
-      load<Post[]>('posts'), load<Topic[]>('topics'), load<Record<string, ChatChoices>>('chatChoices'), load<Language>('language'), load<boolean>('hidesPreviews'), load<AIUse>('aiUse'), load<BusinessAccount>('businessAccount'), load<Group[]>('myGroups'), claudeKeyStore.read(),
+      load<Post[]>('posts'), load<Topic[]>('topics'), load<Record<string, ChatChoices>>('chatChoices'), load<Language>('language'), load<boolean>('hidesPreviews'), load<AIUse>('aiUse'), load<BusinessAccount>('businessAccount'), load<Group[]>('myGroups'), load<Ad[]>('myAds'), load<string[]>('follows'), load<AdChoices>('adChoices'), claudeKeyStore.read(),
     ]);
     this.claudeKey = key ?? undefined;
     this.ai = { ...this.ai, ...ai };
@@ -110,6 +117,9 @@ class AppModel {
     this.savedUse = aiUse;
     this.businessAccount = businessAccount;
     this.myGroups = myGroups ?? [];
+    this.myAds = myAds ?? [];
+    this.follows = follows ?? [];
+    this.adChoices = { ...usualAdChoices, ...adChoices };
     if (!this.claudeKey) this.ai.provider = 'huddle';
     this.liveRoom = liveRoom;
     if (profile) this.begin(profile);
@@ -131,11 +141,14 @@ class AppModel {
     this.profile = this.liveRoom = this.openChatID = this.note = this.languageNote = this.businessID = this.businessAccount = undefined;
     this.unsentAsk = '';
     this.businesses.forEach((chat) => chat.stop());
+    this.myAds = [];
+    this.follows = [];
+    this.adChoices = usualAdChoices;
     this.myGroups = [];
     this.myTrips = {};
     this.tripLinks = {};
     this.groupStart = undefined;
-    this.showsGroups = this.showsBusinessPage = this.findsBusinesses = this.showsBusinessAccount = this.connectsBusinessData = false;
+    this.createsAd = this.showsGroups = this.showsBusinessPage = this.findsBusinesses = this.showsBusinessAccount = this.connectsBusinessData = false;
     this.chatChoices = {};
     this.showsArchived = this.showsSettings = this.hidesPreviews = false;
     this.posts = [];
@@ -143,7 +156,7 @@ class AppModel {
     this.topics = defaultTopics;
     this.tab = 'chats';
     this.ai = { provider: 'huddle', readsChats: true, privateIdeas: true };
-    ['profile', 'liveRoom', 'ai', 'posts', 'topics', 'chatChoices', 'hidesPreviews', 'businessAccount', 'myGroups'].forEach((key) => save(key, undefined));
+    ['profile', 'liveRoom', 'ai', 'posts', 'topics', 'chatChoices', 'hidesPreviews', 'businessAccount', 'myGroups', 'myAds', 'follows', 'adChoices'].forEach((key) => save(key, undefined));
     this.changed();
   }
 
@@ -244,7 +257,7 @@ class AppModel {
     if (this.runLanguageRequest(text)) return undefined;
     if (!this.profile) return 'I can change the language now. Sign in to ask me more.';
     if (this.call) return "You're on a call. I can change the language now. Ask me the rest after the call.";
-    const chats: Partial<AppModel> = { sheet: undefined, tab: 'chats', isConnectingAI: false, showsSettings: false, showsPlans: false, businessID: undefined, showsBusinessPage: false, findsBusinesses: false, showsBusinessAccount: false, connectsBusinessData: false, showsGroups: false };
+    const chats: Partial<AppModel> = { sheet: undefined, tab: 'chats', isConnectingAI: false, showsSettings: false, showsPlans: false, businessID: undefined, showsBusinessPage: false, findsBusinesses: false, showsBusinessAccount: false, connectsBusinessData: false, createsAd: false, showsGroups: false };
     const newGroup = groupRequestIn(text);
     if (newGroup !== undefined || isGroupAsk(text)) {
       this.set({ ...chats, showsGroups: true, groupStart: newGroup === undefined ? { search: groupSearchIn(text) } : { create: newGroup } });
@@ -301,6 +314,7 @@ class AppModel {
   setBusinessAccount(account?: BusinessAccount) {
     this.businessAccount = account;
     save('businessAccount', account);
+    if (!account) this.keepAds([]);
     this.changed();
   }
 
@@ -392,6 +406,45 @@ class AppModel {
       case 'find':
         return this.isArchived(chat.id) ? say('{who} is here, in Archived. Say “unarchive {who}” to move it back.', archive, who) : say('{who} is in your Chats list.', list, who);
     }
+  }
+
+  // Businesses on Status
+
+  follow(id: string, follows: boolean) {
+    this.follows = [...this.follows.filter((item) => item !== id), ...(follows ? [id] : [])];
+    save('follows', this.follows);
+    this.changed();
+  }
+
+  chooseAds(values: Partial<AdChoices>) {
+    this.adChoices = { ...this.adChoices, ...values };
+    save('adChoices', this.adChoices);
+    this.changed();
+  }
+
+  /** Never uses chats. */
+  get likes() { return interestsOf([...this.topics.filter((topic) => topic.isOn).map((topic) => topic.name), ...this.posts.map((item) => item.text)], this.adChoices); }
+  get sponsored() { return adsFor([...this.runningAds, ...sampleAds], { likes: this.likes, follows: this.follows, choices: this.adChoices, now: Date.now() }); }
+  get runningAds() { return this.myAds.filter((ad) => isRunning(ad, Date.now())); }
+  adsBy(businessID: string) { return sampleAds.filter((ad) => ad.businessID === businessID); }
+
+  /** A free post for followers, or a paid ad after the person's yes. A real ad needs a payment, a check and a server to reach others. */
+  postAd({ days, ...ad }: Pick<Ad, 'title' | 'text' | 'interest' | 'isPaid'> & { days: number }) {
+    if (!this.businessAccount) return;
+    this.keepAds([{ ...ad, id: makeID(), businessID: 'mine', name: this.businessAccount.name, isMine: true, endsAt: endOf(days, Date.now()) }, ...this.runningAds]);
+    this.set({ createsAd: false, showsBusinessAccount: false, tab: 'status' });
+  }
+  removeAd(id: string) { this.keepAds(this.myAds.filter((ad) => ad.id !== id)); }
+  private keepAds(ads: Ad[]) {
+    this.myAds = ads;
+    save('myAds', ads);
+    this.changed();
+  }
+
+  /** Opens the business's chat and asks what the ad's button says. */
+  askFromAd(ad: Ad) {
+    this.set({ businessID: ad.businessID });
+    if (ad.ask) this.askBusiness(t(ad.ask));
   }
 
   // Status

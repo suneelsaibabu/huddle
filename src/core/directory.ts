@@ -49,7 +49,7 @@ export type BusinessData = { source: (typeof dataSources)[number]; allowed: Data
 export const usualRights: DataRight[] = ['Prices and availability', 'Bookings and orders', 'Refund status', 'Make new bookings and orders', 'Change bookings'];
 
 /** Follows each country's Huddle Plus price, so it's lower where incomes are lower. A year costs ten months. */
-export function businessPrice({ factor }: BusinessPlan, period: Period, { currency, month }: CountryPrices = countryPrices[0], locale = 'en-US'): string {
+export function businessPrice({ factor }: { factor: number }, period: Period, { currency, month }: CountryPrices = countryPrices[0], locale = 'en-US'): string {
   const amount = Math.round(month * factor) * (period === 'year' ? 10 : 1);
   return new Intl.NumberFormat(locale, { style: 'currency', currency, maximumFractionDigits: 0 }).format(amount);
 }

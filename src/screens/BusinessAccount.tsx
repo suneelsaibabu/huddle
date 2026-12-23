@@ -108,6 +108,10 @@ function Account() {
           </View>
         ) : <Button small label="End test plan" finish="graphite" onPress={() => setEnding(true)} />}
       </Section>
+      <Section title={t('Ads on Status')}>
+        <T size={14} tone={color.soft}>{t('Post to your followers for free, or pay to reach people who like what you offer.')}</T>
+        <Button small label="Post to Status" onPress={() => app.set({ createsAd: true })} />
+      </Section>
       <Section title={t('Your data')}>
         <T size={14} tone={color.soft}>{account.data ? t('{source}: sample connected', { source: t(account.data.source) }) : t('Connect your system so AI can answer each customer from their own records.')}</T>
         <Button small label={account.data ? 'Change what AI can use' : 'Connect your data'} finish={account.data ? 'graphite' : 'silver'} onPress={() => app.set({ connectsBusinessData: true })} />

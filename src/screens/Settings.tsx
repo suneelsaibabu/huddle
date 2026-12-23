@@ -6,6 +6,7 @@ import { isWebPreview } from '../storage.ts';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { Button, Choice, RoundButton, T, Title, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
+import { AdChoicesBox } from './Ads.tsx';
 import { LanguagePicker, MoreLanguages } from './LanguagePicker.tsx';
 
 const facts = [
@@ -37,6 +38,9 @@ export function Settings() {
         <View style={[styles.box, { paddingVertical: 4 }]}>
           <Choice label={t('Show messages in the chat list')} value={!app.hidesPreviews} onChange={(isShown) => app.setHidesPreviews(!isShown)} />
         </View>
+
+        <Heading text="Ads on Status" />
+        <AdChoicesBox />
 
         <Heading text="Permissions" />
         <View style={[styles.box, { gap: 12 }]}>

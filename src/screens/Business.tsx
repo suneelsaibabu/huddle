@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { AirlineChat, home, type AirlineBody, type Booking, type Flight } from '../core/airline.ts';
 import type { BusinessInfo, CommonBody, Message as ChatMessage } from '../core/business.ts';
+import { FollowButton } from './Ads.tsx';
 import type { AnyBusinessChat } from '../core/directory.ts';
 import { ShopChat, type Delivery, type Item, type Order, type ShopBody } from '../core/shops.ts';
 import { timeLabel } from '../core/catalog.ts';
@@ -58,6 +59,8 @@ export function BusinessPage({ chat }: { chat: AnyBusinessChat }) {
         <Button label="Chat" icon="chats" onPress={() => app.set({ showsBusinessPage: false })} style={{ flex: 1 }} />
         <Button label="Call" icon="phone" finish="graphite" onPress={() => call(info)} style={{ flex: 1 }} />
       </View>
+      <View style={styles.row}><FollowButton id={info.id} name={info.name} /></View>
+      <T size={13} tone={color.muted}>{t('Follow to see their posts on your Status.')}</T>
       <Section title="What AI can help with">
         {info.canHelp.map((item) => <Line key={item} icon="sparkle" text={t(item)} />)}
         <T size={13} tone={color.muted}>{t('AI answers only from this business’s own information, and always asks before booking or paying.')}</T>
