@@ -40,7 +40,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Huddle uses your location only while you share a ride, to show friends how far away you are.",
+          "locationWhenInUsePermission": "Huddle uses your location while you share a ride, to show friends how far away you are, and when you ask for places near you.",
           "locationAlwaysAndWhenInUsePermission": false,
           "locationAlwaysPermission": false,
           "motionUsagePermission": false,

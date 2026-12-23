@@ -1,5 +1,5 @@
-/** How much Huddle AI a person gets each day. Sample amounts: set real ones before charging anyone. */
-export const plans = { free: 20, plus: 500, topUp: 50 };
+/** How much Huddle AI a person gets each day. With Plus, the first `strong` answers come from a stronger model. Sample amounts: set real ones before charging anyone. */
+export const plans = { free: 10, plus: 100, topUp: 50, strong: 10 };
 
 /**
  * Sample prices, lower where incomes are lower. In the finished app, set these as each country's price in the App Store and
@@ -38,14 +38,15 @@ export function priceLabels({ currency, month, topUp }: CountryPrices, locale: s
 export type Period = 'month' | 'year';
 
 /** `extra` answers were added by a top-up. They and `used` belong to `day` only. */
-export type AIUse = { day: string; used: number; extra: number; plus?: Period };
+export type AIUse = { day: string; used: number; extra: number; plus?: Period; /** When Huddle's server starts the count again. */ resetsAt?: number };
 
 const dayOf = (now: Date) => `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
 
-/** The use for today. It starts again at midnight on this phone. */
+/** The use for today. It starts again when the server says, or else at midnight on this phone. */
 export function usageToday(saved: AIUse | undefined, now: Date): AIUse {
   const day = dayOf(now);
-  return saved?.day === day ? saved : { day, used: 0, extra: 0, plus: saved?.plus };
+  const isToday = saved?.resetsAt ? now.getTime() < saved.resetsAt : saved?.day === day;
+  return saved && isToday ? saved : { day, used: 0, extra: 0, plus: saved?.plus };
 }
 
 export const totalFor = (use: AIUse) => (use.plus ? plans.plus : plans.free) + use.extra;

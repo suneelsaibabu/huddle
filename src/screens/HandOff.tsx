@@ -63,13 +63,13 @@ export function PayerAsk({ session, card, summary, question, approveLabel, appro
 }
 
 /** A real link on the web, where pages can't open other apps from a script. */
-function AppLink({ label, url }: { label: string; url: string }) {
+export function AppLink({ label, url, isQuiet }: { label: string; url: string; isQuiet?: boolean }) {
   const web = { href: url, hrefAttrs: { target: '_blank', rel: 'noopener' } };
   return (
     <Pressable role="link" accessibilityLabel={label} {...(Platform.OS === 'web' ? web : { onPress: () => void Linking.openURL(url).catch(() => {}) })}
-      style={[styles.button, { borderColor: color.silverLine }]}>
-      <Metal finish="silver" />
-      <T bold tone={color.ink}>{label}</T>
+      style={[styles.button, isQuiet && { minHeight: 40, flex: 1 }, { borderColor: isQuiet ? color.lineStrong : color.silverLine }]}>
+      <Metal finish={isQuiet ? 'graphite' : 'silver'} />
+      <T bold size={isQuiet ? 14 : undefined} tone={isQuiet ? color.white : color.ink}>{label}</T>
     </Pressable>
   );
 }

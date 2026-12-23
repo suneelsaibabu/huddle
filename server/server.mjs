@@ -1,14 +1,14 @@
-// Test chat server: keeps each room's events in order, in memory. No accounts, no storage.
-// Start with: node server.mjs
+// Test server. Chats: keeps each room's events in order, in memory. AI: see ai.mjs, on when server/.env has a Claude key.
+// Start with: npm run server
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const MAX_BODY = 64 * 1024;
 const MAX_EVENTS = 10_000;
 const MAX_ROOMS = 200;
 
-export function makeServer({ waitMs = 25_000 } = {}) {
+export function makeServer({ waitMs = 25_000, ai, isBehindProxy = false } = {}) {
   const epoch = randomUUID(); // tells phones when a restart has wiped the rooms
   const rooms = new Map();
 
@@ -30,9 +30,34 @@ export function makeServer({ waitMs = 25_000 } = {}) {
     return room;
   };
 
+  /** What was sent, or nothing after an answer that it's too long. */
+  const bodyOf = async (req, res) => {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > MAX_BODY) { reply(res, 413, { error: 'That message is too long.' }); return undefined; }
+      chunks.push(chunk);
+    }
+    try { return { json: JSON.parse(Buffer.concat(chunks)) }; } catch { return { json: undefined }; }
+  };
+
   return createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
+      if (url.pathname.startsWith('/ai/')) {
+        if (!ai) return reply(res, 503, { code: 'off' });
+        const body = req.method === 'POST' ? await bodyOf(req, res) : {};
+        if (!body) return;
+        if (req.method === 'POST' && (!body.json || typeof body.json !== 'object')) return reply(res, 400, { code: 'request' });
+        // The last address in the header is the one the hosting service saw. Earlier ones can be made up.
+        const forwarded = isBehindProxy ? String(req.headers['x-forwarded-for'] ?? '').split(',').pop().trim() : '';
+        const answer = await ai({
+          method: req.method, path: url.pathname.slice(4), body: body.json ?? {},
+          token: req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1], address: forwarded || req.socket.remoteAddress,
+        });
+        return reply(res, answer.status, answer.body);
+      }
       const code = url.pathname.match(/^\/rooms\/([a-z0-9-]{4,40})\/events$/)?.[1];
       if (!code) return reply(res, 404, { error: 'Not found' });
 
@@ -56,15 +81,9 @@ export function makeServer({ waitMs = 25_000 } = {}) {
       }
 
       if (req.method === 'POST') {
-        const chunks = [];
-        let size = 0;
-        for await (const chunk of req) {
-          size += chunk.length;
-          if (size > MAX_BODY) return reply(res, 413, { error: 'That message is too long.' });
-          chunks.push(chunk);
-        }
-        let event;
-        try { event = JSON.parse(Buffer.concat(chunks)); } catch { /* handled below */ }
+        const body = await bodyOf(req, res);
+        if (!body) return;
+        const event = body.json;
         if (typeof event?.id !== 'string' || typeof event.sender !== 'string' || !event.event) {
           return reply(res, 400, { error: 'Bad request' });
         }
@@ -88,5 +107,17 @@ export function makeServer({ waitMs = 25_000 } = {}) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.PORT ?? 8787);
   const host = process.env.HOST ?? '127.0.0.1'; // HOST=0.0.0.0 lets phones on your Wi-Fi connect
-  makeServer().listen(port, host, () => console.log(`Huddle test server on http://${host}:${port}`));
+  const { ANTHROPIC_API_KEY, GOOGLE_PLACES_KEY, HUDDLE_AI_DAILY_USD, HUDDLE_TEST_PURCHASES, HUDDLE_BEHIND_PROXY, HUDDLE_AI_FILE } = process.env;
+  let ai;
+  if (ANTHROPIC_API_KEY) {
+    const [{ default: Anthropic }, { makeAI }] = await Promise.all([import('@anthropic-ai/sdk'), import('./ai.mjs')]);
+    ai = makeAI({
+      claude: new Anthropic({ timeout: 60_000, maxRetries: 1 }), placesKey: GOOGLE_PLACES_KEY, dailyDollars: Number(HUDDLE_AI_DAILY_USD || 2),
+      allowsTestPurchases: HUDDLE_TEST_PURCHASES === '1', file: HUDDLE_AI_FILE || fileURLToPath(new URL('./data/ai.json', import.meta.url)),
+    });
+  }
+  makeServer({ ai, isBehindProxy: HUDDLE_BEHIND_PROXY === '1' }).listen(port, host, () => {
+    console.log(`Huddle test server on http://${host}:${port}`);
+    console.log(ai ? `Huddle AI is on, up to $${Number(HUDDLE_AI_DAILY_USD || 2)} a day. Real places: ${GOOGLE_PLACES_KEY ? 'on' : 'off, no Google key'}.` : 'Huddle AI is off: server/.env has no ANTHROPIC_API_KEY.');
+  });
 }

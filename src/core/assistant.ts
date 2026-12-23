@@ -3,10 +3,11 @@ import { translate, type Language } from './language.ts';
 import { requestIn } from './understand.ts';
 import { isMovieAsk, searchMovies, type MovieSearchResult } from './catalog.ts';
 import { isFoodAsk, restaurantIn, type DeliverTo } from './food.ts';
+import { placeAskIn, type Place, type PlaceAsk } from './places.ts';
 import { isRideAsk, tripFrom, type Trip } from './rides.ts';
 
 export type ChatLine = { isMe: boolean; /** An earlier answer from AI, not a friend's message. */ isAI?: boolean; text: string };
-export type Answer = { kind: 'movies'; result: MovieSearchResult } | { kind: 'ride'; trip: Trip } | { kind: 'food'; restaurantID?: string; to?: DeliverTo } | { kind: 'command'; command: ChatCommand } | { kind: 'text'; text: string };
+export type Answer = { kind: 'movies'; result: MovieSearchResult } | { kind: 'ride'; trip: Trip } | { kind: 'food'; restaurantID?: string; to?: DeliverTo } | { kind: 'places'; ask: PlaceAsk; /** Filled in once found. */ places?: Place[] } | { kind: 'command'; command: ChatCommand } | { kind: 'text'; text: string };
 
 /** An assistant can only suggest and search. It has no way to send, share, book or pay. */
 export interface Assistant {
@@ -22,7 +23,9 @@ export const huddleAssistant: Assistant = {
     if (isFoodAsk(question)) return { kind: 'food', restaurantID: restaurantIn(question) };
     if (isRideAsk(question)) return { kind: 'ride', trip: tripFrom(question) };
     if (isMovieAsk(question)) return { kind: 'movies', result: searchMovies(question) };
-    return { kind: 'text', text: translate(language, 'I can help with movies, Uber rides, food, and finding or muting chats. Try “find movie tickets”, “get an Uber to the airport” or “order dinner”.') };
+    const ask = placeAskIn(question);
+    if (ask) return { kind: 'places', ask };
+    return { kind: 'text', text: translate(language, 'I can help with movies, Uber rides, food, places nearby, and finding or muting chats. Try “find a dentist near me”, “get an Uber to the airport” or “order dinner”.') };
   },
   async replies(history) {
     const last = history[history.length - 1];
@@ -36,6 +39,15 @@ export const huddleAssistant: Assistant = {
     return ['Sounds good', 'Tell me more'];
   },
 };
+
+/** Looks the places up once an assistant has understood that the person wants some. */
+export const withPlaces = (assistant: Assistant, find: (ask: PlaceAsk, language: Language) => Promise<Place[]>): Assistant => ({
+  async ask(question, history, language) {
+    const answer = await assistant.ask(question, history, language);
+    return answer.kind === 'places' && !answer.places ? { ...answer, places: await find(answer.ask, language) } : answer;
+  },
+  replies: (history) => assistant.replies(history),
+});
 
 const slips: Record<string, string> = {
   shwo: 'show', teh: 'the', hte: 'the', adn: 'and', nad: 'and', tiem: 'time', tikets: 'tickets', tickts: 'tickets',

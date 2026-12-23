@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Region } from './core/countries.ts';
 import { AIChat } from './core/aiChat.ts';
-import { huddleAssistant } from './core/assistant.ts';
+import { huddleAssistant, withPlaces } from './core/assistant.ts';
 import { countryOf, answersLeft, plans, usageToday, type AIUse, type Period } from './core/aiLimit.ts';
 import { businessChats, businessFor, type AnyBusinessChat, type BusinessAccount } from './core/directory.ts';
 import { adsFor, endOf, interestsOf, isRunning, sampleAds, sampleVideoAds, usualAdChoices, videoAdsFor, type Ad, type AdChoices, type Audience } from './core/ads.ts';
@@ -19,7 +19,10 @@ import { ChatSession } from './core/session.ts';
 import { liveTransport, localTransport } from './core/transport.ts';
 import { deleteVideo, keepVideo, wasKept } from './adVideos.ts';
 import { stopTrackingIn } from './rideTracker.ts';
-import { claudeKeyStore, load, save } from './storage.ts';
+import { roughLocation } from './roughLocation.ts';
+import { samplePlaces, type Place, type PlaceAsk } from './core/places.ts';
+import { AIServer, ServerProblem } from './core/aiServer.ts';
+import { claudeKeyStore, load, save, serverPassStore, serverURL } from './storage.ts';
 
 export type Tab = 'chats' | 'status' | 'calls' | 'ai' | 'together' | 'you';
 export type Profile = { id: string; name: string; phone: string };
@@ -28,7 +31,7 @@ export type Post = { id: string; text: string; at: number; source?: string };
 /** Kept on this phone. The friend isn't told. `mutedUntil: null` means always. */
 type ChatChoices = { mutedUntil?: number | null; isArchived?: boolean };
 type Provider = 'huddle' | 'claude';
-type AIChoices = { provider: Provider; readsChats: boolean; privateIdeas: boolean };
+type AIChoices = { provider: Provider; /** Missing until the person chooses. */ readsChats?: boolean; privateIdeas: boolean };
 
 const isGroupAsk = (text: string) => /\b(groups?|grupos?|grupp[oi]|community|communities|comunidad|comunità)\b/i.test(text) || /గ్రూప్|ग्रुप|समूह/.test(text);
 
@@ -92,7 +95,7 @@ class AppModel {
   handledIdeas: string[] = [];
   topics: Topic[] = defaultTopics;
   claudeKey?: string;
-  ai: AIChoices = { provider: 'huddle', readsChats: true, privateIdeas: true };
+  ai: AIChoices = { provider: 'huddle', privateIdeas: true };
 
   private version = 0;
   private listeners = new Set<() => void>();
@@ -131,6 +134,7 @@ class AppModel {
     if (!this.claudeKey) this.ai.provider = 'huddle';
     this.liveRoom = liveRoom;
     if (profile) this.begin(profile);
+    if (profile) void this.aiServer?.refresh().catch(() => {});
     this.isLoaded = true;
     this.changed();
   }
@@ -165,7 +169,7 @@ class AppModel {
     this.handledIdeas = [];
     this.topics = defaultTopics;
     this.tab = 'chats';
-    this.ai = { provider: 'huddle', readsChats: true, privateIdeas: true };
+    this.ai = { provider: 'huddle', privateIdeas: true };
     ['profile', 'liveRoom', 'ai', 'posts', 'topics', 'chatChoices', 'hidesPreviews', 'businessAccount', 'myGroups', 'myAds', 'follows', 'adChoices', 'savedPlaces'].forEach((key) => save(key, undefined));
     this.changed();
   }
@@ -515,10 +519,31 @@ class AppModel {
   }
 
   /** A test purchase. The finished app must use Apple's and Google's in-app purchases here and never charge without the person's yes. */
-  buy(purchase: Period | 'topUp') {
-    this.keepUse(purchase === 'topUp' ? { extra: this.aiUse.extra + plans.topUp } : { plus: purchase });
+  async buy(purchase: Period | 'topUp' | 'end'): Promise<string | undefined> {
+    if (this.aiServer) return this.aiServer.buy(purchase).then(() => undefined, (error: Error) => error.message);
+    this.keepUse(purchase === 'topUp' ? { extra: this.aiUse.extra + plans.topUp } : { plus: purchase === 'end' ? undefined : purchase });
+    return undefined;
   }
-  endPlus() { this.keepUse({ plus: undefined }); }
+
+  /** Huddle's own server, when the app was built with one. */
+  readonly aiServer = serverURL ? new AIServer({
+    url: serverURL, token: serverPassStore, counted: (use) => this.keepUse(use), ranOut: () => this.set({ showsPlans: true }),
+  }) : undefined;
+
+  /** Messages from friends leave the phone for Huddle's Claude only after the person turns this on. */
+  get readsChats() { return this.ai.readsChats ?? (this.usesOwnAI || !this.aiServer); }
+
+  private async findPlaces(ask: PlaceAsk, language: Language): Promise<Place[]> {
+    if (!this.aiServer) return samplePlaces(ask);
+    const at = ask.near ? undefined : await roughLocation();
+    if (!ask.near && !at) throw new Error('Name the area too, such as “dentist in Irving”, or allow location in your phone settings.');
+    try {
+      return await this.aiServer.places(ask, at, language);
+    } catch (error) {
+      if (error instanceof ServerProblem && error.code === 'places') return samplePlaces(ask);
+      throw error;
+    }
+  }
 
   choose(values: Partial<AIChoices>) {
     this.ai = { ...this.ai, ...values };
@@ -541,17 +566,18 @@ class AppModel {
   private sessionSettings = (() => {
     const app = this;
     return {
-      assistant: () => (app.usesOwnAI ? claudeAssistant(app.claudeKey!) : huddleAssistant),
+      assistant: () => withPlaces(app.usesOwnAI ? claudeAssistant(app.claudeKey!) : app.aiServer?.assistant ?? huddleAssistant, (ask, language) => app.findPlaces(ask, language)),
       canAsk: () => {
-        const canAsk = app.usesOwnAI || answersLeft(app.aiUse) > 0;
+        // Huddle's server keeps its own count, and simple requests don't need it.
+        const canAsk = app.usesOwnAI || !!app.aiServer || answersLeft(app.aiUse) > 0;
         if (!canAsk) app.set({ showsPlans: true });
         return canAsk;
       },
-      answered: () => { if (!app.usesOwnAI) app.keepUse({ used: app.aiUse.used + 1 }); },
+      answered: () => { if (!app.usesOwnAI && !app.aiServer) app.keepUse({ used: app.aiUse.used + 1 }); },
       runChatCommand: (text: string, chatID: string) => app.runChatCommand(text, chatID),
       doChatCommand: (command: ChatCommand, chatID: string, language: Language) => app.doChatCommand(command, chatID, language),
       get language() { return app.language; },
-      get readsChats() { return app.ai.readsChats; },
+      get readsChats() { return app.readsChats; },
       get privateIdeas() { return app.ai.privateIdeas; },
     };
   })();

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { huddleAssistant, spellingFix, type Assistant } from '../src/core/assistant.ts';
+import { withPlaces, huddleAssistant, spellingFix, type Assistant } from '../src/core/assistant.ts';
 import { AIChat } from '../src/core/aiChat.ts';
 import { dayLabel, isMovieAsk, isTaken, money, nextSaturday, searchMovies } from '../src/core/catalog.ts';
 import { alexID, alexNext, demoFriends, demoHistory } from '../src/core/demoFriend.ts';
@@ -8,6 +8,7 @@ import { activeCard, applyEvent, emptyRoom, envelope, orderFor, quoteFor, rideQu
 import { chatCommandIn } from '../src/core/chatCommands.ts';
 import { cardFor, defaultTopics, tidyTopics, viewpoints } from '../src/core/news.ts';
 import { deliveryAt, isFoodAsk, restaurantIn } from '../src/core/food.ts';
+import { placeAskIn, samplePlaces, searchLink, type Place } from '../src/core/places.ts';
 import { moneyIn, regionIn } from '../src/core/countries.ts';
 import { isRideAsk, rideAt, ridesFor, tripFrom, uberLink } from '../src/core/rides.ts';
 import { answersLeft, countryPrices, plans, priceLabels, pricesFor, usageToday } from '../src/core/aiLimit.ts';
@@ -1077,4 +1078,25 @@ test('two people book together through the server', async () => {
   } finally {
     ana.stop(); ben.stop(); server.closeAllConnections(); server.close();
   }
+});
+
+test('AI finds any kind of place, not just food', () => {
+  assert.deepEqual(placeAskIn('find a dentist near me and send it to Alex'), { what: 'dentist', near: '' });
+  assert.deepEqual(placeAskIn('search for near by dentist'), { what: 'dentist', near: '' });
+  assert.deepEqual(placeAskIn('I need a good emergency plumber in Irving, Texas?'), { what: 'emergency plumber', near: 'Irving, Texas' });
+  assert.deepEqual(placeAskIn('Nearest pharmacy'), { what: 'pharmacy', near: '' });
+  assert.deepEqual(placeAskIn('show passport photo shops near me'), { what: 'passport photo shops', near: '' });
+  for (const other of ['hello', 'what is the nearest planet', 'my dentist was nice', 'where is my chat with Alex']) assert.equal(placeAskIn(other), undefined, other);
+  assert.equal(new URL(searchLink({ what: 'dentist', near: 'Irving' })).searchParams.get('query'), 'dentist near Irving');
+});
+
+test('a place found by AI reaches a friend as a details card, without anything odd in it', async () => {
+  const assistant = withPlaces(huddleAssistant, async (ask) => samplePlaces(ask));
+  const answer = await assistant.ask('find a dentist near me', [], 'en');
+  assert.ok(answer.kind === 'places' && answer.places?.length === 3 && answer.places.every((place) => place.isSample));
+  const last = (place: unknown) => { const room = send(agreed(), 'ana', { type: 'sharePlace', place: place as Place }); return room.messages[room.messages.length - 1].body; };
+  const place = { id: 'x', name: 'Bright Dental', address: '1 Main St', phone: '+1 512 555 0142', rating: 4.5, ratings: 20, isOpen: true };
+  assert.deepEqual(last(place), { kind: 'place', place });
+  assert.deepEqual(last({ ...place, phone: 'evil', rating: 99, link: 'https://bad.example' }), { kind: 'place', place: { id: 'x', name: 'Bright Dental', address: '1 Main St', rating: undefined, ratings: 20, isOpen: true } });
+  assert.notEqual(last({ id: 'x' }).kind, 'place');
 });

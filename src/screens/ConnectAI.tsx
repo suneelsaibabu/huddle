@@ -18,7 +18,7 @@ export function ConnectAI() {
       </View>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: insets.bottom + 24 }}>
         <T size={14} tone={color.muted}>Pick the AI that helps you in Huddle. Its suggestions stay private until you tap Share.</T>
-        <Option mark="H" name="Huddle AI" detail="Simple built-in helper that runs on this phone" isActive={ai.provider === 'huddle'}>
+        <Option mark="H" name="Huddle AI" detail={app.aiServer ? 'Simple requests stay on this phone. Huddle sends the rest to Claude.' : 'Simple built-in helper that runs on this phone'} isActive={ai.provider === 'huddle'}>
           {ai.provider !== 'huddle' && <Button small label="Use Huddle AI" onPress={() => app.choose({ provider: 'huddle' })} />}
         </Option>
         <Option mark="G" name="ChatGPT" detail="Not available yet" isActive={false} />

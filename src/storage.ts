@@ -20,6 +20,9 @@ export function save(key: string, value: unknown) {
   work.catch(() => {});
 }
 
+/** Where Huddle's server is, set when the app is built. Without it, Huddle AI stays on the phone. */
+export const serverURL = isWebPreview ? undefined : process.env.EXPO_PUBLIC_HUDDLE_SERVER || undefined;
+
 const claudeKeyName = 'huddle.claude-api-key';
 const secureOptions = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 
@@ -28,4 +31,11 @@ export const claudeKeyStore = {
   read: async () => (isWebPreview ? null : SecureStore.getItemAsync(claudeKeyName, secureOptions).catch(() => null)),
   save: (key: string) => SecureStore.setItemAsync(claudeKeyName, key, secureOptions),
   remove: async () => { if (!isWebPreview) await SecureStore.deleteItemAsync(claudeKeyName, secureOptions); },
+};
+
+const passName = 'huddle.server-pass';
+/** Shows Huddle's server that it's the same phone, so signing out and in again doesn't reset the daily count. */
+export const serverPassStore = {
+  read: () => SecureStore.getItemAsync(passName, secureOptions).catch(() => null),
+  save: (pass: string) => SecureStore.setItemAsync(passName, pass, secureOptions),
 };

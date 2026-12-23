@@ -21,6 +21,20 @@ Change `com.example.huddle` in `app.json` to your own ID first.
 1. Run `HOST=0.0.0.0 npm run server` on a computer on the same Wi-Fi.
 2. On both phones open You, enter `http://<computer's address>:8787` and the same room code.
 
+## Huddle AI with Claude
+
+1. Copy `server/.env.example` to `server/.env` and put in your company's Claude API key from [platform.claude.com](https://platform.claude.com). Set a monthly spending limit there too.
+2. Run `HOST=0.0.0.0 npm run server`.
+3. Start the app with `EXPO_PUBLIC_HUDDLE_SERVER=http://<computer's address>:8787 npm start`.
+
+Simple requests are handled on the phone. The rest go to Claude Haiku, or to Claude Opus for the first answers of the day with Plus. The server counts each phone's
+answers and stops everyone once the day's dollars are spent (`HUDDLE_AI_DAILY_USD`). Add a Google key to find real places, such as a dentist nearby; without one they are samples.
+Claude Opus needs 30-day data retention on your Claude account.
+Before launch: real sign-in, because a new phone pass is free and brings new answers; Apple's and Google's receipts for Plus; a database; `https` hosting;
+a privacy policy that names Anthropic and Google; and a check of Google's rules for showing and keeping place details.
+
+## About the test server
+
 The server is for testing: no accounts, no encryption, and messages are lost when it stops.
 Installed release builds block plain `http` addresses by default, so use an `https` address there.
 
@@ -32,6 +46,8 @@ Installed release builds block plain `http` addresses by default, so use an `htt
 - `src/core/aiChat.ts`, `src/screens/AskAI.tsx`: the AI tab, a private chat with AI. A result goes to a friend only after the person taps Share with that friend.
   For food, AI asks who it's for: an order just for this person is filled in and approved right there, with no friend.
 - `src/core/assistant.ts`, `claude.ts`: the built-in helper and Claude. Neither can send, book or pay.
+- `src/core/aiServer.ts`, `claudeTasks.ts`, `server/ai.mjs`: Huddle AI through the server, which holds the keys and the limits.
+- `src/core/places.ts`: finds any kind of place and sends its details card to a friend.
 - `src/core/catalog.ts`: made-up movies, theaters and prices.
 - `src/core/rides.ts`: Uber trips, also for someone else ("book a cab for my dad in India", with sample rupee prices). After the payer approves, their phone opens Uber's link; they confirm and pay there.
   Before release, add an Uber client ID, map coordinates for addresses, and Uber's approved price API.
@@ -46,7 +62,7 @@ Installed release builds block plain `http` addresses by default, so use an `htt
 - `src/screens/Composer.tsx`, `src/voice.ts`: the ✦ button. Tap to type to private AI, hold to talk. Speech uses the phone's own recognizer,
   which may send audio to Apple or Google. The web preview plays a sample instead.
 - `src/core/aiLimit.ts`: the free daily AI limit, Huddle Plus and top-ups, with sample prices. Purchases are tests: before launch, connect
-  Apple's and Google's in-app purchases and keep the count on a server, because a count on the phone can be reset by reinstalling.
+  Apple's and Google's in-app purchases. The server keeps the count when there is one; a count on the phone can be reset by reinstalling.
 - `src/core/business.ts`: the chat every business page shares. `airline.ts` and `shops.ts` hold the made-up businesses, and `directory.ts` lists them with the paid business plans.
   A real business needs a server that checks who owns it, connects its own data, checks who the customer is, and takes payment.
 - `src/core/ads.ts`, `src/adVideos.ts`: business posts, paid ads and the Huddle spot on Status, where businesses pay to show videos of up to 30 seconds.

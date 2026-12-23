@@ -20,7 +20,8 @@ export function AIPlans() {
   const close = () => app.set({ showsPlans: false });
   const midnight = new Date();
   midnight.setHours(24, 0, 0, 0);
-  const time = midnight.toLocaleTimeString(localeOf(app.language), { hour: 'numeric', minute: '2-digit' });
+  const [problem, setProblem] = useState<string>();
+  const time = (use.resetsAt ? new Date(use.resetsAt) : midnight).toLocaleTimeString(localeOf(app.language), { hour: 'numeric', minute: '2-digit' });
 
   const confirm = (purchase: Period | 'topUp', question: string) => (
     <View style={{ gap: 8 }}>
@@ -28,7 +29,7 @@ export function AIPlans() {
       {purchase !== 'topUp' && <T size={13} tone={color.muted}>{t(purchase === 'year' ? 'Renews every year until you cancel.' : 'Renews every month until you cancel.')}</T>}
       <T size={13} tone={color.muted}>{t('Test version: no money is charged. In the finished app, Apple or Google will ask you to confirm.')}</T>
       <View style={styles.row}>
-        <Button small label="Confirm test purchase" onPress={() => { setConfirming(undefined); app.buy(purchase); }} style={{ flex: 1 }} />
+        <Button small label="Confirm test purchase" onPress={() => { setConfirming(undefined); void app.buy(purchase).then(setProblem); }} style={{ flex: 1 }} />
         <Button small label="Cancel" finish="graphite" onPress={() => setConfirming(undefined)} />
       </View>
     </View>
@@ -48,14 +49,15 @@ export function AIPlans() {
             <T size={14} tone={color.muted}>{t("Chats, calls and everything else keep working. You only pay if you choose a plan or top-up.")}</T>
           </View>
 
+          {problem && <T size={14} tone={color.dangerText} aria-live="polite">{t(problem)}</T>}
           <Option title={t('Wait')} detail={t('You get new answers at {time}.', { time })}>
             {!left && <Button small label="I'll wait" finish="graphite" onPress={close} />}
           </Option>
-          <Option title="Huddle Plus" detail={t('{count} answers a day', { count: plans.plus })}>
+          <Option title="Huddle Plus" detail={app.aiServer ? t('{count} answers a day, the first {best} from a stronger AI', { count: plans.plus, best: plans.strong }) : t('{count} answers a day', { count: plans.plus })}>
             {use.plus ? (
               <>
                 <T bold size={14}>{t(use.plus === 'year' ? 'You have the yearly test plan.' : 'You have the monthly test plan.')}</T>
-                <Button small label="End test plan" finish="graphite" onPress={() => app.endPlus()} />
+                <Button small label="End test plan" finish="graphite" onPress={() => void app.buy('end').then(setProblem)} />
               </>
             ) : (
               <>

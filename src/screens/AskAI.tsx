@@ -18,6 +18,7 @@ import { FoodCard } from './FoodCard.tsx';
 import { pickupFirst, RideCard } from './RideCard.tsx';
 import { SendTo } from './SendTo.tsx';
 import { ForSomeone } from './ForSomeone.tsx';
+import { Places } from './PlaceCard.tsx';
 import { AskBox } from './AskBox.tsx';
 import { useVoice } from './useVoice.ts';
 
@@ -53,7 +54,10 @@ export function AskAI() {
       <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1, justifyContent: 'flex-end' }} keyboardShouldPersistTaps="handled"
         onContentSizeChange={showNewest} onLayout={() => scroll.current?.scrollToEnd({ animated: false })}>
         {!aiChat.turns.length && (
-          <View style={answerBox}><T>{t('Try “change language”, “where’s my chat with Alex?” or “order dinner”. Only you see this.')}</T></View>
+          <View style={answerBox}><T>{t('Try “find a dentist near me”, “order dinner” or “change language”. Only you see this.')}</T></View>
+        )}
+        {!aiChat.turns.length && app.aiServer && (
+          <T size={12} tone={color.muted}>{t('Questions Huddle can’t answer on this phone go to Claude, made by Anthropic.')}</T>
         )}
         {aiChat.turns.map((turn) => <Turn key={turn.id} turn={turn} />)}
       </ScrollView>
@@ -101,13 +105,14 @@ function Turn({ turn }: { turn: AITurn }) {
     <>
       <View style={{ ...bubble, alignSelf: 'flex-end', borderBottomRightRadius: 4, borderColor: color.lineStrong, backgroundColor: '#32353B' }}><T>{question}</T></View>
       <View aria-live="polite" style={[answerBox, answer && answer.kind !== 'text' && { width: '86%' }, order && { width: '100%', maxWidth: '100%' }]}>
-        {!answer && <T tone={color.soft}>{problem ?? say('Looking…')}</T>}
+        {!answer && <T tone={color.soft}>{say(problem ?? 'Looking…')}</T>}
         {answer?.kind === 'text' && <T selectable>{answer.text}</T>}
         {answer?.kind === 'movies' && answer.result.movies.slice(0, 3).map((movie) => (
           <Result key={movie.id} title={movie.title} detail={`${say('{count} sample shows', { count: movie.starline.length + movie.grand.length })} · ${dayLabel(answer.result.day)}`}
             message={() => t('Want to see {movie}? {day}', { movie: movie.title, day: dayLabel(answer.result.day) })}
             share={(session) => session.openCard(movie, answer.result.day)} />
         ))}
+        {answer?.kind === 'places' && <Places answer={answer} say={say} />}
         {answer?.kind === 'ride' && !order && (
           <Result title={answer.trip.dropoff ? say('Uber to {place}', { place: answer.trip.dropoff }) : say('Uber ride')}
             detail={`${say('From {place}', { place: say(pickupLabel(answer.trip)) })} · ${answer.trip.dropoff ? say('sample {price}', { price: priceLabel(ridesFor(answer.trip)[0]) }) : say('add the drop-off next')}`}

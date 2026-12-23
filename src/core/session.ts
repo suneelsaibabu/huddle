@@ -1,3 +1,4 @@
+import type { Place } from './places.ts';
 import type { DeliverTo } from './food.ts';
 import type { ChatCommand } from './chatCommands.ts';
 import type { Language } from './language.ts';
@@ -12,7 +13,7 @@ import type { Transport, TransportUpdate } from './transport.ts';
 /** Everything in the "Only you see this" box. */
 export type PrivatePanel = {
   replies: string[]; question: string; isThinking: boolean;
-  movies?: MovieSearchResult; /** The language of the question. */ language?: Language; trip?: Trip; food?: { restaurantID?: string }; answer?: string; problem?: string;
+  movies?: MovieSearchResult; /** The language of the question. */ language?: Language; trip?: Trip; food?: { restaurantID?: string }; places?: Place[]; answer?: string; problem?: string;
 };
 const emptyPanel: PrivatePanel = { replies: [], question: '', isThinking: false };
 
@@ -219,6 +220,11 @@ export class ChatSession {
         if (!askedInChat) return show({ food: { restaurantID: answer.restaurantID } });
         this.clearPanel();
         this.openFood(answer.restaurantID);
+      } else if (answer.kind === 'places') {
+        const places = answer.places ?? [];
+        if (!askedInChat || !places.length) return show({ places });
+        this.clearPanel();
+        this.sharePlace(places[0]);
       } else if (!askedInChat) show({ movies: answer.result });
       else {
         // Asked out loud with @AI, so the result is for both friends.
@@ -229,6 +235,9 @@ export class ChatSession {
       if (number === this.askNumber) show({ problem: error instanceof Error ? error.message : 'Something went wrong. Try again.' });
     }
   }
+
+  /** Sends a place's details card into the chat. */
+  sharePlace(place: Place) { void this.perform({ type: 'sharePlace', place }); }
 
   openRide(trip: Trip) {
     this.setTogether(true);

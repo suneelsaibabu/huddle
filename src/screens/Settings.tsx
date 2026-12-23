@@ -9,9 +9,11 @@ import { color } from '../ui/theme.ts';
 import { AdChoicesBox } from './Ads.tsx';
 import { LanguagePicker, MoreLanguages } from './LanguagePicker.tsx';
 
-const facts = [
+const facts = () => [
   'Your friend sees AI results only when you tap Share or send @AI in the chat.',
-  'Huddle AI runs on this phone. If you connect Claude, your questions go to Anthropic, with up to 12 recent messages when an AI switch above is on.',
+  app.aiServer ? 'Huddle AI answers simple requests on this phone. Other questions go through Huddle’s server to Claude, made by Anthropic, with up to 12 recent messages if the first AI switch above is on.'
+    : 'Huddle AI runs on this phone. If you connect Claude, your questions go to Anthropic, with up to 12 recent messages when an AI switch above is on.',
+  ...(app.aiServer ? ['When you ask for places, Google gets what you look for and your rough area.'] : []),
   "Speech and address lookup use your phone's own services, which may send data to Apple or Google.",
   'Uber gets a pickup and drop-off only when you open it from an approved ride.',
   'Live ride sharing sends your friend the distance and time left, not your exact location.',
@@ -44,14 +46,14 @@ export function Settings() {
 
         <Heading text="Permissions" />
         <View style={[styles.box, { gap: 12 }]}>
-          <Permission icon="car" text="Location: only while you share a ride" />
+          <Permission icon="car" text="Location: only for shared rides and places near you" />
           <Permission icon="mic" text="Microphone: only while you talk to AI" />
           {!isWebPreview && <Button small label="Open phone settings" finish="graphite" onPress={() => void Linking.openSettings().catch(() => {})} />}
         </View>
 
         <Heading text="Where your information goes" />
         <View style={[styles.box, { gap: 10 }]}>
-          {facts.map((fact) => <T key={fact} size={14} tone={color.soft}>{t(fact)}</T>)}
+          {facts().map((fact) => <T key={fact} size={14} tone={color.soft}>{t(fact)}</T>)}
           <T bold size={14}>{t("Test version: chats with real friends aren't encrypted yet, so don't send anything sensitive.")}</T>
         </View>
       </ScrollView>
@@ -63,7 +65,7 @@ export function Settings() {
 export function AIControls() {
   return (
     <View style={[styles.box, { paddingVertical: 4 }]}>
-      <Choice label={t('Read recent messages when you ask')} value={app.ai.readsChats} onChange={(readsChats) => app.choose({ readsChats })} />
+      <Choice label={t('Read recent messages when you ask')} value={app.readsChats} onChange={(readsChats) => app.choose({ readsChats })} />
       <Choice label={t('Private reply and spelling ideas')} value={app.ai.privateIdeas} onChange={(privateIdeas) => app.choose({ privateIdeas })} />
       <View style={[styles.row, { minHeight: 48 }]}>
         <T size={14} style={{ flex: 1 }}>{t('Book or pay')}</T>

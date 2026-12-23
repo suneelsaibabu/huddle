@@ -89,6 +89,7 @@ export function alexNext(room: Room, me: string, alexID: string = demoFriends[0]
       if (card?.kind === 'ride' && card.approval) return [{ type: 'message', text: 'Great, see you at pickup!' }];
       if (card?.kind === 'food' && card.approval) return [{ type: 'message', text: 'Yum, thanks for ordering!' }];
       return [{ type: 'message', text: 'Nice, thanks for sharing' }];
+    case 'place': return [{ type: 'message', text: 'Got the details, thank you!' }];
     case 'sharedAnswer': return [{ type: 'message', text: 'Nice, thanks for sharing' }];
     case 'text':
       if (/^@ai\b/i.test(last.body.text)) return [];

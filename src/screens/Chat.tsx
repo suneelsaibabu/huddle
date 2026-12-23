@@ -15,6 +15,7 @@ import { Avatar, Button, Metal, PlainButton, PrivateBox, T, Wallpaper, styles } 
 import { color } from '../ui/theme.ts';
 import { Composer } from './Composer.tsx';
 import { AINote } from './ChatOptions.tsx';
+import { PlaceDetails } from './PlaceCard.tsx';
 import { LiveTrip } from './LiveTrip.tsx';
 import { TogetherPanel } from './Together.tsx';
 
@@ -96,12 +97,13 @@ function Bubble({ session, message, isMine, openTogether }: { session: ChatSessi
   const request = body.kind === 'payRequest' ? session.room.cards.find((card) => card.id === body.cardID) : undefined;
   const content = (
     <View style={{
-      alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: '82%', width: ride ? 270 : undefined, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1,
+      alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: '82%', width: ride || body.kind === 'place' ? 270 : undefined, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1,
       borderBottomRightRadius: isMine ? 4 : 16, borderBottomLeftRadius: isMine ? 16 : 4,
       borderColor: isMine ? color.lineStrong : color.line, backgroundColor: isMine ? '#32353B' : color.surface, gap: 2,
     }}>
       {body.kind === 'sharedAnswer' && <T bold size={12} tone={color.soft}>{isMine ? 'AI answer you shared' : 'Shared AI answer'}</T>}
       {(body.kind === 'text' || body.kind === 'sharedAnswer') && <T>{body.text}</T>}
+      {body.kind === 'place' && <PlaceDetails place={body.place} />}
       {ride?.kind === 'ride' && <LiveTrip session={session} card={ride} />}
       {request?.kind === 'ride' && (
         <Ticket title={isMine ? t('You asked {who} to pay', { who: session.friendName }) : t('{who} asked you to pay', { who: session.friendName })} detail={cardSummary(request)}
@@ -177,6 +179,17 @@ function AIPanel({ session }: { session: ChatSession }) {
               <Pressable key={reply} role="button" onPress={() => session.useReply(reply)} style={styles.chip}><T size={13}>{reply}</T></Pressable>
             ))}
           </View>
+        )}
+        {panel.places && !panel.places.length && <T size={14}>{say('No places found. Try another area or word.')}</T>}
+        {!!panel.places?.length && (
+          <ScrollView style={{ maxHeight: 260, flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
+            {panel.places.slice(0, 3).map((place) => (
+              <View key={place.id} style={[styles.box, { padding: 10, gap: 8 }]}>
+                <PlaceDetails place={place} />
+                <Button small label="Send details" icon="send" hint={place.name} onPress={() => { session.sharePlace(place); session.clearPanel(); }} />
+              </View>
+            ))}
+          </ScrollView>
         )}
         {panel.trip && (
           <View style={[styles.box, styles.row, { padding: 10 }]}>
