@@ -1,6 +1,10 @@
 // Turns speech into text with the phone's own recognizer, only while the person is holding or has tapped the button.
 import { localeOf, type Language } from './core/language.ts';
-import { ExpoSpeechRecognitionModule as recognizer } from 'expo-speech-recognition';
+import { requireOptionalNativeModule } from 'expo-modules-core';
+
+// Expo Go doesn't include the speech recognition module, so load it only where the phone has it.
+const recognizer: typeof import('expo-speech-recognition').ExpoSpeechRecognitionModule | null =
+  requireOptionalNativeModule('ExpoSpeechRecognition') ? require('expo-speech-recognition').ExpoSpeechRecognitionModule : null;
 
 /** `heard` gets the words so far. `done` runs once, with a problem to show if there was one. */
 export type VoiceEvents = { heard: (text: string) => void; done: (problem?: string) => void };
@@ -22,6 +26,10 @@ export function listen(language: Language, { heard, done }: VoiceEvents): Voice 
   };
 
   const start = async () => {
+    if (!recognizer) {
+      problem = "Talking to AI needs the full Huddle app. In Expo Go you can type instead.";
+      return finish();
+    }
     const { granted } = await recognizer.requestPermissionsAsync();
     if (isOver) return;
     if (!granted) problem = 'Huddle needs the microphone and speech recognition to hear you. You can allow them in your phone settings.';
@@ -41,12 +49,12 @@ export function listen(language: Language, { heard, done }: VoiceEvents): Voice 
 
   return {
     // Letting go before listening began, such as to answer the permission question, just ends it.
-    stop: () => { if (isStarted) recognizer.stop(); else finish(); },
+    stop: () => { if (isStarted) recognizer?.stop(); else finish(); },
     cancel: () => {
       if (isOver) return;
       isOver = true;
       subscriptions.forEach((item) => item.remove());
-      if (isStarted) recognizer.abort();
+      if (isStarted) recognizer?.abort();
     },
   };
 }
