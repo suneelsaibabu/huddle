@@ -5,6 +5,8 @@ import { translate, type Language, type Values } from './language.ts';
 import { timeLabel } from './catalog.ts';
 import { makeID } from './room.ts';
 import { fold, matcher, tokensOf } from './understand.ts';
+import { changeExtra, menus, priceOf, rulesFor, type ExtraLine, type MyBooking } from './bookings.ts';
+import { sampleLogos } from './pictures.ts';
 
 /** Something to book or buy. `at` is when it starts, for bookings. */
 export type Item = { id?: string; name: string; detail: string; values?: Values; price: number; at?: number; lines?: BasketLine[]; placeID?: string };
@@ -16,8 +18,9 @@ export type Pickup = { number: number; readyAt: number; hereAt?: number; placeID
 export type Pay = 'card' | 'window';
 /** One of a restaurant's locations. They share its page, but each has its own menu, prices and wait. */
 export type ShopPlace = { id: string; name: string; address: string; miles: number; minutes: number; extra: number; lacks: string[] };
-export type Order = { code: string; item: Item; pickup?: Pickup };
-export type ShopQuote = BaseQuote & { item: Item; pay?: Pay };
+/** `extras` are food ordered ahead with a table, or add-ons with a room. */
+export type Order = { code: string; item: Item; pickup?: Pickup; extras?: ExtraLine[] };
+export type ShopQuote = BaseQuote & { item: Item; pay?: Pay; extras?: ExtraLine[] };
 export type Delivery = { code: string; item: Item; packedAt: number; shippedAt: number; expectedAt: number };
 export type ShopBody = { kind: 'places' } | { kind: 'items'; items: Item[] } | { kind: 'order'; order: Order } | { kind: 'delivery'; delivery: Delivery };
 
@@ -45,6 +48,21 @@ export type Shop = BusinessInfo & {
 };
 
 const myBookings: Rule = { is: is.booking, isMine: true, does: 'orders' };
+
+/** Food to order ahead with a table, or add-ons with a room, from the business's own menu. */
+export const extrasMenu = (shop: Shop) => (shop.when ? menus[shop.id] ?? [] : []);
+
+/** A table or room as the customer's My bookings keeps it. Rooms start at check-in, 3 PM. */
+export function shopBooking(shop: Shop, { code, item, extras = [] }: Order, at: number): MyBooking {
+  const day = new Date(item.at ?? at);
+  const startsAt = shop.when === 'day' ? new Date(day.getFullYear(), day.getMonth(), day.getDate(), 15).getTime() : item.at ?? at;
+  const booking: MyBooking = {
+    code, businessID: shop.id, businessName: shop.name, kind: shop.kind === 'Hotel' ? 'room' : 'table', title: item.name, titleValues: item.values, detail: item.detail,
+    startsAt, bookedAt: at, people: Number(item.values?.count ?? 2), seats: [], extras, menu: extrasMenu(shop), baseCents: item.price * 100,
+    rules: rulesFor(shop.id), paidCents: 0, status: 'upcoming', history: [{ text: 'Booked', at }], picture: sampleLogos[shop.id],
+  };
+  return { ...booking, paidCents: priceOf(booking) };
+}
 const booked = 'You’re booked. This is a test, so no money was charged.';
 
 const dishes = [
@@ -218,7 +236,7 @@ export class ShopChat extends BusinessChat<ShopBody, ShopQuote> {
     const tokens = tokensOf(text);
     const has = (test: Test) => tokens.some(test);
     if (has(is.person)) return this.talkToPerson(language);
-    if (has(is.cancel)) return this.offerContact('I can’t cancel that yet. A person can do it for you.', language);
+    if (has(is.cancel)) return this.shop.when ? this.offerManage(language) : this.offerContact('I can’t cancel that yet. A person can do it for you.', language);
     const rule = this.shop.rules.find((item) => has(item.is) && (!item.isMine || has(is.mine)));
     switch (rule?.does) {
       case 'say': return this.say(rule.text, language);
@@ -400,19 +418,25 @@ export class ShopChat extends BusinessChat<ShopBody, ShopQuote> {
 
   /** A menu shown earlier for another location can't be ordered from. */
   canPick(item: Item) { return item.placeID === this.place?.id; }
+  /** One more or one fewer dish to order ahead, or add-on, before the yes. */
+  changeExtra(quoteID: string, extraID: string, by: number) {
+    const quote = this.quotes.find((item) => item.id === quoteID);
+    if (quote) this.updateQuote(quoteID, { extras: changeExtra(extrasMenu(this.shop), quote.extras ?? [], extraID, by) });
+  }
   pick(item: Item) {
     if (!this.canPick(item)) return undefined;
-    if (!this.shop.pickup) return this.offer({ id: makeID(), item });
+    if (!this.shop.pickup) return this.offer({ id: makeID(), item, extras: [] });
     return this.setBasket(this.basketWith([{ id: item.id!, name: item.name, price: item.price, count: 1 }]));
   }
   protected isStillOffered({ item }: ShopQuote) { return !this.hasPassed(item) && this.canPick(item); }
-  protected complete({ item, pay = 'card' }: ShopQuote, language: Language) {
+  protected complete({ item, pay = 'card', extras }: ShopQuote, language: Language) {
     const { place } = this;
     const pickup = item.lines && place && { number: 10 + Math.floor(Math.random() * 90), readyAt: this.now().getTime() + place.minutes * 60_000, placeID: place.id, pay };
-    this.finishOrder({ code: this.newCode(this.shop.codeStart), item, pickup }, language);
+    this.finishOrder({ code: this.newCode(this.shop.codeStart), item, pickup, ...(extras?.length && { extras }) }, language);
   }
   protected finishOrder(order: Order, language: Language) {
     this.orders = [...this.orders, order];
+    if (this.shop.when && !order.item.lines) this.booked(shopBooking(this.shop, order, this.now().getTime()));
     this.say(this.shop.done, language);
     this.add('ai', { kind: 'order', order });
   }

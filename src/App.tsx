@@ -1,3 +1,4 @@
+import { MyBookings } from './screens/MyBookings.tsx';
 import { t } from './core/language.ts';
 import { SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk/700Bold';
 import { useFonts } from 'expo-font';
@@ -75,6 +76,8 @@ function goBack(): boolean {
   else if (app.createsAd) app.set({ createsAd: false });
   else if (app.connectsBusinessData) app.set({ connectsBusinessData: false });
   else if (app.showsBusinessAccount) app.set({ showsBusinessAccount: false });
+  else if (app.bookingCode) app.set({ bookingCode: undefined });
+  else if (app.showsBookings) app.set({ showsBookings: false });
   else if (app.showsBusinessPage) app.set({ showsBusinessPage: false });
   else if (app.businessID) app.set({ businessID: undefined });
   else if (app.showsGroups) app.set({ showsGroups: false, groupStart: undefined });
@@ -100,6 +103,7 @@ function Screens() {
   if (app.createsAd && app.businessAccount) return <CreateAd />;
   if (app.connectsBusinessData && app.businessAccount) return <BusinessData />;
   if (app.showsBusinessAccount) return <BusinessAccount />;
+  if (app.showsBookings) return <MyBookings />;
   if (app.openBusiness) return app.showsBusinessPage ? <BusinessPage chat={app.openBusiness} /> : <BusinessChat key={app.businessID} chat={app.openBusiness} />;
   if (app.showsGroups) return <Groups />;
   if (app.findsBusinesses) return <FindBusinesses />;

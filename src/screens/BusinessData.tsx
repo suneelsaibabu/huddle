@@ -12,6 +12,11 @@ import { localeOf, t } from '../core/language.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Button, Choice, Field, RoundButton, T, Title, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
+import { Picture } from '../ui/Picture.tsx';
+import { pickPicture } from '../pictureFiles.ts';
+import { rulesText, sampleInbox, usualRules, type BookingRules } from '../core/bookings.ts';
+import { InboxRow } from './MyBookings.tsx';
+import { say } from './BookingParts.tsx';
 import { Chips, Section, syncText } from './BusinessAccount.tsx';
 
 type Adding = 'item' | 'deal' | 'location';
@@ -67,6 +72,19 @@ export function BusinessData() {
         <View style={{ flex: 1 }}><Title size={22}>{t('Your data')}</Title></View>
       </View>
       <T size={14} tone={color.muted}>{t('Customers’ own Huddle AI answers from what you list here, so keep prices, deals and hours right. Anything it can’t answer goes to your people.')}</T>
+
+      <Section title={t('Your logo')}>
+        <View style={[styles.row, { gap: 12 }]}>
+          {listing.logo ? <Picture picture={listing.logo} size={64} label={t('{business} logo', { business: account.name })} /> : <View style={{ width: 64, height: 64, borderRadius: 16, borderWidth: 1, borderStyle: 'dashed', borderColor: color.dashed }} />}
+          <T size={13} tone={color.muted} style={{ flex: 1 }}>{t(isBrand ? 'Customers see it on your page, bookings and orders, and at every location unless its owner sets its own picture.' : 'Customers see it on your page, cards, bookings and orders.')}</T>
+        </View>
+        <View style={styles.row}>
+          <Button small label={listing.logo ? 'Change logo' : 'Upload your logo'} icon="share" style={{ flex: 1 }}
+            onPress={() => void pickPicture().then((picked) => { if (picked && 'uri' in picked) keep({ ...listing, logo: { uri: picked.uri } }); else if (picked) setProblem(picked.problem); })} />
+          {listing.logo && <Button small label="Remove" finish="graphite" onPress={() => keep({ ...listing, logo: undefined })} />}
+        </View>
+        <T size={12} tone={color.muted}>{t('Test version: the picture stays on this phone.')}</T>
+      </Section>
 
       <Section title={t('Keeping it current')}>
         <T size={14} tone={color.soft}>{t(syncText[plan.sync])}</T>
@@ -127,6 +145,8 @@ export function BusinessData() {
       </Section>
 
       <TryIt listing={listing} />
+      <BookingRulesEditor rules={listing.bookingRules ?? usualRules} keep={(bookingRules) => keep({ ...listing, bookingRules })} />
+      <BookingInbox rules={listing.bookingRules ?? usualRules} />
       <Records />
     </ScrollView>
   );
@@ -254,3 +274,40 @@ function Records() {
 const Rule = ({ text }: { text: string }) => (
   <View style={styles.row}><Icon name="lock" size={16} color={color.soft} /><T size={14} tone={color.soft} style={{ flex: 1 }}>{text}</T></View>
 );
+
+const ruleChoices: { key: keyof BookingRules; title: string; options: number[]; label: (value: number) => string }[] = [
+  { key: 'freeCancelHours', title: 'Free to cancel until', options: [2, 4, 24, 48, 72], label: (value) => t('{count} hours before', { count: value }) },
+  { key: 'lateFeePercent', title: 'After that, keep as a fee', options: [0, 25, 50, 100], label: (value) => `${value}%` },
+  { key: 'noRefundHours', title: 'No refund in the last', options: [0, 1, 2, 24], label: (value) => (value ? t('{count} hours', { count: value }) : t('Never')) },
+  { key: 'changeFeeCents', title: 'Fee to change seats late', options: [0, 500, 1000, 2500], label: (value) => (value ? `$${value / 100}` : t('Free')) },
+  { key: 'lastChangeHours', title: 'Changes close', options: [0.25, 1, 2, 24], label: (value) => (value < 1 ? t('{count} minutes before', { count: value * 60 }) : t('{count} hours before', { count: value })) },
+];
+
+/** How customers may change or cancel bookings. Customers see these sentences before every change, with the fee worked out. */
+function BookingRulesEditor({ rules, keep }: { rules: BookingRules; keep: (rules: BookingRules) => void }) {
+  return (
+    <Section title={t('Changes and cancelling')}>
+      <T size={13} tone={color.muted}>{t('Customers change seats or food, or cancel, in My bookings. They see these rules and any fee before they confirm.')}</T>
+      {ruleChoices.map(({ key, title, options, label }) => (
+        <View key={key} style={{ gap: 6 }}>
+          <T bold size={13} tone={color.muted}>{t(title)}</T>
+          <Chips options={options.map(label)} chosen={label(rules[key])}
+            onChoose={(chosen) => { const value = options.find((option) => label(option) === chosen)!; keep({ ...rules, [key]: value, ...(key === 'freeCancelHours' && { freeChangeHours: value }) }); }} />
+        </View>
+      ))}
+      <View style={{ gap: 2 }}>{rulesText(rules).map((line) => <T key={line.text} size={13} tone={color.soft}>{say(line)}</T>)}</View>
+    </Section>
+  );
+}
+
+/** New bookings, changes and cancels from customers, with any fee or refund. */
+function BookingInbox({ rules }: { rules: BookingRules }) {
+  const real = app.bookings.inboxFor('mine');
+  const entries = real.length ? [...real].reverse() : sampleInbox('mine', rules, Date.now());
+  return (
+    <Section title={t('Bookings inbox')}>
+      {!real.length && <T size={13} tone={color.muted}>{t('Nothing from customers yet. Here’s how changes and cancels will look, worked out from your rules.')}</T>}
+      {entries.map((entry) => <InboxRow key={entry.id} entry={entry} />)}
+    </Section>
+  );
+}

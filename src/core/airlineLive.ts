@@ -1,6 +1,6 @@
 // The airline's chat when Huddle's server is on: the server asks the airline's own system, and AI answers from what it returns.
 // Cards show the airline's records, not AI's words.
-import { AirlineChat, type AirlineBody, type Booking, type Flight, type FlightQuote } from './airline.ts';
+import { AirlineChat, flightBooking, type AirlineBody, type Booking, type Flight, type FlightQuote } from './airline.ts';
 import type { DeskCard } from './business.ts';
 import { dayOf } from './events.ts';
 import type { Language } from './language.ts';
@@ -28,9 +28,11 @@ export class LiveAirlineChat extends AirlineChat {
     });
   }
 
-  protected complete({ id, flight, changing, amount }: FlightQuote, language: Language) {
-    void this.request('book', { flight: flight.id, booking: changing?.code, amount, quote: id }, language, ({ booking }) => {
-      const made = bookingFrom(booking as DeskBooking);
+  protected complete({ id, flight, changing, amount, seats, extras }: FlightQuote, language: Language) {
+    // Seats and extras go along, but the sample server doesn't keep them yet; My bookings on the phone does.
+    void this.request('book', { flight: flight.id, booking: changing?.code, amount, quote: id, seats, extras }, language, ({ booking }) => {
+      const made = { ...bookingFrom(booking as DeskBooking), seats, extras };
+      this.booked(flightBooking(made, Date.now()));
       this.remember([made]);
       this.say(changing ? 'Your flight is changed. This is a test, so no money moved.' : 'You’re booked. This is a test, so no money was charged.', language);
       this.add('ai', { kind: 'booking', booking: made });

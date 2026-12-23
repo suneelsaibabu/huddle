@@ -307,6 +307,8 @@ export class ChatSession {
         this.settings.doChatCommand?.(answer.command, this.id, language);
       } else if (answer.kind === 'text') show({ answer: answer.text });
       else if (answer.kind === 'listings') show({ answer: listingText(answer.reply, language) });
+      // Bookings are changed from the AI tab or My bookings, never from a chat with a friend.
+      else if (answer.kind === 'booking') show({ answer: answer.text ?? '' });
       else if (answer.kind === 'ride') {
         const trip = { ...answer.trip, dropoff: answer.trip.dropoff || (answer.trip.rider ? '' : this.bookedTheater) };
         if (!askedInChat) return show({ trip });

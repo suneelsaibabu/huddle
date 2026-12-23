@@ -51,6 +51,7 @@ export function spokenAnswer(answer: AIAnswer, language: Language): string {
     case 'places': return list((answer.places ?? []).map((place) => place.name));
     case 'events': return list((answer.events ?? []).map((event) => event.name));
     case 'listings': return listingText(answer.reply, language);
+    case 'booking': return answer.text ? translate(language, answer.text, answer.values) : translate(language, 'Here’s what would change, and what it costs. Tap Confirm if it’s right.');
     default: return translate(language, 'It’s on your screen. Fill in the rest there.');
   }
 }

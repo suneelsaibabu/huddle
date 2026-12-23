@@ -32,8 +32,9 @@ export class LiveShopChat extends ShopChat {
     });
   }
 
-  protected complete({ id, item, pay }: ShopQuote, language: Language) {
-    void this.request('book', { item: item.id, lines: item.lines, place: item.placeID, pay, amount: item.price, quote: id }, language, ({ booking }) => this.finishOrder(orderFrom(booking as DeskOrder), language));
+  protected complete({ id, item, pay, extras }: ShopQuote, language: Language) {
+    // Extras go along, but the sample server doesn't keep them yet; My bookings on the phone does.
+    void this.request('book', { item: item.id, lines: item.lines, place: item.placeID, pay, amount: item.price, quote: id, extras }, language, ({ booking }) => this.finishOrder({ ...orderFrom(booking as DeskOrder), ...(extras?.length && { extras }) }, language));
   }
 
   arrive(code: string, language: Language) {

@@ -30,6 +30,13 @@ export function You() {
         <Icon name="next" size={16} color={color.faint} />
       </Pressable>
 
+      <Pressable role="button" onPress={() => app.openBookings()} style={[styles.box, styles.row, { padding: 14 }]}>
+        <Icon name="ticket" size={18} />
+        <T bold size={16} style={{ flex: 1 }}>{t('My bookings')}</T>
+        <T tone={color.muted}>{app.bookings.all.filter((booking) => booking.status === 'upcoming' && booking.startsAt > Date.now()).length || ''}</T>
+        <Icon name="next" size={16} color={color.faint} />
+      </Pressable>
+
       <Pressable role="button" onPress={() => app.set({ showsSettings: true })} style={[styles.box, styles.row, { padding: 14 }]}>
         <Icon name="lock" size={18} />
         <T bold size={16} style={{ flex: 1 }}>{t('Privacy and settings')}</T>

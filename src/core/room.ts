@@ -8,9 +8,11 @@ import { findCountry, localCents, moneyIn, regionIn, type Region } from './count
 import { dayLabel, feePerTicketCents, findMovie, findShow, isSeat, isTaken, suggestedSeats, ticketCount } from './catalog.ts';
 import { isTripReady, pickupLabel, priceLabel, ridesFor, tidyPlace, type Trip } from './rides.ts';
 import { applyChanges, docLimits, tidyContent, type DocChange, type DocContent, type SharedDoc } from './docs.ts';
+import { cancelTerms, changeExtra, changeTerms, extrasCents, menus, rulesFor, tidyExtras, type ExtraLine, type MyBooking } from './bookings.ts';
+import { posterFor, sampleLogos } from './pictures.ts';
 
 /** Exactly what a person said yes to. Any difference means asking again. */
-export type Quote = { movieID: string; showID: string; day: string; seats: string[]; ticketCents: number; feeCents: number };
+export type Quote = { movieID: string; showID: string; day: string; seats: string[]; ticketCents: number; feeCents: number; /** Popcorn and drinks, picked before the yes. */ snacks?: ExtraLine[]; snackCents?: number };
 
 /** The ride and estimate the payer said yes to. */
 export type RideQuote = Trip & { productID: string; name: string; low: number; high: number; currency?: string };
@@ -42,6 +44,10 @@ export type RoomEvent =
   | { type: 'chooseMovie'; cardID: string; movieID: string }
   | { type: 'pickShow'; cardID: string; showID: string }
   | { type: 'toggleSeat'; cardID: string; seat: string }
+  | { type: 'changeSnack'; cardID: string; snackID: string; by: 1 | -1 }
+  /** Whoever paid changes seats or snacks after booking, or cancels, under the cinema's rules. */
+  | { type: 'changeTickets'; cardID: string; seats?: string[]; snacks?: ExtraLine[] }
+  | { type: 'cancelTickets'; cardID: string }
   | { type: 'offerToPay'; cardID: string }
   | { type: 'approveChoice'; cardID: string; quote: Quote }
   | { type: 'approvePayment'; cardID: string; quote: Quote }
@@ -79,7 +85,9 @@ export type RoomEvent =
 
 export type Envelope = { id: string; sender: string; sentAt: number; event: RoomEvent };
 export type Participant = { id: string; name: string };
-export type Booking = { quote: Quote; paidBy: string; reference: string };
+/** A change after booking: what it cost or gave back. */
+export type TicketChange = { at: number; seats?: string[]; snacks?: ExtraLine[]; feeCents: number; payCents: number; refundCents: number };
+export type Booking = { quote: Quote; paidBy: string; reference: string; bookedAt?: number; /** What was paid when booked. */ paidCents?: number; changes?: TicketChange[]; cancelled?: { at: number; feeCents: number; refundCents: number } };
 
 export type MessageBody =
   | { kind: 'text' | 'sharedAnswer' | 'notice'; text: string }
@@ -98,6 +106,7 @@ export type MovieCard = {
   kind: 'movie';
   id: string; openedBy: string; day: string; movieID: string; payer: string;
   picks: Record<string, string>; seats: string[]; approvals: string[]; booking?: Booking;
+  snacks?: ExtraLine[];
 };
 export type RideCard = Trip & {
   kind: 'ride'; id: string; openedBy: string; payer: string; productID?: string; approval?: RideQuote; tracking?: Tracking;
@@ -156,17 +165,55 @@ export function quoteFor(card: MovieCard): Quote | undefined {
   const showID = agreedShowID(card);
   const found = showID && findShow(card.movieID, showID);
   if (!found || card.seats.length !== ticketCount) return undefined;
+  const snacks = tidyExtras(menus.cinema, card.snacks ?? []);
   return {
     movieID: card.movieID, showID, day: card.day, seats: [...card.seats].sort(),
     ticketCents: found.theater.ticketCents, feeCents: feePerTicketCents * card.seats.length,
+    ...(snacks.length && { snacks, snackCents: extrasCents(menus.cinema, snacks) }),
   };
 }
 
-export const totalCents = (quote: Quote) => quote.ticketCents * quote.seats.length + quote.feeCents;
+export const totalCents = (quote: Quote) => quote.ticketCents * quote.seats.length + quote.feeCents + (quote.snackCents ?? 0);
 
 export const sameQuote = (a?: Quote, b?: Quote) =>
   !!a && !!b && a.movieID === b.movieID && a.showID === b.showID && a.day === b.day
-  && a.ticketCents === b.ticketCents && a.feeCents === b.feeCents && a.seats.join() === b.seats.join();
+  && a.ticketCents === b.ticketCents && a.feeCents === b.feeCents && a.seats.join() === b.seats.join()
+  && JSON.stringify(a.snacks ?? []) === JSON.stringify(b.snacks ?? []) && (a.snackCents ?? 0) === (b.snackCents ?? 0);
+
+/** When a show starts: "2026-12-26" at "7:15 PM". */
+export function showStartsAt(day: string, time: string): number {
+  const [year, month, date] = day.split('-').map(Number);
+  const [, hours = '0', minutes = '0', half = 'AM'] = time.match(/(\d+):(\d+)\s*(AM|PM)/i) ?? [];
+  return new Date(year, month - 1, date, (Number(hours) % 12) + (half.toUpperCase() === 'PM' ? 12 : 0), Number(minutes)).getTime();
+}
+
+/** Tickets booked with a friend, as My bookings shows them. They stay in the chat, so both phones see a change. */
+export function ticketBooking(card: MovieCard, booking: Booking, who: { me: string; payerName: string; sessionID: string }): MyBooking {
+  const { quote } = booking;
+  const found = findShow(quote.movieID, quote.showID);
+  const theater = found?.theater;
+  const changes = booking.changes ?? [];
+  const first = changes[0];
+  // Taken seats come from the show, and the seats paid for at the start set the base price.
+  const baseCents = quote.ticketCents * quote.seats.length + quote.feeCents;
+  return {
+    code: booking.reference, businessID: theater?.id ?? 'cinema', businessName: theater?.name ?? 'Cinema', kind: 'movie',
+    title: findMovie(quote.movieID)?.title ?? 'Movie', detail: `${dayLabel(quote.day)} ${found?.show.time ?? ''}`.trim(),
+    startsAt: showStartsAt(quote.day, found?.show.time ?? '12:00 PM'), bookedAt: booking.bookedAt ?? first?.at ?? 0,
+    people: quote.seats.length, seats: quote.seats, layout: 'cinema', seatKey: quote.showID, extras: quote.snacks ?? [], menu: menus.cinema, baseCents,
+    rules: rulesFor('cinema'), paidCents: (booking.paidCents ?? totalCents(quote)) + changes.reduce((sum, change) => sum + change.payCents - change.refundCents, 0) - (booking.cancelled?.refundCents ?? 0),
+    status: booking.cancelled ? 'cancelled' : 'upcoming',
+    history: [
+      { text: 'Booked', at: booking.bookedAt ?? 0 },
+      ...changes.map((change) => ({ text: change.seats ? 'Seats changed to {seats}' : 'Snacks changed', values: { seats: (change.seats ?? []).join(', ') }, at: change.at, chargeCents: change.payCents, refundCents: change.refundCents })),
+      ...(booking.cancelled ? [{ text: 'Cancelled', at: booking.cancelled.at, refundCents: booking.cancelled.refundCents }] : []),
+    ],
+    group: { sessionID: who.sessionID, cardID: card.id, paidByMe: booking.paidBy === who.me, payerName: who.payerName },
+    picture: posterFor(quote.movieID),
+  };
+}
+/** The theater's own logo, beside the poster. */
+export const theaterLogo = (theaterID: string) => sampleLogos[theaterID];
 
 export function stageOf(card: MovieCard): Stage {
   if (card.booking) return 'booked';
@@ -344,6 +391,33 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
         return { seats, approvals: [] };
       });
       break;
+    case 'changeSnack':
+      change(event.cardID, (card) => (agreedShowID(card) ? { snacks: changeExtra(menus.cinema, card.snacks ?? [], event.snackID, event.by), approvals: [] } : undefined));
+      break;
+    case 'changeTickets':
+    case 'cancelTickets': {
+      // Only the person who paid can, because the fee or refund is on their card. Both phones work out the same terms from when it was sent.
+      next.cards = next.cards.map((card) => {
+        if (card.id !== event.cardID || card.kind !== 'movie' || !card.booking || card.booking.paidBy !== sender || card.booking.cancelled) return card;
+        const before = ticketBooking(card, card.booking, { me: sender, payerName: '', sessionID: '' });
+        if (event.type === 'cancelTickets') {
+          const terms = cancelTerms(before, sentAt);
+          if (terms.problem) return card;
+          post({ kind: 'notice', text: terms.refundCents ? 'The movie tickets were cancelled' : 'The movie tickets were cancelled, with no refund' });
+          return { ...card, booking: { ...card.booking, cancelled: { at: sentAt, feeCents: terms.feeCents, refundCents: terms.refundCents } } };
+        }
+        const seats = Array.isArray(event.seats) ? event.seats.filter((seat) => typeof seat === 'string').map(String) : undefined;
+        const snacks = Array.isArray(event.snacks) ? tidyExtras(menus.cinema, event.snacks) : undefined;
+        const terms = changeTerms(before, { seats, extras: snacks }, sentAt);
+        if (terms.problem) return card;
+        const after = terms.after;
+        const quote: Quote = { ...card.booking.quote, seats: [...after.seats].sort(), ...(after.extras.length ? { snacks: after.extras, snackCents: extrasCents(menus.cinema, after.extras) } : { snacks: undefined, snackCents: undefined }) };
+        post({ kind: 'notice', text: seats ? `Seats changed to ${quote.seats.join(', ')}` : 'Snacks changed on the movie tickets' });
+        const record: TicketChange = { at: sentAt, ...(seats && { seats: quote.seats }), ...(snacks && { snacks: after.extras }), feeCents: terms.feeCents, payCents: terms.payCents, refundCents: terms.refundCents };
+        return { ...card, seats: quote.seats, booking: { ...card.booking, quote, changes: [...(card.booking.changes ?? []), record] } };
+      });
+      break;
+    }
     case 'offerToPay':
       change(event.cardID, (card) => card.payer === sender ? undefined : { payer: sender, approvals: [] });
       changeRide(event.cardID, (card) => withRider({ ...card, payer: sender }, nameOf(card.openedBy)));
@@ -359,7 +433,7 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
       change(event.cardID, (card) => {
         const quote = quoteFor(card);
         if (card.payer !== sender || stageOf(card) !== 'payment' || !quote || !sameQuote(quote, event.quote)) return undefined;
-        const booking = { quote, paidBy: sender, reference: `HD-${id.slice(-6)}` };
+        const booking = { quote, paidBy: sender, reference: `HD-${id.slice(-6)}`, bookedAt: sentAt, paidCents: totalCents(quote) };
         post({ kind: 'ticket', booking });
         return { approvals: [...card.approvals.filter((person) => person !== sender), sender], booking };
       });

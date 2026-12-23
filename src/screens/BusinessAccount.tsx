@@ -10,6 +10,9 @@ import { localeOf, t } from '../core/language.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, Button, Field, Metal, RoundButton, T, Title, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
+import { Picture } from '../ui/Picture.tsx';
+import { logoFor } from '../core/pictures.ts';
+import { pickPicture } from '../pictureFiles.ts';
 
 /** Where a business picks a plan, and sees its account after. Nothing is ever bought without a yes here. */
 export function BusinessAccount() {
@@ -109,7 +112,7 @@ function Account() {
   return (
     <>
       <View style={[styles.row, { gap: 12 }]}>
-        <Avatar name={account.name} size={56} />
+        {account.listing?.logo ? <Picture picture={account.listing.logo} size={56} label={t('{business} logo', { business: account.name })} /> : <Avatar name={account.name} size={56} />}
         <View style={{ flex: 1 }}>
           <T bold size={18}>{account.name}</T>
           <T size={13} tone={color.muted}>{t(account.kind)}</T>
@@ -228,12 +231,20 @@ function OwnerAccount() {
   return (
     <>
       <View style={[styles.row, { gap: 12 }]}>
-        <Avatar name={owns.brandName} size={56} />
+        <Picture picture={logoFor(brand?.chatID ?? owns.brandID, brand?.logo, location.logo)} size={56} label={t('{business} logo', { business: owns.brandName })} />
         <View style={{ flex: 1 }}>
           <T bold size={18}>{owns.brandName}</T>
           <T size={13} tone={color.muted}>{t('{place} · {address}', { place: location.name, address: location.address })}</T>
         </View>
       </View>
+      <Section title={t('Your location’s picture')}>
+        <T size={13} tone={color.muted}>{location.logo ? t('Customers see your own picture for this location.') : t('Customers see {brand}’s logo. You can use your own picture for this location.', { brand: owns.brandName })}</T>
+        <View style={styles.row}>
+          <Button small label={location.logo ? 'Change picture' : 'Use your own picture'} finish="graphite" style={{ flex: 1 }}
+            onPress={() => void pickPicture().then((picked) => { if (picked && 'uri' in picked) keep({ ...location, logo: { uri: picked.uri } }); })} />
+          {location.logo && <Button small label="Use the brand’s logo" finish="graphite" onPress={() => { const { logo: _logo, ...rest } = location; keep(rest); }} />}
+        </View>
+      </Section>
       <Section title={t('Location test plan')}>
         <T size={14} tone={color.soft}>{t('{price} a month', { price: locationPrice() })}</T>
         <T size={13} tone={color.muted}>{locationIncludes()}</T>

@@ -10,6 +10,10 @@ import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, Button, Metal, Page, PlainButton, T, Title, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
+import { Picture } from '../ui/Picture.tsx';
+import { posterFor } from '../core/pictures.ts';
+import { menus } from '../core/bookings.ts';
+import { ExtrasPicker } from './BookingParts.tsx';
 
 type CardProps = { session: ChatSession; card: MovieCard };
 
@@ -59,10 +63,7 @@ function Movie({ session, card }: CardProps) {
   return (
     <>
       <View style={[styles.box, { flexDirection: 'row', gap: 12, padding: 10 }]}>
-        <View style={[styles.center, { width: 54, height: 72, borderRadius: 8, overflow: 'hidden' }]}>
-          <Metal finish="graphite" />
-          <Icon name="film" size={26} color={color.bright} />
-        </View>
+        <Picture picture={posterFor(movie.id)} size={54} tall label={t('Poster for {title}', { title: movie.title })} />
         <View style={{ flex: 1, gap: 1 }}>
           <Title size={18}>{movie.title}</Title>
           <T size={12} tone={color.muted}>{movie.rating} · {movie.runtime} · {movie.genre}</T>
@@ -95,6 +96,8 @@ function Movie({ session, card }: CardProps) {
             </View>
           ))}
           {showID && <Seats session={session} card={card} showID={showID} />}
+          {showID && <ExtrasPicker menu={menus.cinema} lines={card.snacks ?? []} title="Add snacks (optional)"
+            change={(snackID, by) => void session.perform({ type: 'changeSnack', cardID: card.id, snackID, by: by > 0 ? 1 : -1 })} />}
         </>
       )}
       <Approval session={session} card={card} />
@@ -189,7 +192,7 @@ function Ask({ session, card, quote }: CardProps & { quote: Quote }) {
       </View>
       <View style={[styles.row, { justifyContent: 'space-between' }]}>
         <T bold size={16}>{t('Total {total}', { total })}</T>
-        <T size={12} tone={color.muted}>{quote.seats.length} × {money(quote.ticketCents)} + {money(quote.feeCents)} fees</T>
+        <T size={12} tone={color.muted}>{quote.seats.length} × {money(quote.ticketCents)} + {money(quote.feeCents)} fees{quote.snackCents ? ` + ${money(quote.snackCents)} ${t('snacks')}` : ''}</T>
       </View>
       <T size={12} tone={color.muted}>{isPayer ? t("You're paying.") : t('{who} is paying.', { who: session.nameOf(card.payer) })}</T>
       {canPay ? (
@@ -219,9 +222,11 @@ function Booked({ card, booking }: { card: MovieCard; booking: Booking }) {
         <Icon name="check" size={18} color={color.ink} />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
-        <T bold size={14}>{t('Booked after you both approved')}</T>
+        <T bold size={14}>{booking.cancelled ? t('Cancelled') : t('Booked after you both approved')}</T>
         <T size={12} tone={color.soft}>{cardSummary(card)} · {booking.quote.seats.join(', ')}</T>
-        <T size={12} tone={color.muted}>{t('Test booking {code} for {total}. No money was charged.', { code: booking.reference, total: money(totalCents(booking.quote)) })}</T>
+        {!!booking.quote.snacks?.length && <T size={12} tone={color.soft}>{booking.quote.snacks.map((line) => `${line.count} × ${t(menus.cinema.find((extra) => extra.id === line.id)?.name ?? '')}`).join(', ')}</T>}
+        <T size={12} tone={color.muted}>{t('Test booking {code} for {total}. No money was charged.', { code: booking.reference, total: money(booking.paidCents ?? totalCents(booking.quote)) })}</T>
+        <PlainButton icon="ticket" label="Seats, snacks or cancel" text="Seats, snacks or cancel" tone={color.soft} onPress={() => app.openBookings(booking.reference)} style={{ justifyContent: 'flex-start' }} />
       </View>
     </View>
   );
@@ -236,7 +241,7 @@ export function TogetherList() {
       {!entries.length && <T tone={color.muted}>{t('Nothing open yet. Tap ✦ and ask for movie tickets, an Uber or dinner, then share it here.')}</T>}
       {entries.map(({ session, card }) => (
         <Pressable key={card.id} role="button" onPress={() => { session.showCard(card.id); app.openChat(session, true); }} style={[styles.box, styles.row, { gap: 12 }]}>
-          <Icon name={cardIcons[card.kind]} color={color.bright} />
+          {card.kind === 'movie' ? <Picture picture={posterFor(card.movieID)} size={28} tall label={t('Poster for {title}', { title: cardTitle(card) })} /> : <Icon name={cardIcons[card.kind]} color={color.bright} />}
           <View style={{ flex: 1 }}>
             <T bold size={16}>{t(cardTitle(card))}</T>
             <T size={13} tone={color.muted}>{cardSummary(card)}</T>

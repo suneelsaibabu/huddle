@@ -3,7 +3,10 @@ import { mouthFor } from './speak.ts';
 import { recallIn } from './core/recall.ts';
 import { readable, spokenAnswer, spokenBody } from './core/spoken.ts';
 import { Talk, type EarEvents } from './core/talk.ts';
-import { ShopChat } from './core/shops.ts';
+import { ShopChat, shopBooking } from './core/shops.ts';
+import { AirlineChat, flightBooking } from './core/airline.ts';
+import { Bookings, bookingAskIn, isProposal, type InboxEntry, type MyBooking } from './core/bookings.ts';
+import { ticketBooking } from './core/room.ts';
 import { useSyncExternalStore } from 'react';
 import type { Region } from './core/countries.ts';
 import { AIChat } from './core/aiChat.ts';
@@ -64,6 +67,10 @@ class AppModel {
   showsBusinessPage = false;
   findsBusinesses = false;
   businesses: AnyBusinessChat[] = [];
+  /** My bookings: what this person booked, with seats, food and extras, to change or cancel. */
+  showsBookings = false;
+  /** The booking open in My bookings. */
+  bookingCode?: string;
   showsGroups = false;
   /** Where Community groups opens: a new group with this name, a search, or one group. */
   groupStart?: { create?: string; search?: string; openID?: string };
@@ -110,7 +117,7 @@ class AppModel {
   private changed = () => { this.version++; this.listeners.forEach((listener) => listener()); };
 
   /** Changes what's on screen: `app.set({ tab: 'you' })`. */
-  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'call' | 'showsArchived' | 'note' | 'talkInBar'>>) {
+  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'call' | 'showsArchived' | 'note' | 'talkInBar' | 'showsBookings' | 'bookingCode'>>) {
     Object.assign(this, values);
     this.changed();
   }
@@ -120,6 +127,8 @@ class AppModel {
       load<Profile>('profile'), load<LiveRoom>('liveRoom'), load<AIChoices>('ai'),
       load<Post[]>('posts'), load<Topic[]>('topics'), load<Record<string, ChatChoices>>('chatChoices'), load<Language>('language'), load<boolean>('hidesPreviews'), load<AIUse>('aiUse'), load<BusinessAccount>('businessAccount'), load<Group[]>('myGroups'), load<Ad[]>('myAds'), load<string[]>('follows'), load<AdChoices>('adChoices'), load<Record<string, SavedPlace>>('savedPlaces'),
     ]);
+    const [myBookings, bookingInbox] = await Promise.all([load<MyBooking[]>('myBookings'), load<InboxEntry[]>('bookingInbox')]);
+    this.bookings.restore(myBookings ?? [], bookingInbox ?? []);
     this.ai = { ...this.ai, ...ai };
     this.posts = posts ?? [];
     this.topics = topics ?? defaultTopics;
@@ -160,6 +169,9 @@ class AppModel {
     this.aiChat.stop();
     this.aiChat = this.newAIChat();
     this.businesses.forEach((chat) => chat.stop());
+    this.bookings.restore([], []);
+    this.showsBookings = false;
+    this.bookingCode = undefined;
     this.keepAds([]);
     this.follows = [];
     this.adChoices = usualAdChoices;
@@ -175,7 +187,7 @@ class AppModel {
     this.topics = defaultTopics;
     this.tab = 'chats';
     this.ai = { privateIdeas: true };
-    ['profile', 'liveRoom', 'ai', 'posts', 'topics', 'chatChoices', 'hidesPreviews', 'businessAccount', 'myGroups', 'myAds', 'follows', 'adChoices', 'savedPlaces'].forEach((key) => save(key, undefined));
+    ['profile', 'liveRoom', 'ai', 'posts', 'topics', 'chatChoices', 'hidesPreviews', 'businessAccount', 'myGroups', 'myAds', 'follows', 'adChoices', 'savedPlaces', 'myBookings', 'bookingInbox'].forEach((key) => save(key, undefined));
     this.changed();
   }
 
@@ -284,7 +296,12 @@ class AppModel {
     if (this.runLanguageRequest(text)) return undefined;
     if (!this.profile) return 'I can change the language now. Sign in to ask me more.';
     if (this.call) return "You're on a call. I can change the language now. Ask me the rest after the call.";
-    const chats: Partial<AppModel> = { sheet: undefined, tab: 'chats', showsSettings: false, showsPlans: false, businessID: undefined, showsBusinessPage: false, findsBusinesses: false, showsBusinessAccount: false, connectsBusinessData: false, createsAd: false, showsGroups: false };
+    const chats: Partial<AppModel> = { sheet: undefined, tab: 'chats', showsSettings: false, showsPlans: false, businessID: undefined, showsBusinessPage: false, findsBusinesses: false, showsBusinessAccount: false, connectsBusinessData: false, createsAd: false, showsGroups: false, showsBookings: false };
+    if (bookingAskIn(text, this.bookings.all, new Date())) {
+      this.set({ ...chats, tab: 'ai', note: undefined });
+      this.answerBookingAsk(text);
+      return undefined;
+    }
     const newGroup = groupRequestIn(text);
     if (newGroup !== undefined || isGroupAsk(text)) {
       this.set({ ...chats, showsGroups: true, groupStart: newGroup === undefined ? { search: groupSearchIn(text) } : { create: newGroup } });
@@ -790,9 +807,46 @@ class AppModel {
   /** The person's own chat with AI. */
   aiChat = this.newAIChat();
 
+  /** Movies booked with a friend live in that chat, so both phones see any change. */
+  private get ticketBookings(): MyBooking[] {
+    return this.sessions.flatMap((session) => session.room.cards.flatMap((card) => (card.kind === 'movie' && card.booking
+      ? [ticketBooking(card, card.booking, { me: session.me, payerName: session.nameOf(card.booking.paidBy), sessionID: session.id })] : [])));
+  }
+
+  readonly bookings: Bookings = new Bookings({
+    changed: () => { save('myBookings', this.bookings.list); save('bookingInbox', this.bookings.inbox); this.changed(); },
+    elsewhere: () => this.ticketBookings,
+    applyElsewhere: (booking, proposal) => {
+      const session = this.sessions.find((item) => item.id === booking.group?.sessionID);
+      if (!session || !booking.group?.paidByMe) return false;
+      void session.perform(proposal.action === 'cancel' ? { type: 'cancelTickets', cardID: booking.group.cardID }
+        : { type: 'changeTickets', cardID: booking.group.cardID, ...(proposal.change?.seats && { seats: proposal.change.seats }), ...(proposal.change?.extras && { snacks: proposal.change.extras }) });
+      return true;
+    },
+    customer: () => this.profile?.name ?? 'You',
+  });
+
+  /** Opens My bookings, at one booking if given. */
+  openBookings(code?: string) { this.set({ showsBookings: true, bookingCode: code, businessID: undefined, showsBusinessPage: false, sheet: undefined }); }
+
+  /** "Cancel Friday's tickets" or "move me to an aisle seat": AI shows exactly what changes and any fee, and waits for a tap. */
+  private answerBookingAsk(text: string): boolean {
+    const ask = bookingAskIn(text, this.bookings.all, new Date());
+    if (!ask) return false;
+    const made = this.bookings.proposeFromAsk(ask);
+    this.aiChat.show(text, isProposal(made) ? { kind: 'booking', proposalID: made.id } : { kind: 'booking', text: made.text, values: made.values, showsList: ask.kind === 'list' });
+    return true;
+  }
+
   private begin(profile: Profile) {
     this.profile = profile;
-    this.businesses = businessChats({ language: this.language, changed: this.changed, phone: profile.phone }, this.aiServer?.deskFor);
+    this.businesses = businessChats({ language: this.language, changed: this.changed, phone: profile.phone, booked: (booking) => this.bookings.add(booking) }, this.aiServer?.deskFor);
+    // The sample businesses' own bookings for this customer show in My bookings too.
+    const now = Date.now();
+    for (const chat of this.businesses) {
+      if (chat instanceof AirlineChat) chat.bookings.forEach((booking) => this.bookings.keep(flightBooking(booking, now)));
+      else if (chat.shop.when) chat.orders.forEach((order) => this.bookings.keep(shopBooking(chat.shop, order, now)));
+    }
     this.sessions = demoFriends.map((friend) => new ChatSession({
       id: friend.chatID, me: profile.id, myName: profile.name, isDemo: true, settings: this.sessionSettings, changed: this.changed,
       transport: localTransport(demoHistory(profile.id, profile.name, Date.now(), friend)),

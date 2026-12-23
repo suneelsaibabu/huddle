@@ -18,6 +18,8 @@ import { FoodCard } from './FoodCard.tsx';
 import { pickupFirst, RideCard } from './RideCard.tsx';
 import { SendTo } from './SendTo.tsx';
 import { ForSomeone } from './ForSomeone.tsx';
+import { ProposalCard } from './BookingParts.tsx';
+import { Row as BookingRow } from './MyBookings.tsx';
 import { Events } from './EventCard.tsx';
 import { Places } from './PlaceCard.tsx';
 import { AskBox } from './AskBox.tsx';
@@ -121,6 +123,14 @@ function Turn({ turn }: { turn: AITurn }) {
         {answer?.kind === 'places' && <Places answer={answer} say={say} />}
         {answer?.kind === 'events' && <Events answer={answer} say={say} />}
         {answer?.kind === 'listings' && <Listings reply={answer.reply} say={say} />}
+        {answer?.kind === 'booking' && (
+          <View style={{ gap: 8 }}>
+            {answer.text && <T>{t(answer.text, answer.values)}</T>}
+            {answer.proposalID && <ProposalCard id={answer.proposalID} />}
+            {answer.showsList && app.bookings.all.slice(0, 4).map((booking) => <BookingRow key={booking.code} booking={booking} isPast={booking.status === 'cancelled' || booking.startsAt < Date.now()} />)}
+            <Button small label="Open My bookings" icon="ticket" finish="graphite" onPress={() => app.openBookings()} />
+          </View>
+        )}
         {answer?.kind === 'ride' && !order && (
           <Result title={answer.trip.dropoff ? say('Uber to {place}', { place: answer.trip.dropoff }) : say('Uber ride')}
             detail={`${say('From {place}', { place: say(pickupLabel(answer.trip)) })} · ${answer.trip.dropoff ? say('sample {price}', { price: priceLabel(ridesFor(answer.trip)[0]) }) : say('add the drop-off next')}`}

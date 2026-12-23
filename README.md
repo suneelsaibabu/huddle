@@ -52,6 +52,14 @@ To connect a real one, write its version of `airline.mjs` or `shop.mjs`, and pas
 
 At the drive-through, Tumbleweed Burgers, customers pick a location (one page for the restaurant, with a menu, prices and wait for each location), order in the chat, choose how to pay, get a pickup number, and tap "I'm here". Its distances and payments are samples. A real one needs the phone's location, a payment company, a pickup lane or window, and its kitchen system must take orders by API.
 
+## Seats, food and My bookings
+
+When booking a flight, customers pick a seat on the plane's seat map (extra-legroom rows cost more) and can add a meal, snack box or bag. Tables can come with food ordered ahead from the menu, and rooms with parking, late check-out or an airport pickup. In the Together Tab, both friends pick seats and popcorn or drinks before the two yeses.
+Everything booked shows in **You → My bookings**, with the movie's poster or the business's logo. Each booking can change seats, change food and extras, or be cancelled. The business's rules (free until a set time, then a fee, then no refund; a late seat-change fee; when changes close) are shown first, with the exact fee or refund, and nothing changes until the customer taps Confirm. If the fee changes in the meantime, the change is refused and shown again.
+Huddle AI does the same on request ("move me to an aisle seat", "cancel Friday's tickets", "add 2 popcorn to my movie"), worked out on the phone: it shows what changes and any fee, and waits for the tap. Movie tickets booked with a friend stay in that chat, so both phones see a change, and only whoever paid can change or cancel them.
+Businesses set their rules and upload their logo in Huddle for Business → Your data, and see new bookings, changes and cancels in their bookings inbox; a brand's logo shows at every location unless the location's owner sets its own picture. My bookings → "What businesses see" shows what this phone sent each sample business.
+All of it is a test: no money moves, the sample businesses' systems aren't told (the sample server doesn't store seats or food yet), seats taken are made up, the logos and posters are drawn on the phone, and an uploaded logo stays on that phone. See `src/core/bookings.ts` and `src/core/pictures.ts`.
+
 ## About the test server
 
 The server is for testing: no accounts, no encryption, and messages are lost when it stops.

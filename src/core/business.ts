@@ -3,6 +3,7 @@ import { translate, type Language, type Values } from './language.ts';
 import { makeID } from './room.ts';
 import { dayOf } from './events.ts';
 import { matcher, tokensOf } from './understand.ts';
+import type { MyBooking } from './bookings.ts';
 
 export const businessKinds = ['Airline', 'Hotel', 'Restaurant', 'Store', 'Clinic', 'Salon', 'Other'] as const;
 export type BusinessKind = (typeof businessKinds)[number];
@@ -22,9 +23,10 @@ export type BusinessInfo = {
 };
 
 export type Message<Body> = { id: string; at: number; from: 'me' | 'ai' | 'person'; body: Body | CommonBody };
-export type CommonBody = { kind: 'text'; text: string } | { kind: 'contact' } | { kind: 'quote'; quoteID: string } | { kind: 'check'; checkID: string };
+export type CommonBody = { kind: 'text'; text: string } | { kind: 'contact' } | { kind: 'manage' } | { kind: 'quote'; quoteID: string } | { kind: 'check'; checkID: string };
 export type BaseQuote = { id: string; result?: 'approved' | 'declined' };
-export type ChatOptions = { language: Language; changed: () => void; now?: () => Date; delay?: number; phone?: string; desk?: Desk };
+/** `booked` hears of each booking made in a chat, for the customer's My bookings. */
+export type ChatOptions = { language: Language; changed: () => void; now?: () => Date; delay?: number; phone?: string; desk?: Desk; booked?: (booking: MyBooking) => void };
 
 /** Something to show from the business's own system. Each chat knows its own kinds. */
 export type DeskCard = { kind: string };
@@ -105,8 +107,11 @@ export abstract class BusinessChat<Body, Quote extends BaseQuote> {
   /** With one, answers and records come from the business's own system. Without, this phone's sample rules answer. */
   private readonly desk?: Desk;
   private asked = 0;
+  /** Tells My bookings about a booking made here. */
+  protected readonly booked: (booking: MyBooking) => void;
 
-  constructor(info: BusinessInfo, { changed, now = () => new Date(), delay = 1400, phone = '', desk }: ChatOptions) {
+  constructor(info: BusinessInfo, { changed, now = () => new Date(), delay = 1400, phone = '', desk, booked = () => {} }: ChatOptions) {
+    this.booked = booked;
     this.desk = desk;
     this.phone = phone;
     this.info = info;
@@ -137,6 +142,11 @@ export abstract class BusinessChat<Body, Quote extends BaseQuote> {
   protected offerContact(text: string, language: Language, values?: Values) {
     this.say(text, language, values);
     this.add('ai', { kind: 'contact' });
+  }
+  /** Changing or cancelling a booking happens in My bookings, where any fee shows before anything changes. */
+  protected offerManage(language: Language) {
+    this.say('You can change seats or food, or cancel, in My bookings. It shows any fee before anything changes.', language);
+    this.add('ai', { kind: 'manage' });
   }
   protected newCode(start: string) { return start + makeID().replace(/[^a-z0-9]/gi, '').slice(-4).toUpperCase(); }
 
@@ -308,7 +318,9 @@ export abstract class BusinessChat<Body, Quote extends BaseQuote> {
   }
 
   /** Only the newest offer can be approved. */
-  canApprove(quote: Quote): boolean { return !quote.result && quote === this.quotes[this.quotes.length - 1] && this.isStillOffered(quote); }
+  canApprove(quote: Quote): boolean { return this.canChange(quote); }
+  /** The newest offer, still waiting for a yes, can be changed, such as its seat or food. */
+  canChange(quote: Quote): boolean { return !quote.result && quote === this.quotes[this.quotes.length - 1] && this.isStillOffered(quote); }
 
   approve(id: string, language: Language) {
     const quote = this.quotes.find((item) => item.id === id);
@@ -326,7 +338,7 @@ export abstract class BusinessChat<Body, Quote extends BaseQuote> {
 
   /** Changes the newest offer while it's still waiting for a yes. */
   protected updateQuote(id: string, changes: Partial<Quote>) {
-    this.quotes = this.quotes.map((item) => (item.id === id && this.canApprove(item) ? { ...item, ...changes } : item));
+    this.quotes = this.quotes.map((item) => (item.id === id && this.canChange(item) ? { ...item, ...changes } : item));
     this.changed();
   }
 

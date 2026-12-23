@@ -7,11 +7,14 @@ import { eventAskIn, type EventAsk, type LiveEvent } from './events.ts';
 import { placeAskIn, type Place, type PlaceAsk } from './places.ts';
 import { isRideAsk, tripFrom, type Trip } from './rides.ts';
 import type { ListingReply } from './listing.ts';
+import type { Values } from './language.ts';
 
 export type ChatLine = { isMe: boolean; /** An earlier answer from AI, not a friend's message. */ isAI?: boolean; text: string };
 export type Answer = { kind: 'movies'; result: MovieSearchResult } | { kind: 'ride'; trip: Trip } | { kind: 'food'; restaurantID?: string; to?: DeliverTo } | { kind: 'places'; ask: PlaceAsk; /** Filled in once found. */ places?: Place[]; /** The month's place searches are used up. */ isOver?: boolean } | { kind: 'events'; ask: EventAsk; /** Filled in once found. */ events?: LiveEvent[] } | { kind: 'command'; command: ChatCommand } | { kind: 'text'; text: string }
   /** Answered from businesses' own listed data on the phone, with no AI. */
-  | { kind: 'listings'; reply: ListingReply };
+  | { kind: 'listings'; reply: ListingReply }
+  /** A change or cancel to one of the person's bookings, waiting for their tap, or why it can't be done. Worked out on the phone. */
+  | { kind: 'booking'; proposalID?: string; text?: string; values?: Values; showsList?: boolean };
 
 /** An assistant can only suggest and search. It has no way to send, share, book or pay. */
 export interface Assistant {

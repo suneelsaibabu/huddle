@@ -37,6 +37,7 @@ const lineFor = (answer: AIAnswer): string => {
     case 'food': return 'Showed an Uber Eats order';
     case 'places': return `Showed places for ${answer.ask.what}: ${(answer.places ?? []).map((place) => place.name).join(', ') || 'none found'}`;
     case 'listings': return listingText(answer.reply, 'en');
+    case 'booking': return answer.proposalID ? 'Showed a change to a booking, waiting for a tap to confirm' : answer.text ?? 'Showed bookings';
     case 'events': return `Showed events for ${answer.ask.what}: ${(answer.events ?? []).map((event) => `${event.name} on ${event.day}`).join(', ') || 'none found'}`;
   }
 };
@@ -79,6 +80,9 @@ export class AIChat {
       this.update(id, { problem: error instanceof Error ? error.message : 'Something went wrong. Try again.' });
     }
   }
+
+  /** Shows an answer the phone worked out by itself, such as a change to a booking. */
+  show(question: string, answer: AIAnswer) { this.update(this.add(question).id, { answer }); }
 
   /** Keeps a question the phone answered by itself. */
   note(question: string, text: string) { this.update(this.add(question).id, { answer: { kind: 'text', text } }); }

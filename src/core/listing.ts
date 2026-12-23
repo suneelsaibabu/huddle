@@ -1,6 +1,8 @@
 // A business's own data, which each customer's own AI answers from: what it sells, its deals, and every location with its hours.
 // Businesses pay Huddle to keep this listed and current, not for AI answers: the customer's own Huddle AI does the asking.
 import type { BusinessKind } from './business.ts';
+import type { Picture } from './pictures.ts';
+import type { BookingRules } from './bookings.ts';
 import { translate, type Language, type Values } from './language.ts';
 import { fold, matcher, tokensOf } from './understand.ts';
 
@@ -16,6 +18,7 @@ export type BrandLocation = {
   /** The owner's local menu: prices that differ from the brand's, by item id, and items sold only here. */
   prices?: Record<string, number>; localItems?: ListedItem[];
   /** Whether customers can book here, such as a table or a pickup time. */ takesBookings?: boolean;
+  /** The owner's own picture for this location, in place of the brand's logo. */ logo?: Picture;
 };
 /** `invited` has a code for the owner to join with. `active` means the owner pays for the location. `ended` hides it again. */
 export type LocationOwner = { status: 'invited' | 'active' | 'ended'; name?: string; code?: string; since?: number };
@@ -33,6 +36,8 @@ export type Listing = {
   /** The business's chat in Huddle, when it has one. */ chatID?: string;
   /** Kept only on this phone, until Huddle checks the business is theirs. */ isMine?: boolean;
   /** A brand pays for its page, shared menu and deals. Each location is added and paid for by its own owner. */ isBrand?: boolean;
+  /** The logo the business uploaded. Every location shows it unless its owner sets its own. */ logo?: Picture;
+  /** How customers may change or cancel bookings, set by the business. */ bookingRules?: BookingRules;
 };
 
 // Brands and their location owners
