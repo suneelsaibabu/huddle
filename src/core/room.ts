@@ -2,6 +2,7 @@
 // so both friends always see the same Together Tab.
 // AI suggestions are never events until the person taps Share.
 import { deliveryAt, dishLimit, driverNoteLength, findRestaurant, isPickedUp, sampleDriver, type DeliverTo } from './food.ts';
+import { tidyEvent, type LiveEvent } from './events.ts';
 import { tidyPlaceCard, type Place } from './places.ts';
 import { findCountry, localCents, moneyIn, regionIn, type Region } from './countries.ts';
 import { dayLabel, feePerTicketCents, findMovie, findShow, isSeat, isTaken, suggestedSeats, ticketCount } from './catalog.ts';
@@ -47,6 +48,7 @@ export type RoomEvent =
   | { type: 'chooseRide'; cardID: string; productID: string }
   | { type: 'approveRide'; cardID: string; quote: RideQuote }
   | { type: 'sharePlace'; place: Place }
+  | { type: 'shareEvent'; event: LiveEvent }
   /** Books the ride in Huddle. A test: no car comes. */
   | { type: 'bookRide'; cardID: string; quote: RideQuote }
   /** Gives a friend a booked ride or placed order to follow. */
@@ -80,6 +82,7 @@ export type MessageBody =
   | { kind: 'trip'; cardID: string }
   | { kind: 'payRequest'; cardID: string }
   | { kind: 'place'; place: Place }
+  | { kind: 'event'; event: LiveEvent }
   | { kind: 'ticket'; booking: Booking };
 export type ChatMessage = { id: string; sender: string; sentAt: number; body: MessageBody };
 
@@ -291,6 +294,11 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
     case 'sharePlace': {
       const place = tidyPlaceCard(event.place);
       if (place) post({ kind: 'place', place });
+      break;
+    }
+    case 'shareEvent': {
+      const shared = tidyEvent(event.event);
+      if (shared) post({ kind: 'event', event: shared });
       break;
     }
     case 'message':

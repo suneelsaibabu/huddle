@@ -1,3 +1,4 @@
+import type { LiveEvent } from './events.ts';
 import type { Place } from './places.ts';
 import type { DeliverTo } from './food.ts';
 import type { ChatCommand } from './chatCommands.ts';
@@ -13,7 +14,7 @@ import type { Transport, TransportUpdate } from './transport.ts';
 /** Everything in the "Only you see this" box. */
 export type PrivatePanel = {
   replies: string[]; question: string; isThinking: boolean;
-  movies?: MovieSearchResult; /** The language of the question. */ language?: Language; trip?: Trip; food?: { restaurantID?: string }; places?: Place[]; answer?: string; problem?: string;
+  movies?: MovieSearchResult; /** The language of the question. */ language?: Language; trip?: Trip; food?: { restaurantID?: string }; places?: Place[]; events?: LiveEvent[]; answer?: string; problem?: string;
 };
 const emptyPanel: PrivatePanel = { replies: [], question: '', isThinking: false };
 
@@ -225,6 +226,11 @@ export class ChatSession {
         if (!askedInChat || !places.length) return show({ places });
         this.clearPanel();
         this.sharePlace(places[0]);
+      } else if (answer.kind === 'events') {
+        const events = answer.events ?? [];
+        if (!askedInChat || !events.length) return show({ events });
+        this.clearPanel();
+        this.shareEvent(events[0]);
       } else if (!askedInChat) show({ movies: answer.result });
       else {
         // Asked out loud with @AI, so the result is for both friends.
@@ -238,6 +244,9 @@ export class ChatSession {
 
   /** Sends a place's details card into the chat. */
   sharePlace(place: Place) { void this.perform({ type: 'sharePlace', place }); }
+
+  /** Sends an event's card, with its link for tickets, into the chat. */
+  shareEvent(event: LiveEvent) { void this.perform({ type: 'shareEvent', event }); }
 
   openRide(trip: Trip) {
     this.setTogether(true);

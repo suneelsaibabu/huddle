@@ -107,17 +107,17 @@ export function makeServer({ waitMs = 25_000, ai, isBehindProxy = false } = {}) 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.PORT ?? 8787);
   const host = process.env.HOST ?? '127.0.0.1'; // HOST=0.0.0.0 lets phones on your Wi-Fi connect
-  const { ANTHROPIC_API_KEY, GOOGLE_PLACES_KEY, HUDDLE_AI_DAILY_USD, HUDDLE_TEST_PURCHASES, HUDDLE_BEHIND_PROXY, HUDDLE_AI_FILE } = process.env;
+  const { ANTHROPIC_API_KEY, GOOGLE_PLACES_KEY, TICKETMASTER_KEY, HUDDLE_AI_DAILY_USD, HUDDLE_TEST_PURCHASES, HUDDLE_BEHIND_PROXY, HUDDLE_AI_FILE } = process.env;
   let ai;
   if (ANTHROPIC_API_KEY) {
     const [{ default: Anthropic }, { makeAI }] = await Promise.all([import('@anthropic-ai/sdk'), import('./ai.mjs')]);
     ai = makeAI({
-      claude: new Anthropic({ timeout: 60_000, maxRetries: 1 }), placesKey: GOOGLE_PLACES_KEY, dailyDollars: Number(HUDDLE_AI_DAILY_USD || 2),
+      claude: new Anthropic({ timeout: 60_000, maxRetries: 1 }), placesKey: GOOGLE_PLACES_KEY, eventsKey: TICKETMASTER_KEY, dailyDollars: Number(HUDDLE_AI_DAILY_USD || 2),
       allowsTestPurchases: HUDDLE_TEST_PURCHASES === '1', file: HUDDLE_AI_FILE || fileURLToPath(new URL('./data/ai.json', import.meta.url)),
     });
   }
   makeServer({ ai, isBehindProxy: HUDDLE_BEHIND_PROXY === '1' }).listen(port, host, () => {
     console.log(`Huddle test server on http://${host}:${port}`);
-    console.log(ai ? `Huddle AI is on, up to $${Number(HUDDLE_AI_DAILY_USD || 2)} a day. Real places: ${GOOGLE_PLACES_KEY ? 'on' : 'off, no Google key'}.` : 'Huddle AI is off: server/.env has no ANTHROPIC_API_KEY.');
+    console.log(ai ? `Huddle AI is on, up to $${Number(HUDDLE_AI_DAILY_USD || 2)} a day. Real places: ${GOOGLE_PLACES_KEY ? 'on' : 'off, no Google key'}. Real events: ${TICKETMASTER_KEY ? 'on' : 'off, no Ticketmaster key'}.` : 'Huddle AI is off: server/.env has no ANTHROPIC_API_KEY.');
   });
 }

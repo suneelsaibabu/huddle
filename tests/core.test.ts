@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { withPlaces, huddleAssistant, spellingFix, type Assistant } from '../src/core/assistant.ts';
+import { eventAskIn, sampleEvents, timesOf, type LiveEvent } from '../src/core/events.ts';
+import { withFinders, huddleAssistant, spellingFix, type Assistant } from '../src/core/assistant.ts';
 import { AIChat } from '../src/core/aiChat.ts';
 import { dayLabel, isMovieAsk, isTaken, money, nextSaturday, searchMovies } from '../src/core/catalog.ts';
 import { alexID, alexNext, demoFriends, demoHistory } from '../src/core/demoFriend.ts';
@@ -1091,7 +1092,7 @@ test('AI finds any kind of place, not just food', () => {
 });
 
 test('a place found by AI reaches a friend as a details card, without anything odd in it', async () => {
-  const assistant = withPlaces(huddleAssistant, async (ask) => samplePlaces(ask));
+  const assistant = withFinders(huddleAssistant, { places: async (ask) => samplePlaces(ask), events: async () => [] });
   const answer = await assistant.ask('find a dentist near me', [], 'en');
   assert.ok(answer.kind === 'places' && answer.places?.length === 3 && answer.places.every((place) => place.isSample));
   const last = (place: unknown) => { const room = send(agreed(), 'ana', { type: 'sharePlace', place: place as Place }); return room.messages[room.messages.length - 1].body; };
@@ -1099,4 +1100,34 @@ test('a place found by AI reaches a friend as a details card, without anything o
   assert.deepEqual(last(place), { kind: 'place', place });
   assert.deepEqual(last({ ...place, phone: 'evil', rating: 99, link: 'https://bad.example' }), { kind: 'place', place: { id: 'x', name: 'Bright Dental', address: '1 Main St', rating: undefined, ratings: 20, isOpen: true } });
   assert.notEqual(last({ id: 'x' }).kind, 'place');
+});
+
+test('AI understands requests for concerts and events, and leaves movies and rides alone', async () => {
+  const wednesday = new Date(2026, 11, 23, 10);
+  const read = (text: string) => eventAskIn(text, wednesday);
+  assert.deepEqual(read('find concerts near me this weekend and send to Alex'), { what: 'concerts', near: '', from: '2026-12-25', to: '2026-12-27' });
+  assert.deepEqual(read('show me comedy shows in Austin, Texas tomorrow'), { what: 'comedy shows', near: 'Austin, Texas', from: '2026-12-24', to: '2026-12-24' });
+  assert.deepEqual(read('Coldplay tickets'), { what: 'Coldplay', near: '' });
+  assert.deepEqual(read('book 2 tickets for Dallas Mavericks on Friday'), { what: 'Dallas Mavericks', near: '', from: '2026-12-25', to: '2026-12-25' });
+  assert.deepEqual(read('what basketball games are happening in Dallas next month?'), { what: 'basketball games', near: 'Dallas', from: '2027-01-01', to: '2027-01-31' });
+  assert.deepEqual(read('concerts'), { what: 'concerts', near: '' });
+  for (const other of ['hello', 'find tickets', 'find tickets for tonight', 'movie tickets', 'flight tickets to Delhi', 'the concert was great', "I'll find the tickets", 'show movies this weekend']) assert.equal(read(other), undefined, other);
+  assert.deepEqual(timesOf({ what: 'x', near: '', from: '2026-12-23', to: '2026-12-23' }, +wednesday), { after: +wednesday, before: +new Date(2026, 11, 24) });
+  assert.deepEqual(timesOf({ what: 'x', near: '', from: 'soon', to: '2026-02-31' }, +wednesday), { after: +wednesday });
+  const kind = async (text: string, language: Parameters<Assistant['ask']>[2] = 'en') => (await huddleAssistant.ask(text, [], language)).kind;
+  assert.deepEqual(await Promise.all([kind('get an Uber to the concert'), kind('find a concert'), kind('find tickets'), kind('busca conciertos', 'es'), kind('సినిమా టికెట్లు', 'te')]), ['ride', 'events', 'movies', 'events', 'movies']);
+});
+
+test('an event reaches a friend, and only a known ticket site can sell it', async () => {
+  const assistant = withFinders(huddleAssistant, { places: async () => [], events: async (ask) => sampleEvents(ask) });
+  const answer = await assistant.ask('find concerts in Dallas', [], 'en');
+  assert.ok(answer.kind === 'events' && answer.events?.length === 3 && answer.events.every((event) => event.isSample && !event.url));
+  const last = (event: unknown) => { const room = send(agreed(), 'ana', { type: 'shareEvent', event: event as LiveEvent }); return room.messages[room.messages.length - 1].body; };
+  const event = { id: 'x', name: 'Big Show', day: '2026-12-25', time: '19:30', venue: 'Hall', city: 'Dallas, TX', url: 'https://www.ticketmaster.com/event/1' };
+  assert.deepEqual(last(event), { kind: 'event', event });
+  for (const url of ['https://ticketmaster.com.evil.example/1', 'http://www.ticketmaster.com/1', 'https://notticketmaster.com/1', 'https://www.ticketmaster.com@evil.example/1', 'javascript:alert(1)', undefined]) {
+    const { url: _, ...rest } = event;
+    assert.deepEqual(last({ ...event, url }), { kind: 'event', event: rest });
+  }
+  assert.notEqual(last({ ...event, day: '2026-02-31' }).kind, 'event');
 });

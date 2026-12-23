@@ -2,6 +2,7 @@
 import type { AIUse, Period } from './aiLimit.ts';
 import { huddleAssistant, type Answer, type Assistant } from './assistant.ts';
 import { answerFrom, type AskOutput } from './claudeTasks.ts';
+import { dayOf, timesOf, type EventAsk, type LiveEvent } from './events.ts';
 import type { News } from './news.ts';
 import type { Place, PlaceAsk } from './places.ts';
 
@@ -19,6 +20,8 @@ const problems: Record<string, string> = {
   limit: "You've used today's AI answers",
   budget: 'Huddle AI is busy for today. Movies, rides, food and chats still work. Try again tomorrow.',
   purchases: "Plans aren't on sale yet.",
+  'events-failed': "Couldn't search for events. Try again in a few minutes.",
+  searches: "That's enough event searches for today. Try again tomorrow.",
   news: "Couldn't get the news. Try again in a few minutes.",
   topics: "That's enough new topics for today. Try again tomorrow.",
   off: "Huddle AI isn't set up on the server yet.",
@@ -86,14 +89,19 @@ export class AIServer {
     return (await this.call('places', 'POST', { ...ask, at, language })).places;
   }
 
+  async events(ask: EventAsk, at: { latitude: number; longitude: number } | undefined): Promise<LiveEvent[]> {
+    return (await this.call('events', 'POST', { what: ask.what, near: ask.near, ...timesOf(ask), at })).events;
+  }
+
   async news(topic: string, language: string, country?: string): Promise<News> { return (await this.call('news', 'POST', { topic, language, country })).card; }
 
   /** Simple requests are handled on the phone, for free. Only the rest goes to Claude. */
   readonly assistant: Assistant = {
     ask: async (question, history, language): Promise<Answer> => {
       const simple = await huddleAssistant.ask(question, history, language);
-      if (simple.kind !== 'text') return simple;
-      const { output } = await this.call('ask', 'POST', { question, history, language }) as { output: AskOutput };
+      // The phone's own rules don't read the city or dates of an event in other languages.
+      if (simple.kind !== 'text' && !(simple.kind === 'events' && language !== 'en')) return simple;
+      const { output } = await this.call('ask', 'POST', { question, history, language, today: dayOf(new Date()) }) as { output: AskOutput };
       return answerFrom(output, question, language);
     },
     replies: (history) => huddleAssistant.replies(history),

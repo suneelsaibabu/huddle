@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Region } from './core/countries.ts';
 import { AIChat } from './core/aiChat.ts';
-import { huddleAssistant, withPlaces } from './core/assistant.ts';
+import { huddleAssistant, withFinders } from './core/assistant.ts';
 import { countryOf, answersLeft, plans, usageToday, type AIUse, type Period } from './core/aiLimit.ts';
 import { businessChats, businessFor, type AnyBusinessChat, type BusinessAccount } from './core/directory.ts';
 import { adsFor, endOf, interestsOf, isRunning, sampleAds, sampleVideoAds, usualAdChoices, videoAdsFor, type Ad, type AdChoices, type Audience } from './core/ads.ts';
@@ -20,6 +20,7 @@ import { liveTransport, localTransport } from './core/transport.ts';
 import { deleteVideo, keepVideo, wasKept } from './adVideos.ts';
 import { stopTrackingIn } from './rideTracker.ts';
 import { roughLocation } from './roughLocation.ts';
+import { sampleEvents, type EventAsk, type LiveEvent } from './core/events.ts';
 import { samplePlaces, type Place, type PlaceAsk } from './core/places.ts';
 import type { News } from './core/news.ts';
 import { AIServer, ServerProblem } from './core/aiServer.ts';
@@ -562,6 +563,18 @@ class AppModel {
     }
   }
 
+  private async findEvents(ask: EventAsk): Promise<LiveEvent[]> {
+    if (!this.aiServer) return sampleEvents(ask);
+    const at = ask.near ? undefined : await roughLocation();
+    if (!ask.near && !at) throw new Error('Name the city too, such as “concerts in Dallas”, or allow location in your phone settings.');
+    try {
+      return await this.aiServer.events(ask, at);
+    } catch (error) {
+      if (error instanceof ServerProblem && error.code === 'events') return sampleEvents(ask);
+      throw error;
+    }
+  }
+
   choose(values: Partial<AIChoices>) {
     this.ai = { ...this.ai, ...values };
     save('ai', this.ai);
@@ -583,7 +596,7 @@ class AppModel {
   private sessionSettings = (() => {
     const app = this;
     return {
-      assistant: () => withPlaces(app.usesOwnAI ? claudeAssistant(app.claudeKey!) : app.aiServer?.assistant ?? huddleAssistant, (ask, language) => app.findPlaces(ask, language)),
+      assistant: () => withFinders(app.usesOwnAI ? claudeAssistant(app.claudeKey!) : app.aiServer?.assistant ?? huddleAssistant, { places: (ask, language) => app.findPlaces(ask, language), events: (ask) => app.findEvents(ask) }),
       canAsk: () => {
         // Huddle's server keeps its own count, and simple requests don't need it.
         const canAsk = app.usesOwnAI || !!app.aiServer || answersLeft(app.aiUse) > 0;

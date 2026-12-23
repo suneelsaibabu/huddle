@@ -18,6 +18,7 @@ import { FoodCard } from './FoodCard.tsx';
 import { pickupFirst, RideCard } from './RideCard.tsx';
 import { SendTo } from './SendTo.tsx';
 import { ForSomeone } from './ForSomeone.tsx';
+import { Events } from './EventCard.tsx';
 import { Places } from './PlaceCard.tsx';
 import { AskBox } from './AskBox.tsx';
 import { useVoice } from './useVoice.ts';
@@ -113,6 +114,7 @@ function Turn({ turn }: { turn: AITurn }) {
             share={(session) => session.openCard(movie, answer.result.day)} />
         ))}
         {answer?.kind === 'places' && <Places answer={answer} say={say} />}
+        {answer?.kind === 'events' && <Events answer={answer} say={say} />}
         {answer?.kind === 'ride' && !order && (
           <Result title={answer.trip.dropoff ? say('Uber to {place}', { place: answer.trip.dropoff }) : say('Uber ride')}
             detail={`${say('From {place}', { place: say(pickupLabel(answer.trip)) })} · ${answer.trip.dropoff ? say('sample {price}', { price: priceLabel(ridesFor(answer.trip)[0]) }) : say('add the drop-off next')}`}

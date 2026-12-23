@@ -8,10 +8,11 @@ import Anthropic from '@anthropic-ai/sdk';
 import { plans } from '../src/core/aiLimit.ts';
 import { AIServer } from '../src/core/aiServer.ts';
 import { makeAI } from './ai.mjs';
+import { cityIn, geohash, searchFor } from './events.mjs';
 import { makeServer } from './server.mjs';
 
 const listen = async (server) => { await new Promise((done) => server.listen(0, '127.0.0.1', done)); return `http://127.0.0.1:${server.address().port}`; };
-const output = { kind: 'answer', movie: 'any', what: '', near: '', pickup: '', dropoff: '', rider: '', country: '', action: 'find', name: '', length: '8 hours', answer: 'Paris.' };
+const output = { kind: 'answer', movie: 'any', what: '', near: '', from: '', to: '', pickup: '', dropoff: '', rider: '', country: '', action: 'find', name: '', length: '8 hours', answer: 'Paris.' };
 
 /** Huddle's server with the real Claude client, which talks to a stand-in for Claude. Nothing leaves this computer. */
 async function withAI(options, run) {
@@ -128,6 +129,53 @@ test('places come from Google with the server\'s key', () => {
     await assert.rejects(ana.server.places({ what: 'dentist', near: '' }, undefined, 'en'));
   });
 });
+
+test('events come from Ticketmaster, for free, with a link to buy', () => {
+  const searches = [];
+  const show = (more = {}) => ({
+    id: 'e1', name: 'Big Show', url: 'https://www.ticketmaster.com/event/e1', dates: { start: { localDate: '2026-12-25', localTime: '19:30:00' }, status: { code: 'onsale' } },
+    priceRanges: [{ min: 45, max: 90, currency: 'USD' }], _embedded: { venues: [{ name: 'Hall', city: { name: 'Dallas' }, state: { stateCode: 'TX' }, country: { name: 'United States Of America' } }] }, ...more,
+  });
+  let found = [show(), show({ id: 'e2', dates: { start: { localDate: '2026-12-25' }, status: { code: 'cancelled' } } }), show({ id: 'e3', dates: { start: { dateTBD: true } } })];
+  let status = 200;
+  const logged = [];
+  const fetch = async (url) => { searches.push(Object.fromEntries(new URL(url).searchParams)); return Response.json(found ? { _embedded: { events: found } } : { page: { totalElements: 0 } }, { status }); };
+  return withAI({ eventsKey: 'ticket-secret', fetch, log: (line) => logged.push(line) }, async ({ phone, time }) => {
+    const ana = phone();
+    const here = { latitude: 32.81, longitude: -96.95 };
+    assert.deepEqual(await ana.server.events({ what: 'jazz concerts', near: 'Dallas, Texas' }), [
+      { id: 'e1', name: 'Big Show', day: '2026-12-25', time: '19:30', venue: 'Hall', city: 'Dallas, TX', price: '45 USD', url: 'https://www.ticketmaster.com/event/e1' }]);
+    const { startDateTime, ...sent } = searches[0];
+    assert.match(startDateTime, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+    assert.deepEqual(sent, { apikey: 'ticket-secret', size: '20', sort: 'date,asc', classificationName: 'jazz', city: 'Dallas', stateCode: 'TX' });
+    assert.equal(ana.use.used, 0, 'it is not one of the person\'s answers');
+    found = undefined;
+    assert.deepEqual(await ana.server.events({ what: 'concerts', near: '' }, here), []);
+    assert.deepEqual([searches[1].geoPoint, searches[1].classificationName, searches.length], ['9vg49', 'music', 2]);
+    await ana.server.events({ what: 'Coldplay concert', near: '' }, here);
+    assert.deepEqual([searches[2].keyword, searches[2].geoPoint, searches[3].keyword, searches[3].geoPoint], ['Coldplay', '9vg49', 'Coldplay', undefined], 'an artist who isn\'t nearby is looked for everywhere');
+    status = 401;
+    await assert.rejects(ana.server.events({ what: 'concerts', near: 'Dallas' }), /Couldn't search for events/);
+    assert.deepEqual(logged, ['Events: 401']);
+    status = 200;
+    for (let i = 4; i < 40; i++) await ana.server.events({ what: 'concerts', near: 'Dallas' });
+    await assert.rejects(ana.server.events({ what: 'concerts', near: 'Dallas' }), /enough event searches/);
+    time.now += 86_400_000;
+    await ana.server.events({ what: 'concerts', near: 'Dallas' });
+  });
+});
+
+test('cities and kinds of event are read the way Ticketmaster needs', () => {
+  assert.deepEqual(['Austin TX', 'Irving Texas', 'New York', 'Paris', 'Texas', 'Charleston West Virginia'].map(cityIn), [{ city: 'Austin', stateCode: 'TX' }, { city: 'Irving', stateCode: 'TX' }, { city: 'New York' }, { city: 'Paris' }, { stateCode: 'TX' }, { city: 'Charleston', stateCode: 'WV' }]);
+  assert.deepEqual(['events', 'basketball games', 'comedy shows', 'Dallas Mavericks', 'food festival', 'sports events'].map(searchFor), [{}, { classificationName: 'basketball' }, { classificationName: 'comedy' }, { keyword: 'Dallas Mavericks' }, { keyword: 'food festival' }, { classificationName: 'sports' }]);
+  assert.equal(geohash(57.64911, 10.40744, 9), 'u4pruydqq');
+});
+
+test('an event in another language is read by Claude, with its city and dates', () => withAI({}, async ({ asked, phone, reply }) => {
+  reply({ content: [{ type: 'text', text: JSON.stringify({ ...output, kind: 'event', what: 'concerts', near: 'Madrid', from: '2026-12-26' }) }] });
+  assert.deepEqual(await phone().server.assistant.ask('busca conciertos en Madrid el sábado', [], 'es'), { kind: 'events', ask: { what: 'concerts', near: 'Madrid', from: '2026-12-26', to: '2026-12-26' } });
+  assert.match(asked[0].body.messages[0].content, /Today is \d{4}-\d\d-\d\d/);
+}));
 
 const article = (site, story) => ({ type: 'web_search_result', url: `https://${site}/${story}`, title: 't', encrypted_content: 'e', page_age: 'December 23, 2026' });
 const newsReply = (stories, results) => ({

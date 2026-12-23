@@ -33,6 +33,7 @@ const lineFor = (answer: AIAnswer): string => {
     case 'ride': return `Showed an Uber ride from ${answer.trip.pickup || 'here'} to ${answer.trip.dropoff || 'a place not chosen yet'}`;
     case 'food': return 'Showed an Uber Eats order';
     case 'places': return `Showed places for ${answer.ask.what}: ${(answer.places ?? []).map((place) => place.name).join(', ') || 'none found'}`;
+    case 'events': return `Showed events for ${answer.ask.what}: ${(answer.events ?? []).map((event) => `${event.name} on ${event.day}`).join(', ') || 'none found'}`;
   }
 };
 

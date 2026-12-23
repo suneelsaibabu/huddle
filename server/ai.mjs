@@ -7,6 +7,7 @@ import { answersLeft, plans, usageToday } from '../src/core/aiLimit.ts';
 import { askPrompt, askSchema, rules } from '../src/core/claudeTasks.ts';
 import { findCountry } from '../src/core/countries.ts';
 import { topicNameLength } from '../src/core/news.ts';
+import { cityIn, eventsFrom, geohash, searchFor } from './events.mjs';
 import { maxSearches, newsRequest, storiesFrom } from './news.mjs';
 import { hasLanguage, isBuiltIn } from '../src/core/language.ts';
 
@@ -24,6 +25,8 @@ const newsLastsMs = 6 * 3_600_000;
 const retryNewsMs = 10 * 60_000;
 /** News nobody had asked for yet, for one phone in a day. */
 const newTopicsPerPhone = 30;
+/** Ticketmaster's free key allows 5,000 searches a day for everyone together, and a question can take two. */
+const [eventSearchesPerPhone, eventSearchesPerDay] = [40, 2400];
 
 const price = ({ input, output }, tokensIn, tokensOut) => (tokensIn * input + tokensOut * output) / 1e6;
 const mostForNews = maxSearches * webSearchPrice + price(haiku, 100_000, maxTokens);
@@ -37,11 +40,12 @@ class Problem extends Error {
 }
 
 /** `claude` is an Anthropic client. `dailyDollars` stops everything for the day once it's spent. */
-export function makeAI({ claude, placesKey, file, dailyDollars = 2, allowsTestPurchases = false, now = Date.now, fetch: get = fetch, log = console.error }) {
+export function makeAI({ claude, placesKey, eventsKey, file, dailyDollars = 2, allowsTestPurchases = false, now = Date.now, fetch: get = fetch, log = console.error }) {
   if (!(dailyDollars >= 0)) throw new Error('The daily spending limit must be a number of dollars.');
   const saved = { spent: { day: '', dollars: 0 }, phones: {}, news: {} };
   try { if (file) Object.assign(saved, JSON.parse(readFileSync(file, 'utf8'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
   let joined = { day: '', addresses: new Map() };
+  let searched = { day: '', total: 0, phones: new Map() };
   let asked = { day: '', phones: new Map() };
   /** News being written now, so many people opening a topic at once still ask only once, and when a topic last failed. */
   const [writing, failed] = [new Map(), new Map()];
@@ -123,6 +127,7 @@ export function makeAI({ claude, placesKey, file, dailyDollars = 2, allowsTestPu
   };
 
   const ask = (id, body) => {
+    const today = /^\d{4}-\d\d-\d\d$/.test(body.today) ? body.today : dayOf(now());
     const question = text(body.question, 1000);
     if (!question || !Array.isArray(body.history ?? [])) throw new Problem(400, 'request');
     const history = (body.history ?? []).slice(-12).map((line) => ({ isMe: line?.isMe === true, isAI: line?.isAI === true, text: text(line?.text, 500) })).filter((line) => line.text);
@@ -133,7 +138,7 @@ export function makeAI({ claude, placesKey, file, dailyDollars = 2, allowsTestPu
       const message = await callClaude(model, {
         system: rules, metadata: { user_id: id },
         output_config: { effort: 'low', format: { type: 'json_schema', schema: askSchema } },
-        messages: [{ role: 'user', content: askPrompt(question, history, language) }],
+        messages: [{ role: 'user', content: askPrompt(question, history, language, today) }],
         // Another model answers if Opus declines a harmless question. Haiku has no such option.
         ...(model === opus && { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
       }, costs);
@@ -180,6 +185,42 @@ export function makeAI({ claude, placesKey, file, dailyDollars = 2, allowsTestPu
         throw new Problem(502, 'places-failed');
       }
     });
+  };
+
+  /** Concerts, games and shows from Ticketmaster. The search is free, so it isn't one of the person's answers. */
+  const events = async (id, body) => {
+    if (!eventsKey) throw new Problem(501, 'events');
+    const [what, near] = [text(body.what, 60), text(body.near, 80)];
+    const { latitude, longitude } = body.at ?? {};
+    const isAt = Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
+    if (!what || (!near && !isAt)) throw new Problem(400, 'request');
+    const day = dayOf(now());
+    if (searched.day !== day) searched = { day, total: 0, phones: new Map() };
+    const count = searched.phones.get(id) ?? 0;
+    if (count >= eventSearchesPerPhone || searched.total >= eventSearchesPerDay) throw new Problem(429, 'searches');
+    searched.total++;
+    searched.phones.set(id, count + 1);
+    const time = (value) => new Date(value).toISOString().replace(/\.\d+/, '');
+    const isTime = (value) => Number.isFinite(value) && Math.abs(value - now()) < 2 * 366 * 86_400_000;
+    const search = searchFor(what);
+    const find = async (where) => {
+      let response;
+      try {
+        response = await get(`https://app.ticketmaster.com/discovery/v2/events.json?${new URLSearchParams({
+          apikey: eventsKey, size: '20', sort: 'date,asc', startDateTime: time(isTime(body.after) ? body.after : now()), ...(isTime(body.before) && { endDateTime: time(body.before) }), ...search, ...where,
+        })}`, { signal: AbortSignal.timeout(15_000) });
+        if (!response.ok) throw new Error(response.status);
+        return eventsFrom(await response.json()).slice(0, 5);
+      } catch (error) {
+        // The address holds the key, so only the status is logged.
+        log(`Events: ${response?.ok === false ? response.status : error.name}`);
+        throw new Problem(502, 'events-failed');
+      }
+    };
+    if (near) return { events: await find(cityIn(near)) };
+    const nearby = await find({ geoPoint: geohash(latitude, longitude), radius: '50', unit: 'miles' });
+    // An artist may not play nearby, so then it looks everywhere. Each card says the city.
+    return { events: nearby.length || !search.keyword ? nearby : await find({}) };
   };
 
   /** The news on a Status topic. Everyone with the same topic, language and country shares it, so it isn't one of the person's answers. */
@@ -254,7 +295,7 @@ export function makeAI({ claude, placesKey, file, dailyDollars = 2, allowsTestPu
     try {
       if (method === 'POST' && path === 'accounts') return { status: 200, body: join(address) };
       if (!isKnown) throw new Problem(401, 'phone');
-      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST places': () => places(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body.purchase) }[`${method} ${path}`];
+      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body.purchase) }[`${method} ${path}`];
       if (!work) throw new Problem(404, 'request');
       return { status: 200, body: { ...(await work()), use: useOf(id) } };
     } catch (error) {

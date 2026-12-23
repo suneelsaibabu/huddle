@@ -1,4 +1,5 @@
 // Calls Claude with the person's own API key. The Anthropic SDK doesn't support React Native, so this uses fetch.
+import { dayOf } from './events.ts';
 import { answerFrom, askPrompt, askSchema, objectSchema, rules, transcript, type AskOutput, type Schema } from './claudeTasks.ts';
 import { nameOf, words, type Language } from './language.ts';
 import type { Assistant } from './assistant.ts';
@@ -76,7 +77,7 @@ ${JSON.stringify(part)}`,
 export function claudeAssistant(apiKey: string): Assistant {
   const request = claudeRequest(apiKey);
   return {
-    ask: async (question, history, language) => answerFrom(await request<AskOutput>(askPrompt(question, history, language), askSchema), question, language),
+    ask: async (question, history, language) => answerFrom(await request<AskOutput>(askPrompt(question, history, language, dayOf(new Date())), askSchema), question, language),
     async replies(history) {
       const output = await request<{ replies: string[] }>(
         `${transcript(history)}Suggest two different replies the user could send next, each under eight words, in the language and script the chat is using.`,
