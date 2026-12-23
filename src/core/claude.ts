@@ -99,11 +99,11 @@ export function claudeAssistant(apiKey: string): Assistant {
   const request = claudeRequest(apiKey);
   return {
     async ask(question, history, language): Promise<Answer> {
-      const output = await request<{ kind: string; movie: string; pickup: string; dropoff: string; action: ChatCommand['action']; name: string; length: MuteLength; answer: string }>(
+      const output = await request<{ kind: string; movie: string; pickup: string; dropoff: string; rider: string; country: string; action: ChatCommand['action']; name: string; length: MuteLength; answer: string }>(
         `${transcript(history)}The user asks: ${question}
 
 If they want movies, showtimes or tickets, set kind to movie_search, set movie to the title they want or "any", and leave answer empty. The app does the search itself.
-If they want an Uber, taxi or ride, set kind to ride and fill pickup and dropoff with the places they name, or leave either empty if they don't say. Never invent an address. The app shows the options itself.
+If they want an Uber, taxi or ride, set kind to ride and fill pickup and dropoff with the places they name, or leave either empty if they don't say. If the ride is for someone else, set rider to who they are, such as Dad, and country to IN if the ride is in India; otherwise leave them empty. Never invent an address. The app shows the options itself.
 If they want to order food or use Uber Eats, set kind to food. The app shows the restaurants itself.
 If they want to find, mute, unmute, archive or unarchive a chat, or ask how to, set kind to chat, action to what they want, name to the friend's name in English letters (empty for the open chat) and length to how long to mute (8 hours if they don't say).
 People write in any language, often in English letters. Write the answer in the language and script of the question, or in ${nameOf(language)} if you can't tell.
@@ -113,6 +113,8 @@ Otherwise set kind to answer, movie to "any", and answer the question in at most
           movie: { type: 'string', enum: [...movies.map((movie) => movie.title), 'any'] },
           pickup: { type: 'string' },
           dropoff: { type: 'string' },
+          rider: { type: 'string' },
+          country: { type: 'string', enum: ['IN', ''] },
           action: { type: 'string', enum: ['find', 'mute', 'unmute', 'archive', 'unarchive', 'help'] },
           name: { type: 'string' },
           length: { type: 'string', enum: ['8 hours', 'a week', 'always'] },
@@ -120,7 +122,7 @@ Otherwise set kind to answer, movie to "any", and answer the question in at most
         }));
       if (output.kind === 'food') return { kind: 'food', restaurantID: restaurantIn(question) ?? restaurantFrom(question, language) };
       if (output.kind === 'chat') return { kind: 'command', command: { action: output.action, name: output.name, length: output.length } };
-      if (output.kind === 'ride') return { kind: 'ride', trip: { pickup: output.pickup, dropoff: output.dropoff } };
+      if (output.kind === 'ride') return { kind: 'ride', trip: { pickup: output.pickup, dropoff: output.dropoff, ...(output.rider && { rider: output.rider }), ...(output.country === 'IN' && { region: 'IN' as const }) } };
       return output.kind === 'movie_search'
         ? { kind: 'movies', result: searchMovies(output.movie === 'any' ? question : output.movie) }
         : { kind: 'text', text: output.answer };

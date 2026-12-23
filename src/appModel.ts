@@ -11,7 +11,7 @@ import { muteLengths, type ChatCommand, type MuteLength } from './core/chatComma
 import { addLanguage, deviceLanguage, hasLanguage, isBuiltIn, nativeNameOf, showLanguage, t, translate, type Language } from './core/language.ts';
 import { languageRequestIn } from './core/languageRequest.ts';
 import { commandIn, isSameName, languageOf } from './core/understand.ts';
-import { demoHistory } from './core/demoFriend.ts';
+import { demoFriends, demoHistory } from './core/demoFriend.ts';
 import { defaultTopics, type Topic } from './core/news.ts';
 import { makeID } from './core/room.ts';
 import { ChatSession } from './core/session.ts';
@@ -551,10 +551,10 @@ class AppModel {
   private begin(profile: Profile) {
     this.profile = profile;
     this.businesses = businessChats({ language: this.language, changed: this.changed, phone: profile.phone });
-    this.sessions = [new ChatSession({
-      id: 'demo', me: profile.id, myName: profile.name, isDemo: true, settings: this.sessionSettings, changed: this.changed,
-      transport: localTransport(demoHistory(profile.id, profile.name)),
-    })];
+    this.sessions = demoFriends.map((friend) => new ChatSession({
+      id: friend.chatID, me: profile.id, myName: profile.name, isDemo: true, settings: this.sessionSettings, changed: this.changed,
+      transport: localTransport(demoHistory(profile.id, profile.name, Date.now(), friend)),
+    }));
     this.addLiveSession();
   }
 

@@ -1,12 +1,27 @@
 // Alex, the scripted friend in the demo chat. Alex acts through the same events a real friend would.
 import { findMovie, findShow, isMovieAsk, theatersFor } from './catalog.ts';
 import { findRestaurant, restaurants } from './food.ts';
+import { isTripReady, ridesFor } from './rides.ts';
 import { activeCard, envelope, orderFor, quoteFor, type Envelope, type Room, type RoomEvent } from './room.ts';
 
 export const alexID = 'demo-alex';
 
-export function demoHistory(me: string, myName: string, now = Date.now()): Envelope[] {
+/** The friends in the demo chats. They all follow Alex's script. */
+export const demoFriends = [
+  { chatID: 'demo', id: alexID, name: 'Alex' },
+  { chatID: 'demo-maya', id: 'demo-maya', name: 'Maya', text: 'We should get dinner this week' },
+  { chatID: 'demo-priya', id: 'demo-priya', name: 'Priya', text: 'Finished that book. Want to borrow it?' },
+];
+
+export function demoHistory(me: string, myName: string, now = Date.now(), friend: { id: string; name: string; text?: string } = demoFriends[0]): Envelope[] {
   const at = (minutesAgo: number) => now - minutesAgo * 60_000;
+  if (friend.text) {
+    return [
+      envelope(me, { type: 'joined', name: myName }, at(95)),
+      envelope(friend.id, { type: 'joined', name: friend.name }, at(95)),
+      envelope(friend.id, { type: 'message', text: friend.text }, at(90)),
+    ];
+  }
   return [
     envelope(me, { type: 'joined', name: myName }, at(31)),
     envelope(alexID, { type: 'joined', name: 'Alex' }, at(31)),
@@ -17,10 +32,11 @@ export function demoHistory(me: string, myName: string, now = Date.now()): Envel
 }
 
 /** What Alex does next, or nothing. Every reply changes the room, so this always settles. */
-export function alexNext(room: Room, me: string): RoomEvent[] {
+export function alexNext(room: Room, me: string, alexID: string = demoFriends[0].id): RoomEvent[] {
   const card = activeCard(room);
-  if (card?.kind === 'ride' && !card.approval && card.dropoff && !card.productID) {
-    return [{ type: 'chooseRide', cardID: card.id, productID: 'uberx' }, { type: 'message', text: 'UberX works for me' }];
+  if (card?.kind === 'ride' && !card.approval && isTripReady(card) && !card.productID) {
+    const [first] = ridesFor(card);
+    return [{ type: 'chooseRide', cardID: card.id, productID: first.id }, { type: 'message', text: `${first.name} works for me` }];
   }
   if (card?.kind === 'food' && card.isRequest && !card.isChanging && !card.approval && card.payer === alexID) {
     const order = orderFor(card);

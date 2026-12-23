@@ -128,8 +128,8 @@ const toBefore = matcher('a al hasta para all alla allo per fino');
 const article = matcher('el la los las il lo l gli le ir andare');
 const ending = matcher('por favor porfa ahora adesso ora');
 function tripAfter(tokens: Token[]): Trip {
-  const places: Record<keyof Trip, Token[]> = { pickup: [], dropoff: [] };
-  let part: keyof Trip | undefined;
+  const places: Record<'pickup' | 'dropoff', Token[]> = { pickup: [], dropoff: [] };
+  let part: 'pickup' | 'dropoff' | undefined;
   tokens.some((token, i) => {
     const isSpanishFrom = token.plain === 'de' && !part && tokens.slice(i + 2).some(toBefore);
     if (fromBefore(token) || isSpanishFrom) part = 'pickup';

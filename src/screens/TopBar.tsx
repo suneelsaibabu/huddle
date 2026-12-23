@@ -1,14 +1,15 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { nativeNameOf, t, translate } from '../core/language.ts';
 import { Icon } from '../ui/icons.tsx';
-import { PlainButton, RoundButton, T, Title, styles } from '../ui/kit.tsx';
+import { PlainButton, T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { isSampleVoice } from '../voice';
 import { LanguagePicker, MoreLanguages } from './LanguagePicker.tsx';
 import { AskBox } from './AskBox.tsx';
+import { Sheet } from './Sheet.tsx';
 import { useVoice } from './useVoice.ts';
 
 /** On top of every page: the language, named in itself so it can always be found, and AI. */
@@ -50,27 +51,7 @@ export function TopBar({ hidesAI }: { hidesAI?: boolean }) {
 
 const close = () => app.set({ sheet: undefined });
 
-function Sheet({ title, children }: { title: string; children: React.ReactNode }) {
-  const insets = useSafeAreaInsets();
-  return (
-    <Modal transparent animationType="fade" onRequestClose={close}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, width: '100%', maxWidth: 460, alignSelf: 'center', justifyContent: 'flex-end' }}>
-        <Pressable aria-hidden onPress={close} style={{ flex: 1, minHeight: 40, backgroundColor: '#000000AA' }} />
-        <View style={{ flexShrink: 1, backgroundColor: color.panel, borderTopWidth: 1, borderColor: color.lineStrong }}>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 20, gap: 14 }}>
-            <View style={[styles.row, { justifyContent: 'space-between' }]}>
-              <View style={{ flex: 1 }}><Title size={20}>{t(title)}</Title></View>
-              <RoundButton icon="close" label="Close" onPress={close} />
-            </View>
-            {children}
-          </ScrollView>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
-  );
-}
-
-const LanguageSheet = () => <Sheet title="Change language"><LanguagePicker /><MoreLanguages /></Sheet>;
+const LanguageSheet = () => <Sheet title="Change language" close={close}><LanguagePicker /><MoreLanguages /></Sheet>;
 
 /** Ask AI without leaving a page that's over the tabs. Answers open in the AI tab. */
 function AskSheet() {
@@ -80,7 +61,7 @@ function AskSheet() {
   const voice = useVoice({ begin: () => setNote(undefined), heard: setText, submit });
 
   return (
-    <Sheet title="Ask Huddle AI">
+    <Sheet title="Ask Huddle AI" close={close}>
       <T size={14} tone={color.muted} aria-live="polite">
         {voice.isListening ? `${t('Listening…')}${isSampleVoice ? ` (${t('sample voice in this preview')})` : ''}`
           : t(note ?? voice.problem ?? 'Try “change language”, “where’s my chat with Alex?” or “order dinner”. Only you see this.')}

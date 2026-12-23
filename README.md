@@ -33,7 +33,7 @@ Installed release builds block plain `http` addresses by default, so use an `htt
   For food, AI asks who it's for: an order just for this person is filled in and approved right there, with no friend.
 - `src/core/assistant.ts`, `claude.ts`: the built-in helper and Claude. Neither can send, book or pay.
 - `src/core/catalog.ts`: made-up movies, theaters and prices.
-- `src/core/rides.ts`: Uber trips. After the payer approves, their phone opens Uber's link; they confirm and pay there.
+- `src/core/rides.ts`: Uber trips, also for someone else ("book a cab for my dad in India", with sample rupee prices). After the payer approves, their phone opens Uber's link; they confirm and pay there.
   Before release, add an Uber client ID, map coordinates for addresses, and Uber's approved price API.
 - `src/core/food.ts`: food orders, with made-up restaurants. The payer places a test order in Huddle and follows a sample delivery, sped up to a minute.
   A person can also ask a friend to pay: the friend gets the order in the chat, and only their yes places it.

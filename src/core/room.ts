@@ -3,13 +3,19 @@
 // AI suggestions are never events until the person taps Share.
 import { deliveryAt, dishLimit, findRestaurant } from './food.ts';
 import { dayLabel, feePerTicketCents, findMovie, findShow, isSeat, isTaken, money, suggestedSeats, ticketCount } from './catalog.ts';
-import { pickupLabel, priceLabel, ridesFor, tidyPlace, type Trip } from './rides.ts';
+import { isTripReady, pickupLabel, priceLabel, regionIn, ridesFor, tidyPlace, type Trip } from './rides.ts';
 
 /** Exactly what a person said yes to. Any difference means asking again. */
 export type Quote = { movieID: string; showID: string; day: string; seats: string[]; ticketCents: number; feeCents: number };
 
 /** The ride and estimate the payer said yes to. */
-export type RideQuote = Trip & { productID: string; name: string; lowDollars: number; highDollars: number };
+export type RideQuote = Trip & { productID: string; name: string; low: number; high: number; currency?: string };
+
+/** A trip as it's kept on a card. Place names can say which country it's in. */
+const tidyTrip = ({ pickup, dropoff, rider, region }: Trip): Trip => ({
+  pickup: tidyPlace(pickup), dropoff: tidyPlace(dropoff), rider: tidyPlace(rider ?? '') || undefined,
+  region: regionIn(`${pickup} ${dropoff}`) ?? (region === 'IN' ? region : undefined),
+});
 
 /** The dishes and food total the payer said yes to. */
 export type FoodOrder = { restaurantID: string; lines: { dishID: string; count: number; cents: number }[]; totalCents: number };
@@ -29,8 +35,7 @@ export type RoomEvent =
   | { type: 'offerToPay'; cardID: string }
   | { type: 'approveChoice'; cardID: string; quote: Quote }
   | { type: 'approvePayment'; cardID: string; quote: Quote }
-  | { type: 'openRide'; cardID: string; pickup: string; dropoff: string }
-  | { type: 'setTrip'; cardID: string; pickup: string; dropoff: string }
+  | ({ type: 'openRide' | 'setTrip'; cardID: string } & Trip)
   | { type: 'chooseRide'; cardID: string; productID: string }
   | { type: 'approveRide'; cardID: string; quote: RideQuote }
   | ({ type: 'startTracking' | 'trackRide'; cardID: string } & Progress)
@@ -121,14 +126,16 @@ export function stageOf(card: MovieCard): Stage {
 }
 
 export function rideQuoteFor(card: RideCard): RideQuote | undefined {
-  const ride = card.dropoff ? ridesFor(card).find((item) => item.id === card.productID) : undefined;
+  const ride = isTripReady(card) ? ridesFor(card).find((item) => item.id === card.productID) : undefined;
   return ride && {
-    pickup: card.pickup, dropoff: card.dropoff, productID: ride.id, name: ride.name, lowDollars: ride.lowDollars, highDollars: ride.highDollars,
+    pickup: card.pickup, dropoff: card.dropoff, productID: ride.id, name: ride.name, low: ride.low, high: ride.high,
+    ...(ride.currency && { currency: ride.currency }), ...(card.rider && { rider: card.rider }), ...(card.region && { region: card.region }),
   };
 }
 
 const sameRide = (a: RideQuote, b: RideQuote) =>
-  a.pickup === b.pickup && a.dropoff === b.dropoff && a.productID === b.productID && a.lowDollars === b.lowDollars && a.highDollars === b.highDollars;
+  a.pickup === b.pickup && a.dropoff === b.dropoff && a.productID === b.productID && a.low === b.low && a.high === b.high
+  && a.currency === b.currency && a.rider === b.rider && a.region === b.region;
 
 export function orderFor(card: FoodCard): FoodOrder | undefined {
   const restaurant = findRestaurant(card.restaurantID);
@@ -162,7 +169,7 @@ export const cardTitle = (card: Card) =>
 export function cardSummary(card: Card): string {
   if (card.kind === 'ride') {
     const { approval } = card;
-    if (approval) return `To ${card.dropoff} · ${approval.name}, about ${priceLabel(approval)}`;
+    if (approval) return `${card.rider ? `For ${card.rider}, to` : 'To'} ${card.dropoff} · ${approval.name}, about ${priceLabel(approval)}`;
     return card.dropoff ? `${pickupLabel(card)} to ${card.dropoff}` : 'Choosing where to go';
   }
   if (card.kind === 'food') {
@@ -277,12 +284,12 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
     case 'openRide':
       if (room.cards.some((card) => card.id === event.cardID)) break;
       next.cards = [...room.cards, {
-        kind: 'ride', id: event.cardID, openedBy: sender, payer: sender, pickup: tidyPlace(event.pickup), dropoff: tidyPlace(event.dropoff),
+        kind: 'ride', id: event.cardID, openedBy: sender, payer: sender, ...tidyTrip(event),
       }];
       post({ kind: 'notice', text: 'Uber ride opened in the Together Tab' });
       break;
     case 'setTrip':
-      changeRide(event.cardID, () => ({ pickup: tidyPlace(event.pickup), dropoff: tidyPlace(event.dropoff), productID: undefined }));
+      changeRide(event.cardID, () => ({ ...tidyTrip(event), productID: undefined }));
       break;
     case 'chooseRide':
       changeRide(event.cardID, (card) => (ridesFor(card).some((ride) => ride.id === event.productID) ? { productID: event.productID } : undefined));

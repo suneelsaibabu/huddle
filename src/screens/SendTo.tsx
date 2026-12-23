@@ -1,0 +1,50 @@
+import { useState } from 'react';
+import { Pressable, View } from 'react-native';
+import { app } from '../appModel.ts';
+import { t } from '../core/language.ts';
+import type { ChatSession } from '../core/session.ts';
+import { shareText } from '../shareText.ts';
+import { Icon, type IconName } from '../ui/icons.tsx';
+import { Avatar, Button, T, styles } from '../ui/kit.tsx';
+import { color } from '../ui/theme.ts';
+import { Sheet } from './Sheet.tsx';
+
+/** A button that lists everyone the person can send something to: friends here, or anyone through another app. */
+export function SendTo({ label, icon, isQuiet, pick, message }: {
+  label: string; icon: IconName; isQuiet?: boolean; pick: (session: ChatSession) => void; /** What someone outside Huddle gets. */ message: () => string;
+}) {
+  const [isOpen, setOpen] = useState(false);
+  const [note, setNote] = useState<string>();
+  const close = () => { setOpen(false); setNote(undefined); };
+  const sendOutside = async () => {
+    const result = await shareText(message());
+    if (result === 'copied') setNote('Copied. Paste it into any app to send it.');
+    else if (result === 'failed') setNote('Couldn’t share that. Try again.');
+    else if (result === 'sent') close();
+  };
+  return (
+    <>
+      <Button small finish={isQuiet ? 'graphite' : 'silver'} label={label} icon={icon} onPress={() => setOpen(true)} />
+      {isOpen && (
+        <Sheet title={label} close={close}>
+          <View>
+            {app.sessions.filter((session) => session.friend).map((session) => (
+              <Pressable key={session.id} role="button" onPress={() => { close(); pick(session); }} style={({ pressed }) => [styles.row, { gap: 12, minHeight: 60, opacity: pressed ? 0.7 : 1 }]}>
+                <Avatar name={session.friendName} size={40} />
+                <T bold size={16} style={{ flex: 1 }}>{session.friendName}</T>
+                <Icon name="next" size={16} color={color.faint} />
+              </Pressable>
+            ))}
+            <Pressable role="button" onPress={() => void sendOutside()} style={({ pressed }) => [styles.row, { gap: 12, minHeight: 64, borderTopWidth: 1, borderColor: color.line, opacity: pressed ? 0.7 : 1 }]}>
+              <View style={[styles.center, { width: 40 }]}><Icon name="share" color={color.soft} /></View>
+              <View style={{ flex: 1 }}>
+                <T bold size={16}>{t('Someone not on Huddle')}</T>
+                <T size={13} tone={color.muted} aria-live="polite">{t(note ?? 'Send it as a message in WhatsApp or any other app')}</T>
+              </View>
+            </Pressable>
+          </View>
+        </Sheet>
+      )}
+    </>
+  );
+}

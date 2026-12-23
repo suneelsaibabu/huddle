@@ -1,12 +1,12 @@
 import type { Answer, Assistant, ChatLine } from './assistant.ts';
 import type { ChatCommand } from './chatCommands.ts';
 import type { Language } from './language.ts';
-import { activeCard, applyEvent, emptyRoom, envelope, makeID, type FoodCard, type Room, type RoomEvent } from './room.ts';
+import { activeCard, applyEvent, emptyRoom, envelope, makeID, type FoodCard, type RideCard, type Room, type RoomEvent } from './room.ts';
 import { languageOf } from './understand.ts';
 
 export type AIAnswer = Exclude<Answer, { kind: 'command' }>;
 /** A question and what came back. With neither an answer nor a problem, AI is still looking. */
-export type AITurn = { id: string; question: string; language: Language; answer?: AIAnswer; problem?: string; /** A food order for this person alone. It follows the shared order's rules, in a room nobody else is in. */ solo?: Room };
+export type AITurn = { id: string; question: string; language: Language; answer?: AIAnswer; problem?: string; /** A food order or ride only this person sees. It follows the shared order's rules, in a room nobody else is in. */ solo?: Room };
 
 /** This person, in an order of their own. */
 const me = 'me';
@@ -60,7 +60,8 @@ export class AIChat {
       if (this.isStopped) return;
       this.settings.answered();
       this.update(id, { answer: answer.kind === 'command' ? { kind: 'text', text: this.settings.doChatCommand(answer.command, language) } : answer });
-      if (answer.kind === 'food' && isJustForMe(question)) this.orderForMe(id);
+      // A ride for someone else is booked by this person, so there's nothing to ask.
+      if ((answer.kind === 'ride' && answer.trip.rider) || ((answer.kind === 'food' || answer.kind === 'ride') && isJustForMe(question))) this.orderForMe(id);
     } catch (error) {
       this.update(id, { problem: error instanceof Error ? error.message : 'Something went wrong. Try again.' });
     }
@@ -69,11 +70,12 @@ export class AIChat {
   /** Keeps a question the phone answered by itself. */
   note(question: string, text: string) { this.update(this.add(question).id, { answer: { kind: 'text', text } }); }
 
-  /** Starts a food order that no friend sees. */
+  /** Starts a food order or ride that no friend sees. */
   orderForMe(id: string) {
     const answer = this.turns.find((turn) => turn.id === id)?.answer;
-    if (answer?.kind !== 'food') return;
-    const events: RoomEvent[] = [{ type: 'joined', name: 'You' }, { type: 'openFood', cardID: makeID(), restaurantID: answer.restaurantID }];
+    if (answer?.kind !== 'food' && answer?.kind !== 'ride') return;
+    const events: RoomEvent[] = [{ type: 'joined', name: 'You' },
+      answer.kind === 'food' ? { type: 'openFood', cardID: makeID(), restaurantID: answer.restaurantID } : { type: 'openRide', cardID: makeID(), ...answer.trip }];
     this.update(id, { solo: events.reduce((room, event) => applyEvent(room, envelope(me, event)), emptyRoom) });
   }
 
@@ -91,9 +93,9 @@ export class AIChat {
   orderSent(id: string, text: string) { this.update(id, { solo: undefined, answer: { kind: 'text', text } }); }
 
   /** The order in a turn, with what its card needs to change it. */
-  orderIn({ id, solo }: AITurn): { card: FoodCard; person: { me: string; nameOf(id: string): string; perform(event: RoomEvent): Promise<boolean> } } | undefined {
+  orderIn({ id, solo }: AITurn): { card: FoodCard | RideCard; person: { me: string; nameOf(id: string): string; perform(event: RoomEvent): Promise<boolean> } } | undefined {
     const card = solo && activeCard(solo);
-    if (card?.kind !== 'food') return undefined;
+    if (!card || card.kind === 'movie') return undefined;
     const perform = async (event: RoomEvent) => {
       const room = this.turns.find((turn) => turn.id === id)?.solo;
       if (room) this.update(id, { solo: applyEvent(room, envelope(me, event)) });

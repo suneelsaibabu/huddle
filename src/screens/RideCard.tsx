@@ -2,19 +2,19 @@ import { t } from '../core/language.ts';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { rideQuoteFor, type RideCard as Card } from '../core/room.ts';
-import { pickupLabel, placeLength, priceLabel, ridesFor, uberLink } from '../core/rides.ts';
+import { isTripReady, pickupLabel, placeLength, priceLabel, ridesFor, uberLink } from '../core/rides.ts';
 import { end, startTracking } from '../rideTracker.ts';
-import { HandOff } from './HandOff.tsx';
+import { HandOff, type CardPerson } from './HandOff.tsx';
 import { LiveTrip } from './LiveTrip.tsx';
 import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Button, Field, PlainButton, T, Title, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
-type Props = { session: ChatSession; card: Card };
+type Props = { session: CardPerson; card: Card };
 
 /** An Uber ride both friends can see and change. Only the payer can approve it. */
-export function RideCard({ session, card }: Props) {
+export function RideCard({ session, card, chat }: Props & { /** Missing when no friend is in it. */ chat?: ChatSession }) {
   const [isEditing, setEditing] = useState(false);
   const shown = card.approval ?? rideQuoteFor(card);
   const canEdit = !card.approval;
@@ -24,20 +24,21 @@ export function RideCard({ session, card }: Props) {
         <View style={styles.row}>
           <Icon name="car" color={color.bright} />
           <View style={{ flex: 1 }}><Title size={18}>{t('Uber ride')}</Title></View>
-          {canEdit && !isEditing && card.dropoff !== '' && <PlainButton label="Edit trip" text="Edit" tone={color.soft} onPress={() => setEditing(true)} style={{ marginVertical: -10 }} />}
+          {canEdit && !isEditing && isTripReady(card) && <PlainButton label="Edit trip" text="Edit" tone={color.soft} onPress={() => setEditing(true)} style={{ marginVertical: -10 }} />}
         </View>
-        {canEdit && (isEditing || !card.dropoff)
+        {canEdit && (isEditing || !isTripReady(card))
           ? <TripEditor session={session} card={card} close={() => setEditing(false)} />
           : (
             <>
+              {card.rider && <Place label="Rider" value={card.rider} />}
               <Place label="Pickup" value={t(pickupLabel(card))} />
               <Place label="Drop-off" value={card.dropoff} />
             </>
           )}
-        <T bold size={12} tone={color.soft}>{card.openedBy === session.me ? t('Opened by you with AI') : t('Opened by {who} with AI', { who: session.nameOf(card.openedBy) })}</T>
+        <T bold size={12} tone={color.soft}>{!chat ? t(card.rider ? 'Booking for someone else' : 'Just for you') : card.openedBy === session.me ? t('Opened by you with AI') : t('Opened by {who} with AI', { who: session.nameOf(card.openedBy) })}</T>
       </View>
 
-      {canEdit && card.dropoff !== '' && (
+      {canEdit && isTripReady(card) && (
         <View style={{ gap: 6 }}>
           <T size={12} tone={color.muted}>{t('Sample prices and times, not from Uber yet')}</T>
           {ridesFor(card).map((ride) => {
@@ -61,10 +62,11 @@ export function RideCard({ session, card }: Props) {
         <HandOff session={session} card={card} appName="Uber" url={uberLink(shown)} isApproved={!!card.approval}
           summary={`${shown.name} ${priceLabel(shown)}`} approveLabel="Approve ride"
           question={t('AI: Open Uber for this ride? You confirm the real price there.')}
-          nextStep={t('Not booked yet. Check the addresses, choose {ride}, then confirm and pay in Uber.', { ride: shown.name })}
+          nextStep={[t('Not booked yet. Check the addresses, choose {ride}, then confirm and pay in Uber.', { ride: shown.name }),
+            card.rider && t('In Uber, set the rider to {who} and add their phone number, so the driver can reach them.', { who: card.rider })].filter(Boolean).join(' ')}
           approve={() => void session.perform({ type: 'approveRide', cardID: card.id, quote: shown })} />
       )}
-      {card.approval && <ShareRide session={session} card={card} />}
+      {card.approval && chat && !card.rider && <ShareRide session={chat} card={card} />}
     </>
   );
 }
@@ -81,22 +83,26 @@ function Place({ label, value }: { label: string; value: string }) {
 function TripEditor({ session, card, close }: Props & { close: () => void }) {
   const [pickup, setPickup] = useState(card.pickup);
   const [dropoff, setDropoff] = useState(card.dropoff);
+  const [rider, setRider] = useState(card.rider ?? '');
+  const isReady = isTripReady({ pickup: pickup.trim(), dropoff: dropoff.trim(), rider: rider.trim() });
   const save = () => {
-    if (!dropoff.trim()) return;
-    void session.perform({ type: 'setTrip', cardID: card.id, pickup, dropoff });
+    if (!isReady) return;
+    void session.perform({ type: 'setTrip', cardID: card.id, pickup, dropoff, rider, region: card.region });
     close();
   };
   return (
     <>
-      <Field label="Pickup address" placeholder="Pickup (blank: payer's location)" value={pickup} onChangeText={setPickup} maxLength={placeLength} />
+      {rider.trim() !== '' && !isReady && <T size={13} tone={color.soft}>{t('Where should the driver pick up {who}, and where are they going?', { who: rider.trim() })}</T>}
+      <Field label="Who is riding?" placeholder="Who is riding? (blank: the payer)" value={rider} onChangeText={setRider} maxLength={40} />
+      <Field label="Pickup address" placeholder={rider.trim() ? 'Pickup address' : "Pickup (blank: payer's location)"} value={pickup} onChangeText={setPickup} maxLength={placeLength} />
       <Field label="Drop-off address" placeholder="Where to?" value={dropoff} onChangeText={setDropoff} maxLength={placeLength} onSubmitEditing={save} />
-      <Button small label="Show rides" disabled={!dropoff.trim()} onPress={save} />
+      <Button small label="Show rides" disabled={!isReady} onPress={save} />
     </>
   );
 }
 
 /** Live tracking. It starts only when the person in the car taps Share. */
-function ShareRide({ session, card }: Props) {
+function ShareRide({ session, card }: { session: ChatSession; card: Card }) {
   const [isStarting, setStarting] = useState(false);
   const [problem, setProblem] = useState<string>();
   const { tracking } = card;

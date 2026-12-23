@@ -3,7 +3,7 @@ import type { Language } from './language.ts';
 import { languageOf } from './understand.ts';
 import type { Assistant, ChatLine } from './assistant.ts';
 import { findShow, isMovieAsk, searchMovies, type Movie, type MovieSearchResult } from './catalog.ts';
-import { alexID, alexNext } from './demoFriend.ts';
+import { alexNext } from './demoFriend.ts';
 import type { Trip } from './rides.ts';
 import { activeCard, applyEvent, emptyRoom, envelope, makeID, type FoodOrder, type Room, type RoomEvent } from './room.ts';
 import type { Transport, TransportUpdate } from './transport.ts';
@@ -210,7 +210,7 @@ export class ChatSession {
         this.settings.doChatCommand?.(answer.command, this.id, language);
       } else if (answer.kind === 'text') show({ answer: answer.text });
       else if (answer.kind === 'ride') {
-        const trip = { ...answer.trip, dropoff: answer.trip.dropoff || this.bookedTheater };
+        const trip = { ...answer.trip, dropoff: answer.trip.dropoff || (answer.trip.rider ? '' : this.bookedTheater) };
         if (!askedInChat) return show({ trip });
         this.clearPanel();
         this.openRide(trip);
@@ -307,7 +307,8 @@ export class ChatSession {
   private letAlexRespond() {
     clearTimeout(this.alexTimer);
     this.alexTimer = setTimeout(() => {
-      for (const event of alexNext(this.room, this.me)) void this.transport.send(envelope(alexID, event));
+      const { friend } = this;
+      if (friend) for (const event of alexNext(this.room, this.me, friend.id)) void this.transport.send(envelope(friend.id, event));
     }, this.alexDelay);
   }
 }

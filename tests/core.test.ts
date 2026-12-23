@@ -3,7 +3,7 @@ import test from 'node:test';
 import { huddleAssistant, spellingFix, type Assistant } from '../src/core/assistant.ts';
 import { AIChat } from '../src/core/aiChat.ts';
 import { dayLabel, isMovieAsk, isTaken, money, nextSaturday, searchMovies } from '../src/core/catalog.ts';
-import { alexID, alexNext, demoHistory } from '../src/core/demoFriend.ts';
+import { alexID, alexNext, demoFriends, demoHistory } from '../src/core/demoFriend.ts';
 import { activeCard, applyEvent, emptyRoom, envelope, orderFor, quoteFor, rideQuoteFor, stageOf, totalCents, type Room, type RoomEvent } from '../src/core/room.ts';
 import { chatCommandIn } from '../src/core/chatCommands.ts';
 import { cardFor, defaultTopics, tidyTopics, viewpoints } from '../src/core/news.ts';
@@ -155,7 +155,7 @@ test('only the payer can approve a ride, and only the one on the card', () => {
   const quote = rideQuoteFor(ride(start))!;
   const approve = (room: Room, sender: string, asked = quote) => ride(send(room, sender, { type: 'approveRide', cardID: 'ride', quote: asked })).approval;
   assert.equal(approve(start, 'ben'), undefined);
-  assert.equal(approve(start, 'ana', { ...quote, highDollars: 1 }), undefined);
+  assert.equal(approve(start, 'ana', { ...quote, high: 1 }), undefined);
   for (const change of [
     { type: 'chooseRide', cardID: 'ride', productID: 'uberxl' }, { type: 'setTrip', cardID: 'ride', pickup: '', dropoff: 'Mall' }, { type: 'offerToPay', cardID: 'ride' },
   ] satisfies RoomEvent[]) assert.equal(approve(send(start, 'ben', change), 'ana'), undefined, change.type);
@@ -718,7 +718,10 @@ test('the AI tab answers by itself, and nothing reaches a friend until it is sha
 
 test('a food order can be for one person, who picks and approves it alone', async () => {
   const chat = new AIChat({ assistant: () => huddleAssistant, language: 'en', canAsk: () => true, answered: () => {}, doChatCommand: () => '' }, () => {});
-  const order = () => chat.orderIn(chat.turns[0]);
+  const order = () => {
+    const found = chat.orderIn(chat.turns[0]);
+    return found?.card.kind === 'food' ? { ...found, card: found.card } : undefined;
+  };
   await chat.ask('order pizza');
   assert.equal(order(), undefined, 'AI asks who it is for first');
   chat.orderForMe(chat.turns[0].id);
@@ -757,6 +760,43 @@ test('a friend can be asked to pay for an order, and only their yes places exact
   const paid = food(applyEvent(start, envelope('ben', approve, 5000)));
   assert.deepEqual([paid.approval, paid.placedAt], [order, 5000]);
   assert.deepEqual(food(send(send(start, 'ana', { type: 'offerToPay', cardID: 'food' }), 'ana', approve)).approval, order, 'or they pay after all');
+});
+
+test('a cab can be booked for someone else, in another country', async () => {
+  assert.deepEqual(tripFrom('book cab for my dad who is in india uber'), { pickup: '', dropoff: '', rider: 'Dad', region: 'IN' });
+  assert.deepEqual(tripFrom('get an Uber for my mom from 12 Lake Road to the airport'), { pickup: '12 Lake Road', dropoff: 'the airport', rider: 'Mom' });
+  assert.deepEqual(tripFrom('uber to Hyderabad airport for my father'), { pickup: '', dropoff: 'Hyderabad airport', rider: 'Father', region: 'IN' });
+
+  const chat = new AIChat({ assistant: () => huddleAssistant, language: 'en', canAsk: () => true, answered: () => {}, doChatCommand: () => '' }, () => {});
+  await chat.ask('book cab for my dad who is in india uber');
+  const now = () => {
+    const found = chat.orderIn(chat.turns[0]);
+    assert.ok(found?.card.kind === 'ride', 'it opens right away');
+    return { ...found, card: found.card };
+  };
+  const { card: { id }, person } = now();
+  await person.perform({ type: 'setTrip', cardID: id, pickup: '', dropoff: 'Airport', rider: 'Dad', region: 'IN' });
+  await person.perform({ type: 'chooseRide', cardID: id, productID: 'uber-go' });
+  assert.equal(rideQuoteFor(now().card), undefined, 'the payer\'s own location is not where Dad is');
+  await person.perform({ type: 'setTrip', cardID: id, pickup: 'Banjara Hills', dropoff: 'Airport', rider: 'Dad', region: 'IN' });
+  await person.perform({ type: 'chooseRide', cardID: id, productID: 'uber-go' });
+  const quote = rideQuoteFor(now().card)!;
+  assert.deepEqual([quote.name, quote.currency, quote.rider], ['Uber Go', '₹', 'Dad']);
+  await person.perform({ type: 'approveRide', cardID: id, quote: { ...quote, rider: 'Someone' } });
+  assert.equal(now().card.approval, undefined);
+  await person.perform({ type: 'approveRide', cardID: id, quote });
+  assert.deepEqual(now().card.approval, quote);
+  assert.equal(new URL(uberLink(quote)).searchParams.get('pickup[formatted_address]'), 'Banjara Hills');
+});
+
+test('every demo friend answers as themselves', async () => {
+  for (const friend of demoFriends) {
+    const session = new ChatSession({ id: friend.chatID, me: 'me', myName: 'Me', isDemo: true, transport: localTransport(demoHistory('me', 'Me', Date.now(), friend)), settings: settings(), changed: () => {}, alexDelay: 5 });
+    session.openFood('corner');
+    await until(() => session.card?.kind === 'food' && !!session.card.dishes[friend.id]);
+    assert.equal(session.friendName, friend.name);
+    session.stop();
+  }
 });
 
 test('an order can change until the restaurant starts, and then needs a new yes', () => {
