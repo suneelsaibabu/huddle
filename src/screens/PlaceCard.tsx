@@ -96,13 +96,15 @@ const messageFor = (place: Place) => (place.isSample
   ? t('TEST from Huddle, not a real place: {place}', { place: place.name })
   : [place.name, place.address, place.phone, place.website, placeLink(place)].filter(Boolean).join('\n'));
 
+export const placesOver = 'You’ve used this month’s place searches. Google Maps has them for free:';
+
 /** The places AI found, each as a card with its photo, details, hours and reviews. Each can go to anyone. */
 export function Places({ answer, say }: { answer: Extract<Answer, { kind: 'places' }>; say: (text: string, values?: Values) => string }) {
   const places = answer.places ?? [];
   const isSample = !!places[0]?.isSample;
   return (
     <View style={{ gap: 10 }}>
-      <T>{!places.length ? say('No places found. Try another area or word.') : answer.ask.near ? say('{what} near {place}', { what: answer.ask.what, place: answer.ask.near }) : say('{what} near you', { what: answer.ask.what })}</T>
+      <T>{answer.isOver ? say(placesOver) : !places.length ? say('No places found. Try another area or word.') : answer.ask.near ? say('{what} near {place}', { what: answer.ask.what, place: answer.ask.near }) : say('{what} near you', { what: answer.ask.what })}</T>
       {places.slice(0, 5).map((place) => <PlaceCard key={place.id} place={place} />)}
       {isSample && <T size={13} tone={color.soft}>{say('These are samples. See the real ones in Google Maps:')}</T>}
       <AppLink label={say('Open in Google Maps')} url={searchLink(answer.ask)} />

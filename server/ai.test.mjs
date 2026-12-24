@@ -5,13 +5,15 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
-import { plans } from '../src/core/aiLimit.ts';
+import { freePlan, plusPlans } from '../src/core/aiLimit.ts';
 import { AIServer } from '../src/core/aiServer.ts';
 import { makeAI } from './ai.mjs';
+import { cityIn, geohash, searchFor } from './events.mjs';
+import { words } from '../src/core/language.ts';
 import { makeServer } from './server.mjs';
 
 const listen = async (server) => { await new Promise((done) => server.listen(0, '127.0.0.1', done)); return `http://127.0.0.1:${server.address().port}`; };
-const output = { kind: 'answer', movie: 'any', what: '', near: '', pickup: '', dropoff: '', rider: '', country: '', action: 'find', name: '', length: '8 hours', answer: 'Paris.' };
+const output = { kind: 'answer', movie: 'any', what: '', near: '', from: '', to: '', pickup: '', dropoff: '', rider: '', country: '', action: 'find', name: '', length: '8 hours', answer: 'Paris.' };
 
 /** Huddle's server with the real Claude client, which talks to a stand-in for Claude. Nothing leaves this computer. */
 async function withAI(options, run) {
@@ -59,6 +61,15 @@ test('a question gets Claude\'s answer, and the key and the question stay where 
   for (const secret of ['France', 'huddle-secret', ana.pass]) assert.ok(!kept.includes(secret));
 }));
 
+test('a question about past chats is answered from only the messages found, and counts once', () => withAI({}, async ({ asked, phone, reply }) => {
+  const ana = phone();
+  reply({ content: [{ type: 'text', text: 'Alex asked for dessert.' }] });
+  assert.equal(await ana.server.recall('what did Alex say?', [{ chat: 'Alex', isMe: false, day: 'Tue Dec 22 2026', text: 'Bring dessert' }], 'en'), 'Alex asked for dessert.');
+  assert.match(asked[0].body.messages[0].content, /Bring dessert/);
+  assert.equal(ana.use.used, 1);
+  await assert.rejects(ana.server.recall('what did Alex say?', [], 'en'), { code: 'request' });
+}));
+
 test('simple requests never leave the phone or count', () => withAI({}, async ({ asked, phone }) => {
   const ana = phone();
   for (const [question, kind] of [['order pizza', 'food'], ['get an Uber to the airport', 'ride'], ['find a dentist near me', 'places']]) assert.equal((await ana.ask(question)).kind, kind);
@@ -67,11 +78,11 @@ test('simple requests never leave the phone or count', () => withAI({}, async ({
 
 test('the server keeps the daily limit, also when asked many at once or restarted', () => withAI({}, async ({ asked, phone, restart, time }) => {
   const ana = phone();
-  const results = await Promise.allSettled(Array.from({ length: plans.free + 5 }, () => ana.ask()));
-  assert.equal(results.filter((result) => result.status === 'fulfilled').length, plans.free);
-  assert.deepEqual([asked.length, ana.ranOut], [plans.free, 5]);
+  const results = await Promise.allSettled(Array.from({ length: freePlan.firstWeek + 5 }, () => ana.ask()));
+  assert.equal(results.filter((result) => result.status === 'fulfilled').length, freePlan.firstWeek);
+  assert.deepEqual([asked.length, ana.ranOut], [freePlan.firstWeek, 5]);
   await restart();
-  await assert.rejects(ana.ask(), /used today/);
+  await assert.rejects(ana.ask(), /used your AI answers/);
   await phone().ask();
   time.now += 86_400_000;
   await ana.ask();
@@ -82,12 +93,17 @@ test('Plus starts with the stronger model, and only a test server gives it away'
   await withAI({}, async ({ phone }) => { await assert.rejects(phone().server.buy('month'), /on sale/); });
   await withAI({ allowsTestPurchases: true }, async ({ asked, phone }) => {
     const ana = phone();
-    await ana.server.buy('month');
-    for (let i = 0; i <= plans.strong; i++) await ana.ask();
+    await ana.server.buy('month', 'US');
+    for (let i = 0; i <= plusPlans.full.strong; i++) await ana.ask();
     const models = asked.map(({ body }) => body.model);
-    assert.deepEqual([models[0], models[plans.strong - 1], models[plans.strong]], ['claude-opus-5-6', 'claude-opus-5-6', 'claude-haiku-5-5']);
+    assert.deepEqual([models[0], models[plusPlans.full.strong - 1], models[plusPlans.full.strong]], ['claude-opus-5-6', 'claude-opus-5-6', 'claude-haiku-5-5']);
     assert.equal(asked[0].body.fallbacks, 'default');
     assert.match(asked[0].headers['anthropic-beta'], /server-side-fallback-2026-07-01/);
+    assert.deepEqual([ana.use.answers, ana.use.strong, ana.use.used], [4, 3, 0]);
+    const ben = phone();
+    await ben.server.buy('month', 'IN');
+    await ben.ask();
+    assert.equal(asked.at(-1).body.model, 'claude-haiku-5-5', 'where Plus is cheaper, the stronger model is left out');
   });
 });
 
@@ -95,7 +111,7 @@ test('nobody can spend more than the day\'s dollars', () => withAI({ dailyDollar
   const [ana, ben] = [phone(), phone()];
   // Each answer costs $0.00015, and one must fit at its highest price, $0.0035.
   let given = 0;
-  for (const person of [ana, ben]) for (let i = 0; i < plans.free; i++) await person.ask().then(() => given++, (error) => assert.match(error.message, /reached today’s limit/));
+  for (const person of [ana, ben]) for (let i = 0; i < freePlan.firstWeek; i++) await person.ask().then(() => given++, (error) => assert.match(error.message, /reached today’s limit/));
   assert.deepEqual([given, asked.length], [7, 7]);
   time.now += 86_400_000;
   await ben.ask();
@@ -133,8 +149,90 @@ test('places come from Google with the server\'s key', () => {
     assert.equal(searches[0].headers['x-goog-api-key'], 'google-secret');
     assert.equal(searches[0].body.locationBias.circle.center.latitude, 32.81);
     await ana.server.places({ what: 'dentist', near: 'Irving' }, undefined, 'en');
-    assert.deepEqual([searches[1].body.textQuery, searches[1].body.locationBias, ana.use.used], ['dentist near Irving', undefined, 2]);
-    await assert.rejects(ana.server.places({ what: 'dentist', near: '' }, undefined, 'en'));
+    assert.deepEqual([searches[1].body.textQuery, searches[1].body.locationBias, ana.use.used], ['dentist near Irving', undefined, 0], 'it uses place searches, not answers');
+    for (let i = 2; i < freePlan.places; i++) await ana.server.places({ what: 'dentist', near: 'Irving' }, undefined, 'en');
+    await assert.rejects(ana.server.places({ what: 'dentist', near: 'Irving' }, undefined, 'en'), { code: 'places-limit' });
+    assert.deepEqual([searches.length, ana.ranOut], [freePlan.places, 0]);
+    await ana.ask();
+    const ben = phone();
+    await assert.rejects(ben.server.places({ what: 'dentist', near: '' }, undefined, 'en'), { code: 'request' });
+  });
+});
+
+test('events come from Ticketmaster, for free, with a link to buy', () => {
+  const searches = [];
+  const show = (more = {}) => ({
+    id: 'e1', name: 'Big Show', url: 'https://www.ticketmaster.com/event/e1', dates: { start: { localDate: '2026-12-25', localTime: '19:30:00' }, status: { code: 'onsale' } },
+    priceRanges: [{ min: 45, max: 90, currency: 'USD' }], _embedded: { venues: [{ name: 'Hall', city: { name: 'Dallas' }, state: { stateCode: 'TX' }, country: { name: 'United States Of America' } }] }, ...more,
+  });
+  let found = [show(), show({ id: 'e2', dates: { start: { localDate: '2026-12-25' }, status: { code: 'cancelled' } } }), show({ id: 'e3', dates: { start: { dateTBD: true } } })];
+  let status = 200;
+  const logged = [];
+  const fetch = async (url) => { searches.push(Object.fromEntries(new URL(url).searchParams)); return Response.json(found ? { _embedded: { events: found } } : { page: { totalElements: 0 } }, { status }); };
+  return withAI({ eventsKey: 'ticket-secret', fetch, log: (line) => logged.push(line) }, async ({ phone, time }) => {
+    const ana = phone();
+    const here = { latitude: 32.81, longitude: -96.95 };
+    assert.deepEqual(await ana.server.events({ what: 'jazz concerts', near: 'Dallas, Texas' }), [
+      { id: 'e1', name: 'Big Show', day: '2026-12-25', time: '19:30', venue: 'Hall', city: 'Dallas, TX', price: '45 USD', url: 'https://www.ticketmaster.com/event/e1' }]);
+    const { startDateTime, ...sent } = searches[0];
+    assert.match(startDateTime, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+    assert.deepEqual(sent, { apikey: 'ticket-secret', size: '20', sort: 'date,asc', classificationName: 'jazz', city: 'Dallas', stateCode: 'TX' });
+    assert.equal(ana.use.used, 0, 'it is not one of the person\'s answers');
+    found = undefined;
+    assert.deepEqual(await ana.server.events({ what: 'concerts', near: '' }, here), []);
+    assert.deepEqual([searches[1].geoPoint, searches[1].classificationName, searches.length], ['9vg49', 'music', 2]);
+    await ana.server.events({ what: 'Coldplay concert', near: '' }, here);
+    assert.deepEqual([searches[2].keyword, searches[2].geoPoint, searches[3].keyword, searches[3].geoPoint], ['Coldplay', '9vg49', 'Coldplay', undefined], 'an artist who isn\'t nearby is looked for everywhere');
+    status = 401;
+    await assert.rejects(ana.server.events({ what: 'concerts', near: 'Dallas' }), /Couldn't search for events/);
+    assert.deepEqual(logged, ['Events: 401']);
+    status = 200;
+    for (let i = 4; i < 40; i++) await ana.server.events({ what: 'concerts', near: 'Dallas' });
+    await assert.rejects(ana.server.events({ what: 'concerts', near: 'Dallas' }), /enough event searches/);
+    time.now += 86_400_000;
+    await ana.server.events({ what: 'concerts', near: 'Dallas' });
+  });
+});
+
+test('cities and kinds of event are read the way Ticketmaster needs', () => {
+  assert.deepEqual(['Austin TX', 'Irving Texas', 'New York', 'Paris', 'Texas', 'Charleston West Virginia'].map(cityIn), [{ city: 'Austin', stateCode: 'TX' }, { city: 'Irving', stateCode: 'TX' }, { city: 'New York' }, { city: 'Paris' }, { stateCode: 'TX' }, { city: 'Charleston', stateCode: 'WV' }]);
+  assert.deepEqual(['events', 'basketball games', 'comedy shows', 'Dallas Mavericks', 'food festival', 'sports events'].map(searchFor), [{}, { classificationName: 'basketball' }, { classificationName: 'comedy' }, { keyword: 'Dallas Mavericks' }, { keyword: 'food festival' }, { classificationName: 'sports' }]);
+  assert.equal(geohash(57.64911, 10.40744, 9), 'u4pruydqq');
+});
+
+test('an event in another language is read by Claude, with its city and dates', () => withAI({}, async ({ asked, phone, reply }) => {
+  reply({ content: [{ type: 'text', text: JSON.stringify({ ...output, kind: 'event', what: 'concerts', near: 'Madrid', from: '2026-12-26' }) }] });
+  assert.deepEqual(await phone().server.assistant.ask('busca conciertos en Madrid el sábado', [], 'es'), { kind: 'events', ask: { what: 'concerts', near: 'Madrid', from: '2026-12-26', to: '2026-12-26' } });
+  assert.match(asked[0].body.messages[0].content, /Today is \d{4}-\d\d-\d\d/);
+}));
+
+test('another language is translated once for everyone, and a broken part is tried again', async () => {
+  let isBroken = true;
+  const [prompts, logged] = [[], []];
+  // A stand-in for the Claude client itself, because each part needs its own reply.
+  const claude = { beta: { messages: { create: async ({ model, messages: [{ content }] }) => {
+    prompts.push({ model, content });
+    const texts = JSON.parse(content.slice(content.lastIndexOf('\n') + 1));
+    const translations = texts.map((text) => (text === 'You asked: {text}' ? 'sans blanc' : `fr ${text}`)).slice(isBroken && prompts.length === 2 ? 1 : 0);
+    return { stop_reason: 'end_turn', usage: { input_tokens: 1000, output_tokens: 1000 }, content: [{ type: 'text', text: JSON.stringify({ translations }) }] };
+  } } } };
+  await withAI({ claude, log: (line) => logged.push(line) }, async ({ phone, restart }) => {
+    const [ana, ben] = [phone(), phone()];
+    await assert.rejects(ana.server.words('fr-FR'), /finish the translation/);
+    assert.equal(logged.length, 1);
+    const before = prompts.length;
+    isBroken = false;
+    const [french] = await Promise.all([ana.server.words('fr-FR'), ben.server.words('fr-FR')]);
+    assert.equal(Object.keys(french).length, Object.keys(words).length - 1);
+    assert.deepEqual([french['Total {total}'], french['You asked: {text}']], ['fr Total {total}', undefined]);
+    assert.ok(prompts.every(({ model, content }) => model === 'claude-haiku-5-5' && content.includes('into French')));
+    const total = prompts.length;
+    assert.ok(total <= Math.ceil(Object.keys(words).length / 40) + 2, 'finished parts were kept');
+    await restart();
+    await ben.server.words('fr-FR');
+    assert.equal(prompts.length, total);
+    assert.equal(ana.use.used, 0);
+    await assert.rejects(ana.server.words('../../etc'), { code: 'request' });
   });
 });
 
@@ -200,8 +298,29 @@ test('strangers and nonsense are turned away', () => withAI({}, async ({ url, ph
   await ana.server.refresh();
   assert.equal(await post('ask', '{', ana.pass), 400);
   assert.equal(await post('ask', '{"question":"hi","history":5}', ana.pass), 400);
-  assert.equal(await post('ask', 'x'.repeat(70_000), ana.pass), 413);
+  assert.equal(await post('ask', 'x'.repeat(600_000), ana.pass), 413);
   const joined = [];
   for (let i = 0; i < 21; i++) joined.push(await post('accounts', '{}'));
   assert.equal(joined[20], 429, 'one address can only add so many phones a day');
+}));
+
+test('Claude suggests changes to a shared doc, which count as one answer and are checked on the phone', () => withAI({}, async ({ asked, phone, reply }) => {
+  const ana = phone();
+  const doc = { kind: 'sheet', title: 'Budget', rows: [['Item', 'Amount'], ['Rent', '1200']] };
+  reply({ content: [{ type: 'text', text: JSON.stringify({ summary: 'Adds a row for snacks', changes: [
+    { op: 'insert', row: 2, col: 0, text: '', cells: ['Snacks', '25'] },
+    { op: 'delete', row: 9, col: 0, text: '', cells: [] },
+  ] }) }] });
+  const edit = await ana.server.editDoc(doc, 'add snacks for 25', 'en');
+  assert.equal(edit.summary, 'Adds a row for snacks');
+  assert.deepEqual(edit.changes, [{ op: 'insert', row: 2, cells: ['Snacks', '25'] }], 'a row that isn’t there is dropped');
+  const [{ body }] = asked;
+  assert.equal(body.output_config.format.type, 'json_schema');
+  assert.match(body.messages[0].content, /A2=Rent \| B2=1200[\s\S]*add snacks for 25/);
+  assert.equal(ana.use.used, 1);
+
+  const huge = { kind: 'doc', title: 'Long', rows: Array.from({ length: 300 }, () => ['x'.repeat(200)]) };
+  await assert.rejects(ana.server.editDoc(huge, 'shorten it', 'en'), /too long for AI/);
+  await assert.rejects(ana.server.editDoc({ kind: 'slides', rows: [] }, 'hi', 'en'));
+  assert.equal(asked.length, 1);
 }));

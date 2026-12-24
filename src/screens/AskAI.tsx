@@ -2,7 +2,7 @@ import { useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, View } from 'react-native';
 import { app } from '../appModel.ts';
 import type { AITurn } from '../core/aiChat.ts';
-import { answersLeft } from '../core/aiLimit.ts';
+import { answersLeft, leftText } from '../core/aiLimit.ts';
 import { dayLabel } from '../core/catalog.ts';
 import { findRestaurant } from '../core/food.ts';
 import { t, translate, type Values } from '../core/language.ts';
@@ -18,9 +18,15 @@ import { FoodCard } from './FoodCard.tsx';
 import { pickupFirst, RideCard } from './RideCard.tsx';
 import { SendTo } from './SendTo.tsx';
 import { ForSomeone } from './ForSomeone.tsx';
+import { ProposalCard } from './BookingParts.tsx';
+import { Row as BookingRow } from './MyBookings.tsx';
+import { Events } from './EventCard.tsx';
 import { Places } from './PlaceCard.tsx';
 import { AskBox } from './AskBox.tsx';
 import { useVoice } from './useVoice.ts';
+import { TalkView } from './TalkView.tsx';
+import { LocationCard } from './Business.tsx';
+import type { ListingReply } from '../core/listing.ts';
 
 /** The person's own chat with AI, apart from every friend's chat. */
 export function AskAI() {
@@ -42,6 +48,7 @@ export function AskAI() {
   };
   const [forSomeone, setForSomeone] = useState<'ride' | 'food'>();
   const voice = useVoice({ begin: () => {}, heard: (text) => aiChat.setDraft(text), submit });
+  if (app.talk && app.showsTalkView) return <TalkView talk={app.talk} />;
 
   return (
     <KeyboardScreen>
@@ -49,7 +56,7 @@ export function AskAI() {
       <View style={[styles.row, { paddingHorizontal: 20, paddingVertical: 8, backgroundColor: color.black, borderBottomWidth: 1, borderColor: '#1F2024' }]}>
         <Icon name="sparkle" size={20} color={color.bright} />
         <View style={{ flex: 1 }}><Title size={20}>Huddle AI</Title></View>
-        {!app.usesOwnAI && <T size={12} tone={color.muted}>{t('{count} left today', { count: answersLeft(app.aiUse) })}</T>}
+        <T size={12} tone={color.muted}>{t(leftText(app.aiUse), { count: answersLeft(app.aiUse) })}</T>
       </View>
       <ScrollView keyboardDismissMode={dismissMode} ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1, justifyContent: 'flex-end' }} keyboardShouldPersistTaps="handled"
         onContentSizeChange={showNewest} onLayout={() => scroll.current?.scrollToEnd({ animated: false })}>
@@ -68,7 +75,8 @@ export function AskAI() {
             {voice.isListening ? `${t('Listening…')}${isSampleVoice ? ` (${t('sample voice in this preview')})` : ''}` : t(voice.problem ?? 'Only you see this')}
           </T>
         </View>
-        <View style={{ flexDirection: 'row', gap: 6 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {!app.talk && <Button small label="Talk out loud" icon="mic" onPress={() => app.startTalk()} style={{ flexGrow: 1, paddingHorizontal: 8 }} />}
           <Button small label="Ride for someone" icon="car" finish="graphite" onPress={() => setForSomeone('ride')} style={{ flexGrow: 1, paddingHorizontal: 8 }} />
           <Button small label="Food for someone" icon="food" finish="graphite" onPress={() => setForSomeone('food')} style={{ flexGrow: 1, paddingHorizontal: 8 }} />
         </View>
@@ -113,6 +121,16 @@ function Turn({ turn }: { turn: AITurn }) {
             share={(session) => session.openCard(movie, answer.result.day)} />
         ))}
         {answer?.kind === 'places' && <Places answer={answer} say={say} />}
+        {answer?.kind === 'events' && <Events answer={answer} say={say} />}
+        {answer?.kind === 'listings' && <Listings reply={answer.reply} say={say} />}
+        {answer?.kind === 'booking' && (
+          <View style={{ gap: 8 }}>
+            {answer.text && <T>{t(answer.text, answer.values)}</T>}
+            {answer.proposalID && <ProposalCard id={answer.proposalID} />}
+            {answer.showsList && app.bookings.all.slice(0, 4).map((booking) => <BookingRow key={booking.code} booking={booking} isPast={booking.status === 'cancelled' || booking.startsAt < Date.now()} />)}
+            <Button small label="Open My bookings" icon="ticket" finish="graphite" onPress={() => app.openBookings()} />
+          </View>
+        )}
         {answer?.kind === 'ride' && !order && (
           <Result title={answer.trip.dropoff ? say('Uber to {place}', { place: answer.trip.dropoff }) : say('Uber ride')}
             detail={`${say('From {place}', { place: say(pickupLabel(answer.trip)) })} · ${answer.trip.dropoff ? say('sample {price}', { price: priceLabel(ridesFor(answer.trip)[0]) }) : say('add the drop-off next')}`}
@@ -163,6 +181,18 @@ function Result({ title, detail, message, question, forMe, share }: { message: (
       {question && <T size={14}>{question}</T>}
       {forMe && <Button small label="Just for me" icon="person" onPress={forMe} />}
       <SendTo label="Share with someone" icon="share" message={message} isQuiet={!!forMe} pick={(session) => { share(session); app.openChat(session, true); }} />
+    </View>
+  );
+}
+
+/** An answer from what businesses listed, with each place to chat with or call. Only this person sees it. */
+function Listings({ reply, say }: { reply: ListingReply; say: (text: string, values?: Values) => string }) {
+  const shown = reply.handoff ? [reply.handoff] : reply.matches;
+  return (
+    <View style={{ gap: 4 }}>
+      <T selectable>{reply.parts.map(({ text, values }) => say(text, values)).join(' ')}</T>
+      {shown.map((match) => <LocationCard key={`${match.listingID}-${match.location.id}`} match={match} />)}
+      <T size={12} tone={color.muted}>{say(app.hereIsSample ? 'From businesses’ own listed data. Sample businesses, measured from a spot in Austin.' : 'From businesses’ own listed data.')}</T>
     </View>
   );
 }

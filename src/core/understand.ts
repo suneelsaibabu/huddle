@@ -22,6 +22,7 @@ const is = {
   eats: matcher('eats ఈట్స్* ईट्स'),
   ride: matcher('uber taxi* cab ఉబర్* ఊబర్* టాక్సీ* టాక్సి* ట్యాక్సీ* క్యాబ్* उबर* उबेर* ऊबर* टैक्सी* कैब*'),
   movie: matcher('movie* film films filme* cinema* sinima* cine pelicula* ticket* entradas boletos bigliett* సినిమా* మూవీ* టికెట్* టిక్కెట్* फिल्म* मूवी* सिनेमा* टिकट*'),
+  event: matcher('concert concerts concierto* concerto concerti conciertos festival* evento* eventi కచేరీ* కాన్సర్ట్* ఈవెంట్* कॉन्सर्ट* कंसर्ट* इवेंट*'),
   food: matcher('food dinner lunch pizza* comida cena cenar almuerzo cibo pranzo mangiare khana khaana bhojan bhojanam annam tindi ఫుడ్* డిన్నర్* లంచ్* భోజన* అన్నం తిండి* పిజ్జా* खाना खाने भोजन डिनर लंच फूड पिज्जा* पिज़्ज़ा*'),
   pizza: matcher('pizza* పిజ్జా* पिज्जा* पिज़्ज़ा*'),
   healthy: matcher('salad* ensalada* insalata* సలాడ్* सलाद*'),
@@ -88,7 +89,7 @@ export function commandIn(text: string, appLanguage: Language): ChatCommand | un
   return undefined;
 }
 
-export type Request = { kind: 'movies' } | { kind: 'ride'; trip: Trip } | { kind: 'food'; restaurantID?: string };
+export type Request = { kind: 'movies' } | { kind: 'events' } | { kind: 'ride'; trip: Trip } | { kind: 'food'; restaurantID?: string };
 
 /** What a request in one of the other languages wants. English has its own rules. */
 export function requestIn(text: string, language: Language): Request | undefined {
@@ -97,6 +98,7 @@ export function requestIn(text: string, language: Language): Request | undefined
   const food = (): Request => ({ kind: 'food', restaurantID: has('pizza') ? 'corner' : has('healthy') ? 'fieldhouse' : has('thai') ? 'lantern' : undefined });
   if (has('eats')) return food();
   if (has('ride')) return { kind: 'ride', trip: language === 'te' || language === 'hi' ? tripBefore(tokens) : tripAfter(tokens) };
+  if (has('event')) return { kind: 'events' };
   if (has('movie')) return { kind: 'movies' };
   return has('food') || has('thai') || has('healthy') ? food() : undefined;
 }

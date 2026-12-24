@@ -2,7 +2,8 @@
 import { findMovie, findShow, isMovieAsk, theatersFor } from './catalog.ts';
 import { findRestaurant, restaurants } from './food.ts';
 import { isTripReady, ridesFor } from './rides.ts';
-import { activeCard, envelope, isTooLate, orderFor, quoteFor, rideQuoteFor, type Envelope, type Room, type RoomEvent } from './room.ts';
+import { activeCard, envelope, findDoc, isTooLate, orderFor, quoteFor, rideQuoteFor, type Envelope, type Room, type RoomEvent } from './room.ts';
+import { insertRow, widthOf } from './docs.ts';
 
 export const alexID = 'demo-alex';
 
@@ -22,9 +23,15 @@ export function demoHistory(me: string, myName: string, now = Date.now(), friend
       envelope(friend.id, { type: 'message', text: friend.text }, at(90)),
     ];
   }
+  // A few older days, so there's something to ask AI about.
+  const day = 24 * 60;
   return [
-    envelope(me, { type: 'joined', name: myName }, at(31)),
-    envelope(alexID, { type: 'joined', name: 'Alex' }, at(31)),
+    envelope(me, { type: 'joined', name: myName }, at(366 * day)),
+    envelope(alexID, { type: 'joined', name: 'Alex' }, at(366 * day)),
+    envelope(alexID, { type: 'message', text: 'The beach house is booked for July' }, at(365 * day)),
+    envelope(me, { type: 'message', text: 'Great, I’ll bring the grill' }, at(365 * day - 3)),
+    envelope(alexID, { type: 'message', text: 'My sister’s party is on the 9th at 6. Can you bring dessert?' }, at(day + 4)),
+    envelope(me, { type: 'message', text: 'Sure, I’ll get a lemon cake' }, at(day + 1)),
     envelope(alexID, { type: 'message', text: 'Free Saturday evening?' }, at(30)),
     envelope(me, { type: 'message', text: "Yeah, I'm free. Movie?" }, at(29)),
     envelope(alexID, { type: 'message', text: 'Heard Midnight Harbor is really good' }, at(27)),
@@ -89,7 +96,20 @@ export function alexNext(room: Room, me: string, alexID: string = demoFriends[0]
       if (card?.kind === 'ride' && card.approval) return [{ type: 'message', text: 'Great, see you at pickup!' }];
       if (card?.kind === 'food' && card.approval) return [{ type: 'message', text: 'Yum, thanks for ordering!' }];
       return [{ type: 'message', text: 'Nice, thanks for sharing' }];
+    case 'doc': {
+      // Alex opens it and adds a line, so the person sees a friend's change arrive.
+      const doc = findDoc(room, last.body.docID);
+      if (!doc) return [];
+      const isTotalLast = doc.kind === 'sheet' && /^total\b/i.test(doc.rows[doc.rows.length - 1]?.[0] ?? '');
+      const cells = doc.kind === 'doc' ? ['Alex: I can bring snacks'] : widthOf(doc.rows) > 1 ? ['Snacks (Alex)', '25'] : ['Snacks (Alex)'];
+      return [
+        { type: 'editDoc', docID: doc.id, changes: [insertRow(doc, doc.rows.length - (isTotalLast ? 1 : 0), cells)] },
+        { type: 'message', text: `Opened it and added a ${doc.kind === 'doc' ? 'line' : 'row'} for me` },
+      ];
+    }
+    case 'docUpdate': return last.body.byAI ? [{ type: 'message', text: 'AI’s changes look good to me' }] : [];
     case 'place': return [{ type: 'message', text: 'Got the details, thank you!' }];
+    case 'event': return [{ type: 'message', text: 'That looks fun! Thanks for sending it.' }];
     case 'sharedAnswer': return [{ type: 'message', text: 'Nice, thanks for sharing' }];
     case 'text':
       if (/^@ai\b/i.test(last.body.text)) return [];

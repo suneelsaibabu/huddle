@@ -1,7 +1,12 @@
+import type { Language } from './language.ts';
 // Huddle's own server, which asks Claude and finds places with Huddle's keys. It counts each phone's answers.
 import type { AIUse, Period } from './aiLimit.ts';
 import { huddleAssistant, type Answer, type Assistant } from './assistant.ts';
 import { answerFrom, type AskOutput } from './claudeTasks.ts';
+import { dayOf, timesOf, type EventAsk, type LiveEvent } from './events.ts';
+import type { Desk } from './business.ts';
+import type { DocOutput } from './docAI.ts';
+import { changesFrom, type DocContent, type DocEdit } from './docs.ts';
 import type { News } from './news.ts';
 import type { Place, PlaceAsk } from './places.ts';
 
@@ -12,16 +17,26 @@ type Settings = {
   counted(use: AIUse): void;
   /** Today's answers are used up. */
   ranOut(): void;
+  /** The person is talking out loud, so answers should be short enough to say. */
+  isSpoken?(): boolean;
 };
 
 /** What the person is told for each of the server's codes. */
 const problems: Record<string, string> = {
-  limit: "You've used today's AI answers",
+  limit: "You've used your AI answers for now.",
   budget: 'Huddle AI has reached today’s limit. Upgrade to Huddle Plus for more, or try again tomorrow. Movies, rides, food and chats still work.',
   purchases: "Plans aren't on sale yet.",
+  'events-failed': "Couldn't search for events. Try again in a few minutes.",
+  searches: "That's enough event searches for today. Try again tomorrow.",
+  translate: "Claude couldn't finish the translation. Try again.",
+  languages: "That's enough new languages for today. Try again tomorrow.",
   news: "Couldn't get the news. Try again in a few minutes.",
   topics: "That's enough new topics for today. Try again tomorrow.",
   off: "Huddle AI isn't set up on the server yet.",
+  'doc-size': 'This doc is too long for AI to change. Edit it by hand, or ask about a shorter one.',
+  'hear-off': 'In Expo Go, talking to AI needs a speech key on Huddle’s server. You can type instead.',
+  hear: 'Couldn’t turn that into text. Try again, or type instead.',
+  'hear-limit': 'That’s enough talking for today. You can type instead.',
 };
 const offline = "Couldn't reach Huddle AI. Check your connection and try again.";
 
@@ -82,10 +97,38 @@ export class AIServer {
   }
 
   refresh() { return this.call('use', 'GET'); }
-  buy(purchase: Period | 'topUp' | 'end') { return this.call('plan', 'POST', { purchase }); }
+  buy(purchase: Period | 'topUp' | 'end', country?: string) { return this.call('plan', 'POST', { purchase, country }); }
   async places(ask: PlaceAsk, at: { latitude: number; longitude: number } | undefined, language: string): Promise<Place[]> {
     return (await this.call('places', 'POST', { ...ask, at, language })).places;
   }
+
+  async events(ask: EventAsk, at: { latitude: number; longitude: number } | undefined): Promise<LiveEvent[]> {
+    return (await this.call('events', 'POST', { what: ask.what, near: ask.near, ...timesOf(ask), at })).events;
+  }
+
+  /** The app's screens in one more language. The first person to pick it waits a minute or two. */
+  async words(language: string): Promise<Record<string, string>> {
+    for (let tries = 0; tries < 8; tries++) {
+      const { isReady, words } = await this.call('words', 'POST', { language });
+      if (isReady) return words;
+    }
+    throw new ServerProblem('translate');
+  }
+
+  /** AI's suggested changes to a doc, checked against the version the person is looking at. Nothing is saved here. */
+  async editDoc(content: DocContent, ask: string, language: string): Promise<DocEdit> {
+    const { output } = await this.call('doc', 'POST', { kind: content.kind, title: content.title, rows: content.rows, ask, language }) as { output: DocOutput };
+    return { summary: String(output.summary ?? '').slice(0, 160), changes: changesFrom(content, output.changes ?? []) };
+  }
+
+  /** What was said in a recording, for phones without their own speech recognizer. */
+  async hear(audio: string, format: string, language: Language): Promise<string> { return (await this.call('hear', 'POST', { audio, format, language })).text ?? ''; }
+
+  /** Answers a question about past chats from only the messages found for it. */
+  async recall(question: string, lines: { chat: string; isMe: boolean; day: string; text: string }[], language: Language): Promise<string> { return (await this.call('recall', 'POST', { question, lines, language })).text; }
+
+  /** The person's own Huddle AI asking a business's system. Each question counts as one of their answers; the business never pays for them. */
+  readonly deskFor = (business: string): Desk => (action, body) => this.call(`business/${business}/${action}`, 'POST', body);
 
   async news(topic: string, language: string, country?: string): Promise<News> { return (await this.call('news', 'POST', { topic, language, country })).card; }
 
@@ -93,8 +136,9 @@ export class AIServer {
   readonly assistant: Assistant = {
     ask: async (question, history, language): Promise<Answer> => {
       const simple = await huddleAssistant.ask(question, history, language);
-      if (simple.kind !== 'text') return simple;
-      const { output } = await this.call('ask', 'POST', { question, history, language }) as { output: AskOutput };
+      // The phone's own rules don't read the city or dates of an event in other languages.
+      if (simple.kind !== 'text' && !(simple.kind === 'events' && language !== 'en')) return simple;
+      const { output } = await this.call('ask', 'POST', { question, history, language, today: dayOf(new Date()), spoken: !!this.settings.isSpoken?.() }) as { output: AskOutput };
       return answerFrom(output, question, language);
     },
     replies: (history) => huddleAssistant.replies(history),

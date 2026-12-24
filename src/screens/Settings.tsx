@@ -1,4 +1,5 @@
 import { Linking, ScrollView, View } from 'react-native';
+import { HomeCountry } from './HomeCountry.tsx';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { t } from '../core/language.ts';
@@ -12,8 +13,8 @@ import { LanguagePicker, MoreLanguages } from './LanguagePicker.tsx';
 const facts = () => [
   'Your friend sees AI results only when you tap Share or send @AI in the chat.',
   app.aiServer ? 'Huddle AI answers simple requests on this phone. Other questions go through Huddle’s server to Claude, made by Anthropic, with up to 12 recent messages if the first AI switch above is on.'
-    : 'Huddle AI runs on this phone. If you connect Claude, your questions go to Anthropic, with up to 12 recent messages when an AI switch above is on.',
-  ...(app.aiServer ? ['For news on Status, Claude gets your topics, language and country, and searches the web. It isn’t told who you are.', 'When you ask for places, Google gets what you look for and your rough area.'] : []),
+    : 'Huddle AI runs on this phone. Your questions don’t leave it.',
+  ...(app.aiServer ? ['For news on Status, Claude gets your topics, language and country, and searches the web. It isn’t told who you are.', 'When you ask for places, Google gets what you look for and your rough area.', 'When you ask for events, Ticketmaster gets what you look for, the dates and your rough area.', 'When you message a sample business, its system gets your phone number, and Claude reads only your own bookings, orders and refunds. Claude doesn’t get your number.'] : []),
   "Speech and address lookup use your phone's own services, which may send data to Apple or Google.",
   'Uber gets a pickup and drop-off only when you open it from an approved ride.',
   'Live ride sharing sends your friend the distance and time left, not your exact location.',
@@ -33,7 +34,11 @@ export function Settings() {
         <LanguagePicker />
         <MoreLanguages />
 
-        <Heading text="AI" />
+        <Heading text="Country" />
+        <HomeCountry chosen={app.prices} onChoose={(country) => app.setCountry(country.id)} />
+        <T size={13} tone={color.muted}>{t('Prices for Huddle Plus, top-ups and business plans show for {country} only. Your phone number stays the same.', { country: app.prices.name })}</T>
+
+        <Heading text="Huddle AI" />
         <AIControls />
 
         <Heading text="Chats" />
@@ -61,8 +66,7 @@ export function Settings() {
   );
 }
 
-/** Also shown where the person connects their AI. */
-export function AIControls() {
+function AIControls() {
   return (
     <View style={[styles.box, { paddingVertical: 4 }]}>
       <Choice label={t('Read recent messages when you ask')} value={app.readsChats} onChange={(readsChats) => app.choose({ readsChats })} />

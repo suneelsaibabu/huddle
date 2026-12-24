@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { app } from '../appModel.ts';
-import { countryOf } from '../core/aiLimit.ts';
 import { findCountry, regionIn, type Region } from '../core/countries.ts';
 import { t } from '../core/language.ts';
 import { placeLength } from '../core/rides.ts';
@@ -17,7 +16,7 @@ export function ForSomeone({ kind, close }: { kind: 'ride' | 'food'; close: () =
   const [home, setHome] = useState('');
   const [dropoff, setDropoff] = useState('');
   const [chosen, setRegion] = useState<Region>();
-  const region = chosen ?? regionIn(`${home} ${dropoff}`) ?? findCountry(countryOf(app.profile?.phone)?.id)?.id;
+  const region = chosen ?? regionIn(`${home} ${dropoff}`) ?? findCountry(app.prices.id)?.id;
   const friends = app.sessions.filter((session) => session.friend).map((session) => session.friendName);
   const people = [...new Set([...Object.keys(app.savedPlaces), t('Mom'), t('Dad'), ...friends])];
   const pick = (person: string) => {

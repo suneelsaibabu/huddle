@@ -6,7 +6,8 @@ import Svg, { Defs, G, LinearGradient, Path, Pattern, Rect, Stop } from 'react-n
 import { Icon, iconPaths, type IconName } from './icons.tsx';
 import { color, titleFont } from './theme.ts';
 
-type Finish = 'silver' | 'graphite' | 'sky' | 'glass';
+/** `bubble` is the darker sheen on the person's own messages. */
+type Finish = 'silver' | 'graphite' | 'sky' | 'glass' | 'bubble';
 /** Light finishes take dark ink. */
 const isLight = (finish: Finish) => finish === 'silver' || finish === 'sky';
 const lineOf = (finish: Finish) => (finish === 'silver' ? color.silverLine : finish === 'sky' ? color.skyLine : finish === 'glass' ? color.glassLine : color.graphiteLine);
@@ -14,7 +15,7 @@ const lineOf = (finish: Finish) => (finish === 'silver' ? color.silverLine : fin
 /** The metal gradient behind buttons. The parent clips it. */
 export function Metal({ finish }: { finish: Finish }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const [top, bottom] = finish === 'silver' ? [color.silverTop, color.silverBottom] : finish === 'sky' ? [color.skyTop, color.skyBottom] : finish === 'glass' ? [color.glassTop, color.glassBottom] : [color.graphiteTop, color.graphiteBottom];
+  const [top, bottom] = finish === 'silver' ? [color.silverTop, color.silverBottom] : finish === 'sky' ? [color.skyTop, color.skyBottom] : finish === 'glass' ? [color.glassTop, color.glassBottom] : finish === 'bubble' ? ['#3A3D44', '#2B2D32'] : [color.graphiteTop, color.graphiteBottom];
   // On phones a percentage-sized Svg keeps its first size, so the gradient covered only part of a button
   // whose text grew after the font loaded. Measuring keeps it the size of the button.
   const [size, setSize] = useState({ width: 0, height: 0 });

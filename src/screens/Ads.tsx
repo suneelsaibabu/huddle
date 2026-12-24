@@ -4,7 +4,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { pickVideo, pictureOf as stillOf } from '../adVideos.ts';
 import { adLengths, adTextLength, adTitleLength, followerPostDays, interests, type Ad, type AdLength, type Interest, type ShownAd, videoFactor } from '../core/ads.ts';
-import { pricesFor } from '../core/aiLimit.ts';
 import { businessPrice } from '../core/directory.ts';
 import { languages, localeOf, t } from '../core/language.ts';
 import { countryOf, countryPrices } from '../core/aiLimit.ts';
@@ -20,7 +19,7 @@ export function FollowButton({ id, name }: { id: string; name: string }) {
 }
 
 const daysText = (days: number) => (days === 1 ? t('1 day') : t('{count} days', { count: days }));
-const priceOf = (length: AdLength, hasVideo = false) => businessPrice({ factor: length.factor * (hasVideo ? videoFactor : 1) }, 'month', pricesFor(app.profile?.phone), localeOf(app.language));
+const priceOf = (length: AdLength, hasVideo = false) => businessPrice({ factor: length.factor * (hasVideo ? videoFactor : 1) }, 'month', app.prices, localeOf(app.language));
 const dateText = (at: number) => new Date(at).toLocaleDateString(localeOf(app.language), { month: 'short', day: 'numeric' });
 
 /** The words of an ad. Samples are translated. A person's own ad stays as they wrote it. */
@@ -163,7 +162,7 @@ export function CreateAd() {
   const [isPosting, setPosting] = useState(false);
   const isPaid = audienceID !== 'followers';
   const isVideo = audienceID === 'video';
-  const mine = countryOf(app.profile?.phone);
+  const mine = app.prices;
   const [country, setCountry] = useState(everywhere);
   const [language, setLanguage] = useState(anyLanguage);
   const [length, setLength] = useState<AdLength>(adLengths[0]);

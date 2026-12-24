@@ -3,11 +3,18 @@ import { translate, type Language } from './language.ts';
 import { requestIn } from './understand.ts';
 import { isMovieAsk, searchMovies, type MovieSearchResult } from './catalog.ts';
 import { isFoodAsk, restaurantIn, type DeliverTo } from './food.ts';
+import { eventAskIn, type EventAsk, type LiveEvent } from './events.ts';
 import { placeAskIn, type Place, type PlaceAsk } from './places.ts';
 import { isRideAsk, tripFrom, type Trip } from './rides.ts';
+import type { ListingReply } from './listing.ts';
+import type { Values } from './language.ts';
 
 export type ChatLine = { isMe: boolean; /** An earlier answer from AI, not a friend's message. */ isAI?: boolean; text: string };
-export type Answer = { kind: 'movies'; result: MovieSearchResult } | { kind: 'ride'; trip: Trip } | { kind: 'food'; restaurantID?: string; to?: DeliverTo } | { kind: 'places'; ask: PlaceAsk; /** Filled in once found. */ places?: Place[] } | { kind: 'command'; command: ChatCommand } | { kind: 'text'; text: string };
+export type Answer = { kind: 'movies'; result: MovieSearchResult } | { kind: 'ride'; trip: Trip } | { kind: 'food'; restaurantID?: string; to?: DeliverTo } | { kind: 'places'; ask: PlaceAsk; /** Filled in once found. */ places?: Place[]; /** The month's place searches are used up. */ isOver?: boolean } | { kind: 'events'; ask: EventAsk; /** Filled in once found. */ events?: LiveEvent[] } | { kind: 'command'; command: ChatCommand } | { kind: 'text'; text: string }
+  /** Answered from businesses' own listed data on the phone, with no AI. */
+  | { kind: 'listings'; reply: ListingReply }
+  /** A change or cancel to one of the person's bookings, waiting for their tap, or why it can't be done. Worked out on the phone. */
+  | { kind: 'booking'; proposalID?: string; text?: string; values?: Values; showsList?: boolean };
 
 /** An assistant can only suggest and search. It has no way to send, share, book or pay. */
 export interface Assistant {
@@ -15,18 +22,23 @@ export interface Assistant {
   replies(history: ChatLine[]): Promise<string[]>;
 }
 
-/** Simple rules that run on the phone, so the app works without any account. */
+/** What the phone understands by its own simple rules. It answers with text only when it doesn't. */
+export function localAnswer(question: string, language: Language): Answer {
+  const request = language === 'en' ? undefined : requestIn(question, language);
+  if (request) return request.kind === 'movies' ? { kind: 'movies', result: searchMovies(question) } : request.kind === 'events' ? { kind: 'events', ask: { what: 'concerts', near: '' } } : request;
+  if (isFoodAsk(question)) return { kind: 'food', restaurantID: restaurantIn(question) };
+  if (isRideAsk(question)) return { kind: 'ride', trip: tripFrom(question) };
+  const event = eventAskIn(question);
+  if (event) return { kind: 'events', ask: event };
+  if (isMovieAsk(question)) return { kind: 'movies', result: searchMovies(question) };
+  const ask = placeAskIn(question);
+  if (ask) return { kind: 'places', ask };
+  return { kind: 'text', text: translate(language, 'I can help with movies, concerts and events, Uber rides, food, places nearby, and finding or muting chats. Try “find a dentist near me”, “get an Uber to the airport” or “order dinner”.') };
+}
+
+/** Works on the phone, so the app is useful without any account. */
 export const huddleAssistant: Assistant = {
-  async ask(question, _history, language) {
-    const request = language === 'en' ? undefined : requestIn(question, language);
-    if (request) return request.kind === 'movies' ? { kind: 'movies', result: searchMovies(question) } : request;
-    if (isFoodAsk(question)) return { kind: 'food', restaurantID: restaurantIn(question) };
-    if (isRideAsk(question)) return { kind: 'ride', trip: tripFrom(question) };
-    if (isMovieAsk(question)) return { kind: 'movies', result: searchMovies(question) };
-    const ask = placeAskIn(question);
-    if (ask) return { kind: 'places', ask };
-    return { kind: 'text', text: translate(language, 'I can help with movies, Uber rides, food, places nearby, and finding or muting chats. Try “find a dentist near me”, “get an Uber to the airport” or “order dinner”.') };
-  },
+  async ask(question, _history, language) { return localAnswer(question, language); },
   async replies(history) {
     const last = history[history.length - 1];
     if (!last || last.isMe) return [];
@@ -40,11 +52,24 @@ export const huddleAssistant: Assistant = {
   },
 };
 
-/** Looks the places up once an assistant has understood that the person wants some. */
-export const withPlaces = (assistant: Assistant, find: (ask: PlaceAsk, language: Language) => Promise<Place[]>): Assistant => ({
+export type Finders = {
+  /** Nothing if the month's searches are used up. */ places(ask: PlaceAsk, language: Language): Promise<Place[] | undefined>; events(ask: EventAsk): Promise<LiveEvent[]>;
+  /** An answer from what businesses listed, if the question is about them. */ listings?(question: string, language: Language): Promise<ListingReply | undefined>;
+};
+
+/** Looks places and events up once an assistant has understood that the person wants some. */
+export const withFinders = (assistant: Assistant, find: Finders): Assistant => ({
   async ask(question, history, language) {
+    // Businesses' own data answers first, so "who has a deal on burgers near me" never needs Claude.
+    const reply = await find.listings?.(question, language);
+    if (reply) return { kind: 'listings', reply };
     const answer = await assistant.ask(question, history, language);
-    return answer.kind === 'places' && !answer.places ? { ...answer, places: await find(answer.ask, language) } : answer;
+    if (answer.kind === 'places' && !answer.places) {
+      const places = await find.places(answer.ask, language);
+      return { ...answer, places: places ?? [], ...(!places && { isOver: true }) };
+    }
+    if (answer.kind === 'events' && !answer.events) return { ...answer, events: await find.events(answer.ask) };
+    return answer;
   },
   replies: (history) => assistant.replies(history),
 });

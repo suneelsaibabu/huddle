@@ -3,6 +3,7 @@ import type { Answer, ChatLine } from './assistant.ts';
 import { movies, searchMovies } from './catalog.ts';
 import type { ChatCommand, MuteLength } from './chatCommands.ts';
 import { countries, findCountry } from './countries.ts';
+import { isRealDay } from './events.ts';
 import { restaurantIn } from './food.ts';
 import { nameOf, type Language } from './language.ts';
 import { requestIn } from './understand.ts';
@@ -26,22 +27,27 @@ function restaurantFrom(question: string, language: Language) {
   return request?.kind === 'food' ? request.restaurantID : undefined;
 }
 
-export type AskOutput = { kind: string; movie: string; pickup: string; dropoff: string; rider: string; what: string; near: string; country: string; action: ChatCommand['action']; name: string; length: MuteLength; answer: string };
+export type AskOutput = { kind: string; movie: string; pickup: string; dropoff: string; rider: string; what: string; near: string; from: string; to: string; country: string; action: ChatCommand['action']; name: string; length: MuteLength; answer: string };
 
-export const askPrompt = (question: string, history: ChatLine[], language: Language) => `${transcript(history)}The user asks: ${question}
+export const askPrompt = (question: string, history: ChatLine[], language: Language, today: string, isSpoken = false) => `${transcript(history)}Today is ${today}.
+The user asks: ${question}
 
-If they want movies, showtimes or tickets, set kind to movie_search, set movie to the title they want or "any", and leave answer empty. The app does the search itself.
+If they want movies, showtimes or movie tickets, set kind to movie_search, set movie to the title they want or "any", and leave answer empty. The app does the search itself.
 If they want an Uber, taxi or ride, set kind to ride and fill pickup and dropoff with the places they name, or leave either empty if they don't say. If the ride is for someone else, set rider to who they are, such as Dad, otherwise leave it empty. Set country to the country the ride is in if they name it or a city there; otherwise leave it empty. Never invent an address. The app shows the options itself.
 If they want to order food or use Uber Eats, set kind to food. The app shows the restaurants itself.
 If they want any other kind of place or local service, such as a dentist, a pharmacy or a plumber, set kind to place, what to the kind of place and near to the area they name, or leave near empty if they don't say. Never name a real business or phone number yourself. The app does the search itself.
+If they want concerts, sports games, comedy, theater shows, festivals or tickets for an artist or team, set kind to event, what to the kind of event, artist or team in English, and near to the city they name in English with its state if they say it, or leave near empty. If they name dates, set from and to to the first and last day as YYYY-MM-DD, otherwise leave both empty. Never name an event yourself. The app does the search itself.
 If they want to find, mute, unmute, archive or unarchive a chat, or ask how to, set kind to chat, action to what they want, name to the friend's name in English letters (empty for the open chat) and length to how long to mute (8 hours if they don't say).
 People write in any language, often in English letters. Write the answer in the language and script of the question, or in ${nameOf(language)} if you can't tell.
-Otherwise set kind to answer, movie to "any", and answer the question in at most three sentences. You have no live data, so say so if the question needs it.`;
+Otherwise set kind to answer, movie to "any", and answer the question in at most three sentences. You have no live data, so say so if the question needs it.${isSpoken ? `
+The user is talking out loud and the answer will be spoken, like a phone call. Answer the way a person would say it: one or two short sentences, with no lists, markdown, links or emoji. If more would help, offer it in a few words instead of saying it all.` : ''}`;
 
 export const askSchema = objectSchema({
-  kind: { type: 'string', enum: ['movie_search', 'ride', 'food', 'place', 'chat', 'answer'] },
+  kind: { type: 'string', enum: ['movie_search', 'ride', 'food', 'place', 'event', 'chat', 'answer'] },
   what: { type: 'string' },
   near: { type: 'string' },
+  from: { type: 'string' },
+  to: { type: 'string' },
   movie: { type: 'string', enum: [...movies.map((movie) => movie.title), 'any'] },
   pickup: { type: 'string' },
   dropoff: { type: 'string' },
@@ -57,6 +63,7 @@ export function answerFrom(output: AskOutput, question: string, language: Langua
   const region = findCountry(output.country)?.id;
   if (output.kind === 'food') return { kind: 'food', restaurantID: restaurantIn(question) ?? restaurantFrom(question, language) };
   if (output.kind === 'place' && output.what.trim()) return { kind: 'places', ask: { what: output.what.trim(), near: output.near.trim() } };
+  if (output.kind === 'event' && output.what.trim()) return { kind: 'events', ask: { what: output.what.trim(), near: output.near.trim(), ...(isRealDay(output.from) && { from: output.from, to: isRealDay(output.to) && output.to >= output.from ? output.to : output.from }) } };
   if (output.kind === 'chat') return { kind: 'command', command: { action: output.action, name: output.name, length: output.length } };
   if (output.kind === 'ride') return { kind: 'ride', trip: { pickup: output.pickup, dropoff: output.dropoff, ...(output.rider && { rider: output.rider }), ...(region && { region }) } };
   return output.kind === 'movie_search'

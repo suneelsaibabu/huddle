@@ -1,3 +1,4 @@
+import { MyBookings } from './screens/MyBookings.tsx';
 import { t } from './core/language.ts';
 import { SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk/700Bold';
 import { useFonts } from 'expo-font';
@@ -18,11 +19,11 @@ import { FindBusinesses } from './screens/FindBusinesses.tsx';
 import { Call, Calls } from './screens/Calls.tsx';
 import { Chat } from './screens/Chat.tsx';
 import { Chats } from './screens/Chats.tsx';
-import { ConnectAI } from './screens/ConnectAI.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { SignIn } from './screens/SignIn.tsx';
 import { Status } from './screens/Status.tsx';
 import { TogetherList } from './screens/Together.tsx';
+import { TalkBar } from './screens/TalkBar.tsx';
 import { TopBar } from './screens/TopBar.tsx';
 import { You } from './screens/You.tsx';
 import { Icon, type IconName } from './ui/icons.tsx';
@@ -53,6 +54,7 @@ function Page() {
   return (
     <>
       {!app.showsPlans && <TopBar hidesAI={hasOwnAI} />}
+      <TalkBar />
       <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}><View style={{ flex: 1 }}><Screens /></View></SafeAreaInsetsContext.Provider>
       {app.showsPlans && <AIPlans />}
     </>
@@ -71,11 +73,12 @@ const tabs: { id: Tab; label: string; icon: IconName; Screen: () => React.ReactN
 /** Android's back button closes whatever is on top. */
 function goBack(): boolean {
   if (app.call) app.set({ call: undefined });
-  else if (app.isConnectingAI) app.set({ isConnectingAI: false });
   else if (app.showsSettings) app.set({ showsSettings: false });
   else if (app.createsAd) app.set({ createsAd: false });
   else if (app.connectsBusinessData) app.set({ connectsBusinessData: false });
   else if (app.showsBusinessAccount) app.set({ showsBusinessAccount: false });
+  else if (app.bookingCode) app.set({ bookingCode: undefined });
+  else if (app.showsBookings) app.set({ showsBookings: false });
   else if (app.showsBusinessPage) app.set({ showsBusinessPage: false });
   else if (app.businessID) app.set({ businessID: undefined });
   else if (app.showsGroups) app.set({ showsGroups: false, groupStart: undefined });
@@ -98,11 +101,11 @@ function Screens() {
 
   if (!app.profile) return <SignIn />;
   if (app.call) return <Call {...app.call} />;
-  if (app.isConnectingAI) return <ConnectAI />;
   if (app.showsSettings) return <Settings />;
   if (app.createsAd && app.businessAccount) return <CreateAd />;
   if (app.connectsBusinessData && app.businessAccount) return <BusinessData />;
   if (app.showsBusinessAccount) return <BusinessAccount />;
+  if (app.showsBookings) return <MyBookings />;
   if (app.openBusiness) return app.showsBusinessPage ? <BusinessPage chat={app.openBusiness} /> : <BusinessChat key={app.businessID} chat={app.openBusiness} />;
   if (app.showsGroups) return <Groups />;
   if (app.findsBusinesses) return <FindBusinesses />;

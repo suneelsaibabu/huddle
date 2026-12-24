@@ -25,7 +25,7 @@ export function useVoice({ begin, heard, submit }: { begin(): void; heard(text: 
         if (text) submit(text);
         else setProblem(issue);
       },
-    });
+    }, undefined, { transcribe: app.transcribe });
   };
   return { isListening, problem, start, stop: () => voice.current?.stop(), clearProblem: () => setProblem(undefined) };
 }

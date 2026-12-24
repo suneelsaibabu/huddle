@@ -1,9 +1,11 @@
 // A made-up airline: prices, bookings, changes and refunds, answered only from its own data.
 // Everything here is sample data. A real business would connect its booking system in place of this file.
-import { BusinessChat, addDays, dateIn, is as common, type BaseQuote, type BusinessInfo, type ChatOptions } from './business.ts';
+import { BusinessChat, addDays, dateIn, is as common, type BaseQuote, type BusinessInfo, type ChatOptions, type CommonBody, type DeskCard } from './business.ts';
 import type { Language } from './language.ts';
 import { matcher, tokensOf } from './understand.ts';
 import { makeID } from './room.ts';
+import { changeExtra, layouts, menus, priceOf, rulesFor, seatExtraCents, suggestSeats, toggleSeat, type ExtraLine, type MyBooking } from './bookings.ts';
+import { sampleLogos } from './pictures.ts';
 
 const cities = [
   { id: 'dallas', name: 'Dallas', base: 89, duration: '1h 5m', is: matcher('dallas* డల్లాస్* డాలస్* डलास* डैलस*') },
@@ -22,12 +24,33 @@ export const airline: BusinessInfo = {
   quickAsks: ['Where’s my refund?', 'Change my flight', 'Flights to Dallas Friday', 'My bookings', 'Talk to a person'],
 };
 
-export type Flight = { number: string; to: string; duration: string; departsAt: number; price: number };
-export type Booking = { code: string; flight: Flight };
-/** For a change, `amount` is the fare difference and may be below zero. */
-export type FlightQuote = BaseQuote & { flight: Flight; changing?: Booking; amount: number };
+/** `id`, `minutesLate` and `gate` come from an airline's own system. */
+export type Flight = { id?: string; minutesLate?: number; gate?: string; number: string; to: string; duration: string; departsAt: number; price: number };
+export type Refund = { amount: number; route: string; sentAt: number; expectedAt: number };
+/** `seats` and `extras`, such as a meal or a bag, were picked when booking. */
+export type Booking = { code: string; flight: Flight; seats?: string[]; extras?: ExtraLine[] };
+/** For a change, `amount` is the fare difference and may be below zero. Seats and extras are picked before the yes. */
+export type FlightQuote = BaseQuote & { flight: Flight; changing?: Booking; amount: number; seats: string[]; extras: ExtraLine[] };
 
-export type AirlineBody = { kind: 'booking'; booking: Booking } | { kind: 'refund' } | { kind: 'flights'; flights: Flight[]; changing?: Booking };
+/** The same on every phone, so taken seats match. */
+export const seatKeyOf = (flight: Flight) => `${flight.number}@${flight.departsAt}`;
+
+/** A booking as the customer's My bookings keeps it. Prices there are in cents. */
+export function flightBooking({ code, flight, seats = [], extras = [] }: Booking, at: number): MyBooking {
+  const booking: MyBooking = {
+    code, businessID: airline.id, businessName: airline.name, kind: 'flight', title: '{from} to {to}', titleValues: { from: home, to: flight.to }, detail: `${flight.number} · ${flight.duration}`,
+    startsAt: flight.departsAt, bookedAt: at, people: 1, seats, layout: 'plane', seatKey: seatKeyOf(flight), extras, menu: menus.airline, baseCents: flight.price * 100,
+    rules: rulesFor(airline.id), paidCents: 0, status: 'upcoming', history: [{ text: 'Booked', at }], picture: sampleLogos.airline,
+  };
+  return { ...booking, paidCents: priceOf(booking) };
+}
+/** What the customer pays now: the fare, or its difference, plus seat extras and food. */
+export const quoteCents = ({ amount, seats, extras, changing }: FlightQuote) =>
+  amount * 100 + seatExtraCents(layouts.plane, seats) - seatExtraCents(layouts.plane, changing?.seats ?? []) + priceOf({ baseCents: 0, seats: [], extras, menu: menus.airline }) - (changing ? priceOf({ baseCents: 0, seats: [], extras: changing.extras ?? [], menu: menus.airline }) : 0);
+/** A free seat away from the extra-legroom rows, for a flight booked without one. */
+const firstSeat = (flight: Flight) => suggestSeats(flightBooking({ code: '', flight }, 0), 'together') ?? [];
+
+export type AirlineBody = { kind: 'booking'; booking: Booking } | { kind: 'refund'; refund: Refund } | { kind: 'flights'; flights: Flight[]; changing?: Booking };
 
 const day = 86_400_000;
 const times = [{ hour: 7, minute: 5, extra: 0 }, { hour: 12, minute: 40, extra: 24 }, { hour: 18, minute: 15, extra: 12 }];
@@ -88,12 +111,13 @@ export function isFlightAsk(text: string): boolean {
 
 export class AirlineChat extends BusinessChat<AirlineBody, FlightQuote> {
   bookings: Booking[];
-  readonly refund: { amount: number; route: string; sentAt: number; expectedAt: number };
+  readonly refund: Refund;
 
   constructor(options: ChatOptions) {
     super(airline, options);
     const start = this.now();
-    this.bookings = [{ code: 'BF7Q2K', flight: flightsOn(cities[1], addDays(start, 5))[1] }];
+    const flight = flightsOn(cities[1], addDays(start, 5))[1];
+    this.bookings = [{ code: 'BF7Q2K', flight, seats: firstSeat(flight) }];
     this.refund = { amount: 172, route: `${home} → Chicago`, sentAt: start.getTime() - 2 * day, expectedAt: start.getTime() + 3 * day };
     this.say('Hi! I’m {business}’s AI. I can check prices, book or change flights, and look up your bookings and refunds.', options.language, { business: airline.name });
   }
@@ -104,11 +128,11 @@ export class AirlineChat extends BusinessChat<AirlineBody, FlightQuote> {
       case 'refund':
         return this.askPrivate(language, () => {
           this.say('Your refund was approved and sent to your card.', language);
-          this.add('ai', { kind: 'refund' });
+          this.add('ai', { kind: 'refund', refund: this.refund });
         });
       case 'person': return this.talkToPerson(language);
       case 'call': return this.offerContact('You can call customer care or chat with a person.', language);
-      case 'cancel': return this.offerContact('I can’t cancel that yet. A person can do it for you.', language);
+      case 'cancel': return this.offerManage(language);
       case 'booking':
         return this.askPrivate(language, () => {
           this.say('Here are your bookings.', language);
@@ -126,6 +150,11 @@ export class AirlineChat extends BusinessChat<AirlineBody, FlightQuote> {
     }
   }
 
+  /** Only with a server. See airlineLive.ts. */
+  protected showCard(_card: DeskCard) {}
+
+  protected choices(body: AirlineBody | CommonBody) { return body.kind === 'flights' ? body.flights.map((flight) => () => this.pick(flight, body.changing)) : []; }
+
   offerChange(booking: Booking, language: Language, date?: Date) {
     const city = cities.find((item) => item.name === booking.flight.to)!;
     const flights = nextFlights(city, date ?? new Date(booking.flight.departsAt), this.now(), booking.flight);
@@ -133,16 +162,35 @@ export class AirlineChat extends BusinessChat<AirlineBody, FlightQuote> {
     this.add('ai', { kind: 'flights', flights, changing: booking });
   }
 
+  /** Whether a booking shown earlier is still as it was. */
+  isCurrent({ code, flight }: Booking) { return this.bookings.some((item) => item.code === code && item.flight.number === flight.number && item.flight.departsAt === flight.departsAt); }
+
   protected recordCodes() { return this.bookings.map((booking) => booking.code); }
 
-  pick(flight: Flight, changing?: Booking) { this.offer({ id: makeID(), flight, changing, amount: flight.price - (changing?.flight.price ?? 0) }); }
+  pick(flight: Flight, changing?: Booking) {
+    const kept = (changing?.seats ?? []).filter((seat) => toggleSeat(layouts.plane, seatKeyOf(flight), [], seat, 1).length);
+    this.offer({ id: makeID(), flight, changing, amount: flight.price - (changing?.flight.price ?? 0), seats: kept.length ? kept : firstSeat(flight), extras: changing?.extras ?? [] });
+  }
+  /** A seat tapped on the seat map, before the yes. */
+  pickSeat(quoteID: string, seat: string) {
+    const quote = this.quotes.find((item) => item.id === quoteID);
+    if (quote) this.updateQuote(quoteID, { seats: toggleSeat(layouts.plane, seatKeyOf(quote.flight), quote.seats, seat, 1) });
+  }
+  /** One more or one fewer meal, snack box or bag, before the yes. */
+  changeExtra(quoteID: string, extraID: string, by: number) {
+    const quote = this.quotes.find((item) => item.id === quoteID);
+    if (quote) this.updateQuote(quoteID, { extras: changeExtra(menus.airline, quote.extras, extraID, by) });
+  }
+  /** Booking needs a seat. */
+  canApprove(quote: FlightQuote) { return this.canChange(quote) && quote.seats.length === 1; }
 
   /** A change can be approved only while its booking is still as it was. */
-  protected isStillOffered({ flight, changing }: FlightQuote) { return flight.departsAt > this.now().getTime() && (!changing || this.bookings.includes(changing)); }
+  protected isStillOffered({ flight, changing }: FlightQuote) { return flight.departsAt > this.now().getTime() && (!changing || this.isCurrent(changing)); }
 
-  protected complete({ flight, changing }: FlightQuote, language: Language) {
-    const booking = { code: changing?.code ?? this.newCode('BF'), flight };
-    this.bookings = changing ? this.bookings.map((item) => (item === changing ? booking : item)) : [...this.bookings, booking];
+  protected complete({ flight, changing, seats, extras }: FlightQuote, language: Language) {
+    const booking = { code: changing?.code ?? this.newCode('BF'), flight, seats, extras };
+    this.booked(flightBooking(booking, this.now().getTime()));
+    this.bookings = changing ? this.bookings.map((item) => (item.code === changing.code ? booking : item)) : [...this.bookings, booking];
     this.say(changing ? 'Your flight is changed. This is a test, so no money moved.' : 'You’re booked. This is a test, so no money was charged.', language);
     this.add('ai', { kind: 'booking', booking });
   }

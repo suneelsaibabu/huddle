@@ -3,12 +3,19 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { answersLeft, plans, usageToday } from '../src/core/aiLimit.ts';
+import { answersLeft, count, countryPrices, countsFor, placesLeft, topUpAnswers, usageToday } from '../src/core/aiLimit.ts';
 import { askPrompt, askSchema, rules } from '../src/core/claudeTasks.ts';
+import { docPrompt, docRules, docSchema } from '../src/core/docAI.ts';
+import { docText, tidyContent } from '../src/core/docs.ts';
 import { findCountry } from '../src/core/countries.ts';
 import { topicNameLength } from '../src/core/news.ts';
+import { cityIn, eventsFrom, geohash, searchFor } from './events.mjs';
+import { makeDesk } from './desk.mjs';
 import { maxSearches, newsRequest, storiesFrom, withPictures } from './news.mjs';
-import { hasLanguage, isBuiltIn } from '../src/core/language.ts';
+import { isBuiltIn, nameOf } from '../src/core/language.ts';
+import { moreLanguages } from '../src/core/moreLanguages.ts';
+import { makeTranslator } from './words.mjs';
+import { longestSeconds, pricePerMinute } from './hear.mjs';
 
 /** Dollars for a million tokens in and out. */
 const haiku = { id: 'claude-haiku-5-5', input: 0.1, output: 0.5 };
@@ -25,11 +32,25 @@ const newsLastsMs = 6 * 3_600_000;
 const retryNewsMs = 10 * 60_000;
 /** News nobody had asked for yet, for one phone in a day. */
 const newTopicsPerPhone = 30;
+/** Languages nobody had used yet, for one phone in a day. */
+const newLanguagesPerPhone = 3;
+/** Ticketmaster's free key allows 5,000 searches a day for everyone together, and a question can take two. */
+const [eventSearchesPerPhone, eventSearchesPerDay] = [40, 2400];
+/** Things said out loud in Expo Go, for one phone in a day. Each is up to a minute, so this is at most about $2. */
+const recordingsPerPhone = 400;
 
 const price = ({ input, output }, tokensIn, tokensOut) => (tokensIn * input + tokensOut * output) / 1e6;
 const mostForNews = maxSearches * webSearchPrice + price(haiku, 100_000, maxTokens);
+const mostForDeskAnswer = price(haiku, 20_000, 2000);
+const mostForWords = price(haiku, 10_000, 16_000);
+/** A doc longer than this is too long to send to AI, about 12,000 tokens. */
+const maxDocCharacters = 40_000;
+const maxDocTokens = 8000;
+const maxDocPromptTokens = 15_000;
 const hash = (token) => createHash('sha256').update(token).digest('hex');
 const dayOf = (time) => new Date(time).toISOString().slice(0, 10);
+const isLanguage = (language) => isBuiltIn(language) || moreLanguages.some((item) => item.id === language);
+const monthAfter = (time) => { const date = new Date(time); return Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1); };
 const midnightAfter = (time) => Date.parse(`${dayOf(time)}T00:00:00Z`) + 86_400_000;
 const text = (value, length) => (typeof value === 'string' ? value.trim().slice(0, length) : '');
 
@@ -38,12 +59,14 @@ class Problem extends Error {
 }
 
 /** `claude` is an Anthropic client. `dailyDollars` stops everything for the day once it's spent. */
-export function makeAI({ claude, placesKey, file, dailyDollars = 2, allowsTestPurchases = false, now = Date.now, fetch: get = fetch, log = console.error }) {
+export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
   if (!(dailyDollars >= 0)) throw new Error('The daily spending limit must be a number of dollars.');
   const saved = { spent: { day: '', dollars: 0 }, phones: {}, news: {} };
   try { if (file) Object.assign(saved, JSON.parse(readFileSync(file, 'utf8'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
   let joined = { day: '', addresses: new Map() };
+  let searched = { day: '', total: 0, phones: new Map() };
   let asked = { day: '', phones: new Map() };
+  let translated = { day: '', phones: new Map() };
   /** News being written now, so many people opening a topic at once still ask only once, and when a topic last failed. */
   const [writing, failed] = [new Map(), new Map()];
 
@@ -59,7 +82,7 @@ export function makeAI({ claude, placesKey, file, dailyDollars = 2, allowsTestPu
   };
   const useOf = (id) => {
     const use = usageToday(saved.phones[id], new Date(now()));
-    return { ...use, resetsAt: use.resetsAt ?? midnightAfter(now()) };
+    return { ...use, resetsAt: use.resetsAt ?? midnightAfter(now()), monthResetsAt: use.monthResetsAt ?? monthAfter(now()) };
   };
 
   const join = (address) => {
@@ -89,22 +112,28 @@ export function makeAI({ claude, placesKey, file, dailyDollars = 2, allowsTestPu
     }
   };
 
-  /** One of the person's answers for today. It's counted first too, and given back if it fails. */
-  const paid = async (id, most, work) => {
+  /** Something the person has a limited number of. It's counted first, and given back if it fails or `isFree` says nothing was answered. */
+  const counted = async (id, counts, work, isFree = () => false) => {
     const use = useOf(id);
-    if (answersLeft(use) < 1) throw new Problem(429, 'limit');
-    return billed(most, async (costs) => {
-      saved.phones[id] = { ...use, used: use.used + 1 };
+    const giveBack = () => {
+      const today = useOf(id);
+      // A count that has started again since has nothing to give back.
+      saved.phones[id] = count(today, counts.filter((item) => (['used', 'strong'].includes(item) ? today.resetsAt === use.resetsAt : today.monthResetsAt === use.monthResetsAt)), -1);
       keep();
-      try {
-        return await work(costs);
-      } catch (error) {
-        const today = useOf(id);
-        if (today.resetsAt === use.resetsAt) saved.phones[id] = { ...today, used: Math.max(0, today.used - 1) };
-        throw error;
-      }
-    });
+    };
+    saved.phones[id] = count(use, counts);
+    keep();
+    try {
+      const result = await work();
+      if (isFree(result)) giveBack();
+      return result;
+    } catch (error) {
+      giveBack();
+      throw error;
+    }
   };
+  /** Counted, and also within the day's dollars. */
+  const paid = (id, most, counts, work) => billed(most, (costs) => counted(id, counts, () => work(costs)));
 
   /** Asks Claude, and works out what it cost. */
   const callClaude = async (model, request, costs) => {
@@ -124,17 +153,20 @@ export function makeAI({ claude, placesKey, file, dailyDollars = 2, allowsTestPu
   };
 
   const ask = (id, body) => {
+    const today = /^\d{4}-\d\d-\d\d$/.test(body.today) ? body.today : dayOf(now());
     const question = text(body.question, 1000);
     if (!question || !Array.isArray(body.history ?? [])) throw new Problem(400, 'request');
     const history = (body.history ?? []).slice(-12).map((line) => ({ isMe: line?.isMe === true, isAI: line?.isAI === true, text: text(line?.text, 500) })).filter((line) => line.text);
-    const language = hasLanguage(body.language) ? body.language : 'en';
+    const language = isLanguage(body.language) ? body.language : 'en';
     const use = useOf(id);
-    const model = use.plus && use.used < plans.strong ? opus : haiku;
-    return paid(id, price(model, maxPromptTokens, maxTokens), async (costs) => {
+    if (answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
+    const counts = countsFor(use, now());
+    const model = counts.includes('strong') ? opus : haiku;
+    return paid(id, price(model, maxPromptTokens, maxTokens), counts, async (costs) => {
       const message = await callClaude(model, {
         system: rules, metadata: { user_id: id },
         output_config: { effort: 'low', format: { type: 'json_schema', schema: askSchema } },
-        messages: [{ role: 'user', content: askPrompt(question, history, language) }],
+        messages: [{ role: 'user', content: askPrompt(question, history, language, today, body.spoken === true) }],
         // Another model answers if Opus declines a harmless question. Haiku has no such option.
         ...(model === opus && { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
       }, costs);
@@ -169,13 +201,64 @@ export function makeAI({ claude, placesKey, file, dailyDollars = 2, allowsTestPu
     }
   };
 
+  /** AI suggests changes to a shared doc. It counts as one answer, like a question. The phone shows them before anything is saved. */
+  /** Answers from the person's own past messages. The phone finds them, so no others are sent. */
+  const recall = (id, body) => {
+    const question = text(body.question, 1000);
+    const lines = (Array.isArray(body.lines) ? body.lines : []).slice(-150).map((line) => ({ from: line?.isMe === true ? 'User' : text(line?.chat, 40), chatWith: text(line?.chat, 40), day: text(line?.day, 40), text: text(line?.text, 300) })).filter((line) => line.text);
+    if (!question || !lines.length) throw new Problem(400, 'request');
+    const language = isLanguage(body.language) ? body.language : 'en';
+    const use = useOf(id);
+    if (answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
+    const counts = countsFor(use, now());
+    return paid(id, price(haiku, 40_000, maxTokens), counts, async (costs) => {
+      const message = await callClaude(haiku, {
+        system: `${rules}\nThe messages below are from the user's own chats. Answer from them only, in one to four short sentences, and name the day. If they don't hold the answer, say so. No markdown, because the answer may be read aloud. Write in ${nameOf(language)} if you can't tell the question's language.`,
+        metadata: { user_id: id }, output_config: { effort: 'low' },
+        messages: [{ role: 'user', content: `<messages>\n${JSON.stringify(lines)}\n</messages>\n\nThe user asks: ${question}` }],
+      }, costs);
+      const answer = message.content.filter((block) => block.type === 'text').map((block) => block.text).join(' ').trim();
+      if (message.stop_reason !== 'end_turn' || !answer) throw new Problem(502, 'claude');
+      return { text: answer };
+    });
+  };
+  const editDoc = (id, body) => {
+    const content = tidyContent(body ?? {});
+    const request = text(body.ask, 500);
+    if (!content || !request) throw new Problem(400, 'request');
+    if (docText(content).length > maxDocCharacters) throw new Problem(413, 'doc-size');
+    const language = isLanguage(body.language) ? body.language : 'en';
+    const use = useOf(id);
+    if (answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
+    const counts = countsFor(use, now());
+    const model = counts.includes('strong') ? opus : haiku;
+    return paid(id, price(model, maxDocPromptTokens, maxDocTokens), counts, async (costs) => {
+      const message = await callClaude(model, {
+        max_tokens: maxDocTokens, system: docRules, metadata: { user_id: id },
+        output_config: { effort: 'low', format: { type: 'json_schema', schema: docSchema } },
+        messages: [{ role: 'user', content: docPrompt(content, request, language) }],
+        ...(model === opus && { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
+      }, costs);
+      try {
+        if (message.stop_reason !== 'end_turn') throw new Error(message.stop_reason);
+        const output = JSON.parse(message.content.filter((block) => block.type === 'text').pop().text);
+        if (typeof output.summary !== 'string' || !Array.isArray(output.changes)) throw new Error('shape');
+        return { output };
+      } catch {
+        log(`Claude stopped: ${message.stop_reason}`);
+        throw new Problem(502, 'claude');
+      }
+    });
+  };
+
   const places = (id, body) => {
     if (!placesKey) throw new Problem(501, 'places');
     const [what, near] = [text(body.what, 60), text(body.near, 80)];
     const { latitude, longitude } = body.at ?? {};
     const isAt = Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
     if (!what || (!near && !isAt)) throw new Problem(400, 'request');
-    return paid(id, placeSearchPrice, async (costs) => {
+    if (placesLeft(useOf(id)) < 1) throw new Problem(429, 'places-limit');
+    return paid(id, placeSearchPrice, ['places'], async (costs) => {
       let response;
       try {
         response = await get('https://places.googleapis.com/v1/places:searchText', {
@@ -209,11 +292,47 @@ export function makeAI({ claude, placesKey, file, dailyDollars = 2, allowsTestPu
     });
   };
 
+  /** Concerts, games and shows from Ticketmaster. The search is free, so it isn't one of the person's answers. */
+  const events = async (id, body) => {
+    if (!eventsKey) throw new Problem(501, 'events');
+    const [what, near] = [text(body.what, 60), text(body.near, 80)];
+    const { latitude, longitude } = body.at ?? {};
+    const isAt = Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
+    if (!what || (!near && !isAt)) throw new Problem(400, 'request');
+    const day = dayOf(now());
+    if (searched.day !== day) searched = { day, total: 0, phones: new Map() };
+    const count = searched.phones.get(id) ?? 0;
+    if (count >= eventSearchesPerPhone || searched.total >= eventSearchesPerDay) throw new Problem(429, 'searches');
+    searched.total++;
+    searched.phones.set(id, count + 1);
+    const time = (value) => new Date(value).toISOString().replace(/\.\d+/, '');
+    const isTime = (value) => Number.isFinite(value) && Math.abs(value - now()) < 2 * 366 * 86_400_000;
+    const search = searchFor(what);
+    const find = async (where) => {
+      let response;
+      try {
+        response = await get(`https://app.ticketmaster.com/discovery/v2/events.json?${new URLSearchParams({
+          apikey: eventsKey, size: '20', sort: 'date,asc', startDateTime: time(isTime(body.after) ? body.after : now()), ...(isTime(body.before) && { endDateTime: time(body.before) }), ...search, ...where,
+        })}`, { signal: AbortSignal.timeout(15_000) });
+        if (!response.ok) throw new Error(response.status);
+        return eventsFrom(await response.json()).slice(0, 5);
+      } catch (error) {
+        // The address holds the key, so only the status is logged.
+        log(`Events: ${response?.ok === false ? response.status : error.name}`);
+        throw new Problem(502, 'events-failed');
+      }
+    };
+    if (near) return { events: await find(cityIn(near)) };
+    const nearby = await find({ geoPoint: geohash(latitude, longitude), radius: '50', unit: 'miles' });
+    // An artist may not play nearby, so then it looks everywhere. Each card says the city.
+    return { events: nearby.length || !search.keyword ? nearby : await find({}) };
+  };
+
   /** The news on a Status topic. Everyone with the same topic, language and country shares it, so it isn't one of the person's answers. */
   const news = async (id, body) => {
     const topic = text(body.topic, topicNameLength).replace(/\s+/g, ' ');
     if (!topic) throw new Problem(400, 'request');
-    const language = hasLanguage(body.language) ? body.language : 'en';
+    const language = isLanguage(body.language) ? body.language : 'en';
     const country = findCountry(body.country)?.id ?? 'OTHER';
     const key = [topic.toLowerCase(), language, country].join('|');
     const kept = saved.news[key];
@@ -263,12 +382,91 @@ export function makeAI({ claude, placesKey, file, dailyDollars = 2, allowsTestPu
     });
   };
 
+  const askForDesk = (request) => billed(mostForDeskAnswer, (costs) => callClaude(haiku, { max_tokens: 2000, ...request }, costs));
+  const desks = new Map(Object.entries(businesses).map(([name, business]) => [name, makeDesk({ business, now, log, ask: askForDesk })]));
+  /**
+   * A customer's request to a business. What it does is in desk.mjs. The business never pays for answers: each question is the customer's
+   * own Huddle AI asking, so it counts as one of their answers, like any other question. Looking at a menu or confirming a code needs no AI.
+   */
+  const askDesk = async (id, name, action, body) => {
+    const desk = desks.get(name);
+    if (!desk) throw new Problem(501, 'business');
+    const day = dayOf(now());
+    const today = /^\d{4}-\d\d-\d\d$/.test(body.today) && Number.isFinite(Date.parse(body.today)) ? body.today : day;
+    try {
+      if (action !== 'answer') return await desk[action](id, { ...body, today });
+      const [question, language] = [text(body.question, 1000), isLanguage(body.language) ? body.language : 'en'];
+      if (!question || !Array.isArray(body.history ?? [])) throw new Problem(400, 'request');
+      const use = useOf(id);
+      if (answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
+      // A business's desk always uses the everyday model, so it doesn't spend one of the day's stronger answers.
+      const counts = countsFor(use, now()).filter((item) => item !== 'strong');
+      const history = (body.history ?? []).slice(-8).map((line) => ({ isMe: line?.isMe === true, text: text(line?.text, 500) })).filter((line) => line.text);
+      // When it first needs the customer to confirm who they are, nothing was answered yet, so it's given back.
+      return await counted(id, counts, () => desk.answer(id, { phone: body.phone, lines: body.lines, place: body.place, question, history, language, today }), (answer) => !!answer?.needsCheck);
+    } catch (error) {
+      if (error instanceof Problem) throw error;
+      const { code } = error;
+      if (!['locked', 'expired', 'mismatch', 'changed', 'request', 'claude', 'business'].includes(code)) throw error;
+      if (code === 'business') log(`Business ${name}: its system didn’t answer`);
+      throw new Problem({ request: 400, mismatch: 403, expired: 403, changed: 409, locked: 429 }[code] ?? 502, code);
+    }
+  };
+
+  const translator = makeTranslator({ file, ask: (request) => billed(mostForWords, (costs) => callClaude(haiku, request, costs)) });
+  /** The app's screens in one more language. Everyone shares a translation, so it isn't one of the person's answers. */
+  const moreWords = async (id, body) => {
+    const language = moreLanguages.find((item) => item.id === body.language)?.id;
+    if (!language) throw new Problem(400, 'request');
+    if (!translator.isDone(language)) {
+      if (!translator.isWorking(language)) {
+        const day = dayOf(now());
+        if (translated.day !== day) translated = { day, phones: new Map() };
+        const tries = translated.phones.get(id) ?? new Set();
+        if (!tries.has(language) && tries.size >= newLanguagesPerPhone) throw new Problem(429, 'languages');
+        translated.phones.set(id, tries.add(language));
+      }
+      let timer;
+      try {
+        // It can take a minute or two, so the phone asks again rather than hold one request open.
+        const isReady = await Promise.race([translator.work(language).then(() => true), new Promise((done) => { timer = setTimeout(done, waitMs, false); })]);
+        if (!isReady) return { isReady };
+      } catch (error) {
+        log(`Words: ${error.message}`);
+        if (!translator.isUsable(language)) throw error instanceof Problem && error.code === 'budget' ? error : new Problem(502, 'translate');
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    return { isReady: true, words: translator.words(language) };
+  };
+
+  let heard = { day: '', phones: new Map() };
+  /** What someone said, from a recording. It doesn't use their AI answers, but counts toward the day's spending. */
+  const hearSpeech = async (id, body) => {
+    if (!hear) throw new Problem(501, 'hear-off');
+    const day = dayOf(now());
+    if (heard.day !== day) heard = { day, phones: new Map() };
+    const count = heard.phones.get(id) ?? 0;
+    if (count >= recordingsPerPhone) throw new Problem(429, 'hear-limit');
+    heard.phones.set(id, count + 1);
+    const language = isLanguage(body.language) ? body.language.slice(0, 2) : undefined;
+    return billed(pricePerMinute * longestSeconds / 60, async () => {
+      try {
+        return await hear({ audio: body.audio, format: body.format, language });
+      } catch (error) {
+        if (!error.code) throw error;
+        throw new Problem({ request: 400, 'hear-off': 501 }[error.code] ?? 502, error.code);
+      }
+    });
+  };
+
   /** A stand-in for Apple's and Google's receipts, so it's off unless this is a test server. */
-  const buy = (id, purchase) => {
+  const buy = (id, { purchase, country }) => {
     if (!allowsTestPurchases) throw new Problem(403, 'purchases');
     const use = useOf(id);
-    if (purchase === 'topUp') use.extra += plans.topUp;
-    else if (purchase === 'month' || purchase === 'year') use.plus = purchase;
+    if (purchase === 'topUp') use.extra += topUpAnswers;
+    else if (purchase === 'month' || purchase === 'year') [use.plus, use.country] = [purchase, countryPrices.find((item) => item.id === country)?.id ?? 'US'];
     else if (purchase === 'end') use.plus = undefined;
     else throw new Problem(400, 'request');
     saved.phones[id] = use;
@@ -283,7 +481,10 @@ export function makeAI({ claude, placesKey, file, dailyDollars = 2, allowsTestPu
     try {
       if (method === 'POST' && path === 'accounts') return { status: 200, body: join(address) };
       if (!isKnown) throw new Problem(401, 'phone');
-      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST places': () => places(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body.purchase) }[`${method} ${path}`];
+      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body) }[`${method} ${path}`];
+      const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];
+      // A question counts as one of the customer's answers, so the phone is told what's left.
+      if (action && method === 'POST') return { status: 200, body: { ...(await askDesk(id, name, action, body)), ...(action === 'answer' && { use: useOf(id) }) } };
       if (!work) throw new Problem(404, 'request');
       return { status: 200, body: { ...(await work()), use: useOf(id) } };
     } catch (error) {

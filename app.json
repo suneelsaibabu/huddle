@@ -30,6 +30,12 @@
       "expo-font",
       "expo-video",
       [
+        "expo-audio",
+        {
+          "microphonePermission": "Huddle listens only while you talk to AI."
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "photosPermission": "Huddle uses only the video you pick for your ad.",

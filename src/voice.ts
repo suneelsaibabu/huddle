@@ -1,38 +1,53 @@
-// Turns speech into text with the phone's own recognizer, only while the person is holding or has tapped the button.
+// Turns speech into text with the phone's own recognizer, only while the person is talking to AI.
+// Expo Go has no recognizer, so there it records instead and Huddle's server turns the recording into text.
+import { Platform } from 'react-native';
 import { localeOf, type Language } from './core/language.ts';
-import type { ExpoSpeechRecognitionModule as Recognizer } from 'expo-speech-recognition';
+import { requireOptionalNativeModule } from 'expo-modules-core';
+import type { EarEvents } from './core/talk.ts';
+import { canRecord, recordSpeech, type Transcribe } from './recorder';
 
-// Expo Go doesn't include this native module, so loading it there would crash the whole app.
-// Without it, the rest of Huddle still works and the ✦ button asks the person to type.
-let recognizer: typeof Recognizer | undefined;
-try {
-  recognizer = require('expo-speech-recognition').ExpoSpeechRecognitionModule;
-} catch {
-  recognizer = undefined;
-}
+// Expo Go doesn't include the speech recognition module, so load it only where the phone has it.
+const recognizer: typeof import('expo-speech-recognition').ExpoSpeechRecognitionModule | null =
+  requireOptionalNativeModule('ExpoSpeechRecognition') ? require('expo-speech-recognition').ExpoSpeechRecognitionModule : null;
 
-/** `heard` gets the words so far. `done` runs once, with a problem to show if there was one. */
-export type VoiceEvents = { heard: (text: string) => void; done: (problem?: string) => void };
+/** `heard` gets the words so far. `done` runs once, with a problem to show if there was one, or `quiet` if nothing was said. */
+export type VoiceEvents = EarEvents;
 /** `stop` keeps what was said. `cancel` throws it away and never calls back. */
 export type Voice = { stop: () => void; cancel: () => void };
+export type ListenOptions = {
+  /** Keeps listening through pauses. The conversation decides when the person is done. */
+  continuous?: boolean;
+  /** Listens while the phone itself speaks, cancelling its own voice where the phone can. */
+  overSpeech?: boolean;
+  /** Huddle's server, for phones without a recognizer. */
+  transcribe?: Transcribe;
+};
 
 export const isSampleVoice = false;
 
-export function listen(language: Language, { heard, done }: VoiceEvents): Voice {
+/** Whether talking can interrupt the phone's own voice. iPhones cancel their own voice from the microphone; on Android it's off until tried on real phones. */
+export const hearsOverSpeech = () => !!recognizer && Platform.OS === 'ios';
+
+export function listen(language: Language, events: VoiceEvents, _sample?: string, options: ListenOptions = {}): Voice {
+  if (!recognizer && options.transcribe && canRecord()) return recordSpeech(events, options.transcribe);
+  const { heard, done } = events;
   let isOver = false;
   let isStarted = false;
   let problem: string | undefined;
+  let isQuiet = false;
   let subscriptions: { remove: () => void }[] = [];
   const finish = () => {
     if (isOver) return;
     isOver = true;
     subscriptions.forEach((item) => item.remove());
-    done(problem);
+    done(problem, isQuiet ? 'quiet' : undefined);
   };
 
   const start = async () => {
     if (!recognizer) {
-      problem = "Voice isn't available in this version of the app. You can type instead.";
+      problem = options.transcribe
+        ? 'Talking needs the microphone, which this version of Huddle can’t use. You can type instead.'
+        : 'In Expo Go, talking to AI needs Huddle’s server. You can type instead.';
       return finish();
     }
     const { granted } = await recognizer.requestPermissionsAsync();
@@ -43,11 +58,18 @@ export function listen(language: Language, { heard, done }: VoiceEvents): Voice 
     subscriptions = [
       recognizer.addListener('result', ({ results }) => { if (results[0]) heard(results[0].transcript); }),
       recognizer.addListener('error', ({ error }) => {
-        if (error !== 'aborted') problem = error === 'no-speech' ? "I didn't hear anything. Try again." : "Couldn't understand that. Try again, or type instead.";
+        if (error === 'no-speech' || error === 'speech-timeout') { isQuiet = true; problem = "I didn't hear anything. Try again."; }
+        else if (error !== 'aborted') problem = "Couldn't understand that. Try again, or type instead.";
       }),
       recognizer.addListener('end', finish),
     ];
-    recognizer.start({ lang: localeOf(language), interimResults: true });
+    recognizer.start({
+      lang: localeOf(language), interimResults: true, continuous: !!options.continuous || !!options.overSpeech,
+      // Without voice processing, the microphone would hear the phone's own answer.
+      iosVoiceProcessingEnabled: !!options.overSpeech,
+      // The usual mode makes spoken answers quiet on iPhones.
+      iosCategory: { category: 'playAndRecord', categoryOptions: ['defaultToSpeaker', 'allowBluetooth'], mode: 'default' },
+    });
     isStarted = true;
   };
   start().catch(() => { problem = "Couldn't start listening. You can type instead."; finish(); });

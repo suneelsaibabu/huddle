@@ -253,7 +253,7 @@ function Activity({ post, edit }: { post: (text: string) => void; edit: (text: s
       <View style={[styles.box, { flex: 1, gap: 8, padding: 16 }]}>
         <Title size={20}>{t('Your activity')}</Title>
         <T tone={color.soft}>
-          {!app.ai.privateIdeas ? 'AI ideas are off. You can turn them on in You › Connect your AI.'
+          {!app.ai.privateIdeas ? 'AI ideas are off. You can turn them on in You › Privacy and settings.'
             : booking ? 'No new ideas right now. You can post anything you like above.'
               : 'When you book something with a friend, AI offers to post it here. You always choose.'}
         </T>

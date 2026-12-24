@@ -5,6 +5,7 @@ import type { DeliverTo } from './food.ts';
 import { personIn, ridesFor, type Trip } from './rides.ts';
 import { activeCard, applyEvent, emptyRoom, envelope, makeID, type FoodCard, type RideCard, type Room, type RoomEvent } from './room.ts';
 import { languageOf } from './understand.ts';
+import { listingText } from './listing.ts';
 
 export type AIAnswer = Exclude<Answer, { kind: 'command' }>;
 /** A question and what came back. With neither an answer nor a problem, AI is still looking. */
@@ -19,9 +20,11 @@ export type AIChatSettings = {
   assistant(): Assistant;
   language: Language;
   /** Whether the person may ask AI now. If not, this shows them why. */
-  canAsk(): boolean;
+  canAsk(question: string): boolean;
+  /** Answers questions about what was said in the person's own chats. */
+  recall?(question: string, language: Language): Promise<string> | undefined;
   /** AI gave an answer, which counts toward the day's limit. */
-  answered(): void;
+  answered(answer: Answer): void;
   /** Does what the person asked about a chat. Returns what to tell them. */
   doChatCommand(command: ChatCommand, language: Language): string;
 };
@@ -33,6 +36,9 @@ const lineFor = (answer: AIAnswer): string => {
     case 'ride': return `Showed an Uber ride from ${answer.trip.pickup || 'here'} to ${answer.trip.dropoff || 'a place not chosen yet'}`;
     case 'food': return 'Showed an Uber Eats order';
     case 'places': return `Showed places for ${answer.ask.what}: ${(answer.places ?? []).map((place) => place.name).join(', ') || 'none found'}`;
+    case 'listings': return listingText(answer.reply, 'en');
+    case 'booking': return answer.proposalID ? 'Showed a change to a booking, waiting for a tap to confirm' : answer.text ?? 'Showed bookings';
+    case 'events': return `Showed events for ${answer.ask.what}: ${(answer.events ?? []).map((event) => `${event.name} on ${event.day}`).join(', ') || 'none found'}`;
   }
 };
 
@@ -55,13 +61,15 @@ export class AIChat {
   async ask(text: string) {
     const question = text.trim();
     if (!question) return;
-    if (!this.settings.canAsk()) return this.setDraft(question);
+    const recalled = this.settings.recall?.(question, languageOf(question, this.settings.language));
+    if (recalled) { const { id } = this.add(question); return this.update(id, { answer: { kind: 'text', text: await recalled } }); }
+    if (!this.settings.canAsk(question)) return this.setDraft(question);
     const history = this.history;
     const { id, language } = this.add(question);
     try {
       const answer = await this.settings.assistant().ask(question, history, language);
       if (this.isStopped) return;
-      this.settings.answered();
+      this.settings.answered(answer);
       // Food for someone else, or in another country.
       const { name = '', region } = personIn(question);
       if (answer.kind === 'food' && (name || region)) answer.to = { name, address: '', region };
@@ -72,6 +80,9 @@ export class AIChat {
       this.update(id, { problem: error instanceof Error ? error.message : 'Something went wrong. Try again.' });
     }
   }
+
+  /** Shows an answer the phone worked out by itself, such as a change to a booking. */
+  show(question: string, answer: AIAnswer) { this.update(this.add(question).id, { answer }); }
 
   /** Keeps a question the phone answered by itself. */
   note(question: string, text: string) { this.update(this.add(question).id, { answer: { kind: 'text', text } }); }

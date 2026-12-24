@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { withPlaces, huddleAssistant, spellingFix, type Assistant } from '../src/core/assistant.ts';
+import { eventAskIn, sampleEvents, timesOf, type LiveEvent } from '../src/core/events.ts';
+import { withFinders, huddleAssistant, spellingFix, type Assistant } from '../src/core/assistant.ts';
 import { AIChat } from '../src/core/aiChat.ts';
 import { dayLabel, isMovieAsk, isTaken, money, nextSaturday, searchMovies } from '../src/core/catalog.ts';
 import { alexID, alexNext, demoFriends, demoHistory } from '../src/core/demoFriend.ts';
@@ -11,15 +12,14 @@ import { deliveryAt, isFoodAsk, restaurantIn } from '../src/core/food.ts';
 import { placeAskIn, samplePlaces, searchLink, type Place } from '../src/core/places.ts';
 import { moneyIn, regionIn } from '../src/core/countries.ts';
 import { isRideAsk, rideAt, ridesFor, tripFrom, uberLink } from '../src/core/rides.ts';
-import { answersLeft, countryPrices, plans, priceLabels, pricesFor, usageToday } from '../src/core/aiLimit.ts';
+import { answersLeft, count, countryPrices, countsFor, freePlan, placesLeft, plusPlans, priceLabels, topUpAnswers, type AIUse, pricesFor, pricesIn, usageToday } from '../src/core/aiLimit.ts';
 import { AirlineChat, airlineAskIn, isFlightAsk } from '../src/core/airline.ts';
-import { businesses, businessFor, businessPages, businessPlans, businessPrice } from '../src/core/directory.ts';
+import { businesses, businessFor, businessPages, businessPlans, locationPlan, planOf, planPrice } from '../src/core/directory.ts';
 import { ShopChat, shops } from '../src/core/shops.ts';
 import { groupRequestIn, groupSearchIn, isSameGroupName, tidyGroupName } from '../src/core/groupName.ts';
 import { findGroups, isRoute, routeCodes, sameGroup, sampleGroups } from '../src/core/groups.ts';
 import { type Audience, adsFor, endOf, sampleVideoAds, videoAdsFor, interestsIn, interestsOf, sampleAds, usualAdChoices, type Ad } from '../src/core/ads.ts';
 import { languageRequestIn } from '../src/core/languageRequest.ts';
-import { translateApp } from '../src/core/claude.ts';
 import { moreLanguages } from '../src/core/moreLanguages.ts';
 import { addLanguage, languages, translate, words } from '../src/core/language.ts';
 import { commandIn, isSameName, languageOf, requestIn } from '../src/core/understand.ts';
@@ -489,15 +489,72 @@ test('hotels, restaurants and stores answer in all five languages, and sell only
   }
 });
 
-test('AI finds the right business, and only the small business plan is free', () => {
-  for (const [text, id] of [['flights to Dallas', 'airline'], ['find me a hotel', 'hotel'], ['message Pebblewick', 'store'], ['book a table for 2', 'restaurant'], ['get an Uber to the hotel', undefined], ['order dinner', undefined], ['find a movie', undefined], ['mute Alex', undefined]] as const) {
+test('food is ordered before arriving, changed until the yes, and picked up by number', () => {
+  const now = new Date(2026, 11, 23, 12, 0).getTime();
+  for (const { id: language } of languages) {
+    const chat = new ShopChat(shops.find((shop) => shop.id === 'drive')!, { language, changed: () => {}, now: () => new Date(now), phone: '+1 5125550147' });
+    const last = () => chat.messages[chat.messages.length - 1].body;
+    const lines = () => chat.basket.map(({ name, count }) => `${count} ${name}`);
+    const ask = (text: string) => chat.ask(translate(language, text), language);
+    ask('What’s on the menu?');
+    assert.equal(last().kind, 'places', 'the location comes first');
+    chat.choosePlace('riverside', language);
+    assert.ok(last().kind === 'items', language);
+    ask('My orders');
+    assert.equal(last().kind, 'check', language);
+    ask('2 cheeseburgers and fries');
+    assert.deepEqual(lines(), ['2 Cheeseburger', '1 Fries'], language);
+    ask('Coffee');
+    assert.deepEqual(lines(), ['2 Cheeseburger', '1 Fries', '1 Coffee'], language);
+    const quote = chat.quotes[chat.quotes.length - 1];
+    chat.changeLine(quote.id, 'i0', -1);
+    chat.changeLine(quote.id, 'i2', -1);
+    assert.deepEqual([lines(), chat.quotes[chat.quotes.length - 1].item.price], [['1 Cheeseburger', '1 Coffee'], 8], language);
+    assert.equal(chat.orders.length, 0);
+    chat.approve(quote.id, language);
+    chat.changeLine(quote.id, 'i0', 1);
+    assert.deepEqual([chat.orders.length, chat.orders[0].item.price, chat.basket], [1, 8, []], 'an approved order stays as it was');
+    chat.arrive(chat.orders[0].code, language);
+    assert.ok(chat.orders[0].pickup!.hereAt);
+    const body = last();
+    assert.ok(body.kind === 'text' && body.text.includes(String(chat.orders[0].pickup!.number)));
+    ask('I have an allergy');
+    assert.equal(last().kind, 'contact');
+  }
+  const chat = new ShopChat(shops.find((shop) => shop.id === 'drive')!, { language: 'en', changed: () => {}, now: () => new Date(now) });
+  chat.ask('three burgers, a coffee and an iced tea', 'en');
+  assert.equal(chat.basket.length, 0);
+  chat.choosePlace('riverside', 'en');
+  assert.ok(chat.messages.some(({ body }) => body.kind === 'items'), 'the menu shows with the order');
+  assert.deepEqual(chat.basket.map(({ count }) => count), [3, 1, 1]);
+  chat.ask('no wait, remove the coffee', 'en');
+  assert.deepEqual(chat.basket.map(({ name }) => name), ['Cheeseburger', 'Iced tea']);
+  const old = chat.quotes[chat.quotes.length - 1];
+  chat.setPay(old.id, 'window');
+  chat.choosePlace('airport', 'en');
+  assert.deepEqual(chat.basket.map(({ name, price }) => [name, price]), [['Cheeseburger', 7]], 'the new location’s menu and prices');
+  assert.ok(!chat.canApprove(old));
+  chat.pick({ id: 'i0', name: 'Cheeseburger', detail: '', price: 6, placeID: 'riverside' });
+  assert.equal(chat.basket[0].count, 3, 'the other location’s menu is closed');
+  chat.ask('a shake', 'en');
+  const said = chat.messages[chat.messages.length - 1].body;
+  assert.ok(said.kind === 'text' && said.text === 'Not sold at Airport: Vanilla shake.');
+  chat.approve(chat.quotes[chat.quotes.length - 1].id, 'en');
+  assert.deepEqual([chat.orders[0].item.price, chat.orders[0].pickup!.placeID, chat.orders[0].pickup!.pay], [21, 'airport', 'window']);
+});
+
+test('AI finds the right business, and businesses pay for data and people, not answers', () => {
+  for (const [text, id] of [['flights to Dallas', 'airline'], ['find me a hotel', 'hotel'], ['message Pebblewick', 'store'], ['book a table for 2', 'restaurant'], ['drive-through near me', 'drive'], ['order at the drive through', 'drive'], ['get an Uber to the hotel', undefined], ['order dinner', undefined], ['find a movie', undefined], ['mute Alex', undefined]] as const) {
     assert.equal(businessFor(text), id, text);
   }
-  assert.deepEqual(businessPlans.filter((plan) => !plan.isDaily).map((plan) => businessPrice(plan, 'month')), ['$20', '$50', '$150']);
-  assert.deepEqual(businessPlans.filter((plan) => plan.isDaily).map((plan) => [plan.id, plan.answers]), [['free', 10]]);
-  const starter = businessPlans.find((plan) => plan.id === 'starter')!;
-  assert.equal(businessPrice(starter, 'year'), '$200');
-  assert.equal(businessPrice(starter, 'month', pricesFor('+91 98')), '₹396');
+  // Businesses pay for listing data, locations and people, never for AI answers.
+  assert.deepEqual(businessPlans.map((plan) => planPrice(plan, 'month')), ['$0', '$30', '$100', '$499']);
+  assert.ok(businessPlans.every((plan) => !('answers' in plan)));
+  assert.deepEqual(businessPlans.map((plan) => [plan.id, plan.locations, plan.sync]), [['free', 1, 'upload'], ['local', 5, 'daily'], ['chain', 50, 'hourly'], ['brand', 0, 'live']]);
+  const local = planOf('local');
+  assert.equal(planPrice(local, 'year'), '$300');
+  assert.equal(planPrice(local, 'month', pricesFor('+91 98')), '₹594');
+  assert.equal(planOf('starter').id, 'local', 'an old plan maps to the closest new one');
 });
 
 test('AI understands requests to change the language', () => {
@@ -527,27 +584,10 @@ test('every translation is filled in and keeps its blanks', () => {
   }
 });
 
-test('Claude translates the app, and broken translations stay in English', async () => {
-  const realFetch = globalThis.fetch;
-  let isShort = false;
-  globalThis.fetch = (async (_url: string, options: { body: string }) => {
-    const prompt: string = JSON.parse(options.body).messages[0].content;
-    assert.match(prompt, /into French/);
-    const texts: string[] = JSON.parse(prompt.slice(prompt.lastIndexOf('\n') + 1));
-    const translations = texts.map((text) => (text === 'You asked: {text}' ? 'fr sans blanc' : `fr ${text}`)).slice(isShort ? 1 : 0);
-    return new Response(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ translations }) }] }));
-  }) as unknown as typeof fetch;
-  try {
-    const french = await translateApp('key', 'fr-FR');
-    assert.equal(Object.keys(french).length, Object.keys(words).length - 1);
-    addLanguage('fr-FR', french);
-    assert.equal(translate('fr-FR', 'Total {total}', { total: '$5' }), 'fr Total $5');
-    assert.equal(translate('fr-FR', 'You asked: {text}', { text: 'x' }), 'You asked: x');
-    isShort = true;
-    await assert.rejects(translateApp('key', 'fr-FR'), /finish the translation/);
-  } finally {
-    globalThis.fetch = realFetch;
-  }
+test('other languages work once the app has their words', () => {
+  addLanguage('fr-FR', { 'Total {total}': 'fr Total {total}' });
+  assert.equal(translate('fr-FR', 'Total {total}', { total: '$5' }), 'fr Total $5');
+  assert.equal(translate('fr-FR', 'Hello'), 'Hello');
   assert.equal(languageOf('où est la conversation avec Maya', 'fr-FR'), 'fr-FR');
   assert.equal(new Set(moreLanguages.map((item) => item.id)).size, moreLanguages.length);
   for (const item of moreLanguages) assert.ok(/^[a-z]{2,3}-[A-Z]{2}$/.test(item.id) && item.name && item.english, item.id);
@@ -566,12 +606,31 @@ const demo = (assistant?: Assistant) => new ChatSession({
 
 test('the daily AI limit counts answers, starts again each day and stops questions without sending them', async () => {
   const night = new Date(2026, 11, 23, 23, 59);
-  let use = { ...usageToday(undefined, night), used: plans.free };
-  assert.equal(answersLeft(use), 0);
-  use = { ...use, extra: plans.topUp };
-  assert.equal(answersLeft(use), plans.topUp);
-  assert.equal(answersLeft(usageToday(use, new Date(2026, 11, 24, 0, 0))), plans.free, 'a top-up is for one day');
-  assert.equal(answersLeft(usageToday({ ...use, plus: 'year' }, new Date(2026, 11, 24))), plans.plus);
+  const at = +night;
+  const useUp = (use: AIUse, now = at) => { let given = 0; while (answersLeft(use, now)) { use = count(use, countsFor(use, now)); given++; } return { use, given }; };
+  const { use, given } = useUp(usageToday(undefined, night));
+  assert.equal(given, freePlan.firstWeek);
+  const tomorrow = new Date(2026, 11, 24);
+  assert.equal(answersLeft(usageToday(use, tomorrow), +tomorrow), freePlan.firstWeek);
+  const later = new Date(2026, 11, 30, 23, 59);
+  assert.equal(answersLeft(usageToday(use, later), +later), freePlan.answers, 'more only in the first week');
+  const toppedUp = usageToday({ ...use, extra: topUpAnswers }, later);
+  assert.equal(answersLeft(toppedUp, +later), freePlan.answers + topUpAnswers, 'a top-up lasts until the month ends');
+  assert.deepEqual(countsFor(toppedUp, +later), ['used'], 'and is used last');
+  const nextMonth = new Date(2027, 0, 1);
+  assert.equal(answersLeft(usageToday(toppedUp, nextMonth), +nextMonth), freePlan.answers);
+  assert.equal(placesLeft(use), freePlan.places);
+
+  for (const [country, plan] of [['US', plusPlans.full], ['BR', plusPlans.middle], ['IN', plusPlans.low], [undefined, plusPlans.full]] as const) {
+    let plus: AIUse = { ...usageToday(use, night), plus: 'month', country };
+    assert.deepEqual([answersLeft(plus, at), placesLeft(plus)], [plan.answers, plan.places]);
+    let strong = 0;
+    for (; answersLeft(plus, at); plus = count(plus, countsFor(plus, at))) if (countsFor(plus, at).includes('strong')) strong++;
+    assert.equal(strong, plan.strong);
+    assert.equal(answersLeft(usageToday(plus, tomorrow), +tomorrow), 0, 'Plus counts the month, not the day');
+    assert.equal(answersLeft(usageToday(plus, nextMonth), +nextMonth), plan.answers);
+    assert.equal(answersLeft(count(plus, ['answers'], -1), at), 1);
+  }
 
   let left = 1;
   const session = new ChatSession({ id: 'demo', me: 'me', myName: 'Me', isDemo: true, transport: localTransport(demoHistory('me', 'Me')),
@@ -602,6 +661,14 @@ test('AI plans use the price of the person\'s country, and a year is ten months'
   assert.deepEqual(priceLabels(pricesFor('+1 5125550147'), 'en-US'), { month: '$4.99', year: '$49.90', topUp: '$0.99' });
   assert.equal(pricesFor('+999 1').id, 'US');
   assert.equal(new Set(countryPrices.map((item) => item.phone)).size, countryPrices.length);
+});
+
+test('each person sees one country’s prices: the one they picked, or else their phone number’s', () => {
+  assert.equal(pricesIn('IN', '+1 5125550147').id, 'IN', 'the country they picked wins');
+  assert.equal(pricesIn(undefined, '+91 98765 43210').id, 'IN');
+  assert.equal(pricesIn('XX', '+44 7700 900123').id, 'GB', 'an unknown pick falls back to the phone number');
+  assert.equal(pricesIn(undefined, '+999 123').id, 'US');
+  assert.equal(planPrice(locationPlan, 'month', pricesIn('IN')), '₹99');
 });
 
 test('trip groups all get the same style of name', () => {
@@ -1091,7 +1158,7 @@ test('AI finds any kind of place, not just food', () => {
 });
 
 test('a place found by AI reaches a friend as a details card, without anything odd in it', async () => {
-  const assistant = withPlaces(huddleAssistant, async (ask) => samplePlaces(ask));
+  const assistant = withFinders(huddleAssistant, { places: async (ask) => samplePlaces(ask), events: async () => [] });
   const answer = await assistant.ask('find a dentist near me', [], 'en');
   assert.ok(answer.kind === 'places' && answer.places?.length === 3 && answer.places.every((place) => place.isSample));
   const last = (place: unknown) => { const room = send(agreed(), 'ana', { type: 'sharePlace', place: place as Place }); return room.messages[room.messages.length - 1].body; };
@@ -1099,4 +1166,34 @@ test('a place found by AI reaches a friend as a details card, without anything o
   assert.deepEqual(last(place), { kind: 'place', place });
   assert.deepEqual(last({ ...place, phone: 'evil', rating: 99, link: 'https://bad.example' }), { kind: 'place', place: { id: 'x', name: 'Bright Dental', address: '1 Main St', rating: undefined, ratings: 20, isOpen: true } });
   assert.notEqual(last({ id: 'x' }).kind, 'place');
+});
+
+test('AI understands requests for concerts and events, and leaves movies and rides alone', async () => {
+  const wednesday = new Date(2026, 11, 23, 10);
+  const read = (text: string) => eventAskIn(text, wednesday);
+  assert.deepEqual(read('find concerts near me this weekend and send to Alex'), { what: 'concerts', near: '', from: '2026-12-25', to: '2026-12-27' });
+  assert.deepEqual(read('show me comedy shows in Austin, Texas tomorrow'), { what: 'comedy shows', near: 'Austin, Texas', from: '2026-12-24', to: '2026-12-24' });
+  assert.deepEqual(read('Coldplay tickets'), { what: 'Coldplay', near: '' });
+  assert.deepEqual(read('book 2 tickets for Dallas Mavericks on Friday'), { what: 'Dallas Mavericks', near: '', from: '2026-12-25', to: '2026-12-25' });
+  assert.deepEqual(read('what basketball games are happening in Dallas next month?'), { what: 'basketball games', near: 'Dallas', from: '2027-01-01', to: '2027-01-31' });
+  assert.deepEqual(read('concerts'), { what: 'concerts', near: '' });
+  for (const other of ['hello', 'find tickets', 'find tickets for tonight', 'movie tickets', 'flight tickets to Delhi', 'the concert was great', "I'll find the tickets", 'show movies this weekend']) assert.equal(read(other), undefined, other);
+  assert.deepEqual(timesOf({ what: 'x', near: '', from: '2026-12-23', to: '2026-12-23' }, +wednesday), { after: +wednesday, before: +new Date(2026, 11, 24) });
+  assert.deepEqual(timesOf({ what: 'x', near: '', from: 'soon', to: '2026-02-31' }, +wednesday), { after: +wednesday });
+  const kind = async (text: string, language: Parameters<Assistant['ask']>[2] = 'en') => (await huddleAssistant.ask(text, [], language)).kind;
+  assert.deepEqual(await Promise.all([kind('get an Uber to the concert'), kind('find a concert'), kind('find tickets'), kind('busca conciertos', 'es'), kind('సినిమా టికెట్లు', 'te')]), ['ride', 'events', 'movies', 'events', 'movies']);
+});
+
+test('an event reaches a friend, and only a known ticket site can sell it', async () => {
+  const assistant = withFinders(huddleAssistant, { places: async () => [], events: async (ask) => sampleEvents(ask) });
+  const answer = await assistant.ask('find concerts in Dallas', [], 'en');
+  assert.ok(answer.kind === 'events' && answer.events?.length === 3 && answer.events.every((event) => event.isSample && !event.url));
+  const last = (event: unknown) => { const room = send(agreed(), 'ana', { type: 'shareEvent', event: event as LiveEvent }); return room.messages[room.messages.length - 1].body; };
+  const event = { id: 'x', name: 'Big Show', day: '2026-12-25', time: '19:30', venue: 'Hall', city: 'Dallas, TX', url: 'https://www.ticketmaster.com/event/1' };
+  assert.deepEqual(last(event), { kind: 'event', event });
+  for (const url of ['https://ticketmaster.com.evil.example/1', 'http://www.ticketmaster.com/1', 'https://notticketmaster.com/1', 'https://www.ticketmaster.com@evil.example/1', 'javascript:alert(1)', undefined]) {
+    const { url: _, ...rest } = event;
+    assert.deepEqual(last({ ...event, url }), { kind: 'event', event: rest });
+  }
+  assert.notEqual(last({ ...event, day: '2026-02-31' }).kind, 'event');
 });

@@ -2,10 +2,10 @@ import { useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
-import { answersLeft, countryPrices, plans, priceLabels, pricesFor, totalFor, type Period } from '../core/aiLimit.ts';
+import { answersLeft, freePlan, placesLeft, plusIn, priceLabels, topUpAnswers, totalFor, type Period } from '../core/aiLimit.ts';
 import { localeOf, t } from '../core/language.ts';
 import { TopBar } from './TopBar.tsx';
-import { Button, Metal, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
+import { Button, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
 /** How much AI is left today and the ways to get more. It opens by itself when the day's AI runs out. Nothing is ever bought without a yes here. */
@@ -13,15 +13,17 @@ export function AIPlans() {
   const insets = useSafeAreaInsets();
   const [confirming, setConfirming] = useState<Period | 'topUp'>();
   const [period, setPeriod] = useState<Period>('month');
-  const [country, setCountry] = useState(() => pricesFor(app.profile?.phone));
+  // Only this person's own country's prices are shown. They pick the country at sign-in, or in Settings.
+  const country = app.prices;
   const prices = priceLabels(country, localeOf(app.language));
   const use = app.aiUse;
   const left = answersLeft(use);
+  const plus = plusIn(use.plus ? use.country : country.id);
   const close = () => app.set({ showsPlans: false });
-  const midnight = new Date();
-  midnight.setHours(24, 0, 0, 0);
   const [problem, setProblem] = useState<string>();
-  const time = (use.resetsAt ? new Date(use.resetsAt) : midnight).toLocaleTimeString(localeOf(app.language), { hour: 'numeric', minute: '2-digit' });
+  const [today, locale] = [new Date(), localeOf(app.language)];
+  const time = use.plus ? new Date(use.monthResetsAt ?? new Date(today.getFullYear(), today.getMonth() + 1, 1)).toLocaleDateString(locale, { month: 'long', day: 'numeric' })
+    : new Date(use.resetsAt ?? new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
 
   const confirm = (purchase: Period | 'topUp', question: string) => (
     <View style={{ gap: 8 }}>
@@ -41,19 +43,22 @@ export function AIPlans() {
         <TopBar />
         <View style={[styles.row, { gap: 12, paddingTop: 8, paddingHorizontal: 16, paddingBottom: 8 }]}>
           <RoundButton icon="close" label="Close" onPress={close} />
-          <View style={{ flex: 1 }}><Title size={22}>{t('Huddle AI today')}</Title></View>
+          <View style={{ flex: 1 }}><Title size={22}>Huddle AI</Title></View>
         </View>
         <ScrollView keyboardDismissMode={dismissMode} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: insets.bottom + 24 }}>
           <View aria-live="polite" style={{ gap: 6 }}>
-            <T bold size={17}>{left ? t('{left} of {total} answers left today', { left, total: totalFor(use) }) : t("You've used today's AI answers")}</T>
+            <T bold size={17}>{left ? t(use.plus ? '{left} of {total} answers left this month' : '{left} of {total} answers left today', { left, total: totalFor(use) }) : t("You've used your AI answers for now.")}</T>
             <T size={14} tone={color.muted}>{t("Chats, calls and everything else keep working. You only pay if you choose a plan or top-up.")}</T>
+            <T size={14} tone={color.muted}>{t(use.plus ? 'Your answers start again on {time}.' : 'You get new answers at {time}.', { time })}</T>
+            <T size={14} tone={color.muted}>{t('Rides, food, movies and events don’t use up answers. {count} place searches left this month.', { count: placesLeft(use) })}</T>
           </View>
 
           {problem && <T size={14} tone={color.dangerText} aria-live="polite">{t(problem)}</T>}
-          <Option title={t('Wait')} detail={t('You get new answers at {time}.', { time })}>
+          <Option title={t('Free')} detail={t('{count} answers a day, {first} a day in your first week, and {places} place searches a month', { count: freePlan.answers, first: freePlan.firstWeek, places: freePlan.places })}>
             {!left && <Button small label="I'll wait" finish="graphite" onPress={close} />}
           </Option>
-          <Option title="Huddle Plus" detail={app.aiServer ? t('{count} answers a day, the first {best} from a stronger AI', { count: plans.plus, best: plans.strong }) : t('{count} answers a day', { count: plans.plus })}>
+          <Option title="Huddle Plus" detail={plus.strong ? t('{count} answers a month, {best} a day from a stronger AI, and {places} place searches', { count: plus.answers, best: plus.strong, places: plus.places })
+            : t('{count} answers a month and {places} place searches', { count: plus.answers, places: plus.places })}>
             {use.plus ? (
               <>
                 <T bold size={14}>{t(use.plus === 'year' ? 'You have the yearly test plan.' : 'You have the monthly test plan.')}</T>
@@ -71,23 +76,12 @@ export function AIPlans() {
               </>
             )}
           </Option>
-          <Option title={t('Top-up')} detail={t('{count} more answers, for today only', { count: plans.topUp })} price={t('{price} once', { price: prices.topUp })}>
-            {confirming === 'topUp' ? confirm('topUp', t('Add {count} answers for {price}?', { count: plans.topUp, price: prices.topUp }))
+          <Option title={t('Top-up')} detail={t('{count} more answers, to use this month', { count: topUpAnswers })} price={t('{price} once', { price: prices.topUp })}>
+            {confirming === 'topUp' ? confirm('topUp', t('Add {count} answers for {price}?', { count: topUpAnswers, price: prices.topUp }))
               : <Button small label="Choose top-up" finish="graphite" onPress={() => setConfirming('topUp')} />}
           </Option>
-          <Option title={t('Your own AI')} detail={t("Use your Claude key, billed by Anthropic. Huddle's limit doesn't apply. ChatGPT isn't available yet.")}>
-            <Button small label="Connect your AI" finish="graphite" onPress={() => app.set({ showsPlans: false, isConnectingAI: true })} />
-          </Option>
-          <T bold size={13} tone={color.muted} style={{ marginTop: 6 }}>{t('Prices for {country}', { country: country.name })}</T>
-          <T size={13} tone={color.muted}>{t('Sample prices, set for each country. Tap one to compare. In the finished app, your App Store or Google Play country sets the price.')}</T>
-          <View role="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {countryPrices.map((item) => (
-              <Pressable key={item.id} role="radio" aria-checked={item === country} accessibilityLabel={item.name} onPress={() => { setCountry(item); setConfirming(undefined); }} style={[styles.chip, { minHeight: 44 }]}>
-                {item === country && <Metal finish="silver" />}
-                <T bold size={13} tone={item === country ? color.ink : color.soft}>{item.name}</T>
-              </Pressable>
-            ))}
-          </View>
+          <T size={13} tone={color.muted} style={{ marginTop: 6 }}>{t('Prices for {country}. Sample prices. You can change your country in Settings. In the finished app, your App Store or Google Play country sets the price.', { country: country.name })}</T>
+          <Button small label="Change country" finish="graphite" onPress={() => app.set({ showsPlans: false, showsSettings: true })} />
         </ScrollView>
       </View>
     </Modal>

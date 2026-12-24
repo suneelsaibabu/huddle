@@ -1,7 +1,9 @@
-// What every business page shares: a chat that its AI answers first, a person who can take over, and offers the customer must approve.
+// What every business page shares: a chat where the customer's own Huddle AI answers first from the business's data, a person who can take over, and offers the customer must approve.
 import { translate, type Language, type Values } from './language.ts';
 import { makeID } from './room.ts';
+import { dayOf } from './events.ts';
 import { matcher, tokensOf } from './understand.ts';
+import type { MyBooking } from './bookings.ts';
 
 export const businessKinds = ['Airline', 'Hotel', 'Restaurant', 'Store', 'Clinic', 'Salon', 'Other'] as const;
 export type BusinessKind = (typeof businessKinds)[number];
@@ -21,9 +23,17 @@ export type BusinessInfo = {
 };
 
 export type Message<Body> = { id: string; at: number; from: 'me' | 'ai' | 'person'; body: Body | CommonBody };
-export type CommonBody = { kind: 'text'; text: string } | { kind: 'contact' } | { kind: 'quote'; quoteID: string } | { kind: 'check'; checkID: string };
+export type CommonBody = { kind: 'text'; text: string } | { kind: 'contact' } | { kind: 'manage' } | { kind: 'quote'; quoteID: string } | { kind: 'check'; checkID: string };
 export type BaseQuote = { id: string; result?: 'approved' | 'declined' };
-export type ChatOptions = { language: Language; changed: () => void; now?: () => Date; delay?: number; phone?: string };
+/** `booked` hears of each booking made in a chat, for the customer's My bookings. */
+export type ChatOptions = { language: Language; changed: () => void; now?: () => Date; delay?: number; phone?: string; desk?: Desk; booked?: (booking: MyBooking) => void };
+
+/** Something to show from the business's own system. Each chat knows its own kinds. */
+export type DeskCard = { kind: string };
+export type DeskAnswer = { text?: string; cards?: DeskCard[]; needsCheck?: boolean; booking?: unknown; testCode?: string };
+/** Asks a business's AI on Huddle's server. Errors have a `code`. */
+export type Desk = (action: 'answer' | 'code' | 'confirm' | 'book' | 'more' | 'look', body: Record<string, unknown>) => Promise<DeskAnswer>;
+const codeOf = (error: unknown) => (error as { code?: string })?.code;
 
 /** The customer proves who they are before AI shows their records. `run` is what they asked for. */
 type Check = { id: string; code: string; expiresAt: number; run: () => void };
@@ -40,6 +50,23 @@ export const is = {
   today: matcher('today tonight hoy oggi stasera eeroju ivala ఈరోజు ఇవాళ आज aaj'),
   tomorrow: matcher('tomorrow manana domani repu repati రేపు* రేపటి* kal कल'),
 };
+type Matcher = ReturnType<typeof matcher>;
+const yes = matcher('yes yeah yep yup ok okay sure ahead approve confirm place si certo avunu sare haan ha అవును సరే हाँ हां ठीक');
+const no = matcher('no nope nah kaadu vaddu nahi nahin కాదు వద్దు नहीं');
+const fillers = matcher('please it that the order do go now thanks thank you yes a and all va bene por favor per favore जी है पर');
+const isOnly = (text: string, main: Matcher) => { const tokens = tokensOf(text); return tokens.length <= 6 && tokens.some(main) && tokens.every((token) => main(token) || fillers(token)); };
+/** A plain yes, with nothing else asked for. */
+export const isYes = (text: string) => isOnly(text, yes);
+export const isNo = (text: string) => isOnly(text, no);
+
+const places = ['first 1st nearest closest primero primera primo prima cerca* vicin* modati daggar* pehla pehli మొదటి* దగ్గర* पहला पहली पास', 'second 2nd segund* second* rendo* doosra doosri రెండో* రెండవ* दूसरा दूसरी', 'third 3rd tercer* terz* moodo* teesra teesri మూడో* మూడవ* तीसरा तीसरी'].map(matcher);
+/** Which of the choices just shown is meant, such as "the second one". */
+export function choiceIn(text: string): number | undefined {
+  const tokens = tokensOf(text);
+  const index = tokens.length <= 5 ? places.findIndex((test) => tokens.some(test)) : -1;
+  return index < 0 ? undefined : index;
+}
+
 const weekdays = [
   'sunday domingo domenica aadivaram* adivaram* ravivar* itvaar* ఆదివార* रविवार* इतवार*', 'monday lunes lunedi somavaram* somvar* somvaar* సోమవార* सोमवार*',
   'tuesday martes martedi mangalavaram* mangalvar* మంగళవార* मंगलवार*', 'wednesday miercoles mercoledi budhavaram* budhvar* బుధవార* बुधवार*',
@@ -63,6 +90,8 @@ export abstract class BusinessChat<Body, Quote extends BaseQuote> {
   messages: Message<Body>[] = [];
   quotes: Quote[] = [];
   isWithPerson = false;
+  /** The business's system is being asked. */
+  isLooking = false;
   protected readonly now: () => Date;
   /** The customer's phone number, which finds their records. */
   readonly phone: string;
@@ -75,8 +104,15 @@ export abstract class BusinessChat<Body, Quote extends BaseQuote> {
   private timer?: ReturnType<typeof setTimeout>;
   private readonly changed: () => void;
   private readonly delay: number;
+  /** With one, answers and records come from the business's own system. Without, this phone's sample rules answer. */
+  private readonly desk?: Desk;
+  private asked = 0;
+  /** Tells My bookings about a booking made here. */
+  protected readonly booked: (booking: MyBooking) => void;
 
-  constructor(info: BusinessInfo, { changed, now = () => new Date(), delay = 1400, phone = '' }: ChatOptions) {
+  constructor(info: BusinessInfo, { changed, now = () => new Date(), delay = 1400, phone = '', desk, booked = () => {} }: ChatOptions) {
+    this.booked = booked;
+    this.desk = desk;
     this.phone = phone;
     this.info = info;
     this.changed = changed;
@@ -86,31 +122,52 @@ export abstract class BusinessChat<Body, Quote extends BaseQuote> {
 
   protected abstract answer(text: string, language: Language): void;
   /** Booking or order numbers on this customer's records. */
+  /** What can be picked from a card, in order. */
+  protected choices(_body: Body | CommonBody): (() => void)[] { return []; }
+  /** Something the AI just offered to do. A plain yes does it. */
+  protected offered?: () => void;
   protected abstract recordCodes(): string[];
   protected abstract isStillOffered(quote: Quote): boolean;
   /** Does what the customer approved. */
   protected abstract complete(quote: Quote, language: Language): void;
 
   get hasStarted() { return this.messages.some((message) => message.from === 'me'); }
-  stop() { clearTimeout(this.timer); }
+  stop() { this.asked++; clearTimeout(this.timer); }
 
   protected add(from: Message<Body>['from'], body: Body | CommonBody) {
     this.messages = [...this.messages, { id: makeID(), at: this.now().getTime(), from, body }];
     this.changed();
   }
   protected say(text: string, language: Language, values?: Values, from: 'ai' | 'person' = 'ai') { this.add(from, { kind: 'text', text: translate(language, text, values) }); }
-  protected offerContact(text: string, language: Language) {
-    this.say(text, language);
+  protected offerContact(text: string, language: Language, values?: Values) {
+    this.say(text, language, values);
     this.add('ai', { kind: 'contact' });
   }
+  /** Changing or cancelling a booking happens in My bookings, where any fee shows before anything changes. */
+  protected offerManage(language: Language) {
+    this.say('You can change seats or food, or cancel, in My bookings. It shows any fee before anything changes.', language);
+    this.add('ai', { kind: 'manage' });
+  }
   protected newCode(start: string) { return start + makeID().replace(/[^a-z0-9]/gi, '').slice(-4).toUpperCase(); }
+
+  /** Answers from the business's listed data, worked out on the customer's phone, so no AI is asked. */
+  answerWithData(question: string, answer: string) {
+    this.offered = undefined;
+    this.add('me', { kind: 'text', text: question });
+    this.add('ai', { kind: 'text', text: answer });
+  }
 
   /** Runs `run`, which shows something private, once the customer has confirmed who they are. That lasts 30 minutes. */
   protected askPrivate(language: Language, run: () => void) {
     const now = this.now().getTime();
     if (now < this.confirmedUntil) return run();
     if (now < this.lockedUntil) return this.offerContact('Too many tries didn’t match. A person can help you.', language);
-    this.check = { id: makeID(), code: this.checkCode(), expiresAt: now + 10 * minute, run };
+    this.askCheck(this.checkCode(), language, run);
+  }
+
+  /** `code` is empty when it was sent to the customer's phone. */
+  private askCheck(code: string, language: Language, run: () => void) {
+    this.check = { id: makeID(), code, expiresAt: this.now().getTime() + 10 * minute, run };
     this.say('That’s private, so first confirm it’s you.', language);
     this.add('ai', { kind: 'check', checkID: this.check.id });
   }
@@ -118,16 +175,78 @@ export abstract class BusinessChat<Body, Quote extends BaseQuote> {
   /** A sample code. A real one must be made and checked on a server, and sent to the customer's phone. */
   private checkCode() { return String(Math.floor(100_000 + Math.random() * 900_000)); }
 
-  sendNewCode() {
-    if (!this.check) return;
-    this.check = { ...this.check, code: this.checkCode(), expiresAt: this.now().getTime() + 10 * minute };
-    this.changed();
+  /** Sends something to the desk. If it needs to know who the customer is, it runs again once they've confirmed. */
+  protected async request(action: 'answer' | 'book' | 'more' | 'look', body: Record<string, unknown>, language: Language, then: (answer: DeskAnswer) => void): Promise<void> {
+    const number = ++this.asked;
+    const isLatest = () => number === this.asked;
+    // A booking that went through is always shown, even if they've asked something else since.
+    const isWanted = () => isLatest() || action === 'book';
+    this.wait(true);
+    try {
+      const answer = await this.desk!(action, { ...body, phone: this.phone, language, today: dayOf(this.now()) });
+      if (answer.needsCheck) {
+        const { testCode = '' } = await this.desk!('code', { phone: this.phone });
+        if (!isLatest()) return;
+        this.wait(false);
+        return this.askCheck(testCode, language, () => void this.request(action, body, language, then));
+      }
+      if (!isWanted()) return;
+      if (isLatest()) this.wait(false);
+      then(answer);
+    } catch (error) {
+      if (!isWanted()) return;
+      if (isLatest()) this.wait(false);
+      const code = codeOf(error);
+      this.offerContact(code === 'locked' ? 'Too many tries didn’t match. A person can help you.'
+        : code === 'limit' ? 'You’ve used your Huddle AI answers for now. A person at {business} can still help, and chats and calls are free.'
+        : code === 'changed' ? 'The price or what’s left just changed, so nothing was booked. Ask again to see the latest.'
+          : action === 'book' ? 'I couldn’t confirm that with {business}. Ask to see your bookings or orders before you try again.' : 'I can’t reach {business}’s system right now. Try again soon, or ask a person.', language, { business: this.info.name });
+    }
   }
 
+  protected askDesk(text: string, language: Language, body: Record<string, unknown> = {}) {
+    // The question itself is sent apart from what came before it.
+    const history = this.messages.slice(0, -1).flatMap(({ from, body: said }) => (from !== 'person' && (said as CommonBody).kind === 'text' ? [{ isMe: from === 'me', text: (said as { text: string }).text }] : [])).slice(-8);
+    void this.request('answer', { ...body, question: text, history }, language, (answer) => this.showAnswer(answer, language));
+  }
+
+  protected showAnswer({ text, cards = [] }: DeskAnswer, language: Language) {
+    if (text) this.add('ai', { kind: 'text', text });
+    else this.say(cards.some((card) => card.kind !== 'person') ? 'Here’s what I found.' : 'I couldn’t find a sure answer. A person can help you.', language);
+    for (const card of cards) {
+      if (card.kind === 'person') this.add('ai', { kind: 'contact' });
+      else this.showCard(card);
+    }
+  }
+  protected abstract showCard(card: DeskCard): void;
+
+  private async confirmWithDesk(check: Check, answer: string, language: Language): Promise<string | undefined> {
+    try {
+      await this.desk!('confirm', { phone: this.phone, answer });
+      if (this.check === check) this.passCheck(check);
+    } catch (error) {
+      const code = codeOf(error);
+      if (code === 'mismatch') return 'That didn’t match. Try again.';
+      if (code === 'expired') return 'That code has expired. Get a new one.';
+      if (code !== 'locked') return 'Something went wrong. Try again.';
+      if (this.check === check) this.lockCheck(language);
+    }
+    return undefined;
+  }
+
+  sendNewCode() {
+    const { check } = this;
+    if (this.desk) void this.desk('code', { phone: this.phone }).then(({ testCode = '' }) => { if (check && this.check === check) this.setCheck({ ...check, code: testCode }); }, () => {});
+    else if (this.check) this.setCheck({ ...this.check, code: this.checkCode(), expiresAt: this.now().getTime() + 10 * minute });
+  }
+  private setCheck(check: Check) { this.check = check; this.changed(); }
+  private wait(isLooking: boolean) { this.isLooking = isLooking; this.changed(); }
+
   /** Checks a code or booking number. Returns what's wrong, if anything. */
-  confirm(answer: string, language: Language): string | undefined {
+  confirm(answer: string, language: Language): string | undefined | Promise<string | undefined> {
     const { check } = this;
     if (!check) return undefined;
+    if (this.desk) return this.confirmWithDesk(check, answer, language);
     const given = answer.replace(/\s/g, '').toUpperCase();
     const now = this.now().getTime();
     if (given === check.code && now >= check.expiresAt) return 'That code has expired. Get a new one.';
@@ -136,29 +255,60 @@ export abstract class BusinessChat<Body, Quote extends BaseQuote> {
       if (this.failedTries < maxTries) return 'That didn’t match. Try again.';
       this.failedTries = 0;
       this.lockedUntil = now + 15 * minute;
-      this.check = undefined;
-      this.offerContact('Too many tries didn’t match. A person can help you.', language);
+      this.lockCheck(language);
       return undefined;
     }
     this.failedTries = 0;
     this.confirmedUntil = now + 30 * minute;
+    this.passCheck(check);
+    return undefined;
+  }
+
+  private lockCheck(language: Language) {
+    this.check = undefined;
+    this.offerContact('Too many tries didn’t match. A person can help you.', language);
+  }
+
+  private passCheck(check: Check) {
     this.passedChecks = [...this.passedChecks, check.id];
     this.check = undefined;
+    this.changed();
     check.run();
-    return undefined;
   }
 
   ask(text: string, language: Language) {
     // Someone may type the code as a message. It's hidden, like a password.
-    if (this.check && !this.isWithPerson && /^\s*(?=\S*\d)[a-z0-9]{6}\s*$/i.test(text)) {
+    if (this.check && !this.isWithPerson && /^(?=\D*\d)[a-z0-9]{6}$/i.test(text.replace(/[\s.]/g, ''))) {
       this.add('me', { kind: 'text', text: '••••••' });
-      const problem = this.confirm(text, language);
-      if (problem) this.say(problem, language);
+      const tell = (problem?: string) => { if (problem) this.say(problem, language); };
+      const result = this.confirm(text.replace(/\./g, ''), language);
+      if (result instanceof Promise) void result.then(tell);
+      else tell(result);
       return;
     }
+    const doNow = this.isWithPerson ? undefined : this.replyTo(text, language);
+    this.offered = undefined;
     this.add('me', { kind: 'text', text });
-    if (this.isWithPerson) this.letPersonReply(language);
+    if (doNow) doNow();
+    else if (this.isWithPerson) this.letPersonReply(language);
     else this.answer(text, language);
+  }
+
+  /** What a short reply to the last answer does: a yes or no to the offer shown last, or a pick from the choices shown. */
+  private replyTo(text: string, language: Language): (() => void) | undefined {
+    const { offered } = this;
+    if (offered && isYes(text)) return offered;
+    const lastMine = this.messages.map(({ from }) => from).lastIndexOf('me');
+    const shown = this.messages.slice(lastMine + 1).filter(({ from }) => from === 'ai').map(({ body }) => body as Body | CommonBody);
+    const newest = shown[shown.length - 1] as CommonBody | undefined;
+    // A yes counts only for the exact offer at the end of the chat.
+    const quote = newest?.kind === 'quote' ? this.quotes.find(({ id }) => id === newest.quoteID) : undefined;
+    if (quote && this.canApprove(quote)) {
+      if (isYes(text)) return () => this.approve(quote.id, language);
+      if (isNo(text)) return () => this.decline(quote.id, language);
+    }
+    const choice = choiceIn(text);
+    return choice === undefined ? undefined : [...shown].reverse().map((body) => this.choices(body)).find((all) => all.length)?.[choice];
   }
 
   /** Shows an offer. This only asks; `approve` does it. */
@@ -168,7 +318,9 @@ export abstract class BusinessChat<Body, Quote extends BaseQuote> {
   }
 
   /** Only the newest offer can be approved. */
-  canApprove(quote: Quote): boolean { return !quote.result && quote === this.quotes[this.quotes.length - 1] && this.isStillOffered(quote); }
+  canApprove(quote: Quote): boolean { return this.canChange(quote); }
+  /** The newest offer, still waiting for a yes, can be changed, such as its seat or food. */
+  canChange(quote: Quote): boolean { return !quote.result && quote === this.quotes[this.quotes.length - 1] && this.isStillOffered(quote); }
 
   approve(id: string, language: Language) {
     const quote = this.quotes.find((item) => item.id === id);
@@ -184,11 +336,19 @@ export abstract class BusinessChat<Body, Quote extends BaseQuote> {
     this.say('Okay, nothing was booked or changed.', language);
   }
 
+  /** Changes the newest offer while it's still waiting for a yes. */
+  protected updateQuote(id: string, changes: Partial<Quote>) {
+    this.quotes = this.quotes.map((item) => (item.id === id && this.canChange(item) ? { ...item, ...changes } : item));
+    this.changed();
+  }
+
   private finish(quote: Quote, result: BaseQuote['result']) { this.quotes = this.quotes.map((item) => (item === quote ? { ...item, result } : item)); }
 
   talkToPerson(language: Language) {
     if (this.isWithPerson) return;
     this.isWithPerson = true;
+    this.asked++;
+    this.isLooking = false;
     this.check = undefined;
     this.say('You’re now chatting with customer care. AI won’t answer until you go back to it.', language);
     this.letPersonReply(language);

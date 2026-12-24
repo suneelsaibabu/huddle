@@ -1,32 +1,42 @@
-import type { Place } from './places.ts';
+import type { LiveEvent } from './events.ts';
+import { searchLink, type Place } from './places.ts';
 import type { DeliverTo } from './food.ts';
 import type { ChatCommand } from './chatCommands.ts';
 import type { Language } from './language.ts';
 import { languageOf } from './understand.ts';
-import type { Assistant, ChatLine } from './assistant.ts';
+import type { Answer, Assistant, ChatLine } from './assistant.ts';
 import { findShow, isMovieAsk, searchMovies, type Movie, type MovieSearchResult } from './catalog.ts';
 import { alexNext } from './demoFriend.ts';
 import type { Trip } from './rides.ts';
-import { activeCard, applyEvent, emptyRoom, envelope, makeID, type FoodCard, type FoodOrder, type RideCard, type RideQuote, type Room, type RoomEvent } from './room.ts';
+import { activeCard, applyEvent, emptyRoom, envelope, findDoc, makeID, type FoodCard, type FoodOrder, type RideCard, type RideQuote, type Room, type RoomEvent } from './room.ts';
+import { phoneEdit, phoneEditHelp, preview, type DocChange, type DocContent, type DocEdit } from './docs.ts';
 import type { Transport, TransportUpdate } from './transport.ts';
+import { listingText } from './listing.ts';
 
 /** Everything in the "Only you see this" box. */
 export type PrivatePanel = {
   replies: string[]; question: string; isThinking: boolean;
-  movies?: MovieSearchResult; /** The language of the question. */ language?: Language; trip?: Trip; food?: { restaurantID?: string }; places?: Place[]; answer?: string; problem?: string;
+  movies?: MovieSearchResult; /** The language of the question. */ language?: Language; trip?: Trip; food?: { restaurantID?: string }; places?: Place[]; /** Google Maps' own search, once the month's place searches are used up. */ placesLink?: string; events?: LiveEvent[]; answer?: string; problem?: string;
 };
 const emptyPanel: PrivatePanel = { replies: [], question: '', isThinking: false };
+
+/** AI's suggested change to a shared doc. It stays on this phone until the person taps Save. */
+export type DocAsk = { docID: string; ask: string; isThinking: boolean; edit?: DocEdit; problem?: string };
 
 export type SessionSettings = { assistant(): Assistant; readsChats: boolean; privateIdeas: boolean;
   /** Mutes, archives or finds a chat if that's what the text asks. Returns whether it did. */
   runChatCommand?(text: string, chatID: string): boolean;
+  /** Asks Huddle's server for doc changes, for requests too hard for the phone. Missing without a server. */
+  editDoc?(content: DocContent, ask: string, language: Language): Promise<DocEdit>;
   /** The same, for a request the assistant has already understood. */
   doChatCommand?(command: ChatCommand, chatID: string, language: Language): void;
   language?: Language;
   /** Whether the person may ask AI now. If not, this shows them why. */
-  canAsk?(): boolean;
+  canAsk?(question: string): boolean;
+  /** Answers questions about what was said in the person's own chats. */
+  recall?(question: string, language: Language, chatID: string): Promise<string> | undefined;
   /** AI gave an answer, which counts toward the day's limit. */
-  answered?(): void;
+  answered?(answer: Answer): void;
 };
 
 /** One conversation. `room` is shared with the friend; `panel` and `draft` never leave this phone. */
@@ -43,6 +53,10 @@ export class ChatSession {
   private chosenCardID?: string;
   offline?: string;
   sendProblem?: string;
+  /** The shared doc open on this screen. */
+  openDocID?: string;
+  docAsk?: DocAsk;
+  private docAskNumber = 0;
 
   readonly id: string;
   readonly me: string;
@@ -86,7 +100,11 @@ export class ChatSession {
   get friendName() { return this.friend?.name ?? 'Waiting for a friend'; }
   /** The card on this screen: the newest, unless the person picked another. */
   get card() { return this.room.cards.find((card) => card.id === this.chosenCardID) ?? activeCard(this.room); }
-  get unread() { return this.room.messages.slice(this.readCount).filter((message) => message.sender !== this.me).length; }
+  get unread() {
+    // Whoever has written since has read what came before.
+    const lastMine = this.room.messages.map((message) => message.sender).lastIndexOf(this.me);
+    return this.room.messages.slice(Math.max(this.readCount, lastMine + 1)).filter((message) => message.sender !== this.me).length;
+  }
   get hasPanel() { return this.panel !== emptyPanel; }
 
   nameOf(id: string) {
@@ -115,6 +133,72 @@ export class ChatSession {
   showCard(id: string) { this.chosenCardID = id; this.changed(); }
   clearProblem() { this.sendProblem = undefined; this.changed(); }
 
+  // Docs and sheets
+
+  get openDoc() { return this.openDocID ? findDoc(this.room, this.openDocID) : undefined; }
+
+  /** Sends a doc or sheet into the chat. Returns whether it went. */
+  async shareDoc(doc: DocContent, fileName?: string) {
+    const docID = makeID();
+    const isSent = await this.perform({ type: 'shareDoc', docID, doc, fileName });
+    if (isSent) this.showDoc(docID);
+    return isSent;
+  }
+
+  showDoc(docID?: string) {
+    if (docID !== this.openDocID) this.clearDocAsk();
+    this.openDocID = docID;
+    this.changed();
+  }
+
+  /** A change made by hand goes to everyone at once. */
+  editDoc(docID: string, changes: DocChange[]) {
+    return changes.length ? this.perform({ type: 'editDoc', docID, changes }) : Promise.resolve(false);
+  }
+
+  /** Asks AI to change the open doc. Its changes show only here until Save. */
+  async askDoc(docID: string, question: string) {
+    const doc = findDoc(this.room, docID);
+    const ask = question.trim();
+    if (!doc || !ask) return;
+    const number = ++this.docAskNumber;
+    const show = (value: Partial<DocAsk>) => { this.docAsk = { docID, ask, isThinking: false, ...value }; this.changed(); };
+    // Simple requests are worked out on the phone, for free.
+    const simple = phoneEdit(doc, ask);
+    if (simple) return show({ edit: simple });
+    if (!this.settings.editDoc) return show({ problem: phoneEditHelp });
+    show({ isThinking: true });
+    try {
+      const edit = await this.settings.editDoc(doc, ask, languageOf(ask, this.settings.language ?? 'en'));
+      if (number !== this.docAskNumber) return;
+      show(edit.changes.length ? { edit } : { problem: edit.summary || 'AI didn’t find anything to change. Try saying which line or cell.' });
+    } catch (error) {
+      if (number === this.docAskNumber) show({ problem: error instanceof Error ? error.message : 'Something went wrong. Try again.' });
+    }
+  }
+
+  /** How many of AI's changes still fit the doc, which someone may have changed since. */
+  get docAskFit() {
+    const doc = this.docAsk && findDoc(this.room, this.docAsk.docID);
+    const changes = this.docAsk?.edit?.changes ?? [];
+    return doc ? { fits: preview(doc, changes).applied, of: changes.length } : { fits: 0, of: changes.length };
+  }
+
+  /** The person's yes to AI's changes. Only now does anyone else see them. */
+  async saveDocAsk() {
+    const { docAsk } = this;
+    if (!docAsk?.edit || !this.docAskFit.fits) return false;
+    const isSent = await this.perform({ type: 'editDoc', docID: docAsk.docID, changes: docAsk.edit.changes, summary: docAsk.edit.summary, byAI: true });
+    if (isSent) this.clearDocAsk();
+    return isSent;
+  }
+
+  clearDocAsk() {
+    this.docAskNumber++;
+    this.docAsk = undefined;
+    this.changed();
+  }
+
   // Shared actions
 
   /** Sends the message box to whoever it's set to: private AI or the friend. */
@@ -128,7 +212,7 @@ export class ChatSession {
     // Asking AI to mute or archive the chat isn't something the friend should see.
     if (/^@ai\b/i.test(text)) {
       if (this.settings.runChatCommand?.(text, this.id)) return;
-      if (this.settings.canAsk?.() === false) return this.setDraft(text);
+      if (this.settings.canAsk?.(text) === false) return this.setDraft(text);
     }
     if (!(await this.perform({ type: 'message', text }))) {
       if (!this.draft) this.setDraft(text);
@@ -156,7 +240,18 @@ export class ChatSession {
     if (!question) return;
     this.draft = '';
     if (this.settings.runChatCommand?.(question, this.id)) return this.clearPanel();
-    if (this.settings.canAsk?.() === false) return this.setDraft(question);
+    const language = languageOf(question, this.settings.language ?? 'en');
+    const recalled = this.settings.recall?.(question, language, this.id);
+    if (recalled) {
+      const number = ++this.askNumber;
+      this.panel = { ...emptyPanel, question, language, isThinking: true };
+      this.changed();
+      const answer = await recalled;
+      if (number !== this.askNumber) return;
+      this.panel = { ...emptyPanel, question, language, answer };
+      return this.changed();
+    }
+    if (this.settings.canAsk?.(question) === false) return this.setDraft(question);
     await this.ask(question, false);
   }
 
@@ -205,12 +300,15 @@ export class ChatSession {
     show({ isThinking: true });
     try {
       const answer = await this.settings.assistant().ask(question, this.settings.readsChats ? this.recentLines : [], language);
-      this.settings.answered?.();
+      this.settings.answered?.(answer);
       if (number !== this.askNumber) return;
       if (answer.kind === 'command') {
         this.clearPanel();
         this.settings.doChatCommand?.(answer.command, this.id, language);
       } else if (answer.kind === 'text') show({ answer: answer.text });
+      else if (answer.kind === 'listings') show({ answer: listingText(answer.reply, language) });
+      // Bookings are changed from the AI tab or My bookings, never from a chat with a friend.
+      else if (answer.kind === 'booking') show({ answer: answer.text ?? '' });
       else if (answer.kind === 'ride') {
         const trip = { ...answer.trip, dropoff: answer.trip.dropoff || (answer.trip.rider ? '' : this.bookedTheater) };
         if (!askedInChat) return show({ trip });
@@ -222,9 +320,15 @@ export class ChatSession {
         this.openFood(answer.restaurantID);
       } else if (answer.kind === 'places') {
         const places = answer.places ?? [];
+        if (answer.isOver) return show({ placesLink: searchLink(answer.ask) });
         if (!askedInChat || !places.length) return show({ places });
         this.clearPanel();
         this.sharePlace(places[0]);
+      } else if (answer.kind === 'events') {
+        const events = answer.events ?? [];
+        if (!askedInChat || !events.length) return show({ events });
+        this.clearPanel();
+        this.shareEvent(events[0]);
       } else if (!askedInChat) show({ movies: answer.result });
       else {
         // Asked out loud with @AI, so the result is for both friends.
@@ -238,6 +342,9 @@ export class ChatSession {
 
   /** Sends a place's details card into the chat. */
   sharePlace(place: Place) { void this.perform({ type: 'sharePlace', place }); }
+
+  /** Sends an event's card, with its link for tickets, into the chat. */
+  shareEvent(event: LiveEvent) { void this.perform({ type: 'shareEvent', event }); }
 
   openRide(trip: Trip) {
     this.setTogether(true);

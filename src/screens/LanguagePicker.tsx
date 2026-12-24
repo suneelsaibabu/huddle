@@ -42,8 +42,8 @@ export function MoreLanguages() {
       {isOpen && (
         <View style={{ gap: 10, paddingBottom: 8 }}>
           <T size={13} tone={problem ? color.dangerText : color.muted}>
-            {t(problem ?? (app.claudeKey ? 'Huddle uses your Claude key to translate its screens once, then keeps them on this phone.'
-              : 'To use more languages, connect Claude in the phone app. Huddle then translates its screens and AI answers in your language.'))}
+            {t(problem ?? (app.aiServer ? 'AI translates Huddle’s screens. The first time anyone picks a language, it takes a minute or two.'
+              : 'More languages need Huddle’s server. This version runs without it.'))}
           </T>
           <Field label="Search languages" value={search} onChangeText={setSearch} autoCorrect={false} />
           <ScrollView keyboardDismissMode={dismissMode} nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ maxHeight: 280 }}>
