@@ -69,7 +69,7 @@ const Box = ({ children }: { children: ReactNode }) => <View style={[styles.box,
 
 function GroupRow({ group, onPress }: { group: Group; onPress: () => void }) {
   return (
-    <Pressable role="button" onPress={onPress} style={[styles.box, styles.row, { padding: 14, gap: 12 }]}>
+    <Pressable role="button" onPress={onPress} style={({ pressed }) => [styles.row, styles.divider, { paddingVertical: 12, gap: 12, opacity: pressed ? 0.7 : 1 }]}>
       <Icon name={group.kind === 'Travel routes' ? 'together' : 'chats'} size={20} />
       <View style={{ flex: 1, gap: 2 }}>
         <T bold size={15}>{group.name}</T>

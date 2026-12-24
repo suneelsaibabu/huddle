@@ -2,7 +2,7 @@ import { t } from '../core/language.ts';
 import { createContext, useContext, useEffect, useId, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Dimensions, Keyboard, LayoutAnimation, PanResponder, type KeyboardEvent, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, G, LinearGradient, Path, Pattern, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Icon, iconPaths, type IconName } from './icons.tsx';
 import { color, titleFont } from './theme.ts';
 
@@ -188,35 +188,11 @@ export function PrivateBox({ label = 'Only you see this', onClose, children }: {
 }
 
 // What people do in Huddle, five to a row. The rows shift sideways so the symbols don't line up.
-const wallpaperRows: IconName[][] = [
-  ['chats', 'car', 'sparkle', 'food', 'phone'],
-  ['film', 'heart', 'globe', 'mic', 'together'],
-  ['smile', 'video', 'pin', 'ticket', 'music'],
-  ['sparkle', 'food', 'phone', 'chats', 'car'],
-  ['globe', 'mic', 'together', 'film', 'heart'],
-  ['ticket', 'music', 'smile', 'video', 'pin'],
-];
-const tilts = [-14, 10, 0, 16, -8, 6, -18];
 
 /** Small, faint symbols of what Huddle does, behind the chats. Text that isn't in a box needs a solid background over it. */
+/** The plain dark background behind chats, with nothing drawn on it, so nothing distracts from the messages. */
 export function Wallpaper() {
-  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
-  return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: color.wallpaper, pointerEvents: 'none' }]} aria-hidden>
-      <Svg width="100%" height="100%">
-        <Defs>
-          <Pattern id={id} width={320} height={324} patternUnits="userSpaceOnUse">
-            {wallpaperRows.flatMap((row, y) => row.map((name, x) => (
-              <G key={`${x}-${y}`} transform={`translate(${16 + 64 * x + 32 * (y % 2)} ${27 + 54 * y}) rotate(${tilts[(y * 5 + x) % tilts.length]}) scale(0.88) translate(-12 -12)`}>
-                <Path d={iconPaths[name]} fill="none" stroke="#1A1B1F" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
-              </G>
-            )))}
-          </Pattern>
-        </Defs>
-        <Rect width="100%" height="100%" fill={`url(#${id})`} />
-      </Svg>
-    </View>
-  );
+  return <View style={[StyleSheet.absoluteFill, { backgroundColor: color.wallpaper, pointerEvents: 'none' }]} aria-hidden />;
 }
 
 /** A tab's scrolling page with a large title. */
