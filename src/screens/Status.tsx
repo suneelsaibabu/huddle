@@ -112,7 +112,7 @@ function People({ shown, show, addMedia }: { shown?: string; show: (id?: string)
               <View>
                 <Avatar name={person.name} isMe={person.id === me} size={50} ring={person.id !== me || app.posts.length > 0} />
                 {person.id === me && !app.posts.length && (
-                  <View style={[styles.center, { position: 'absolute', right: -2, bottom: -2, width: 22, height: 22, borderRadius: 11, backgroundColor: color.sky, borderWidth: 2, borderColor: color.black }]}>
+                  <View style={[styles.center, { position: 'absolute', right: -2, bottom: -2, width: 22, height: 22, borderRadius: 11, backgroundColor: color.silverTop, borderWidth: 2, borderColor: color.black }]}>
                     <Icon name="plus" size={12} color={color.ink} />
                   </View>
                 )}

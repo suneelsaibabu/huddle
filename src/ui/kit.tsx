@@ -84,12 +84,12 @@ export function KeyboardScreen({ children, style }: { children: ReactNode; style
   return <View ref={frame} onLayout={measure} {...swipe.panHandlers} style={[{ flex: 1, paddingBottom: space }, style]}>{children}</View>;
 }
 
-/** A small sky-blue picture beside an ad or a story, so the card isn't only words. */
+/** A small matte silver picture beside an ad or a story, so the card isn't only words. */
 export function Thumb({ icon, size = 64 }: { icon: IconName; size?: number }) {
   return (
-    <View aria-hidden style={{ borderRadius: size * 0.24, shadowColor: color.sky, shadowOpacity: 0.45, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, backgroundColor: color.skyBottom }}>
+    <View aria-hidden style={{ borderRadius: size * 0.24, shadowColor: color.white, shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 0 }, backgroundColor: color.silverBottom }}>
       <View style={[styles.center, { width: size, height: size, borderRadius: size * 0.24, overflow: 'hidden' }]}>
-        <Metal finish="sky" />
+        <Metal finish="silver" />
         <Icon name={icon} size={size * 0.44} color={color.ink} />
       </View>
     </View>
@@ -146,8 +146,7 @@ export function Button({ label, onPress, finish: asked = 'glass', icon, disabled
 export function RoundButton({ icon, label, hint, onPress, onLongPress, onPressOut, finish: asked = 'graphite', size = 44, disabled, danger, selected }: {
   icon: IconName; label: string; hint?: string; onPress: () => void; onLongPress?: () => void; onPressOut?: () => void; finish?: Finish; size?: number; disabled?: boolean; danger?: boolean; selected?: boolean;
 }) {
-  // The bright round buttons, such as send and talk to AI, wear Huddle's sky blue.
-  const finish: Finish = asked === 'silver' ? 'sky' : asked;
+  const finish: Finish = asked;
   return (
     <Pressable role="button" accessibilityLabel={t(label)} accessibilityHint={hint} aria-disabled={disabled} aria-selected={selected} disabled={disabled}
       onPress={onPress} onLongPress={onLongPress} onPressOut={onPressOut}

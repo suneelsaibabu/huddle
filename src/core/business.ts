@@ -5,7 +5,7 @@ import { dayOf } from './events.ts';
 import { matcher, tokensOf } from './understand.ts';
 import type { MyBooking } from './bookings.ts';
 
-export const businessKinds = ['Airline', 'Hotel', 'Restaurant', 'Store', 'Clinic', 'Salon', 'Other'] as const;
+export const businessKinds = ['Airline', 'Bus company', 'Cinema', 'Hotel', 'Restaurant', 'Store', 'Clinic', 'Salon', 'Event venue', 'Other'] as const;
 export type BusinessKind = (typeof businessKinds)[number];
 
 /** What customers see about a business. Texts are in English and translated on screen. */

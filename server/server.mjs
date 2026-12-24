@@ -3,15 +3,24 @@
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { confirm, hold, isPerson, isSeatKey, isSeatName, maxSeatsAtOnce, newBook, release, viewFor } from '../src/core/seatHolds.ts';
 
 // Room for a shared doc or sheet of a few hundred rows.
 const MAX_BODY = 512 * 1024;
 const MAX_EVENTS = 10_000;
 const MAX_ROOMS = 200;
+const MAX_SEAT_BOOKS = 5_000;
 
-export function makeServer({ waitMs = 25_000, ai, isBehindProxy = false } = {}) {
+export function makeServer({ waitMs = 25_000, ai, isBehindProxy = false, now = Date.now } = {}) {
   const epoch = randomUUID(); // tells phones when a restart has wiped the rooms
   const rooms = new Map();
+  // Who has which seat, by show or trip. Test version: kept in memory, so a restart frees every seat.
+  const seatBooks = new Map();
+  const bookFor = (key, isMaking) => {
+    let book = seatBooks.get(key);
+    if (!book && isMaking && seatBooks.size < MAX_SEAT_BOOKS) { book = newBook(); seatBooks.set(key, book); }
+    return book;
+  };
 
   const reply = (res, status, body) => {
     res.writeHead(status, { 'content-type': 'application/json' });
@@ -58,6 +67,32 @@ export function makeServer({ waitMs = 25_000, ai, isBehindProxy = false } = {}) 
           token: req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1], address: forwarded || req.socket.remoteAddress,
         });
         return reply(res, answer.status, answer.body);
+      }
+      const seats = url.pathname.match(/^\/seats\/(.+?)(?:\/(hold|release|book))?$/);
+      if (seats) {
+        const [, key, action] = seats;
+        if (!isSeatKey(key)) return reply(res, 400, { error: 'Bad request' });
+        if (req.method === 'GET' && !action) {
+          const by = url.searchParams.get('by');
+          if (!isPerson(by)) return reply(res, 400, { error: 'Bad request' });
+          const book = bookFor(key, false);
+          return reply(res, 200, book ? viewFor(book, by, now()) : { taken: [], mine: [], booked: [] });
+        }
+        if (req.method !== 'POST' || !action) return reply(res, 405, { error: 'Not allowed' });
+        const body = await bodyOf(req, res);
+        if (!body) return;
+        const { by, seats: wanted } = body.json ?? {};
+        if (!isPerson(by)) return reply(res, 400, { error: 'Bad request' });
+        const book = bookFor(key, action === 'hold');
+        if (!book) return reply(res, action === 'hold' ? 507 : 200, action === 'hold' ? { error: 'Too many shows right now.' } : { taken: [], mine: [], booked: [] });
+        if (action === 'hold') {
+          if (!Array.isArray(wanted) || !wanted.length || wanted.length > maxSeatsAtOnce || !wanted.every(isSeatName)) return reply(res, 400, { error: 'Bad request' });
+          const held = hold(book, wanted, by, now());
+          return reply(res, held.ok ? 200 : 409, held.ok ? held.view : { gone: held.gone, ...held.view });
+        }
+        if (action === 'release') { release(book, by); return reply(res, 200, viewFor(book, by, now())); }
+        const booked = confirm(book, by, now());
+        return reply(res, booked.ok ? 200 : 409, { ...viewFor(book, by, now()), ...(!booked.ok && { expired: true }) });
       }
       const code = url.pathname.match(/^\/rooms\/([a-z0-9-]{4,40})\/events$/)?.[1];
       if (!code) return reply(res, 404, { error: 'Not found' });

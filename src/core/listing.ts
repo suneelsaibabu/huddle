@@ -3,6 +3,7 @@
 import type { BusinessKind } from './business.ts';
 import type { Picture } from './pictures.ts';
 import type { BookingRules } from './bookings.ts';
+import type { SeatPlan } from './seatPlans.ts';
 import { translate, type Language, type Values } from './language.ts';
 import { fold, matcher, tokensOf } from './understand.ts';
 
@@ -38,6 +39,7 @@ export type Listing = {
   /** A brand pays for its page, shared menu and deals. Each location is added and paid for by its own owner. */ isBrand?: boolean;
   /** The logo the business uploaded. Every location shows it unless its owner sets its own. */ logo?: Picture;
   /** How customers may change or cancel bookings, set by the business. */ bookingRules?: BookingRules;
+  /** The business's own seat maps: one for each screen, bus or hall. */ seatPlans?: SeatPlan[];
 };
 
 // Brands and their location owners

@@ -80,8 +80,8 @@ export function Chats() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
             {filterNames.map((name) => (
               <Pressable key={name} role="button" aria-selected={filter === name} onPress={() => setFilter(name)}
-                style={[styles.chip, filter === name && { borderColor: color.skyLine }]}>
-                {filter === name && <Metal finish="sky" />}
+                style={[styles.chip, filter === name && { borderColor: color.silverLine }]}>
+                {filter === name && <Metal finish="silver" />}
                 <T bold size={13} tone={filter === name ? color.ink : color.soft}>{t(name)}</T>
               </Pressable>
             ))}

@@ -15,6 +15,8 @@ import { Picture } from '../ui/Picture.tsx';
 import { pickPicture } from '../pictureFiles.ts';
 import { rulesText, sampleInbox, usualRules, type BookingRules } from '../core/bookings.ts';
 import { InboxRow } from './MyBookings.tsx';
+import { planKindNames, seatsOf, type SeatPlan } from '../core/seatPlans.ts';
+import { SeatPlanEditor } from './SeatPlanEditor.tsx';
 import { say } from './BookingParts.tsx';
 import { Chips, Section, syncText } from './BusinessAccount.tsx';
 
@@ -142,6 +144,8 @@ export function BusinessData() {
         {isBrand && <T size={12} tone={color.muted}>{t('Test version: codes aren’t sent. Owners join on their own phone, so a code made here can’t be used on this one.')}</T>}
         {!canAddPlace && <T size={13} tone={color.muted}>{t('To list more locations, choose a bigger plan on your account page.')}</T>}
       </Section>
+
+      <SeatMaps plans={listing.seatPlans ?? []} keep={(seatPlans) => keep({ ...listing, seatPlans })} />
 
       <TryIt listing={listing} />
       <BookingRulesEditor rules={listing.bookingRules ?? usualRules} keep={(bookingRules) => keep({ ...listing, bookingRules })} />
@@ -307,6 +311,26 @@ function BookingInbox({ rules }: { rules: BookingRules }) {
     <Section title={t('Bookings inbox')}>
       {!real.length && <T size={13} tone={color.muted}>{t('Nothing from customers yet. Here’s how changes and cancels will look, worked out from your rules.')}</T>}
       {entries.map((entry) => <InboxRow key={entry.id} entry={entry} />)}
+    </Section>
+  );
+}
+
+/** Each screen, bus or hall the business sells seats in, drawn once. Customers book from these exact maps. */
+function SeatMaps({ plans, keep }: { plans: SeatPlan[]; keep: (plans: SeatPlan[]) => void }) {
+  const [editing, setEditing] = useState<SeatPlan | 'new'>();
+  return (
+    <Section title={t('Seat maps')}>
+      <T size={13} tone={color.muted}>{t('Draw each theater screen, bus or hall once, with its real seats and prices. Customers pick their seats on it.')}</T>
+      {plans.map((plan) => (
+        <View key={plan.id} style={styles.row}>
+          <T size={14} tone={color.soft} style={{ flex: 1 }}>{`${plan.name} · ${t(planKindNames[plan.kind])} · ${t('{count} seats', { count: seatsOf(plan).length })}`}</T>
+          <Button small label="Edit" finish="graphite" onPress={() => setEditing(plan)} />
+          <Button small label="Remove" finish="graphite" onPress={() => keep(plans.filter((other) => other.id !== plan.id))} />
+        </View>
+      ))}
+      <Button small label="Add a seat map" finish="graphite" onPress={() => setEditing('new')} />
+      {editing && <SeatPlanEditor plan={editing === 'new' ? undefined : editing} close={() => setEditing(undefined)}
+        save={(plan) => keep(plans.some((other) => other.id === plan.id) ? plans.map((other) => (other.id === plan.id ? plan : other)) : [...plans, plan])} />}
     </Section>
   );
 }

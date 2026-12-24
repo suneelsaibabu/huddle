@@ -13,7 +13,7 @@ import { color } from '../ui/theme.ts';
 
 export const say = (line: Line) => t(line.text, line.values);
 
-const seatLook = {
+export const seatLook = {
   free: { background: color.surface, border: color.fieldLine, ink: color.soft },
   taken: { background: color.line, border: color.line, ink: color.faint },
   yours: { background: '#3A3D44', border: color.soft, ink: color.white },
@@ -77,7 +77,7 @@ export function SeatMap({ layout, seatKey, picked, current = [], onTap, seat: si
 }
 
 /** The cinema screen, curved, above the front row. */
-function ScreenArc({ width }: { width?: number }) {
+export function ScreenArc({ width }: { width?: number }) {
   return (
     <View style={{ alignItems: 'center', gap: 2, marginBottom: 6, width }} aria-hidden>
       <Svg width="100%" height={18} viewBox="0 0 300 18" preserveAspectRatio="none">
@@ -88,7 +88,7 @@ function ScreenArc({ width }: { width?: number }) {
   );
 }
 
-const Key = ({ look, text }: { look: (typeof seatLook)[keyof typeof seatLook]; text: string }) => (
+export const Key = ({ look, text }: { look: (typeof seatLook)[keyof typeof seatLook]; text: string }) => (
   <View style={[styles.row, { gap: 4 }]}>
     <View style={{ width: 12, height: 12, borderRadius: 3, borderWidth: 1, borderColor: look.border, backgroundColor: look.background }} />
     <T size={11} tone={color.muted}>{text}</T>
