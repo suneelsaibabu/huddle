@@ -28,7 +28,8 @@ type ChatFilter = keyof typeof filters;
 type Filter = ChatFilter | 'Businesses' | 'Groups';
 const filterNames: Filter[] = ['All', 'Unread', 'Together', 'Businesses', 'Groups'];
 
-const box = { marginHorizontal: -8, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 18, borderWidth: 1, borderColor: color.line, backgroundColor: color.panel } as const;
+// Chats are a plain list, as in the design and other chat apps: no box around them, a thin line between rows.
+const box = { marginHorizontal: 0 } as const;
 const tallBox = { flexGrow: 1, minHeight: 240 } as const;
 
 export function Chats() {
@@ -167,7 +168,7 @@ function Row({ session, showOptions }: { session: ChatSession; showOptions: () =
   const isMuted = app.isMuted(session.id);
   const last = session.room.messages[session.room.messages.length - 1];
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, styles.divider]}>
     <Pressable role="button" onPress={() => app.openChat(session)} onLongPress={showOptions} style={({ pressed }) => [styles.row, { flex: 1, minWidth: 0, gap: 12, paddingVertical: 10, opacity: pressed ? 0.7 : 1 }]}>
       <Avatar name={session.friendName} />
       <View style={{ flex: 1, gap: 2 }}>

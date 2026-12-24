@@ -13,7 +13,7 @@ export function Calls() {
     <Page title="Calls">
       <T size={13} tone={color.muted}>Call screens are a preview. They don't connect audio or video yet.</T>
       {app.sessions.filter((session) => session.friend).map((session) => (
-        <View key={session.id} style={[styles.row, { gap: 12 }]}>
+        <View key={session.id} style={[styles.row, styles.divider, { gap: 12, paddingVertical: 10 }]}>
           <Avatar name={session.friendName} />
           <T bold size={16} style={{ flex: 1 }}>{session.friendName}</T>
           <RoundButton icon="phone" label={`Voice call ${session.friendName}`} onPress={() => app.set({ call: { session, name: session.friendName, isVideo: false } })} />

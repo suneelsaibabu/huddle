@@ -34,7 +34,7 @@ export function BusinessRow({ chat, about }: { chat: AnyBusinessChat; about?: st
   const last = chat.messages[chat.messages.length - 1];
   const preview = app.hidesPreviews ? t('Message hidden') : last.body.kind === 'text' ? last.body.text : t(info.kind);
   return (
-    <Pressable role="button" onPress={() => app.set({ businessID: info.id })} style={({ pressed }) => [styles.row, { gap: 12, paddingVertical: 10, opacity: pressed ? 0.7 : 1 }]}>
+    <Pressable role="button" onPress={() => app.set({ businessID: info.id })} style={({ pressed }) => [styles.row, styles.divider, { gap: 12, paddingVertical: 10, opacity: pressed ? 0.7 : 1 }]}>
       <BusinessLogo info={info} size={52} />
       <View style={{ flex: 1, gap: 2 }}>
         <NameLine info={info} size={16} />

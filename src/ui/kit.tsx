@@ -264,5 +264,7 @@ export const styles = StyleSheet.create({
   },
   box: { padding: 12, borderRadius: 16, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card },
   privateBox: { padding: 12, gap: 10, borderRadius: 18, borderWidth: 1.5, borderStyle: 'dashed', borderColor: color.dashed, backgroundColor: color.panel },
+  /** The thin gray line between rows in a list, such as chats and calls. */
+  divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#2A2C31' },
   chip: { minHeight: 36, paddingHorizontal: 13, borderRadius: 18, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.surface, justifyContent: 'center', overflow: 'hidden' },
 });
