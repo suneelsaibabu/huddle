@@ -3,10 +3,12 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { AirlineChat, home, quoteCents, seatKeyOf, type AirlineBody, type Booking, type Flight, type Refund } from '../core/airline.ts';
-import { dollars as cents, extrasCents, layouts, menus, rulesFor } from '../core/bookings.ts';
+import { dollars as cents, extrasCents, layouts, menus, rulesFor, seatExtraCents } from '../core/bookings.ts';
+import { sampleLogos } from '../core/pictures.ts';
+import { SeatPicker, SeatPreview } from './SeatPicker.tsx';
 import { logoFor } from '../core/pictures.ts';
 import { Picture } from '../ui/Picture.tsx';
-import { ExtrasPicker, RulesBox, SeatMap } from './BookingParts.tsx';
+import { ExtrasPicker, RulesBox } from './BookingParts.tsx';
 import type { BusinessInfo, CommonBody, Message as ChatMessage } from '../core/business.ts';
 import { FollowButton } from './Ads.tsx';
 import type { AnyBusinessChat } from '../core/directory.ts';
@@ -14,7 +16,7 @@ import { ShopChat, extrasMenu, type BasketLine, type Delivery, type Item, type O
 import { timeLabel } from '../core/catalog.ts';
 import { localeOf, t } from '../core/language.ts';
 import { Icon, type IconName } from '../ui/icons.tsx';
-import { Button, Field, PlainButton, RoundButton, T, Title, Wallpaper, styles } from '../ui/kit.tsx';
+import { Button, Field, Metal, PlainButton, RoundButton, T, Title, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { dealsAt, itemsAt, locationsByDistance, openState, samplePoint, type ListingMatch, type OpenState } from '../core/listing.ts';
 
@@ -156,22 +158,22 @@ export function BusinessChat({ chat }: { chat: AnyBusinessChat }) {
   useEffect(() => { scroll.current?.scrollToEnd({ animated: true }); }, [chat.messages.length]);
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
-      <Wallpaper />
-      <View style={{ paddingHorizontal: 6, paddingVertical: 4, backgroundColor: color.black, borderBottomWidth: 1, borderColor: '#1F2024', flexDirection: 'row', alignItems: 'center' }}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: color.black }} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
+      <View style={{ paddingTop: insets.top + 4, paddingLeft: 4, paddingRight: 12, paddingBottom: 8, gap: 6, backgroundColor: color.black, borderBottomWidth: 1, borderColor: '#1F2024', flexDirection: 'row', alignItems: 'center' }}>
         <PlainButton icon="back" label="Back to chats" onPress={() => app.set({ businessID: undefined })} />
         <Pressable role="button" accessibilityLabel={`${info.name}. ${t('Business info')}`} onPress={() => app.set({ showsBusinessPage: true })} style={[styles.row, { flex: 1, minWidth: 0, minHeight: 48 }]}>
           <BusinessLogo info={info} size={36} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <NameLine info={info} size={15} />
-            <T size={12} tone={color.muted} numberOfLines={1}>{chat.isWithPerson ? `${info.person} · ${t('Customer care')}` : chat instanceof ShopChat && chat.place ? t('Pick up at {place}', { place: chat.place.name }) : t('AI answers first')}</T>
+            <T size={12} tone={color.muted} numberOfLines={1}>{chat.isWithPerson ? `${info.person} · ${t('Customer care')}` : chat instanceof ShopChat && chat.place ? t('Pick up at {place}', { place: chat.place.name }) : t('Huddle AI answering · a person can join')}</T>
           </View>
         </Pressable>
-        <PlainButton icon="phone" label="Call customer care" onPress={() => call(info)} />
+        <RoundButton icon="phone" label="Call customer care" size={40} onPress={() => call(info)} />
       </View>
 
       <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1, justifyContent: 'flex-end' }} keyboardShouldPersistTaps="handled"
         onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
+        <T size={11} tone={color.faint} style={{ alignSelf: 'center', textAlign: 'center', borderWidth: 1, borderColor: color.line, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>{t('Sample chat · {business} is made up, so its prices are too', { business: info.name })}</T>
         {chat.messages.map((message) => <Message key={message.id} message={message} chat={chat} />)}
         {chat.isLooking && <T aria-live="polite" size={13} tone={color.muted}>{t('Checking with {name}…', { name: info.name })}</T>}
       </ScrollView>
@@ -185,9 +187,9 @@ export function BusinessChat({ chat }: { chat: AnyBusinessChat }) {
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12 }}>
           <TextInput accessibilityLabel={t('Message')} placeholder={chat.isWithPerson ? t('Message {who}', { who: info.person }) : t('Ask {who}', { who: info.name })} placeholderTextColor={color.faint}
             value={text} onChangeText={setText} onSubmitEditing={() => send(text)} submitBehavior="submit" returnKeyType="send" keyboardAppearance="dark"
-            style={{ flex: 1, minWidth: 0, height: 44, borderRadius: 22, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.field, paddingHorizontal: 16, fontSize: 16, color: color.white }} />
+            style={{ flex: 1, minWidth: 0, height: 44, borderRadius: 22, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.panel, paddingHorizontal: 16, fontSize: 15, color: color.white }} />
           {text.trim() || app.talk ? <RoundButton icon="send" label="Send" finish="silver" disabled={!text.trim()} onPress={() => send(text)} />
-            : <RoundButton icon="mic" label="Talk out loud" finish="silver" onPress={() => app.startTalk()} />}
+            : <RoundButton icon="mic" label="Talk out loud" hint={t('Hold to speak')} finish="silver" onPress={() => app.startTalk()} />}
         </View>
       </View>
     </KeyboardAvoidingView>
@@ -204,15 +206,19 @@ function Message({ message, chat }: { message: ChatMessage<AnyBody>; chat: AnyBu
   const { from, body, at } = message;
   const isMine = from === 'me';
   const isCard = body.kind !== 'text';
+  // Choices and the total stand on their own, as in the 3D sample, not inside a bubble.
+  const isBare = chat instanceof AirlineChat && (body.kind === 'flights' || body.kind === 'quote');
+  if (isBare) return <View style={{ alignSelf: 'stretch' }}><Body body={body} chat={chat} /></View>;
   return (
     <View style={{
       alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: isCard ? '94%' : '84%', width: isCard ? 340 : undefined, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1,
-      borderBottomRightRadius: isMine ? 4 : 16, borderBottomLeftRadius: isMine ? 16 : 4, borderColor: isMine ? color.lineStrong : color.line, backgroundColor: isMine ? '#32353B' : color.surface, gap: 4,
+      borderBottomRightRadius: isMine ? 4 : 16, borderBottomLeftRadius: isMine ? 16 : 4, borderColor: isMine ? color.lineStrong : color.line, backgroundColor: isMine ? '#32353B' : color.surface, gap: 4, overflow: 'hidden',
     }}>
+      {isMine && <Metal finish="bubble" />}
       {!isMine && !isCard && (
         <View style={[styles.row, { gap: 4 }]}>
-          <Icon name={from === 'ai' ? 'sparkle' : 'person'} size={11} color={color.muted} />
-          <T bold size={11} tone={color.muted}>{from === 'ai' ? 'AI' : chat.info.person}</T>
+          {from === 'person' && <Icon name="person" size={11} color={color.muted} />}
+          <T bold size={11} tone={color.muted} style={{ letterSpacing: 0.4 }}>{from === 'ai' ? t('{business} AI', { business: chat.info.name }).toUpperCase() : chat.info.person}</T>
         </View>
       )}
       <Body body={body} chat={chat} />
@@ -349,17 +355,34 @@ function BookingCard({ chat, booking }: { chat: AirlineChat; booking: Booking })
   );
 }
 
+const minutesOf = (duration: string) => { const [, h = '0', m = '0'] = duration.match(/(?:(\d+)h)?\s*(?:(\d+)m)?/) ?? []; return Number(h) * 60 + Number(m); };
+
 function FlightsCard({ chat, flights, changing }: { chat: AirlineChat; flights: Flight[]; changing?: Booking }) {
   const isOpen = !changing || chat.isCurrent(changing);
+  const cheapest = Math.min(...flights.map((flight) => flight.price));
+  const picked = chat.quotes.at(-1);
   return (
-    <View style={{ gap: 8, paddingVertical: 4 }}>
-      {flights.map((flight) => {
+    <View role="radiogroup" accessibilityLabel={t('Flights')} style={{ gap: 6 }}>
+      {flights.map((flight, i) => {
         const difference = flight.price - (changing?.flight.price ?? 0);
         const price = !changing ? dollars(flight.price) : difference > 0 ? `+${dollars(difference)}` : difference < 0 ? `−${dollars(difference)}` : t('Same price');
+        const arrives = flight.departsAt + minutesOf(flight.duration) * 60_000;
+        const tag = flight.price === cheapest ? t('Cheapest') : i === 0 ? t('Earliest') : '';
+        const isPicked = !!picked && !picked.result && picked.flight.number === flight.number && picked.flight.departsAt === flight.departsAt;
         return (
-          <OptionRow key={flight.number + flight.departsAt} label={`${flight.number}, ${dateLabel(flight.departsAt)}, ${timeLabel(flight.departsAt)}, ${price}`} price={price} isOpen={isOpen} onPress={() => chat.pick(flight, changing)}>
-            <FlightLines flight={flight} />
-          </OptionRow>
+          <Pressable key={flight.number + flight.departsAt} role="radio" aria-checked={isPicked} disabled={!isOpen} onPress={() => chat.pick(flight, changing)}
+            accessibilityLabel={`${flight.number}, ${dateLabel(flight.departsAt)}, ${timeLabel(flight.departsAt)} to ${timeLabel(arrives)}, ${price}${tag ? `, ${tag}` : ''}`}
+            style={({ pressed }) => [styles.row, { gap: 10, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 14, borderWidth: isPicked ? 1.5 : 1, borderColor: isPicked ? color.bright : color.fieldLine, backgroundColor: isPicked ? '#1E1F23' : color.field, opacity: pressed || !isOpen ? 0.6 : 1 }]}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <T bold size={15}>{timeLabel(flight.departsAt)} → {timeLabel(arrives)}</T>
+              <T size={12} tone={color.muted}>{[flight.number, t('Nonstop'), flight.duration, dateLabel(flight.departsAt)].join(' · ')}</T>
+              {flight.minutesLate !== undefined && <T bold size={12} tone={flight.minutesLate ? color.dangerText : color.soft}>{flight.minutesLate ? t('{count} min late', { count: flight.minutesLate }) : t('On time')}</T>}
+            </View>
+            <View style={{ alignItems: 'flex-end', gap: 2 }}>
+              <Title size={17}>{price}</Title>
+              {!!tag && <T size={11} tone={color.faint}>{tag}</T>}
+            </View>
+          </Pressable>
         );
       })}
       <T size={12} tone={color.muted}>{t('Prices for 1 traveler, taxes included.')}</T>
@@ -382,28 +405,89 @@ function FlightQuoteCard({ chat, id }: { chat: AirlineChat; id: string }) {
   const { flight, changing } = quote;
   const amount = quoteCents(quote);
   const isOpen = chat.canChange(quote);
-  const question = !quote.seats.length ? t('Pick a seat to see the total.') : !changing ? t('AI: Book this flight, seat {seat}, for {total}?', { seat: quote.seats.join(', '), total: cents(amount) })
-    : amount > 0 ? t('AI: Change to this flight and pay {total} more?', { total: cents(amount) })
-      : amount < 0 ? t('AI: Change to this flight and get {total} back?', { total: cents(amount) }) : t('AI: Change to this flight at no extra cost?');
+  const [isSeatMapOpen, setSeatMapOpen] = useState(false);
+  const legroom = seatExtraCents(layouts.plane, quote.seats);
+  const route = `${home} → ${flight.to}`;
+  const pay = !changing ? t('Book for {total}', { total: cents(amount) })
+    : amount > 0 ? t('Change for {total} more', { total: cents(amount) }) : amount < 0 ? t('Change and get {total} back', { total: cents(amount) }) : t('Change at no extra cost');
+  const sure = !changing ? t('Pay {total} to {business} for this ticket? Nothing is charged until you confirm.', { total: cents(amount), business: chat.info.name })
+    : amount > 0 ? t('Pay {total} more to {business} for this change? Nothing is charged until you confirm.', { total: cents(amount), business: chat.info.name })
+      : t('Change to this flight? Nothing changes until you confirm.');
   return (
-    <View style={{ gap: 10, paddingVertical: 4 }}>
-      {changing && (
-        <View style={{ opacity: 0.6, gap: 4 }}><T size={12} tone={color.muted}>{t('Now')}</T><FlightLines flight={changing.flight} /></View>
-      )}
-      <View style={{ gap: 4 }}>
-        {changing && <T size={12} tone={color.muted}>{t('New flight')}</T>}
-        <View style={styles.row}><FlightLines flight={flight} /><T bold size={15}>{dollars(flight.price)}</T></View>
-      </View>
-      {isOpen ? (
+    <TotalCard label={t('{business} AI · your total', { business: chat.info.name }).toUpperCase()}>
+      <T bold size={14}>{flight.number} · {route} · {dateLabel(flight.departsAt)}, {timeLabel(flight.departsAt)}</T>
+      {changing && <T size={12} tone={color.muted}>{t('Now: {flight}, {day}', { flight: changing.flight.number, day: `${dateLabel(changing.flight.departsAt)}, ${timeLabel(changing.flight.departsAt)}` })}</T>}
+      {isOpen && (
         <>
-          <T bold size={13} tone={color.muted}>{t('Pick your seat')}</T>
-          <SeatMap layout={layouts.plane} seatKey={seatKeyOf(flight)} picked={quote.seats} current={[]} onTap={(seat) => chat.pickSeat(id, seat)} />
+          <SeatPreview layout={layouts.plane} seatKey={seatKeyOf(flight)} picked={quote.seats} onOpen={() => setSeatMapOpen(true)}
+            label={quote.seats.length ? t('Seat {seats}', { seats: quote.seats.join(', ') }) : t('Pick your seat')} />
+          {isSeatMapOpen && (
+            <SeatPicker layout={layouts.plane} seatKey={seatKeyOf(flight)} picked={quote.seats} onTap={(seat) => chat.pickSeat(id, seat)} count={1}
+              title={`${flight.number} · ${route}`} subtitle={`${dateLabel(flight.departsAt)}, ${timeLabel(flight.departsAt)}`} picture={sampleLogos.airline} close={() => setSeatMapOpen(false)}
+              footer={<T size={12} tone={color.muted}>{t('Total {total}', { total: cents(amount) })}</T>} />
+          )}
           <ExtrasPicker menu={menus.airline} lines={quote.extras} change={(extra, by) => chat.changeExtra(id, extra, by)} />
-          <RulesBox rules={rulesFor('airline')} business={chat.info.name} />
         </>
-      ) : !!quote.seats.length && <T size={13} tone={color.soft}>{t('Seat {seats}', { seats: quote.seats.join(', ') })}</T>}
-      <Approval question={question} label={changing ? 'Approve change' : 'Approve and book'} result={quote.result} canApprove={chat.canApprove(quote)}
-        approve={() => chat.approve(id, app.language)} decline={() => chat.decline(id, app.language)} />
+      )}
+      <PriceLine name={changing ? t('Fare difference, 1 traveler') : t('Fare, 1 traveler')} amount={cents(quote.amount * 100)} />
+      {!!quote.seats.length && <PriceLine name={t('Seat {seats}', { seats: quote.seats.join(', ') })} amount={legroom ? cents(legroom) : t('Free')} />}
+      {quote.extras.map((line) => {
+        const extra = menus.airline.find((item) => item.id === line.id)!;
+        return <PriceLine key={line.id} name={`${line.count} × ${t(extra.name)}`} amount={cents(extra.cents * line.count)} />;
+      })}
+      <PriceLine name={t('Taxes and fees')} amount={t('Included')} />
+      <PriceLine name={t('Total')} amount={quote.seats.length ? cents(amount) : '—'} isTotal />
+      {isOpen && <RulesBox rules={rulesFor('airline')} business={chat.info.name} />}
+      <TwoStep result={quote.result} canApprove={chat.canApprove(quote)} isOpen={isOpen} first={pay} sure={sure} confirmLabel={amount > 0 ? 'Confirm and pay' : 'Confirm'}
+        needs={!quote.seats.length ? t('Pick a seat to book.') : undefined} approve={() => chat.approve(id, app.language)} decline={() => chat.decline(id, app.language)} />
+    </TotalCard>
+  );
+}
+
+/** The 3D sample's total card: the business's AI, every line of the price, and the total. */
+function TotalCard({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <View style={{ gap: 7, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: color.soft, backgroundColor: '#111214' }}>
+      <T bold size={11} tone={color.muted} style={{ letterSpacing: 0.4 }}>{label}</T>
+      {children}
+    </View>
+  );
+}
+
+function PriceLine({ name, amount, isTotal }: { name: string; amount: string; isTotal?: boolean }) {
+  return (
+    <View style={[styles.row, { justifyContent: 'space-between' }, isTotal && { borderTopWidth: 1, borderColor: color.line, paddingTop: 7 }]}>
+      <T bold={isTotal} size={isTotal ? 15 : 13} tone={isTotal ? color.white : color.soft} style={{ flexShrink: 1 }}>{name}</T>
+      <T bold={isTotal} size={isTotal ? 15 : 13} tone={isTotal ? color.white : color.soft}>{amount}</T>
+    </View>
+  );
+}
+
+/** "Book for $X", then "Pay $X … Nothing is charged until you confirm." Two taps, and nothing happens before the second. */
+function TwoStep({ result, canApprove, isOpen, first, sure, confirmLabel, needs, approve, decline }: {
+  result?: 'approved' | 'declined'; canApprove: boolean; isOpen: boolean; first: string; sure: string; confirmLabel: string; needs?: string; approve: () => void; decline: () => void;
+}) {
+  const [isSure, setSure] = useState(false);
+  if (result) {
+    return result === 'approved'
+      ? <View role="status" style={[styles.row, { gap: 6 }]}><Icon name="check" size={14} /><T bold size={13}>{t('Booked (sample). Your booking is in this chat and in My bookings.')}</T></View>
+      : <T role="status" size={13} tone={color.muted}>{t('Okay, nothing booked. Ask again anytime.')}</T>;
+  }
+  if (!isOpen) return <T size={13} tone={color.soft}>{t('This offer has been replaced.')}</T>;
+  if (needs) return <T size={13} tone={color.soft}>{needs}</T>;
+  return isSure ? (
+    <View style={{ gap: 8 }}>
+      <T size={13} tone={color.soft}>{sure}</T>
+      <T size={12} tone={color.muted}>{t('Test only: no money moves.')}</T>
+      <View style={styles.row}>
+        <Button small label="Back" finish="graphite" onPress={() => setSure(false)} style={{ flex: 1 }} />
+        <Button small label={confirmLabel} disabled={!canApprove} onPress={approve} style={{ flex: 1.4 }} />
+      </View>
+    </View>
+  ) : (
+    <View style={styles.row}>
+      <Button small label="Not now" finish="graphite" onPress={decline} style={{ flex: 1 }} />
+      <Button small label={first} disabled={!canApprove} onPress={() => setSure(true)} style={{ flex: 1.4 }} />
     </View>
   );
 }

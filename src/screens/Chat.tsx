@@ -22,6 +22,8 @@ import { PlaceDetails, placesOver } from './PlaceCard.tsx';
 import { LiveTrip } from './LiveTrip.tsx';
 import { TogetherPanel } from './Together.tsx';
 import { DocView } from './DocView.tsx';
+import { Picture } from '../ui/Picture.tsx';
+import { posterFor } from '../core/pictures.ts';
 
 const isSameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
 const chatDay = (at: number) => (isSameDay(at, Date.now()) ? t('Today')
@@ -50,20 +52,30 @@ export function Chat({ session }: { session: ChatSession }) {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
       <Wallpaper />
-      <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 6, paddingBottom: 4, backgroundColor: color.black, borderBottomWidth: 1, borderColor: '#1F2024', flexDirection: 'row', alignItems: 'center' }}>
-        <PlainButton icon="back" label="Back to chats" onPress={() => app.set({ openChatID: undefined })} />
-        {width >= 350 && <Avatar name={session.friendName} size={36} />}
-        <T bold size={16} numberOfLines={1} style={{ flexShrink: 1, marginLeft: 8, marginRight: 6 }}>{session.friendName}</T>
-        <View style={{ flex: 1 }} accessibilityLabel={app.isMuted(session.id) ? 'Muted' : undefined}>{app.isMuted(session.id) && <Icon name="muted" size={14} color={color.muted} />}</View>
+      <View style={{ paddingTop: insets.top + 4, paddingLeft: 4, paddingRight: 2, paddingBottom: 8, gap: 4, backgroundColor: color.black, borderBottomWidth: 1, borderColor: '#1F2024', flexDirection: 'row', alignItems: 'center' }}>
+        <PlainButton icon="back" label="Back to chats" onPress={() => app.set({ openChatID: undefined })} style={{ minWidth: 36 }} />
+        {width >= 340 && <Avatar name={session.friendName} size={38} />}
+        <View style={{ flex: 1, minWidth: 0, marginLeft: 6, gap: 1 }}>
+          <View style={[styles.row, { gap: 5 }]}>
+            <T bold size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{session.friendName}</T>
+            {app.isMuted(session.id) && <View accessibilityLabel={t('Muted')}><Icon name="muted" size={14} color={color.muted} /></View>}
+          </View>
+          {session.showTogether ? (
+            <View style={[styles.row, { gap: 5 }]}>
+              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: color.white }} />
+              <T bold size={12} tone={color.soft} numberOfLines={1}>{t('Together Tab is live')}</T>
+            </View>
+          ) : <T size={12} tone={color.muted} numberOfLines={1}>{session.offline ? t('not connected') : session.friend ? t('online') : t('waiting to join')}</T>}
+        </View>
         <Pressable role="button" aria-expanded={session.showTogether} accessibilityLabel={session.showTogether ? 'Hide Together Tab' : 'Open Together Tab'}
           onPress={() => session.setTogether(!session.showTogether)}
-          style={[styles.chip, styles.row, { gap: 5, borderColor: color.graphiteLine }]}>
+          style={[styles.chip, styles.row, { gap: 5, minHeight: 34, paddingHorizontal: 10, borderRadius: 17, borderColor: color.graphiteLine }]}>
           <Metal finish={session.showTogether ? 'silver' : 'graphite'} />
           <Icon name="together" size={14} color={session.showTogether ? color.ink : color.white} />
           <T bold size={12} tone={session.showTogether ? color.ink : color.white}>{t('Together')}</T>
         </Pressable>
-        <PlainButton icon="video" label="Video call" onPress={() => app.set({ call: { session, name: session.friendName, isVideo: true } })} />
-        <PlainButton icon="phone" label="Voice call" onPress={() => app.set({ call: { session, name: session.friendName, isVideo: false } })} style={{ marginLeft: -4 }} />
+        <PlainButton icon="video" label="Video call" onPress={() => app.set({ call: { session, name: session.friendName, isVideo: true } })} style={{ minWidth: 40 }} />
+        <PlainButton icon="phone" label="Voice call" onPress={() => app.set({ call: { session, name: session.friendName, isVideo: false } })} style={{ minWidth: 40, marginLeft: -4 }} />
       </View>
       {session.offline && <Banner text={`Not connected: ${session.offline}`} />}
       {session.sendProblem && <Banner text={`Not sent: ${session.sendProblem}`} onClose={() => session.clearProblem()} />}
@@ -75,7 +87,7 @@ export function Chat({ session }: { session: ChatSession }) {
         onLayout={() => scroll.current?.scrollToEnd({ animated: false })}>
         {!session.friend && <T size={13} tone={color.muted} style={{ textAlign: 'center' }}>Ask your friend to join with the same room code.</T>}
         {session.room.messages.flatMap((message, i, all) => [
-          ...(!i || !isSameDay(all[i - 1].sentAt, message.sentAt) ? [<T key={`day-${message.id}`} size={12} tone={color.muted} style={{ textAlign: 'center', paddingVertical: 4 }}>{chatDay(message.sentAt)}</T>] : []),
+          ...(!i || !isSameDay(all[i - 1].sentAt, message.sentAt) ? [<T key={`day-${message.id}`} size={12} tone={color.muted} style={{ alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999, overflow: 'hidden', backgroundColor: color.surface }}>{chatDay(message.sentAt)}</T>] : []),
           <Bubble key={message.id} session={session} message={message} isMine={message.sender === session.me}
             openTogether={() => { Keyboard.dismiss(); session.setTogether(true); }} />,
         ])}
@@ -101,7 +113,7 @@ function Banner({ text, onClose }: { text: string; onClose?: () => void }) {
 function Bubble({ session, message, isMine, openTogether }: { session: ChatSession; message: ChatMessage; isMine: boolean; openTogether: () => void }) {
   const { body } = message;
   if (body.kind === 'notice') {
-    return <T size={12} tone={color.muted} style={{ alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, overflow: 'hidden', backgroundColor: color.surface }}>{noticeText(body.text)}</T>;
+    return <T size={12} tone={color.muted} style={{ alignSelf: 'center', maxWidth: '90%', textAlign: 'center', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, overflow: 'hidden', backgroundColor: color.surface }}>{noticeText(body.text)}</T>;
   }
   if (body.kind === 'docUpdate') {
     const doc = findDoc(session.room, body.docID);
@@ -115,14 +127,18 @@ function Bubble({ session, message, isMine, openTogether }: { session: ChatSessi
   }
   const ride = body.kind === 'trip' ? session.room.cards.find((card) => card.id === body.cardID) : undefined;
   const request = body.kind === 'payRequest' ? session.room.cards.find((card) => card.id === body.cardID) : undefined;
+  const isText = body.kind === 'text' || body.kind === 'sharedAnswer';
+  // The time sits at the end of a message's words, with two ticks on the person's own.
+  const time = <T size={11} tone={isMine ? color.soft : color.faint}>{`  ${timeLabel(message.sentAt)}${isMine ? ' ✓✓' : ''}`}</T>;
   const content = (
     <View style={{
-      alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: '82%', width: ride || body.kind === 'place' || body.kind === 'event' || body.kind === 'doc' ? 270 : undefined, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1,
-      borderBottomRightRadius: isMine ? 4 : 16, borderBottomLeftRadius: isMine ? 16 : 4,
+      alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: '78%', width: ride || body.kind === 'place' || body.kind === 'event' || body.kind === 'doc' ? 270 : undefined, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1,
+      borderBottomRightRadius: isMine ? 4 : 16, borderBottomLeftRadius: isMine ? 16 : 4, overflow: 'hidden',
       borderColor: isMine ? color.lineStrong : color.line, backgroundColor: isMine ? '#32353B' : color.surface, gap: 2,
     }}>
+      {isMine && <Metal finish="bubble" />}
       {body.kind === 'sharedAnswer' && <T bold size={12} tone={color.soft}>{isMine ? 'AI answer you shared' : 'Shared AI answer'}</T>}
-      {(body.kind === 'text' || body.kind === 'sharedAnswer') && <T>{body.text}</T>}
+      {isText && <T style={{ lineHeight: 20 }}>{body.text}{time}</T>}
       {body.kind === 'place' && <PlaceDetails place={body.place} />}
       {body.kind === 'doc' && <DocDetails session={session} docID={body.docID} />}
       {body.kind === 'event' && <EventDetails event={body.event} />}
@@ -136,8 +152,13 @@ function Bubble({ session, message, isMine, openTogether }: { session: ChatSessi
           footer={request.approval ? t('Order placed') : request.isChanging ? t('The food order is being changed') : t(request.payer === session.me ? 'Tap to check and pay' : 'Waiting for {who} to approve.', { who: session.friendName })} />
       )}
       {body.kind === 'card' && <Ticket title={t(body.title)} detail={body.detail} footer={t('Open in Together Tab')} />}
-      {body.kind === 'ticket' && <Ticket title={`${t('Movie tickets')} · ${findMovie(body.booking.quote.movieID)?.title}`} detail={ticketDetail(body.booking)} footer={`Sample tickets · ${body.booking.reference}`} />}
-      <T size={11} tone={isMine ? color.soft : color.faint} style={{ alignSelf: 'flex-end' }}>{timeLabel(message.sentAt)}</T>
+      {body.kind === 'ticket' && (
+        <View style={[styles.row, { gap: 10 }]}>
+          <Picture picture={posterFor(body.booking.quote.movieID)} size={30} tall label={t('Poster for {title}', { title: findMovie(body.booking.quote.movieID)?.title ?? '' })} />
+          <View style={{ flex: 1, gap: 2 }}><Ticket title={`${t('Tickets')} · ${findMovie(body.booking.quote.movieID)?.title}`} detail={ticketDetail(body.booking)} footer={`${t('Sample tickets')} · ${body.booking.reference}`} /></View>
+        </View>
+      )}
+      {!isText && <T size={11} tone={isMine ? color.soft : color.faint} style={{ alignSelf: 'flex-end' }}>{`${timeLabel(message.sentAt)}${isMine ? ' ✓✓' : ''}`}</T>}
     </View>
   );
   if (body.kind === 'doc') return <Pressable role="button" accessibilityHint={t('Opens it')} onPress={() => session.showDoc(body.docID)}>{content}</Pressable>;
@@ -166,7 +187,7 @@ function DocDetails({ session, docID }: { session: ChatSession; docID: string })
 function Ticket({ title, detail, footer }: { title: string; detail: string; footer: string }) {
   return (
     <>
-      <T bold>{title}</T>
+      <T bold size={14}>{title}</T>
       <T size={13} tone={color.soft}>{detail}</T>
       <T size={12} tone={color.muted}>{footer}</T>
     </>
@@ -195,7 +216,7 @@ function AIPanel({ session }: { session: ChatSession }) {
   const movies = panel.movies?.movies.slice(0, panel.question ? 3 : 1) ?? [];
 
   return (
-    <View style={{ paddingHorizontal: 12, paddingBottom: 10 }}>
+    <View style={{ paddingHorizontal: 12, paddingTop: 10 }}>
       <PrivateBox onClose={session.hasPanel ? () => session.clearPanel() : undefined}>
         {fix && (
           <View style={styles.row}>

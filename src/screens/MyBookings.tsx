@@ -14,7 +14,8 @@ import { Picture } from '../ui/Picture.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { Button, PlainButton, RoundButton, T, Title, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
-import { ExtrasPicker, ProposalCard, RulesBox, SeatMap, say } from './BookingParts.tsx';
+import { ExtrasPicker, ProposalCard, RulesBox, say } from './BookingParts.tsx';
+import { SeatPicker, SeatPreview } from './SeatPicker.tsx';
 import { chatAt } from './Business.tsx';
 
 const dayLabel = (at: number) => new Date(at).toLocaleDateString(localeOf(app.language), { weekday: 'short', month: 'short', day: 'numeric' });
@@ -84,6 +85,7 @@ type Editing = 'seats' | 'extras' | undefined;
 
 function Detail({ booking }: { booking: MyBooking }) {
   const [editing, setEditing] = useState<Editing>();
+  const [isMapOpen, setMapOpen] = useState(false);
   const [seats, setSeats] = useState(booking.seats);
   const [extras, setExtras] = useState(booking.extras);
   const [proposalID, setProposalID] = useState<string>();
@@ -96,7 +98,7 @@ function Detail({ booking }: { booking: MyBooking }) {
     const made = app.bookings.propose(booking.code, action);
     if (isProposal(made)) { setProposalID(made.id); setProblem(undefined); } else setProblem(made);
   };
-  const start = (what: Editing) => { setEditing(what); setSeats(booking.seats); setExtras(booking.extras); setProposalID(undefined); setProblem(undefined); };
+  const start = (what: Editing) => { setEditing(what); setMapOpen(what === 'seats'); setSeats(booking.seats); setExtras(booking.extras); setProposalID(undefined); setProblem(undefined); };
   const chat = app.businesses.find((item) => item.info.id === booking.businessID);
   const chatBooking = chat instanceof AirlineChat ? chat.bookings.find((item) => item.code === booking.code) : undefined;
   const cancel = cancelTerms(booking, now);
@@ -131,8 +133,14 @@ function Detail({ booking }: { booking: MyBooking }) {
       {editing === 'seats' && layout && (
         <View style={[styles.box, { gap: 10 }]}>
           <T size={13} tone={color.muted}>{booking.people === 1 ? t('Tap a free seat.') : t('Tap {count} free seats.', { count: booking.people })}</T>
-          <SeatMap layout={layout} seatKey={booking.seatKey ?? ''} current={booking.seats} picked={seats}
-            onTap={(seat) => { setSeats(toggleSeat(layout, booking.seatKey ?? '', seats, seat, booking.people, booking.seats)); setProposalID(undefined); }} />
+          <SeatPreview layout={layout} seatKey={booking.seatKey ?? ''} current={booking.seats} picked={seats} onOpen={() => setMapOpen(true)}
+            label={t('Seats {seats}', { seats: [...seats].sort().join(', ') || '—' })} />
+          {isMapOpen && (
+            <SeatPicker layout={layout} seatKey={booking.seatKey ?? ''} current={booking.seats} picked={seats} count={booking.people} picture={booking.picture}
+              title={t(booking.title, booking.titleValues)} subtitle={`${booking.businessName} · ${whenOf(booking)}`} close={() => setMapOpen(false)}
+              onTap={(seat) => { setSeats(toggleSeat(layout, booking.seatKey ?? '', seats, seat, booking.people, booking.seats)); setProposalID(undefined); }}
+              footer={<T size={12} tone={color.muted}>{t('New price: {total}', { total: dollars(priceOf({ ...booking, seats })) })}</T>} />
+          )}
           <T size={13} tone={color.soft}>{t('New price: {total}', { total: dollars(priceOf({ ...booking, seats })) })}</T>
           <View style={styles.row}>
             <Button small label="Review change" disabled={seats.length !== booking.people} onPress={() => review({ seats })} style={{ flex: 1 }} />

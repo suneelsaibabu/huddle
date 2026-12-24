@@ -2,7 +2,7 @@ import { t } from '../core/language.ts';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { app } from '../appModel.ts';
-import { dayLabel, findMovie, findShow, isTaken, money, movies, seatRows, seatsPerRow, theatersFor, ticketCount, type Show } from '../core/catalog.ts';
+import { dayLabel, findMovie, findShow, money, movies, theatersFor, ticketCount, type Show } from '../core/catalog.ts';
 import { agreedShowID, cardSummary, cardTitle, isFinal, quoteFor, stageOf, totalCents, type Booking, type MovieCard, type Quote } from '../core/room.ts';
 import { FoodCard } from './FoodCard.tsx';
 import { RideCard } from './RideCard.tsx';
@@ -14,6 +14,8 @@ import { Picture } from '../ui/Picture.tsx';
 import { posterFor } from '../core/pictures.ts';
 import { menus } from '../core/bookings.ts';
 import { ExtrasPicker } from './BookingParts.tsx';
+import { SeatPicker, SeatPreview } from './SeatPicker.tsx';
+import { layouts } from '../core/bookings.ts';
 
 type CardProps = { session: ChatSession; card: MovieCard };
 
@@ -27,7 +29,14 @@ export function TogetherPanel({ session }: { session: ChatSession }) {
         onPress={() => session.minimizeTogether(!isMinimized)} style={({ pressed }) => [styles.row, { minHeight: 44, paddingHorizontal: 12, opacity: pressed ? 0.7 : 1 }]}>
         <Icon name="together" size={17} />
         <T bold size={12} style={{ letterSpacing: 1, flexShrink: 0 }}>{t('Together Tab').toUpperCase()}</T>
-        <T size={12} tone={color.muted} numberOfLines={1} style={{ flex: 1, textAlign: 'right' }}>
+        <View style={{ flex: 1 }} />
+        {!isMinimized && session.friend && (
+          <View aria-hidden style={{ flexDirection: 'row' }}>
+            <View style={{ borderRadius: 13, borderWidth: 2, borderColor: color.panel }}><Avatar name={session.friendName} size={22} /></View>
+            <View style={{ borderRadius: 13, borderWidth: 2, borderColor: color.panel, marginLeft: -7 }}><Avatar name={app.profile?.name ?? 'You'} isMe size={22} /></View>
+          </View>
+        )}
+        <T size={12} tone={color.muted} numberOfLines={1} style={{ flexShrink: 1, textAlign: 'right' }}>
           {isMinimized && card ? t(cardTitle(card)) : session.friend && t('Shared with {who}', { who: session.friendName })}
         </T>
         <Icon name={isMinimized ? 'down' : 'up'} size={20} color={color.bright} />
@@ -117,7 +126,7 @@ function Time({ session, card, show }: CardProps & { show: Show }) {
     <Pressable role="button" aria-selected={isMine} accessibilityLabel={names ? `${show.time}, picked by ${names}` : show.time}
       onPress={() => void session.perform({ type: 'pickShow', cardID: card.id, showID: show.id })}
       style={[styles.row, {
-        gap: 5, minHeight: 42, paddingHorizontal: 9, borderRadius: 10, borderWidth: 1.5,
+        gap: 5, minHeight: 38, paddingHorizontal: 9, borderRadius: 10, borderWidth: 1.5,
         borderColor: isMine ? color.bright : pickers.length ? '#6B6E75' : color.fieldLine, backgroundColor: pickers.length ? '#2B2D33' : color.surface,
       }]}>
       <T bold size={13}>{show.time}</T>
@@ -128,34 +137,22 @@ function Time({ session, card, show }: CardProps & { show: Show }) {
   );
 }
 
+/** A small map on the card. Tapping it opens the hall full screen, where either friend picks the seats. */
 function Seats({ session, card, showID }: CardProps & { showID: string }) {
+  const [isOpen, setOpen] = useState(false);
+  const found = findShow(card.movieID, showID);
+  const quote = quoteFor(card);
+  const tap = (seat: string) => void session.perform({ type: 'toggleSeat', cardID: card.id, seat });
+  const label = card.seats.length ? t('Seats {seats} · either of you can change them', { seats: [...card.seats].sort().join(', ') }) : t('Pick {count} seats', { count: ticketCount });
   return (
-    <View style={{ gap: 5 }}>
-      <T size={11} tone={color.faint} style={{ textAlign: 'center' }}>Screen</T>
-      {seatRows.map((row) => (
-        <View key={row} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-          <T size={11} tone={color.faint} style={{ width: 11 }}>{row}</T>
-          {Array.from({ length: seatsPerRow }, (_, i) => {
-            const seat = `${row}${i + 1}`;
-            const taken = isTaken(showID, seat);
-            const chosen = card.seats.includes(seat);
-            return (
-              <Pressable key={seat} role="button" disabled={taken} aria-disabled={taken} aria-selected={chosen} accessibilityLabel={`Seat ${seat}${taken ? ', taken' : ''}`}
-                onPress={() => void session.perform({ type: 'toggleSeat', cardID: card.id, seat })}
-                style={[styles.center, {
-                  flex: 1, height: 34, borderRadius: 7, borderWidth: 1, borderColor: chosen ? color.white : color.fieldLine,
-                  backgroundColor: chosen ? color.white : taken ? color.line : color.surface,
-                }]}>
-                <T bold size={12} tone={chosen ? color.ink : taken ? '#6B6E75' : color.muted}>{taken ? '×' : i + 1}</T>
-              </Pressable>
-            );
-          })}
-        </View>
-      ))}
-      <T size={12} tone={color.soft} style={{ textAlign: 'center' }}>
-        {card.seats.length ? t('Seats {seats} · either of you can change them', { seats: [...card.seats].sort().join(', ') }) : t('Pick {count} seats', { count: ticketCount })}
-      </T>
-    </View>
+    <>
+      <SeatPreview layout={layouts.cinema} seatKey={showID} picked={card.seats} label={label} onOpen={() => setOpen(true)} />
+      {isOpen && (
+        <SeatPicker layout={layouts.cinema} seatKey={showID} picked={card.seats} onTap={tap} count={ticketCount} picture={posterFor(card.movieID)}
+          title={findMovie(card.movieID)?.title ?? ''} subtitle={found ? `${found.theater.name} · ${dayLabel(card.day)} ${found.show.time}` : undefined} close={() => setOpen(false)}
+          footer={<T size={12} tone={color.muted}>{quote ? t('Total {total} · {who} sees your picks', { total: money(totalCents(quote)), who: session.friendName }) : t('{who} sees your picks as you tap', { who: session.friendName })}</T>} />
+      )}
+    </>
   );
 }
 
@@ -216,7 +213,7 @@ function Ask({ session, card, quote }: CardProps & { quote: Quote }) {
 
 function Booked({ card, booking }: { card: MovieCard; booking: Booking }) {
   return (
-    <View style={[styles.box, styles.row, { gap: 10, borderWidth: 1, borderColor: color.soft }]}>
+    <View style={[styles.box, styles.row, { gap: 10, borderRadius: 14, borderWidth: 1, borderColor: color.soft }]}>
       <View style={[styles.center, { width: 34, height: 34, borderRadius: 17, overflow: 'hidden' }]}>
         <Metal finish="silver" />
         <Icon name="check" size={18} color={color.ink} />
@@ -225,7 +222,8 @@ function Booked({ card, booking }: { card: MovieCard; booking: Booking }) {
         <T bold size={14}>{booking.cancelled ? t('Cancelled') : t('Booked after you both approved')}</T>
         <T size={12} tone={color.soft}>{cardSummary(card)} · {booking.quote.seats.join(', ')}</T>
         {!!booking.quote.snacks?.length && <T size={12} tone={color.soft}>{booking.quote.snacks.map((line) => `${line.count} × ${t(menus.cinema.find((extra) => extra.id === line.id)?.name ?? '')}`).join(', ')}</T>}
-        <T size={12} tone={color.muted}>{t('Test booking {code} for {total}. No money was charged.', { code: booking.reference, total: money(booking.paidCents ?? totalCents(booking.quote)) })}</T>
+        <T size={12} tone={color.muted}>{t('{total} paid · tickets sent to the chat', { total: money(booking.paidCents ?? totalCents(booking.quote)) })}</T>
+        <T size={11} tone={color.faint}>{t('Test booking {code}. No money was charged.', { code: booking.reference })}</T>
         <PlainButton icon="ticket" label="Seats, snacks or cancel" text="Seats, snacks or cancel" tone={color.soft} onPress={() => app.openBookings(booking.reference)} style={{ justifyContent: 'flex-start' }} />
       </View>
     </View>

@@ -6,12 +6,13 @@ import Svg, { Defs, G, LinearGradient, Path, Pattern, Rect, Stop } from 'react-n
 import { Icon, iconPaths, type IconName } from './icons.tsx';
 import { color, titleFont } from './theme.ts';
 
-type Finish = 'silver' | 'graphite';
+/** `bubble` is the darker sheen on the person's own messages. */
+type Finish = 'silver' | 'graphite' | 'bubble';
 
 /** The metal gradient behind buttons. The parent clips it. */
 export function Metal({ finish }: { finish: Finish }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const [top, bottom] = finish === 'silver' ? [color.silverTop, color.silverBottom] : [color.graphiteTop, color.graphiteBottom];
+  const [top, bottom] = finish === 'silver' ? [color.silverTop, color.silverBottom] : finish === 'bubble' ? ['#3A3D44', '#2B2D32'] : [color.graphiteTop, color.graphiteBottom];
   return (
     <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" aria-hidden>
       <Defs>

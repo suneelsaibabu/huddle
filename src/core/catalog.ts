@@ -19,8 +19,10 @@ export const movies: Movie[] = [
 
 export const feePerTicketCents = 150;
 export const ticketCount = 2;
-export const seatRows = ['E', 'F', 'G', 'H'];
-export const seatsPerRow = 8;
+/** A full hall, front row A nearest the screen. Aisles come after seats 3 and 11. */
+export const seatRows = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J', 'K'];
+export const seatsPerRow = 14;
+export const aislesAfter = [2, 10];
 export const suggestedSeats = ['G7', 'G8'];
 
 export const findMovie = (id: string) => movies.find((movie) => movie.id === id);

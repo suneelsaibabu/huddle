@@ -2,7 +2,7 @@
 // under each business's own rules, with any fee shown before the customer's yes.
 // Payments and the businesses' booking systems are mocked here: no money moves and no business's real system is told.
 // A real business connects its system in place of these samples, and its seat map, menu and rules come from it.
-import { isTaken as isCinemaSeatTaken } from './catalog.ts';
+import { aislesAfter, isTaken as isCinemaSeatTaken, seatRows, seatsPerRow } from './catalog.ts';
 import type { Values } from './language.ts';
 import type { Picture } from './pictures.ts';
 import { fold, matcher, tokensOf } from './understand.ts';
@@ -26,7 +26,7 @@ const range = (from: number, to: number) => Array.from({ length: to - from + 1 }
 export const layouts: Record<LayoutID, SeatLayout> = {
   plane: { id: 'plane', rows: range(1, 20), columns: ['A', 'B', 'C', 'D', 'E', 'F'], aisleAfter: [2], windows: ['A', 'F'], extra: { rows: range(1, 4), cents: 2500, name: 'Extra legroom' } },
   // The same seats the Together Tab shows for a movie.
-  cinema: { id: 'cinema', rows: ['E', 'F', 'G', 'H'], columns: range(1, 8), aisleAfter: [1, 5], windows: [] },
+  cinema: { id: 'cinema', rows: seatRows, columns: range(1, seatsPerRow), aisleAfter: aislesAfter, windows: [] },
 };
 
 /** "12C" is row 12, seat C. "G7" is row G, seat 7. */

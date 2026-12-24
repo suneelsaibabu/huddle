@@ -8,6 +8,7 @@ import {
 import { t } from '../core/language.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Button, RoundButton, T, styles } from '../ui/kit.tsx';
+import Svg, { Path } from 'react-native-svg';
 import { color } from '../ui/theme.ts';
 
 export const say = (line: Line) => t(line.text, line.values);
@@ -21,16 +22,20 @@ const seatLook = {
 
 /**
  * Seats from the business's own seat map. Taken seats can't be tapped. `current` are the customer's seats now, when changing them.
- * The front is at the top: the screen at a cinema, the nose of a plane.
+ * The front is at the top: the screen at a cinema, the nose of a plane. `seat` sets each seat's size, so a big hall can be zoomed.
  */
-export function SeatMap({ layout, seatKey, picked, current = [], onTap }: { layout: SeatLayout; seatKey: string; picked: string[]; current?: string[]; onTap: (seat: string) => void }) {
-  const small = layout.columns.length > 6 ? 30 : 34;
+export function SeatMap({ layout, seatKey, picked, current = [], onTap, seat: size, preview }: {
+  layout: SeatLayout; seatKey: string; picked: string[]; current?: string[]; onTap?: (seat: string) => void; seat?: number; preview?: boolean;
+}) {
+  const box = size ?? (layout.columns.length > 6 ? 30 : 34);
+  const gap = Math.max(2, Math.round(box / 8));
+  const rowWidth = layout.columns.length * (box + gap) + layout.aisleAfter.length * box * 0.6;
   return (
-    <View style={{ gap: 5 }}>
-      <T size={11} tone={color.faint} style={{ textAlign: 'center' }}>{t(layout.id === 'cinema' ? 'Screen' : 'Front of the plane')}</T>
+    <View style={{ gap, alignSelf: size ? 'center' : 'stretch' }}>
+      {layout.id === 'cinema' ? <ScreenArc width={size ? rowWidth : undefined} /> : !preview && <T size={11} tone={color.faint} style={{ textAlign: 'center' }}>{t('Front of the plane')}</T>}
       {layout.rows.map((row) => (
-        <View key={row} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-          <T size={11} tone={color.faint} style={{ width: 18 }}>{row}</T>
+        <View key={row} style={{ flexDirection: 'row', alignItems: 'center', gap }}>
+          {!preview && <T size={11} tone={color.faint} style={{ width: 18, textAlign: 'center' }}>{row}</T>}
           {layout.columns.map((column, i) => {
             const seat = seatID(row, column);
             const state = seatState(layout, seatKey, seat, current, picked);
@@ -38,25 +43,47 @@ export function SeatMap({ layout, seatKey, picked, current = [], onTap }: { layo
             const isExtra = layout.extra?.rows.includes(row);
             const what = [state === 'taken' ? t('taken') : state === 'picked' ? t('picked') : state === 'yours' ? t('your seat now') : t('free'),
               isAisle(layout, seat) && t('aisle'), isWindow(layout, seat) && t('window'), isExtra && layout.extra && `${t(layout.extra.name)} +${dollars(layout.extra.cents)}`].filter(Boolean).join(', ');
+            const style = {
+              width: size || preview ? box : undefined, flex: size || preview ? undefined : 1, height: preview ? box * 0.8 : box, borderRadius: Math.max(2, box / 5),
+              borderTopLeftRadius: Math.max(3, box / 3), borderTopRightRadius: Math.max(3, box / 3),
+              borderWidth: isExtra && state === 'free' ? 1.5 : 1, borderColor: isExtra && state === 'free' ? color.dashed : look.border, backgroundColor: look.background,
+            };
             return (
               <Fragment key={seat}>
-                <Pressable role="button" disabled={state === 'taken'} aria-disabled={state === 'taken'} aria-selected={state === 'picked'} accessibilityLabel={`${t('Seat {seat}', { seat })}, ${what}`}
-                  onPress={() => onTap(seat)}
-                  style={[styles.center, { flex: 1, height: small, borderRadius: 7, borderWidth: isExtra && state === 'free' ? 1.5 : 1, borderColor: isExtra && state === 'free' ? color.dashed : look.border, backgroundColor: look.background }]}>
-                  <T bold size={10} tone={look.ink}>{state === 'taken' ? '×' : column}</T>
-                </Pressable>
-                {layout.aisleAfter.includes(i) && <View style={{ width: 10 }} />}
+                {preview || !onTap ? <View aria-hidden style={style} /> : (
+                  <Pressable role="button" disabled={state === 'taken'} aria-disabled={state === 'taken'} aria-selected={state === 'picked'} accessibilityLabel={`${t('Seat {seat}', { seat })}, ${what}`}
+                    onPress={() => onTap(seat)} hitSlop={box < 30 ? 4 : 0} style={[styles.center, style]}>
+                    {box >= 22 && <T bold size={Math.min(12, Math.round(box / 3))} tone={look.ink}>{state === 'taken' ? '×' : column}</T>}
+                  </Pressable>
+                )}
+                {layout.aisleAfter.includes(i) && <View style={{ width: preview ? box * 0.6 : Math.max(10, box * 0.6) }} />}
               </Fragment>
             );
           })}
+          {!preview && <T size={11} tone={color.faint} style={{ width: 18, textAlign: 'center' }}>{row}</T>}
         </View>
       ))}
-      <View style={[styles.row, { flexWrap: 'wrap', gap: 10, marginTop: 4 }]}>
-        <Key look={seatLook.picked} text={t('Picked')} />
-        {!!current.length && <Key look={seatLook.yours} text={t('Your seat now')} />}
-        <Key look={seatLook.taken} text={t('Taken')} />
-        {layout.extra && <T size={11} tone={color.muted}>{t('Dashed: {name}, {price} more a seat', { name: t(layout.extra.name), price: dollars(layout.extra.cents) })}</T>}
-      </View>
+      {!preview && (
+        <View style={[styles.row, { flexWrap: 'wrap', gap: 10, marginTop: 4, justifyContent: 'center' }]}>
+          <Key look={seatLook.free} text={t('Free')} />
+          <Key look={seatLook.picked} text={t('Picked')} />
+          {!!current.length && <Key look={seatLook.yours} text={t('Your seat now')} />}
+          <Key look={seatLook.taken} text={t('Taken')} />
+          {layout.extra && <T size={11} tone={color.muted}>{t('Dashed: {name}, {price} more a seat', { name: t(layout.extra.name), price: dollars(layout.extra.cents) })}</T>}
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** The cinema screen, curved, above the front row. */
+function ScreenArc({ width }: { width?: number }) {
+  return (
+    <View style={{ alignItems: 'center', gap: 2, marginBottom: 6, width }} aria-hidden>
+      <Svg width="100%" height={18} viewBox="0 0 300 18" preserveAspectRatio="none">
+        <Path d="M6 16 Q150 -6 294 16" stroke={color.bright} strokeWidth={3} fill="none" strokeLinecap="round" />
+      </Svg>
+      <T size={10} bold tone={color.muted} style={{ letterSpacing: 2 }}>{t('SCREEN')}</T>
     </View>
   );
 }

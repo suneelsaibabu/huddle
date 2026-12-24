@@ -22,7 +22,8 @@ test('seat maps: rows, aisles, taken seats and picking', () => {
   assert.deepEqual(seatParts(plane, '1A'), { row: '1', column: 'A' });
   assert.equal(seatParts(plane, '21A'), undefined);
   assert.ok(isAisle(plane, '7C') && isAisle(plane, '7D') && !isAisle(plane, '7A'));
-  assert.ok(isAisle(layouts.cinema, 'G2') && isAisle(layouts.cinema, 'G3') && !isAisle(layouts.cinema, 'G5'));
+  assert.ok(isAisle(layouts.cinema, 'G3') && isAisle(layouts.cinema, 'G4') && isAisle(layouts.cinema, 'G11') && !isAisle(layouts.cinema, 'G7'));
+  assert.deepEqual([layouts.cinema.rows.length, layouts.cinema.columns.length], [10, 14], 'a full hall');
   const taken = plane.rows.flatMap((row) => plane.columns.map((column) => `${row}${column}`)).filter((seat) => isSeatTaken(plane, 'BF 122@1', seat));
   assert.ok(taken.length > 10 && taken.length < 80, 'some seats are taken, most are free');
   assert.equal(isSeatTaken(plane, 'BF 122@1', taken[0]), true, 'the same on every phone');
@@ -89,9 +90,10 @@ test('a group of two moves together, never split by an aisle', () => {
   const [a, b] = seats.map((seat) => seatParts(layouts.cinema, seat)!);
   assert.equal(a.row, b.row);
   assert.equal(Math.abs(Number(a.column) - Number(b.column)), 1);
-  assert.ok(!['2', '6'].includes(a.column) || Number(b.column) < Number(a.column), 'not across the aisle');
+  const [low, high] = [a, b].map((seat) => Number(seat.column)).sort((x, y) => x - y);
+  assert.ok(!(low === 3 && high === 4) && !(low === 11 && high === 12), 'not across the aisle');
   const front = suggestSeats(movie(), 'front')!;
-  assert.equal(seatParts(layouts.cinema, front[0])!.row, 'E');
+  assert.equal(seatParts(layouts.cinema, front[0])!.row, 'A');
 });
 
 test('what a customer asks their AI about a booking', () => {
