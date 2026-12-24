@@ -41,18 +41,13 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
         </View>
       )}
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
-        {!isAsking && (
-          <Pressable role="button" accessibilityLabel={t('Send a doc or sheet')} onPress={() => setSendingDoc(true)}
-            style={({ pressed }) => [styles.center, { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.surface, opacity: pressed ? 0.75 : 1 }]}>
-            <Icon name="attach" size={20} />
-          </Pressable>
-        )}
+        {!isAsking && <RoundButton icon="plus" label="Send a doc or sheet" onPress={() => setSendingDoc(true)} />}
         <RoundButton icon="sparkle" label={isAsking ? 'Stop chatting with AI' : 'Chat with AI'} hint="Tap to type to AI. Hold to talk."
           finish={isAsking ? 'silver' : 'graphite'} selected={isAsking}
           onPress={() => { clearProblem(); if (isListening) stop(); else session.setAsking(!isAsking); }}
           onLongPress={start} onPressOut={stop} />
         <NeonFrame on={isAsking} radius={22} style={{
-          flex: 1, minWidth: 0, backgroundColor: color.field, ...(!isAsking && { borderWidth: 1, borderColor: color.fieldLine }),
+          flex: 1, minWidth: 0, backgroundColor: color.surface, ...(!isAsking && { borderWidth: 1, borderColor: color.edge }),
         }}>
         <TextInput accessibilityLabel={t('Message')} placeholder={isAsking ? t('Ask Huddle AI · only you see this') : t('Message {who}', { who: session.friendName })} placeholderTextColor={color.faint} multiline
           value={session.draft} onChangeText={(text) => { clearProblem(); session.setDraft(text); }} editable={!isListening}
@@ -62,9 +57,10 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
             paddingHorizontal: 16, paddingTop: 11, paddingBottom: 11, fontSize: 16, lineHeight: 20, color: color.white,
           }} />
         </NeonFrame>
-        {isAsking && (isEmpty || isListening)
-          ? <RoundButton icon="mic" label={isListening ? 'Stop listening' : 'Talk to AI'} finish={isListening ? 'silver' : 'graphite'} onPress={isListening ? stop : start} />
-          : <RoundButton icon="send" label={isAsking ? 'Ask AI' : 'Send'} finish="silver" disabled={isEmpty} onPress={() => void session.submitDraft()} />}
+        {/* As in the design: a silver mic while the box is empty, which talks to AI, and send once there's something to send. */}
+        {isEmpty || isListening
+          ? <RoundButton icon="mic" label={isListening ? 'Stop listening' : 'Talk to AI'} hint="Only you hear AI. Your friend doesn't." finish="silver" selected={isListening} onPress={isListening ? stop : start} />
+          : <RoundButton icon="send" label={isAsking ? 'Ask AI' : 'Send'} finish="silver" onPress={() => void session.submitDraft()} />}
       </View>
       {isAsking && !isListening && <T size={11} tone={color.faint} style={{ textAlign: 'center' }}>{t('Tap to type. Press and hold the mic to speak.')}</T>}
       {isSendingDoc && <SendDoc session={session} close={() => setSendingDoc(false)} />}
