@@ -4,7 +4,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { pickDocFile } from '../docFiles.ts';
 import { dataRights, dataSources, locationPlan, planOf, planPrice, usualRights, type BusinessData as Data, type DataRight } from '../core/directory.ts';
-import { pricesFor } from '../core/aiLimit.ts';
 import {
   answerFromListings, hoursIn, inviteCode, inviteOwner, isLiveLink, isStale, listingText, readRows, samplePoint, withData, type BrandLocation, type Listing, type ReadData,
 } from '../core/listing.ts';
@@ -37,7 +36,7 @@ export function BusinessData() {
   const isBrand = plan.id === 'brand';
   const keep = (next: Listing) => app.setBusinessAccount({ ...app.businessAccount!, listing: { ...next, name: account.name, kind: account.kind, sync: plan.sync, isBrand } });
   const canAddPlace = isBrand || listing.locations.length < plan.locations;
-  const ownerPrice = planPrice(locationPlan, 'month', pricesFor(app.profile?.phone), localeOf(app.language));
+  const ownerPrice = planPrice(locationPlan, 'month', app.prices, localeOf(app.language));
   /** The code for the newest invited location, to show once. */
   const [invited, setInvited] = useState<{ place: string; code: string }>();
 

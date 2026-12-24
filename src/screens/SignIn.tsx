@@ -1,19 +1,22 @@
 import { t } from '../core/language.ts';
 import { LanguagePicker } from './LanguagePicker.tsx';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Button, Field, Metal, RoundButton, T, Title, Wallpaper, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
+import { HomeCountry } from './HomeCountry.tsx';
+import { countryPrices, type CountryPrices } from '../core/aiLimit.ts';
 
-const countries = [{ code: '+1', name: 'US' }, { code: '+91', name: 'IN' }];
+/** Most numbers are 7 to 12 digits without the country code. US and Indian ones are exactly 10. */
+const isNumber = (country: CountryPrices, digits: string) => (['US', 'IN'].includes(country.id) ? digits.length === 10 : digits.length >= 7 && digits.length <= 12);
 
 export function SignIn() {
   const insets = useSafeAreaInsets();
   const [step, setStep] = useState(0);
-  const [country, setCountry] = useState(countries[0]);
+  const [country, setCountry] = useState<CountryPrices>(countryPrices[0]);
   const [phone, setPhone] = useState('');
   const [sentCode, setSentCode] = useState('');
   const [code, setCode] = useState('');
@@ -29,7 +32,7 @@ export function SignIn() {
     setStep(2);
   };
   const verify = () => (code === sentCode ? setStep(3) : setWrong(true));
-  const finish = () => app.signIn(name.trim(), `${country.code} ${digits}`);
+  const finish = () => app.signIn(name.trim(), `${country.phone} ${digits}`, country.id);
 
   return (
     <View style={{ flex: 1, paddingHorizontal: 24, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 20 }}>
@@ -62,21 +65,19 @@ export function SignIn() {
       )}
 
       {step === 1 && (
-        <Step title="What's your number?" detail="We'll confirm it's you with a code." action="Send code" isReady={digits.length === 10} onDone={sendCode}>
+        <Step title="What's your number?" detail="Pick your country, then we'll confirm it's you with a code." action="Send code" isReady={isNumber(country, digits)} onDone={sendCode}>
+          <HomeCountry chosen={country} onChoose={setCountry} />
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Pressable role="button" accessibilityLabel={`Country code ${country.name} ${country.code}. Tap to change.`}
-              onPress={() => setCountry(countries[(countries.indexOf(country) + 1) % countries.length])}
-              style={[styles.field, styles.center, { width: 92 }]}>
-              <T bold size={16}>{country.code} <T size={12} tone={color.muted}>{country.name}</T></T>
-            </Pressable>
-            <Field label="Phone number" placeholder={country.code === '+1' ? '(512) 555-0147' : '98765 43210'} value={phone} onChangeText={setPhone}
-              keyboardType="phone-pad" autoComplete="tel-national" autoFocus style={{ flex: 1, minWidth: 0 }} />
+            <View style={[styles.field, styles.center, { width: 72 }]}><T bold size={16}>{country.phone}</T></View>
+            <Field label="Phone number" placeholder={country.id === 'US' ? '(512) 555-0147' : country.id === 'IN' ? '98765 43210' : 'Phone number'} value={phone} onChangeText={setPhone}
+              keyboardType="phone-pad" autoComplete="tel-national" style={{ flex: 1, minWidth: 0 }} />
           </View>
+          <T size={13} tone={color.muted}>{t('Huddle shows prices for your country. You can change it later in Settings.')}</T>
         </Step>
       )}
 
       {step === 2 && (
-        <Step title="Enter the code" detail={`${country.code} ${digits}`} action="Verify" isReady={code.length === 6} onDone={verify}>
+        <Step title="Enter the code" detail={`${country.phone} ${digits}`} action="Verify" isReady={code.length === 6} onDone={verify}>
           <Field label="6-digit code" value={code} onChangeText={(text) => { setCode(text.replace(/\D/g, '')); setWrong(false); }}
             keyboardType="number-pad" autoComplete="one-time-code" maxLength={6} autoFocus />
           {isWrong && <T size={14} tone={color.dangerText}>{t("That code doesn't match. Check it and try again.")}</T>}

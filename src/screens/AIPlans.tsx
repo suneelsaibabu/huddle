@@ -2,10 +2,10 @@ import { useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
-import { answersLeft, countryPrices, freePlan, placesLeft, plusIn, priceLabels, pricesFor, topUpAnswers, totalFor, type CountryPrices, type Period } from '../core/aiLimit.ts';
+import { answersLeft, freePlan, placesLeft, plusIn, priceLabels, topUpAnswers, totalFor, type Period } from '../core/aiLimit.ts';
 import { localeOf, t } from '../core/language.ts';
 import { TopBar } from './TopBar.tsx';
-import { Button, Metal, RoundButton, T, Title, styles } from '../ui/kit.tsx';
+import { Button, RoundButton, T, Title, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
 /** How much AI is left today and the ways to get more. It opens by itself when the day's AI runs out. Nothing is ever bought without a yes here. */
@@ -13,7 +13,8 @@ export function AIPlans() {
   const insets = useSafeAreaInsets();
   const [confirming, setConfirming] = useState<Period | 'topUp'>();
   const [period, setPeriod] = useState<Period>('month');
-  const [country, setCountry] = useState<CountryPrices>(() => pricesFor(app.profile?.phone));
+  // Only this person's own country's prices are shown. They pick the country at sign-in, or in Settings.
+  const country = app.prices;
   const prices = priceLabels(country, localeOf(app.language));
   const use = app.aiUse;
   const left = answersLeft(use);
@@ -79,16 +80,8 @@ export function AIPlans() {
             {confirming === 'topUp' ? confirm('topUp', t('Add {count} answers for {price}?', { count: topUpAnswers, price: prices.topUp }))
               : <Button small label="Choose top-up" finish="graphite" onPress={() => setConfirming('topUp')} />}
           </Option>
-          <T bold size={13} tone={color.muted} style={{ marginTop: 6 }}>{t('Prices for {country}', { country: country.name })}</T>
-          <T size={13} tone={color.muted}>{t('Sample prices, set for each country. Tap one to compare. In the finished app, your App Store or Google Play country sets the price.')}</T>
-          <View role="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {countryPrices.map((item) => (
-              <Pressable key={item.id} role="radio" aria-checked={item === country} accessibilityLabel={item.name} onPress={() => { setCountry(item); setConfirming(undefined); }} style={[styles.chip, { minHeight: 44 }]}>
-                {item === country && <Metal finish="silver" />}
-                <T bold size={13} tone={item === country ? color.ink : color.soft}>{item.name}</T>
-              </Pressable>
-            ))}
-          </View>
+          <T size={13} tone={color.muted} style={{ marginTop: 6 }}>{t('Prices for {country}. Sample prices. You can change your country in Settings. In the finished app, your App Store or Google Play country sets the price.', { country: country.name })}</T>
+          <Button small label="Change country" finish="graphite" onPress={() => app.set({ showsPlans: false, showsSettings: true })} />
         </ScrollView>
       </View>
     </Modal>

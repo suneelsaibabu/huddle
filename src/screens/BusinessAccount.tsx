@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
-import { pricesFor, type Period } from '../core/aiLimit.ts';
+import type { Period } from '../core/aiLimit.ts';
 import { businessKinds, type BusinessKind } from '../core/business.ts';
 import { brandTotal, businessPlans, fitsPlan, locationPlan, planFor, planOf, planPrice, type BusinessPlan } from '../core/directory.ts';
 import { claimed, ended, hoursIn, invitedBy, isStale, itemsAt, sampleInviteCode, withLocation, type BrandLocation, type SyncMode } from '../core/listing.ts';
@@ -31,9 +31,9 @@ export function BusinessAccount() {
 const number = (value: number) => value.toLocaleString(localeOf(app.language));
 const hourLabel = (hour: number) => new Date(2026, 0, 1, Math.floor(hour), Math.round((hour % 1) * 60)).toLocaleTimeString(localeOf(app.language), { hour: 'numeric', minute: '2-digit' });
 const priceText = (plan: BusinessPlan | typeof locationPlan, period: Period) =>
-  !plan.factor ? t('Free') : t(period === 'year' ? '{price} a year' : '{price} a month', { price: planPrice(plan, period, pricesFor(app.profile?.phone), localeOf(app.language)) });
+  !plan.factor ? t('Free') : t(period === 'year' ? '{price} a year' : '{price} a month', { price: planPrice(plan, period, app.prices, localeOf(app.language)) });
 /** What one location's owner pays a month. */
-const locationPrice = () => planPrice(locationPlan, 'month', pricesFor(app.profile?.phone), localeOf(app.language));
+const locationPrice = () => planPrice(locationPlan, 'month', app.prices, localeOf(app.language));
 
 export const syncText: Record<SyncMode, string> = { upload: 'Update by uploading a file or typing it in', daily: 'Reads your file link every day', hourly: 'Reads your file link every hour', live: 'Live link to your own system' };
 /** What a plan includes. AI answers aren't on the list: customers' own Huddle AI asks, on their plans. */
@@ -122,7 +122,7 @@ function Account() {
         <T size={14} tone={color.soft}>{priceText(plan, account.period)}</T>
         <T size={13} tone={color.muted}>{includesText(plan)}</T>
         {plan.id === 'brand' ? (
-          <T size={14} tone={color.soft}>{t('{count} locations on your page, each paid by its owner. Together with your page: {total} a month.', { count: number(owned), total: brandTotal(owned, pricesFor(app.profile?.phone), localeOf(app.language)) })}</T>
+          <T size={14} tone={color.soft}>{t('{count} locations on your page, each paid by its owner. Together with your page: {total} a month.', { count: number(owned), total: brandTotal(owned, app.prices, localeOf(app.language)) })}</T>
         ) : <T size={14} tone={color.soft}>{t('{count} of {total} locations listed', { count: number(locations), total: number(plan.locations) })}</T>}
         {!fitsPlan(plan, locations) && <ChangePlan to={better} />}
         {isEnding ? (

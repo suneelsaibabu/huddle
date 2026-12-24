@@ -1,4 +1,5 @@
 import { Linking, ScrollView, View } from 'react-native';
+import { HomeCountry } from './HomeCountry.tsx';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { t } from '../core/language.ts';
@@ -32,6 +33,10 @@ export function Settings() {
         <Heading text="Language" />
         <LanguagePicker />
         <MoreLanguages />
+
+        <Heading text="Country" />
+        <HomeCountry chosen={app.prices} onChoose={(country) => app.setCountry(country.id)} />
+        <T size={13} tone={color.muted}>{t('Prices for Huddle Plus, top-ups and business plans show for {country} only. Your phone number stays the same.', { country: app.prices.name })}</T>
 
         <Heading text="Huddle AI" />
         <AIControls />

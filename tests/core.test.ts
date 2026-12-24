@@ -12,9 +12,9 @@ import { deliveryAt, isFoodAsk, restaurantIn } from '../src/core/food.ts';
 import { placeAskIn, samplePlaces, searchLink, type Place } from '../src/core/places.ts';
 import { moneyIn, regionIn } from '../src/core/countries.ts';
 import { isRideAsk, rideAt, ridesFor, tripFrom, uberLink } from '../src/core/rides.ts';
-import { answersLeft, count, countryPrices, countsFor, freePlan, placesLeft, plusPlans, priceLabels, topUpAnswers, type AIUse, pricesFor, usageToday } from '../src/core/aiLimit.ts';
+import { answersLeft, count, countryPrices, countsFor, freePlan, placesLeft, plusPlans, priceLabels, topUpAnswers, type AIUse, pricesFor, pricesIn, usageToday } from '../src/core/aiLimit.ts';
 import { AirlineChat, airlineAskIn, isFlightAsk } from '../src/core/airline.ts';
-import { businesses, businessFor, businessPages, businessPlans, planOf, planPrice } from '../src/core/directory.ts';
+import { businesses, businessFor, businessPages, businessPlans, locationPlan, planOf, planPrice } from '../src/core/directory.ts';
 import { ShopChat, shops } from '../src/core/shops.ts';
 import { groupRequestIn, groupSearchIn, isSameGroupName, tidyGroupName } from '../src/core/groupName.ts';
 import { findGroups, isRoute, routeCodes, sameGroup, sampleGroups } from '../src/core/groups.ts';
@@ -661,6 +661,14 @@ test('AI plans use the price of the person\'s country, and a year is ten months'
   assert.deepEqual(priceLabels(pricesFor('+1 5125550147'), 'en-US'), { month: '$4.99', year: '$49.90', topUp: '$0.99' });
   assert.equal(pricesFor('+999 1').id, 'US');
   assert.equal(new Set(countryPrices.map((item) => item.phone)).size, countryPrices.length);
+});
+
+test('each person sees one country’s prices: the one they picked, or else their phone number’s', () => {
+  assert.equal(pricesIn('IN', '+1 5125550147').id, 'IN', 'the country they picked wins');
+  assert.equal(pricesIn(undefined, '+91 98765 43210').id, 'IN');
+  assert.equal(pricesIn('XX', '+44 7700 900123').id, 'GB', 'an unknown pick falls back to the phone number');
+  assert.equal(pricesIn(undefined, '+999 123').id, 'US');
+  assert.equal(planPrice(locationPlan, 'month', pricesIn('IN')), '₹99');
 });
 
 test('trip groups all get the same style of name', () => {

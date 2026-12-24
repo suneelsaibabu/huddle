@@ -11,7 +11,7 @@ import { useSyncExternalStore } from 'react';
 import type { Region } from './core/countries.ts';
 import { AIChat } from './core/aiChat.ts';
 import { huddleAssistant, localAnswer, withFinders, type Answer } from './core/assistant.ts';
-import { answersLeft, count, countryOf, countsFor, pricesFor, topUpAnswers, usageToday, type AIUse, type Period } from './core/aiLimit.ts';
+import { answersLeft, count, countsFor, pricesIn, topUpAnswers, usageToday, type AIUse, type CountryPrices, type Period } from './core/aiLimit.ts';
 import { businessChats, businessFor, type AnyBusinessChat, type BusinessAccount } from './core/directory.ts';
 import { answerFromListings, applyLive, asksAbout, listingText, milesBetween, sampleListings, sampleLiveSource, samplePoint, withLocation, type Listing, type ListingReply, type Point } from './core/listing.ts';
 import { adsFor, endOf, interestsOf, isRunning, sampleAds, sampleVideoAds, usualAdChoices, videoAdsFor, type Ad, type AdChoices, type Audience } from './core/ads.ts';
@@ -37,7 +37,8 @@ import { AIServer, ServerProblem } from './core/aiServer.ts';
 import { forgetClaudeKey, load, save, serverPassStore, serverURL } from './storage.ts';
 
 export type Tab = 'chats' | 'status' | 'calls' | 'ai' | 'together' | 'you';
-export type Profile = { id: string; name: string; phone: string };
+/** `country` is where the person said they're from. It sets the prices they see. */
+export type Profile = { id: string; name: string; phone: string; country?: string };
 export type LiveRoom = { server: string; code: string };
 export type Post = { id: string; text: string; at: number; source?: string };
 /** Kept on this phone. The friend isn't told. `mutedUntil: null` means always. */
@@ -153,8 +154,19 @@ class AppModel {
     this.changed();
   }
 
-  signIn(name: string, phone: string) {
-    const profile = { id: makeID(), name, phone };
+  /** The prices this person sees: their own country's, and no other. */
+  get prices(): CountryPrices { return pricesIn(this.profile?.country, this.profile?.phone); }
+
+  /** Where the person is from, which sets their prices. A plan already bought keeps the country it was bought in. */
+  setCountry(country: string) {
+    if (!this.profile) return;
+    this.profile = { ...this.profile, country };
+    save('profile', this.profile);
+    this.changed();
+  }
+
+  signIn(name: string, phone: string, country?: string) {
+    const profile = { id: makeID(), name, phone, ...(country && { country }) };
     save('profile', profile);
     this.begin(profile);
     this.changed();
@@ -538,7 +550,7 @@ class AppModel {
 
   /** Never uses chats. */
   get likes() { return interestsOf([...this.topics.filter((topic) => topic.isOn).map((topic) => topic.name), ...this.posts.map((item) => item.text)], this.adChoices); }
-  private get adAudience(): Audience { return { likes: this.likes, country: countryOf(this.profile?.phone)?.id, language: this.language, choices: this.adChoices, now: Date.now() }; }
+  private get adAudience(): Audience { return { likes: this.likes, country: this.prices.id, language: this.language, choices: this.adChoices, now: Date.now() }; }
   get sponsored() { return adsFor([...this.runningAds, ...sampleAds], { ...this.adAudience, follows: this.follows }); }
   get videoAds() { return videoAdsFor([...this.runningAds, ...sampleVideoAds], this.adAudience); }
   get runningAds() { return this.myAds.filter((ad) => isRunning(ad, Date.now())); }
@@ -599,8 +611,8 @@ class AppModel {
 
   /** A test purchase. The finished app must use Apple's and Google's in-app purchases here and never charge without the person's yes. */
   async buy(purchase: Period | 'topUp' | 'end'): Promise<string | undefined> {
-    if (this.aiServer) return this.aiServer.buy(purchase, pricesFor(this.profile?.phone).id).then(() => undefined, (error: Error) => error.message);
-    this.keepUse(purchase === 'topUp' ? { extra: this.aiUse.extra + topUpAnswers } : purchase === 'end' ? { plus: undefined } : { plus: purchase, country: pricesFor(this.profile?.phone).id });
+    if (this.aiServer) return this.aiServer.buy(purchase, this.prices.id).then(() => undefined, (error: Error) => error.message);
+    this.keepUse(purchase === 'topUp' ? { extra: this.aiUse.extra + topUpAnswers } : purchase === 'end' ? { plus: undefined } : { plus: purchase, country: this.prices.id });
     return undefined;
   }
 
@@ -626,7 +638,7 @@ class AppModel {
     if (!this.aiServer || (had && !isRetry && Date.now() - had.loadedAt < 30 * 60_000)) return;
     this.news.set(key, { news: had?.news, loadedAt: Date.now() });
     this.changed();
-    const loaded = await this.aiServer.news(topic, this.language, countryOf(this.profile?.phone)?.id).then((news) => ({ news }), (error: Error) => ({ news: had?.news, problem: error.message }));
+    const loaded = await this.aiServer.news(topic, this.language, this.prices.id).then((news) => ({ news }), (error: Error) => ({ news: had?.news, problem: error.message }));
     this.news.set(key, { ...loaded, loadedAt: Date.now() });
     this.changed();
   }
