@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
@@ -15,7 +15,7 @@ import { memberText } from './Groups.tsx';
 import { isBusinessMatch } from './FindBusinesses.tsx';
 import { AINote, ChatOptions } from './ChatOptions.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
-import { Avatar, Button, Metal, PlainButton, PrivateBox, RoundButton, T, Title, Wallpaper, styles } from '../ui/kit.tsx';
+import { Avatar, Button, Metal, PlainButton, PrivateBox, RoundButton, T, TabBarSpace, Title, Wallpaper, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
 const filters = {
@@ -33,6 +33,7 @@ const tallBox = { flexGrow: 1, minHeight: 240 } as const;
 
 export function Chats() {
   const insets = useSafeAreaInsets();
+  const barSpace = useContext(TabBarSpace);
   const [filter, setFilter] = useState<Filter>('All');
   const [search, setSearch] = useState('');
   const [optionsFor, setOptionsFor] = useState<ChatSession>();
@@ -50,14 +51,14 @@ export function Chats() {
   return (
     <View style={{ flex: 1 }}>
       <Wallpaper />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 16, paddingBottom: 24, paddingHorizontal: 20, gap: 14 }}>
+      <ScrollView keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 16, paddingBottom: barSpace + 24, paddingHorizontal: 20, gap: 14 }}>
         <View style={[styles.row, { justifyContent: 'space-between' }]}>
           {app.showsArchived ? (
             <View style={[styles.row, { gap: 12 }]}>
               <RoundButton icon="back" label="Back to all chats" onPress={() => app.set({ showsArchived: false, note: undefined })} />
               <Title size={24}>{t('Archived')}</Title>
             </View>
-          ) : <Title tone={color.brand}>Huddle</Title>}
+          ) : <Title tone={color.brand} glows>Huddle</Title>}
           <RoundButton icon="compose" label="Chat with a real friend" finish="silver" onPress={() => app.set({ tab: 'you' })} />
         </View>
         <View style={[styles.row, { height: 46, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: color.line, backgroundColor: color.field }]}>
@@ -74,14 +75,18 @@ export function Chats() {
           </PrivateBox>
         )}
         <AINote />
-        {!app.showsArchived && !query && <View style={[styles.row, { flexWrap: 'wrap' }]}>
-          {filterNames.map((name) => (
-            <Pressable key={name} role="button" aria-selected={filter === name} onPress={() => setFilter(name)} style={styles.chip}>
-              {filter === name && <Metal finish="silver" />}
-              <T bold size={13} tone={filter === name ? color.ink : color.soft}>{t(name)}</T>
-            </Pressable>
-          ))}
-        </View>}
+        {/* One row that scrolls sideways, as in other chat apps, instead of wrapping onto a second line. */}
+        {!app.showsArchived && !query && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
+            {filterNames.map((name) => (
+              <Pressable key={name} role="button" aria-selected={filter === name} onPress={() => setFilter(name)}
+                style={[styles.chip, filter === name && { borderColor: color.skyLine }]}>
+                {filter === name && <Metal finish="sky" />}
+                <T bold size={13} tone={filter === name ? color.ink : color.soft}>{t(name)}</T>
+              </Pressable>
+            ))}
+          </ScrollView>
+        )}
         {!showsBox && <View style={[box, tallBox]}>
           {archived.length > 0 && !app.showsArchived && !query && (
             <Pressable role="button" onPress={() => app.set({ showsArchived: true, note: undefined })} style={[styles.row, { gap: 12, minHeight: 48 }]}>

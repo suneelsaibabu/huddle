@@ -5,7 +5,7 @@ import { app } from '../appModel.ts';
 import { cardSummary, cardTitle } from '../core/room.ts';
 import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Avatar, Button, Metal, Page, RoundButton, T, Title, styles } from '../ui/kit.tsx';
+import { Avatar, Button, Metal, NeonFrame, Page, RoundButton, T, Title, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
 export function Calls() {
@@ -46,9 +46,9 @@ export function Call({ session, name, isVideo }: { session?: ChatSession; name: 
   return (
     <View style={{ flex: 1, backgroundColor: isVideo ? '#0B0D14' : color.black, paddingHorizontal: 20, paddingTop: insets.top + 20, paddingBottom: insets.bottom + 24, gap: isShort ? 12 : 20 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', minHeight: isVideo && !isShort ? face : 0, zIndex: 1 }}>
-        <View style={{ borderWidth: 1, borderStyle: 'dashed', borderColor: color.dashed, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 }}>
+        <NeonFrame radius={16} style={{ backgroundColor: color.panel, paddingHorizontal: 12, paddingVertical: 6 }}>
           <T bold size={12} tone={color.soft}>Preview · not connected</T>
-        </View>
+        </NeonFrame>
         {isVideo && (
           <View accessibilityLabel={isCameraOff ? 'Your camera is off' : 'You'} style={[styles.center, { width: face * 0.72, height: face, position: isShort ? 'absolute' : 'relative', right: 0, borderRadius: 18, borderWidth: 2, borderColor: '#FFFFFF55', overflow: 'hidden' }]}>
             <Metal finish="graphite" />

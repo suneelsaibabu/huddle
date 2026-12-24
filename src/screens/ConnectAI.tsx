@@ -3,7 +3,7 @@ import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { isWebPreview } from '../storage.ts';
-import { Button, Field, Metal, RoundButton, T, Title, styles } from '../ui/kit.tsx';
+import { Button, Field, Metal, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
 import { AIControls } from './Settings.tsx';
 import { color } from '../ui/theme.ts';
 
@@ -16,7 +16,7 @@ export function ConnectAI() {
         <RoundButton icon="back" label="Back" onPress={() => app.set({ isConnectingAI: false })} />
         <Title size={24}>Connect your AI</Title>
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: insets.bottom + 24 }}>
+      <ScrollView keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: insets.bottom + 24 }}>
         <T size={14} tone={color.muted}>Pick the AI that helps you in Huddle. Its suggestions stay private until you tap Share.</T>
         <Option mark="H" name="Huddle AI" detail={app.aiServer ? 'Simple requests stay on this phone. Huddle sends the rest to Claude.' : 'Simple built-in helper that runs on this phone'} isActive={ai.provider === 'huddle'}>
           {ai.provider !== 'huddle' && <Button small label="Use Huddle AI" onPress={() => app.choose({ provider: 'huddle' })} />}

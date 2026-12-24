@@ -5,7 +5,7 @@ import { app } from '../appModel.ts';
 import { answersLeft, countryPrices, plans, priceLabels, pricesFor, totalFor, type Period } from '../core/aiLimit.ts';
 import { localeOf, t } from '../core/language.ts';
 import { TopBar } from './TopBar.tsx';
-import { Button, Metal, RoundButton, T, Title, styles } from '../ui/kit.tsx';
+import { Button, Metal, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
 /** How much AI is left today and the ways to get more. It opens by itself when the day's AI runs out. Nothing is ever bought without a yes here. */
@@ -43,7 +43,7 @@ export function AIPlans() {
           <RoundButton icon="close" label="Close" onPress={close} />
           <View style={{ flex: 1 }}><Title size={22}>{t('Huddle AI today')}</Title></View>
         </View>
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: insets.bottom + 24 }}>
+        <ScrollView keyboardDismissMode={dismissMode} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: insets.bottom + 24 }}>
           <View aria-live="polite" style={{ gap: 6 }}>
             <T bold size={17}>{left ? t('{left} of {total} answers left today', { left, total: totalFor(use) }) : t("You've used today's AI answers")}</T>
             <T size={14} tone={color.muted}>{t("Chats, calls and everything else keep working. You only pay if you choose a plan or top-up.")}</T>

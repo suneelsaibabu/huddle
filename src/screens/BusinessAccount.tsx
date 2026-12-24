@@ -7,14 +7,14 @@ import { businessKinds, type BusinessKind } from '../core/business.ts';
 import { businessPlans, businessPrice, type BusinessPlan } from '../core/directory.ts';
 import { localeOf, t } from '../core/language.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Avatar, Button, Field, Metal, RoundButton, T, Title, styles } from '../ui/kit.tsx';
+import { Avatar, Button, Field, Metal, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
 /** Where a business picks a plan, and sees its account after. Nothing is ever bought without a yes here. */
 export function BusinessAccount() {
   const insets = useSafeAreaInsets();
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 14 }}>
+    <ScrollView keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 14 }}>
       <View style={[styles.row, { gap: 12 }]}>
         <RoundButton icon="back" label="Back" onPress={() => app.set({ showsBusinessAccount: false })} />
         <View style={{ flex: 1 }}><Title size={22}>Huddle for Business</Title></View>

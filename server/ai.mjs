@@ -7,7 +7,7 @@ import { answersLeft, plans, usageToday } from '../src/core/aiLimit.ts';
 import { askPrompt, askSchema, rules } from '../src/core/claudeTasks.ts';
 import { findCountry } from '../src/core/countries.ts';
 import { topicNameLength } from '../src/core/news.ts';
-import { maxSearches, newsRequest, storiesFrom } from './news.mjs';
+import { maxSearches, newsRequest, storiesFrom, withPictures } from './news.mjs';
 import { hasLanguage, isBuiltIn } from '../src/core/language.ts';
 
 /** Dollars for a million tokens in and out. */
@@ -17,7 +17,8 @@ const maxTokens = 4000;
 /** The longest prompt the limits below allow, rounded up. */
 const maxPromptTokens = 15_000;
 /** Google's price for one search with phone numbers and ratings. Check it before launch. */
-const placeSearchPrice = 0.035;
+// A text search with hours, website and reviews, plus a photo for each of up to five places.
+const placeSearchPrice = 0.08;
 const newPhonesPerAddress = 20;
 const webSearchPrice = 0.01;
 const newsLastsMs = 6 * 3_600_000;
@@ -147,6 +148,27 @@ export function makeAI({ claude, placesKey, file, dailyDollars = 2, allowsTestPu
     });
   };
 
+  /** Up to three recent reviews, each cut short. None at all is left out. */
+  const reviewsOf = (reviews) => {
+    const shown = (Array.isArray(reviews) ? reviews : []).slice(0, 3).map((review) => ({
+      author: review.authorAttribution?.displayName ?? '', rating: review.rating, when: review.relativePublishTimeDescription ?? '',
+      text: (review.text?.text ?? review.originalText?.text ?? '').slice(0, 280),
+    })).filter((review) => review.text);
+    return shown.length ? shown : undefined;
+  };
+
+  /** The address of a place's photo. Google gives one that works without the key, so the key never reaches a phone. */
+  const photoOf = async (name) => {
+    if (typeof name !== 'string' || !/^places\/[\w-]+\/photos\/[\w-]+$/.test(name)) return undefined;
+    try {
+      const response = await get(`https://places.googleapis.com/v1/${name}/media?maxWidthPx=480&skipHttpRedirect=true`, { headers: { 'x-goog-api-key': placesKey }, signal: AbortSignal.timeout(6000) });
+      const { photoUri } = response.ok ? await response.json() : {};
+      return typeof photoUri === 'string' && photoUri.startsWith('https://') ? photoUri : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+
   const places = (id, body) => {
     if (!placesKey) throw new Problem(501, 'places');
     const [what, near] = [text(body.what, 60), text(body.near, 80)];
@@ -160,7 +182,8 @@ export function makeAI({ claude, placesKey, file, dailyDollars = 2, allowsTestPu
           method: 'POST', signal: AbortSignal.timeout(15_000),
           headers: {
             'content-type': 'application/json', 'x-goog-api-key': placesKey,
-            'x-goog-fieldmask': ['id', 'displayName', 'formattedAddress', 'internationalPhoneNumber', 'rating', 'userRatingCount', 'currentOpeningHours.openNow'].map((field) => `places.${field}`).join(),
+            'x-goog-fieldmask': ['id', 'displayName', 'formattedAddress', 'internationalPhoneNumber', 'rating', 'userRatingCount', 'currentOpeningHours.openNow',
+              'regularOpeningHours.weekdayDescriptions', 'websiteUri', 'primaryTypeDisplayName', 'editorialSummary', 'photos', 'reviews'].map((field) => `places.${field}`).join(),
           },
           body: JSON.stringify({
             textQuery: near ? `${what} near ${near}` : what, pageSize: 5, ...(isBuiltIn(body.language) && { languageCode: body.language }),
@@ -170,10 +193,14 @@ export function makeAI({ claude, placesKey, file, dailyDollars = 2, allowsTestPu
         if (!response.ok) { costs(0); throw new Error(response.status); }
         const found = await response.json();
         return {
-          places: (found.places ?? []).map((place) => ({
+          places: await Promise.all((found.places ?? []).slice(0, 5).map(async (place) => ({
             id: place.id, name: place.displayName?.text, address: place.formattedAddress ?? '', phone: place.internationalPhoneNumber,
             rating: place.rating, ratings: place.userRatingCount, isOpen: place.currentOpeningHours?.openNow,
-          })),
+            kind: place.primaryTypeDisplayName?.text, about: place.editorialSummary?.text, website: /^https?:\/\//.test(place.websiteUri ?? '') ? place.websiteUri : undefined,
+            hours: Array.isArray(place.regularOpeningHours?.weekdayDescriptions) ? place.regularOpeningHours.weekdayDescriptions.slice(0, 7) : undefined,
+            reviews: reviewsOf(place.reviews),
+            photo: await photoOf(place.photos?.[0]?.name),
+          }))),
         };
       } catch (error) {
         log(`Places: ${response?.ok === false ? error.message : error.name}`);
@@ -190,6 +217,8 @@ export function makeAI({ claude, placesKey, file, dailyDollars = 2, allowsTestPu
     const country = findCountry(body.country)?.id ?? 'OTHER';
     const key = [topic.toLowerCase(), language, country].join('|');
     const kept = saved.news[key];
+    // Stories saved before pictures were looked up get theirs once.
+    if (kept && !kept.pictured) { await withPictures(kept.stories, get); kept.pictured = true; }
     if (kept && now() - kept.at < newsLastsMs) return { card: kept };
     const old = kept && now() - kept.at < 86_400_000 ? kept : undefined;
     if (now() - (failed.get(key) ?? -Infinity) < retryNewsMs) { if (old) return { card: old }; throw new Problem(502, 'news'); }
@@ -220,7 +249,7 @@ export function makeAI({ claude, placesKey, file, dailyDollars = 2, allowsTestPu
       try {
         const message = await callClaude(haiku, { ...newsRequest(about), output_config: { effort: 'low' } }, (dollars) => { cost = dollars; costs(dollars); });
         if (message.stop_reason !== 'tool_use') throw new Error(message.stop_reason);
-        const card = { at: about.now, stories: storiesFrom(message.content) };
+        const card = { at: about.now, stories: await withPictures(storiesFrom(message.content), get), pictured: true };
         for (const [name, { at }] of Object.entries(saved.news)) if (now() - at > 86_400_000) delete saved.news[name];
         saved.news[key] = card;
         return card;

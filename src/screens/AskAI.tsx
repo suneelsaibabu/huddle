@@ -1,5 +1,5 @@
 import { useRef, useState, type ComponentRef } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { app } from '../appModel.ts';
 import type { AITurn } from '../core/aiChat.ts';
 import { answersLeft } from '../core/aiLimit.ts';
@@ -11,7 +11,7 @@ import { moneyIn } from '../core/countries.ts';
 import { needsAddress, orderFor, rideQuoteFor, type FoodOrder, type RideQuote } from '../core/room.ts';
 import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Button, PlainButton, T, Title, Wallpaper, styles } from '../ui/kit.tsx';
+import { Button, PlainButton, T, Title, Wallpaper, styles, KeyboardScreen, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { isSampleVoice } from '../voice';
 import { FoodCard } from './FoodCard.tsx';
@@ -44,14 +44,14 @@ export function AskAI() {
   const voice = useVoice({ begin: () => {}, heard: (text) => aiChat.setDraft(text), submit });
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
+    <KeyboardScreen>
       <Wallpaper />
       <View style={[styles.row, { paddingHorizontal: 20, paddingVertical: 8, backgroundColor: color.black, borderBottomWidth: 1, borderColor: '#1F2024' }]}>
         <Icon name="sparkle" size={20} color={color.bright} />
         <View style={{ flex: 1 }}><Title size={20}>Huddle AI</Title></View>
         {!app.usesOwnAI && <T size={12} tone={color.muted}>{t('{count} left today', { count: answersLeft(app.aiUse) })}</T>}
       </View>
-      <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1, justifyContent: 'flex-end' }} keyboardShouldPersistTaps="handled"
+      <ScrollView keyboardDismissMode={dismissMode} ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1, justifyContent: 'flex-end' }} keyboardShouldPersistTaps="handled"
         onContentSizeChange={showNewest} onLayout={() => scroll.current?.scrollToEnd({ animated: false })}>
         {!aiChat.turns.length && (
           <View style={answerBox}><T>{t('Try “find a dentist near me”, “order dinner” or “change language”. Only you see this.')}</T></View>
@@ -75,7 +75,7 @@ export function AskAI() {
         <AskBox text={aiChat.draft} setText={(text) => aiChat.setDraft(text)} submit={submit} voice={voice} />
       </View>
       {forSomeone && <ForSomeone kind={forSomeone} close={() => setForSomeone(undefined)} />}
-    </KeyboardAvoidingView>
+    </KeyboardScreen>
   );
 }
 

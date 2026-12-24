@@ -3,7 +3,12 @@
 
 /** What to look for, and where. An empty `near` is around this phone. */
 export type PlaceAsk = { what: string; near: string };
-export type Place = { id: string; name: string; address: string; phone?: string; rating?: number; ratings?: number; isOpen?: boolean; isSample?: boolean };
+export type Review = { author: string; rating?: number; when: string; text: string };
+export type Place = {
+  id: string; name: string; address: string; phone?: string; rating?: number; ratings?: number; isOpen?: boolean; isSample?: boolean;
+  /** Such as "Dentist". */ kind?: string; /** Google's short description. */ about?: string; website?: string; /** One line a day, such as "Monday: 9 AM – 5 PM". */ hours?: string[];
+  reviews?: Review[]; /** An address for the place's photo. */ photo?: string;
+};
 
 const kinds = /\b(dentists?|doctors?|clinics?|hospitals?|urgent care|pharmac(?:y|ies)|chemists?|vets?|veterinarians?|opticians?|eye doctors?|therapists?|pediatricians?|plumbers?|electricians?|mechanics?|locksmiths?|lawyers?|attorneys?|accountants?|salons?|barbers?|spas?|gyms?|schools?|day ?cares?|librar(?:y|ies)|banks?|atms?|post offices?|gas stations?|petrol (?:pumps?|stations?)|car wash(?:es)?|laundr(?:y|omats?)|supermarkets?|grocer(?:y|ies)(?: stores?)?|restaurants?|caf[eé]s?|coffee shops?|baker(?:y|ies)|parks?|temples?|church(?:es)?|mosques?|police stations?|tailors?|florists?)\b/i;
 const nearHere = /\bnear ?by\b|\b(?:near|around|close to) (?:me|us|here|my (?:place|home|house|location))\b|\b(?:nearest|closest)\b|దగ్గర|\bdaggara\b|पास|नज़दीक|\bcerca\b|\bvicino\b/i;
@@ -29,6 +34,7 @@ export function placeAskIn(text: string): PlaceAsk | undefined {
 
 export const samplePlaces = ({ what, near }: PlaceAsk): Place[] => ['Sunrise', 'Lakeside', 'Main Street'].map((name, i) => ({
   id: `sample-${i}`, name: `${name} · ${what}`, address: near, rating: 4.8 - i / 5, ratings: 120 - i * 30, isSample: true,
+  hours: ['Monday–Friday: 9 AM – 6 PM', 'Saturday: 10 AM – 2 PM', 'Sunday: Closed'],
 }));
 
 /** Google Maps' own link. It works on any phone, with no key. */
@@ -44,8 +50,14 @@ export function tidyPlaceCard(place: Place): Place | undefined {
   const [id, name, address] = [text(place?.id, 300), text(place?.name, 120), text(place?.address, 200)];
   if (!id || !name) return undefined;
   const phone = text(place.phone, 30);
+  const link = (value: unknown) => { const url = text(value, 500); return /^https:\/\//.test(url) && URL.canParse(url) ? url : undefined; };
+  const website = link(place.website);
+  const photo = link(place.photo);
+  const kind = text(place.kind, 60);
+  const hours = Array.isArray(place.hours) ? place.hours.map((line) => text(line, 80)).filter(Boolean).slice(0, 7) : [];
   return {
     id, name, address, ...(/^\+?[\d\s().-]{3,}$/.test(phone) && { phone }), rating: number(place.rating, 5), ratings: number(place.ratings, 1e8),
     ...(typeof place.isOpen === 'boolean' && { isOpen: place.isOpen }), ...(place.isSample && { isSample: true }),
+    ...(kind && { kind }), ...(website && { website }), ...(photo && { photo }), ...(hours.length && { hours }),
   };
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { AirlineChat, home, type AirlineBody, type Booking, type Flight } from '../core/airline.ts';
@@ -10,7 +10,7 @@ import { ShopChat, type Delivery, type Item, type Order, type ShopBody } from '.
 import { timeLabel } from '../core/catalog.ts';
 import { localeOf, t } from '../core/language.ts';
 import { Icon, type IconName } from '../ui/icons.tsx';
-import { Avatar, Button, Field, PlainButton, RoundButton, T, Title, Wallpaper, styles } from '../ui/kit.tsx';
+import { Avatar, Button, Field, PlainButton, RoundButton, T, Title, Wallpaper, styles, KeyboardScreen, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
 const call = (info: BusinessInfo) => app.set({ call: { name: info.name, isVideo: false } });
@@ -48,7 +48,7 @@ export function BusinessPage({ chat }: { chat: AnyBusinessChat }) {
   const { info } = chat;
   const insets = useSafeAreaInsets();
   return (
-    <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 14 }}>
+    <ScrollView keyboardDismissMode={dismissMode} contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 14 }}>
       <RoundButton icon="back" label="Back" onPress={() => app.set({ showsBusinessPage: false })} />
       <View style={[styles.center, { gap: 10 }]}>
         <Avatar name={info.name} size={84} />
@@ -94,7 +94,7 @@ export function BusinessChat({ chat }: { chat: AnyBusinessChat }) {
   useEffect(() => { scroll.current?.scrollToEnd({ animated: true }); }, [chat.messages.length]);
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
+    <KeyboardScreen>
       <Wallpaper />
       <View style={{ paddingHorizontal: 6, paddingVertical: 4, backgroundColor: color.black, borderBottomWidth: 1, borderColor: '#1F2024', flexDirection: 'row', alignItems: 'center' }}>
         <PlainButton icon="back" label="Back to chats" onPress={() => app.set({ businessID: undefined })} />
@@ -108,7 +108,7 @@ export function BusinessChat({ chat }: { chat: AnyBusinessChat }) {
         <PlainButton icon="phone" label="Call customer care" onPress={() => call(info)} />
       </View>
 
-      <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1, justifyContent: 'flex-end' }} keyboardShouldPersistTaps="handled"
+      <ScrollView keyboardDismissMode={dismissMode} ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1, justifyContent: 'flex-end' }} keyboardShouldPersistTaps="handled"
         onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
         {chat.messages.map((message) => <Message key={message.id} message={message} chat={chat} />)}
       </ScrollView>
@@ -126,7 +126,7 @@ export function BusinessChat({ chat }: { chat: AnyBusinessChat }) {
           <RoundButton icon="send" label="Send" finish="silver" disabled={!text.trim()} onPress={() => send(text)} />
         </View>
       </View>
-    </KeyboardAvoidingView>
+    </KeyboardScreen>
   );
 }
 

@@ -17,7 +17,7 @@ type Settings = {
 /** What the person is told for each of the server's codes. */
 const problems: Record<string, string> = {
   limit: "You've used today's AI answers",
-  budget: 'Huddle AI is busy for today. Movies, rides, food and chats still work. Try again tomorrow.',
+  budget: 'Huddle AI has reached today’s limit. Upgrade to Huddle Plus for more, or try again tomorrow. Movies, rides, food and chats still work.',
   purchases: "Plans aren't on sale yet.",
   news: "Couldn't get the news. Try again in a few minutes.",
   topics: "That's enough new topics for today. Try again tomorrow.",
@@ -74,7 +74,8 @@ export class AIServer {
     if (answer.status === 401) answer = await this.send(path, method, body, await this.pass(true));
     if (answer.body.use) this.settings.counted(answer.body.use);
     if (answer.status !== 200) {
-      if (answer.body.code === 'limit') this.settings.ranOut();
+      // Today's own answers, or the server's daily spending, ran out: both offer Huddle Plus.
+      if (answer.body.code === 'limit' || answer.body.code === 'budget') this.settings.ranOut();
       throw new ServerProblem(answer.body.code);
     }
     return answer.body;

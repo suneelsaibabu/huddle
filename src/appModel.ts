@@ -24,11 +24,12 @@ import { samplePlaces, type Place, type PlaceAsk } from './core/places.ts';
 import type { News } from './core/news.ts';
 import { AIServer, ServerProblem } from './core/aiServer.ts';
 import { claudeKeyStore, load, save, serverPassStore, serverURL } from './storage.ts';
+import { deleteMedia, type Media } from './postMedia.ts';
 
 export type Tab = 'chats' | 'status' | 'calls' | 'ai' | 'together' | 'you';
 export type Profile = { id: string; name: string; phone: string };
 export type LiveRoom = { server: string; code: string };
-export type Post = { id: string; text: string; at: number; source?: string };
+export type Post = { id: string; text: string; at: number; source?: string; /** A photo or video, kept in the app's folder. */ media?: Media; /** The article a posted story came from. */ url?: string };
 /** Kept on this phone. The friend isn't told. `mutedUntil: null` means always. */
 type ChatChoices = { mutedUntil?: number | null; isArchived?: boolean };
 type Provider = 'huddle' | 'claude';
@@ -488,8 +489,12 @@ class AppModel {
 
   // Status
 
-  post(text: string, source?: string) { this.keepPosts([{ id: makeID(), text, source, at: Date.now() }, ...this.posts]); }
-  deletePost(id: string) { this.keepPosts(this.posts.filter((item) => item.id !== id)); }
+  post(text: string, source?: string, media?: Media, url?: string) { this.keepPosts([{ id: makeID(), text, source, at: Date.now(), ...(media && { media }), ...(url && { url }) }, ...this.posts]); }
+  deletePost(id: string) {
+    const media = this.posts.find((item) => item.id === id)?.media;
+    if (media) deleteMedia(media);
+    this.keepPosts(this.posts.filter((item) => item.id !== id));
+  }
   private keepPosts(posts: Post[]) {
     this.posts = posts;
     save('posts', posts);

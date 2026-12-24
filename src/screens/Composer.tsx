@@ -7,7 +7,7 @@ import type { ChatSession } from '../core/session.ts';
 import { isSampleVoice } from '../voice';
 import { useVoice } from './useVoice.ts';
 import { Icon } from '../ui/icons.tsx';
-import { RoundButton, T, styles } from '../ui/kit.tsx';
+import { NeonFrame, RoundButton, T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
 /** The message box. The AI button switches it between the friend and private AI; holding the button talks to AI. */
@@ -39,14 +39,17 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
           finish={isAsking ? 'silver' : 'graphite'} selected={isAsking}
           onPress={() => { clearProblem(); if (isListening) stop(); else session.setAsking(!isAsking); }}
           onLongPress={start} onPressOut={stop} />
+        <NeonFrame on={isAsking} radius={22} style={{
+          flex: 1, minWidth: 0, backgroundColor: color.field, ...(!isAsking && { borderWidth: 1, borderColor: color.fieldLine }),
+        }}>
         <TextInput accessibilityLabel={t('Message')} placeholder={t(isAsking ? 'Ask AI anything' : 'Message')} placeholderTextColor={color.faint} multiline
           value={session.draft} onChangeText={(text) => { clearProblem(); session.setDraft(text); }} editable={!isListening}
           onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} keyboardAppearance="dark" rows={1}
           style={{
-            flex: 1, minWidth: 0, minHeight: 44, maxHeight: 110, borderRadius: 22, borderWidth: 1, borderStyle: isAsking ? 'dashed' : 'solid',
-            borderColor: isAsking ? color.bright : color.fieldLine, backgroundColor: color.field,
+            minHeight: 44, maxHeight: 110, borderRadius: 22,
             paddingHorizontal: 16, paddingTop: 11, paddingBottom: 11, fontSize: 16, lineHeight: 20, color: color.white,
           }} />
+        </NeonFrame>
         {isAsking && (isEmpty || isListening)
           ? <RoundButton icon="mic" label={isListening ? 'Stop listening' : 'Talk to AI'} finish="silver" onPress={isListening ? stop : start} />
           : <RoundButton icon="send" label={isAsking ? 'Ask AI' : 'Send'} finish="silver" disabled={isEmpty} onPress={() => void session.submitDraft()} />}

@@ -1,7 +1,7 @@
 import { t, translate, type Values } from '../core/language.ts';
 import { languageOf } from '../core/understand.ts';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { spellingFix } from '../core/assistant.ts';
@@ -11,7 +11,7 @@ import { pickupLabel, priceLabel, ridesFor } from '../core/rides.ts';
 import { cardSummary, type Booking, type ChatMessage } from '../core/room.ts';
 import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Avatar, Button, Metal, PlainButton, PrivateBox, T, Wallpaper, styles } from '../ui/kit.tsx';
+import { Avatar, Button, Metal, PlainButton, PrivateBox, T, Wallpaper, styles, KeyboardScreen, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { Composer } from './Composer.tsx';
 import { AINote } from './ChatOptions.tsx';
@@ -40,7 +40,7 @@ export function Chat({ session }: { session: ChatSession }) {
   const showsTogether = session.showTogether && (session.isTogetherMinimized || !isTyping);
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
+    <KeyboardScreen>
       <Wallpaper />
       <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 6, paddingBottom: 4, backgroundColor: color.black, borderBottomWidth: 1, borderColor: '#1F2024', flexDirection: 'row', alignItems: 'center' }}>
         <PlainButton icon="back" label="Back to chats" onPress={() => app.set({ openChatID: undefined })} />
@@ -62,7 +62,7 @@ export function Chat({ session }: { session: ChatSession }) {
 
       {showsTogether && <TogetherPanel session={session} />}
 
-      <ScrollView ref={scroll} style={{ flex: 1, minHeight: 76 }} contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1, justifyContent: 'flex-end' }}
+      <ScrollView keyboardDismissMode={dismissMode} ref={scroll} style={{ flex: 1, minHeight: 76 }} contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1, justifyContent: 'flex-end' }}
         keyboardShouldPersistTaps="handled" onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
         onLayout={() => scroll.current?.scrollToEnd({ animated: false })}>
         {!session.friend && <T size={13} tone={color.muted} style={{ textAlign: 'center' }}>Ask your friend to join with the same room code.</T>}
@@ -75,7 +75,7 @@ export function Chat({ session }: { session: ChatSession }) {
       {app.note && <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}><AINote /></View>}
       <AIPanel session={session} />
       <Composer key={session.id} session={session} setTyping={setTyping} />
-    </KeyboardAvoidingView>
+    </KeyboardScreen>
   );
 }
 
@@ -169,7 +169,7 @@ function AIPanel({ session }: { session: ChatSession }) {
         {panel.problem && <T size={14} tone={color.soft}>{panel.problem}</T>}
         {panel.answer && (
           <>
-            <ScrollView style={{ maxHeight: 140, flexGrow: 0 }}><T size={14}>{panel.answer}</T></ScrollView>
+            <ScrollView keyboardDismissMode={dismissMode} style={{ maxHeight: 140, flexGrow: 0 }}><T size={14}>{panel.answer}</T></ScrollView>
             <Button small label="Share in chat" icon="share" onPress={() => session.shareAnswer()} />
           </>
         )}
@@ -182,7 +182,7 @@ function AIPanel({ session }: { session: ChatSession }) {
         )}
         {panel.places && !panel.places.length && <T size={14}>{say('No places found. Try another area or word.')}</T>}
         {!!panel.places?.length && (
-          <ScrollView style={{ maxHeight: 260, flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
+          <ScrollView keyboardDismissMode={dismissMode} style={{ maxHeight: 260, flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
             {panel.places.slice(0, 3).map((place) => (
               <View key={place.id} style={[styles.box, { padding: 10, gap: 8 }]}>
                 <PlaceDetails place={place} />

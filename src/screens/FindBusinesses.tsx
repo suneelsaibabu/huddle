@@ -6,7 +6,7 @@ import type { BusinessInfo } from '../core/business.ts';
 import { t } from '../core/language.ts';
 import { fold } from '../core/understand.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Button, RoundButton, T, Title, styles } from '../ui/kit.tsx';
+import { Button, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { BusinessRow } from './Business.tsx';
 
@@ -19,7 +19,7 @@ export function FindBusinesses() {
   const [search, setSearch] = useState('');
   const found = app.businesses.filter((chat) => isBusinessMatch(chat.info, search));
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 14 }}>
+    <ScrollView keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 14 }}>
       <View style={[styles.row, { gap: 12 }]}>
         <RoundButton icon="back" label="Back" onPress={() => app.set({ findsBusinesses: false })} />
         <View style={{ flex: 1 }}><Title size={22}>{t('Find businesses')}</Title></View>

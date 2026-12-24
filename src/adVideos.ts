@@ -10,6 +10,15 @@ const samples: Record<string, number | string> = {
   restaurant: require('../assets/ads/restaurant.mp4'),
   store: require('../assets/ads/store.mp4'),
 };
+/** A still from each sample business's ad, shown beside its card. Businesses without their own use one of their kind. */
+const stills = { travel: require('../assets/ads/airline.png'), food: require('../assets/ads/restaurant.png'), store: require('../assets/ads/store.png') };
+const stillOf: Record<string, number> = {
+  airline: stills.travel, hotel: stills.travel, inn: stills.travel,
+  restaurant: stills.food, cafe: stills.food,
+  store: stills.store, electronics: stills.store, books: stills.store,
+};
+export const pictureOf = (businessID: string): number | undefined => stillOf[businessID];
+
 const isWeb = Platform.OS === 'web';
 const fileFor = (name: string) => new File(Paths.document, name);
 

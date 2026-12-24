@@ -4,7 +4,7 @@ import { app } from '../appModel.ts';
 import { isBuiltIn, languages, t } from '../core/language.ts';
 import { moreLanguages } from '../core/moreLanguages.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Field, Metal, T, styles } from '../ui/kit.tsx';
+import { Field, Metal, T, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
 /** Each language is written in itself, so anyone can find theirs. */
@@ -46,7 +46,7 @@ export function MoreLanguages() {
               : 'To use more languages, connect Claude in the phone app. Huddle then translates its screens and AI answers in your language.'))}
           </T>
           <Field label="Search languages" value={search} onChangeText={setSearch} autoCorrect={false} />
-          <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ maxHeight: 280 }}>
+          <ScrollView keyboardDismissMode={dismissMode} nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ maxHeight: 280 }}>
             {visible.map(({ id, name, english }) => (
               <Pressable key={id} role="radio" aria-checked={app.language === id} accessibilityLabel={`${name}, ${english}`} disabled={!!app.translating}
                 onPress={() => { setProblem(undefined); void app.useMoreLanguage(id).then(setProblem); }}

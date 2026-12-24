@@ -1,0 +1,193 @@
+// Status updates shown full screen, one at a time, as in other chat apps.
+// A bar for each update fills up; at the end it moves to the next update, then the next person, and closes after the last.
+// Tap the right side for next, the left for back, hold to pause, swipe down to close.
+import { useEventListener } from 'expo';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Image, Linking, Modal, PanResponder, Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { t } from '../core/language.ts';
+import { maxVideoSeconds } from '../core/ads.ts';
+import { Icon } from '../ui/icons.tsx';
+import { Avatar, Button, PlainButton, T } from '../ui/kit.tsx';
+import { color } from '../ui/theme.ts';
+
+export type StoryItem = { id: string; kind: 'text' | 'image' | 'video'; text?: string; uri?: string; time: string; url?: string; source?: string };
+export type StoryPerson = { id: string; name: string; isMe?: boolean; items: StoryItem[] };
+
+/** Photos and words stay this long. Videos play to their end, at most 30 seconds. */
+const stillMs = 5000;
+
+export function StatusViewer({ people, start, close, remove }: {
+  people: StoryPerson[]; start: number; close: () => void; /** Deletes one of the person's own updates. */ remove: (id: string) => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [who, setWho] = useState(start);
+  const [index, setIndex] = useState(0);
+  const [isPaused, setPaused] = useState(false);
+  const [showsMenu, setShowsMenu] = useState(false);
+  const person = people[who];
+  const item = person?.items[Math.min(index, person.items.length - 1)];
+
+  const next = () => {
+    if (!person) return close();
+    if (index < person.items.length - 1) return setIndex(index + 1);
+    if (who < people.length - 1) { setWho(who + 1); setIndex(0); return; }
+    close();
+  };
+  const back = () => {
+    if (index > 0) return setIndex(index - 1);
+    if (who > 0) { setWho(who - 1); setIndex(people[who - 1].items.length - 1); }
+  };
+
+  // People without updates leave the list, so after deleting your last one the next person is already in your place.
+  const removed = () => {
+    const isLast = person.items.length === 1;
+    remove(item.id);
+    if (isLast) { setIndex(0); if (who >= people.length - 1) close(); } else if (index === person.items.length - 1) setIndex(index - 1);
+  };
+
+  // Everyone's updates are gone, such as after deleting the last one.
+  useEffect(() => { if (!person || !item) close(); }, [person, item]);
+
+  const swipe = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_event, { dy, dx }) => dy > 12 && Math.abs(dy) > Math.abs(dx),
+    onPanResponderRelease: (_event, { dy }) => { if (dy > 80) close(); },
+  })).current;
+
+  if (!person || !item) return null;
+  const paused = isPaused || showsMenu;
+
+  return (
+    <Modal visible animationType="fade" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={close}>
+      <View style={{ flex: 1, backgroundColor: color.black }} {...swipe.panHandlers}>
+        <Content key={`${person.id}-${item.id}`} item={item} paused={paused} finished={next} />
+
+        {/* Tap left for back, right for next, hold anywhere to pause. */}
+        <View style={[StyleSheet.absoluteFill, { flexDirection: 'row' }]}>
+          <Pressable accessibilityLabel={t('Previous')} style={{ flex: 1 }} onPress={back} onLongPress={() => setPaused(true)} onPressOut={() => setPaused(false)} delayLongPress={180} />
+          <Pressable accessibilityLabel={t('Next')} style={{ flex: 2 }} onPress={next} onLongPress={() => setPaused(true)} onPressOut={() => setPaused(false)} delayLongPress={180} />
+        </View>
+
+        {/* Top: a bar for each update, then who posted it, with close and, for your own, more options. */}
+        <View style={{ position: 'absolute', top: insets.top + 8, left: 10, right: 10, gap: 10 }}>
+          <View style={{ flexDirection: 'row', gap: 4 }}>
+            {person.items.map((each, i) => <Bar key={each.id} state={i < index ? 'done' : i > index ? 'waiting' : 'playing'} itemKey={`${person.id}-${each.id}`} />)}
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Avatar name={person.name} isMe={person.isMe} size={36} />
+            <View style={{ flex: 1 }}>
+              <T bold size={15} style={shade}>{person.isMe ? t('My status') : person.name}</T>
+              <T size={12} tone={color.soft} style={shade}>{item.time}</T>
+            </View>
+            {person.isMe && <PlainButton icon="moreVertical" label="More options" tone={color.white} onPress={() => setShowsMenu(true)} />}
+            <PlainButton icon="close" label="Close" tone={color.white} onPress={close} />
+          </View>
+        </View>
+
+        {/* Bottom: the words of a photo or video, and the article a story came from. */}
+        {(item.kind !== 'text' && item.text) || item.url ? (
+          <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 20, paddingBottom: insets.bottom + 20, gap: 12, backgroundColor: 'rgba(0, 0, 0, 0.45)' }}>
+            {item.kind !== 'text' && !!item.text && <T size={16} style={{ textAlign: 'center' }}>{item.text}</T>}
+            {item.url && <Button label="Open the article" icon="share" onPress={() => void Linking.openURL(item.url!).catch(() => {})} />}
+          </View>
+        ) : null}
+
+        {showsMenu && (
+          <Pressable accessibilityLabel={t('Close')} onPress={() => setShowsMenu(false)} style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end', backgroundColor: 'rgba(0, 0, 0, 0.5)' }]}>
+            <View style={{ margin: 12, marginBottom: insets.bottom + 12, gap: 8 }}>
+              <View style={{ borderRadius: 18, overflow: 'hidden', backgroundColor: color.surface, borderWidth: 1, borderColor: color.edge }}>
+                <Pressable role="button" onPress={() => { setShowsMenu(false); removed(); }}
+                  style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 56 }}>
+                  <Icon name="close" size={18} color={color.dangerText} />
+                  <T bold size={16} tone={color.dangerText}>{t('Delete')}</T>
+                </Pressable>
+              </View>
+              <Pressable role="button" onPress={() => setShowsMenu(false)} style={{ borderRadius: 18, minHeight: 56, alignItems: 'center', justifyContent: 'center', backgroundColor: color.surface, borderWidth: 1, borderColor: color.edge }}>
+                <T bold size={16}>{t('Cancel')}</T>
+              </Pressable>
+            </View>
+          </Pressable>
+        )}
+      </View>
+    </Modal>
+  );
+}
+
+/** Keeps the words readable over a bright photo. */
+const shade = { textShadowColor: 'rgba(0, 0, 0, 0.6)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } };
+
+/** One update's bar. The playing one is filled by `Content` through the shared progress. */
+function Bar({ state, itemKey }: { state: 'done' | 'playing' | 'waiting'; itemKey: string }) {
+  const [fill, setFill] = useState(0);
+  useEffect(() => {
+    if (state !== 'playing') return;
+    setFill(0);
+    return progress.listen(itemKey, setFill);
+  }, [state, itemKey]);
+  const width = state === 'done' ? 1 : state === 'waiting' ? 0 : fill;
+  return (
+    <View style={{ flex: 1, height: 3, borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(255, 255, 255, 0.3)' }}>
+      <View style={{ width: `${width * 100}%`, height: '100%', backgroundColor: color.white }} />
+    </View>
+  );
+}
+
+/** Tells the playing bar how far the update has played. */
+const progress = (() => {
+  let listener: { key: string; set: (value: number) => void } | undefined;
+  return {
+    listen(key: string, set: (value: number) => void) { listener = { key, set }; return () => { if (listener?.key === key) listener = undefined; }; },
+    tell(key: string, value: number) { if (listener?.key === key) listener.set(value); },
+  };
+})();
+
+/** What the update shows, and how long. It calls `finished` when its time is up. */
+function Content({ item, paused, finished }: { item: StoryItem; paused: boolean; finished: () => void }) {
+  if (item.kind === 'video' && item.uri) return <VideoContent item={item} paused={paused} finished={finished} />;
+  return <StillContent item={item} paused={paused} finished={finished} />;
+}
+
+/** Runs a timer that can pause, reporting how far it is. */
+function useTimer(key: string, ms: number | undefined, paused: boolean, finished: () => void) {
+  const value = useRef(new Animated.Value(0)).current;
+  const done = useRef(finished);
+  done.current = finished;
+  useEffect(() => {
+    const id = value.addListener(({ value: now }) => progress.tell(key, now));
+    return () => value.removeListener(id);
+  }, [key, value]);
+  useEffect(() => {
+    if (!ms || paused) return;
+    let at = 0;
+    value.stopAnimation((now) => { at = now; });
+    const run = Animated.timing(value, { toValue: 1, duration: ms * (1 - at), easing: Easing.linear, useNativeDriver: false });
+    run.start(({ finished: ended }) => { if (ended) done.current(); });
+    return () => run.stop();
+  }, [ms, paused, value]);
+}
+
+function StillContent({ item, paused, finished }: { item: StoryItem; paused: boolean; finished: () => void }) {
+  useTimer(item.id, stillMs, paused, finished);
+  if (item.kind === 'image' && item.uri) {
+    return <Image source={{ uri: item.uri }} accessibilityLabel={item.text || t('Photo')} resizeMode="contain" style={StyleSheet.absoluteFill} />;
+  }
+  return (
+    <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', padding: 32, backgroundColor: color.surface }]}>
+      <T bold size={26} style={{ textAlign: 'center', lineHeight: 36 }}>{item.text}</T>
+      {item.source && <T size={13} tone={color.muted} style={{ marginTop: 14 }}>{item.source}</T>}
+    </View>
+  );
+}
+
+function VideoContent({ item, paused, finished }: { item: StoryItem; paused: boolean; finished: () => void }) {
+  const player = useVideoPlayer(item.uri!, (made) => { made.loop = false; });
+  const [seconds, setSeconds] = useState<number>();
+  useEventListener(player, 'statusChange', ({ status }) => {
+    if (status === 'readyToPlay' && !seconds) setSeconds(Math.min(player.duration || maxVideoSeconds, maxVideoSeconds));
+    if (status === 'error') finished();
+  });
+  useEffect(() => { if (seconds && !paused) player.play(); else player.pause(); }, [player, seconds, paused]);
+  useTimer(item.id, seconds && seconds * 1000, paused, finished);
+  return <VideoView player={player} contentFit="contain" nativeControls={false} style={StyleSheet.absoluteFill} />;
+}

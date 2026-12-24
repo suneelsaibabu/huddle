@@ -2,8 +2,9 @@ import { t } from './core/language.ts';
 import { SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk/700Bold';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
-import { BackHandler, Platform, Pressable, View } from 'react-native';
+import { BlurView } from 'expo-blur';
+import { useEffect, useState } from 'react';
+import { BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp, type Tab } from './appModel.ts';
 import { CreateAd } from './screens/Ads.tsx';
@@ -25,7 +26,7 @@ import { TogetherList } from './screens/Together.tsx';
 import { TopBar } from './screens/TopBar.tsx';
 import { You } from './screens/You.tsx';
 import { Icon, type IconName } from './ui/icons.tsx';
-import { T, styles } from './ui/kit.tsx';
+import { T, TabBarSpace, styles } from './ui/kit.tsx';
 import { color } from './ui/theme.ts';
 
 export default function App() {
@@ -59,8 +60,8 @@ function Page() {
 }
 
 const tabs: { id: Tab; label: string; icon: IconName; Screen: () => React.ReactNode }[] = [
-  { id: 'chats', label: 'Chats', icon: 'chats', Screen: Chats },
   { id: 'status', label: 'Status', icon: 'status', Screen: Status },
+  { id: 'chats', label: 'Chats', icon: 'chats', Screen: Chats },
   { id: 'calls', label: 'Calls', icon: 'phone', Screen: Calls },
   { id: 'ai', label: 'AI', icon: 'sparkle', Screen: AskAI },
   { id: 'together', label: 'Together', icon: 'together', Screen: TogetherList },
@@ -89,6 +90,7 @@ function goBack(): boolean {
 function Screens() {
   useApp();
   const insets = useSafeAreaInsets();
+  const [barHeight, setBarHeight] = useState(0);
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', goBack);
     return () => subscription.remove();
@@ -107,20 +109,29 @@ function Screens() {
   if (app.openSession && app.tab === 'chats') return <Chat session={app.openSession} />;
 
   const { Screen } = tabs.find((tab) => tab.id === app.tab)!;
+  // As in other chat apps, lists scroll on under a see-through bar. The AI tab keeps its message box above the bar instead.
+  const isOver = app.tab !== 'ai';
   return (
     <View style={{ flex: 1 }}>
-      <View style={{ flex: 1 }}><Screen key={app.tab} /></View>
-      <View role="tablist" style={{ flexDirection: 'row', borderTopWidth: 1, borderColor: '#1F2024', backgroundColor: color.black, paddingTop: 6, paddingBottom: insets.bottom + 8 }}>
-        {tabs.map((tab) => {
-          const isActive = tab.id === app.tab;
-          const tone = isActive ? color.white : color.faint;
-          return (
-            <Pressable key={tab.id} role="tab" aria-selected={isActive} onPress={() => app.set({ tab: tab.id })} style={[styles.center, { flex: 1, minHeight: 46, gap: 2 }]}>
-              <Icon name={tab.icon} color={tone} />
-              <T bold size={11} tone={tone}>{t(tab.label)}</T>
-            </Pressable>
-          );
-        })}
+      <View style={{ flex: 1 }}><TabBarSpace.Provider value={isOver ? barHeight : 0}><Screen key={app.tab} /></TabBarSpace.Provider></View>
+      {/* A floating, see-through bar, as in other chat apps: the open tab sits on a lighter pill. */}
+      <View onLayout={({ nativeEvent }) => setBarHeight(nativeEvent.layout.height)}
+        style={[{ paddingHorizontal: 14, paddingTop: 6, paddingBottom: Math.max(insets.bottom - 4, 10) },
+          isOver ? { position: 'absolute', left: 0, right: 0, bottom: 0 } : { backgroundColor: color.black }]}>
+        <View role="tablist" style={{ flexDirection: 'row', padding: 5, borderRadius: 36, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255, 255, 255, 0.18)' }}>
+          <BlurView intensity={60} tint="dark" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(28, 29, 33, 0.55)' }]} />
+          {tabs.map((tab) => {
+            const isActive = tab.id === app.tab;
+            const tone = isActive ? color.white : color.soft;
+            return (
+              <Pressable key={tab.id} role="tab" aria-selected={isActive} onPress={() => app.set({ tab: tab.id })}
+                style={[styles.center, { flex: 1, minHeight: 52, gap: 2, borderRadius: 30 }, isActive && { backgroundColor: 'rgba(255, 255, 255, 0.14)' }]}>
+                <Icon name={tab.icon} color={tone} />
+                <T bold size={11} tone={tone}>{t(tab.label)}</T>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
     </View>
   );

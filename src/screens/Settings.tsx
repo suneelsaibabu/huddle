@@ -4,7 +4,7 @@ import { app } from '../appModel.ts';
 import { t } from '../core/language.ts';
 import { isWebPreview } from '../storage.ts';
 import { Icon, type IconName } from '../ui/icons.tsx';
-import { Button, Choice, RoundButton, T, Title, styles } from '../ui/kit.tsx';
+import { Button, Choice, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { AdChoicesBox } from './Ads.tsx';
 import { LanguagePicker, MoreLanguages } from './LanguagePicker.tsx';
@@ -28,7 +28,7 @@ export function Settings() {
         <RoundButton icon="back" label="Back" onPress={() => app.set({ showsSettings: false })} />
         <View style={{ flex: 1 }}><Title size={22}>{t('Privacy and settings')}</Title></View>
       </View>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: insets.bottom + 24 }}>
+      <ScrollView keyboardDismissMode={dismissMode} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: insets.bottom + 24 }}>
         <Heading text="Language" />
         <LanguagePicker />
         <MoreLanguages />

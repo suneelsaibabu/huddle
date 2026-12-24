@@ -6,7 +6,7 @@ import { maxGroupName, tidyGroupName } from '../core/groupName.ts';
 import { findGroups, groupKinds, inOrder, isRoute, routeCodes, sameGroup, sampleFlight, samplePosts, sampleTrips, tripTags, type Group, type GroupKind, type GroupTrip, type TripTag } from '../core/groups.ts';
 import { localeOf, t } from '../core/language.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Avatar, Button, Choice, Field, PrivateBox, RoundButton, T, Title, styles } from '../ui/kit.tsx';
+import { Avatar, Button, Choice, Field, PrivateBox, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { Chips } from './BusinessAccount.tsx';
 
@@ -38,7 +38,7 @@ export function Groups() {
   const said = !!note && <View style={styles.privateBox}><T aria-live="polite" size={13} tone={color.soft}>{note}</T></View>;
 
   return (
-    <ScrollView key={view.name} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 14 }}>
+    <ScrollView keyboardDismissMode={dismissMode} key={view.name} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 14 }}>
       {view.name === 'list' && <List kind={kind} setKind={setKind} search={search} setSearch={(text) => { setNote(''); setSearch(text); }} go={go} said={said} />}
       {view.name === 'create' && (
         <Create firstName={start?.create ?? ''} firstKind={kind} back={toList} open={(group) => go({ name: 'group', group })} made={(group) => {

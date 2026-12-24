@@ -1,11 +1,11 @@
 import { t } from '../core/language.ts';
 import { LanguagePicker } from './LanguagePicker.tsx';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Keyboard, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Button, Field, Metal, RoundButton, T, Title, Wallpaper, styles } from '../ui/kit.tsx';
+import { Button, Field, Metal, RoundButton, T, Title, Wallpaper, styles, KeyboardScreen } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
 const countries = [{ code: '+1', name: 'US' }, { code: '+91', name: 'IN' }];
@@ -32,7 +32,10 @@ export function SignIn() {
   const finish = () => app.signIn(name.trim(), `${country.code} ${digits}`);
 
   return (
-    <View style={{ flex: 1, paddingHorizontal: 24, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 20 }}>
+    // The number pad has no Done key: tapping outside the field closes it, and the screen moves up so the button stays visible.
+    <KeyboardScreen>
+    <Pressable accessible={false} onPress={Keyboard.dismiss}
+      style={{ flex: 1, paddingHorizontal: 24, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 20, cursor: 'auto' }}>
       {step === 0 && <Wallpaper />}
       {step > 0 && (
         <View style={[styles.row, { justifyContent: 'space-between', marginBottom: 28 }]}>
@@ -49,11 +52,14 @@ export function SignIn() {
       {step === 0 && (
         <>
           <View style={[styles.center, { flex: 1, gap: 14 }]}>
-            <View style={[styles.center, { width: 84, height: 84, borderRadius: 24, overflow: 'hidden' }]}>
-              <Metal finish="silver" />
-              <Icon name="logo" size={44} color={color.ink} />
+            {/* The glow sits outside the tile, which clips its own metal. */}
+            <View style={{ borderRadius: 24, backgroundColor: color.brand, shadowColor: color.white, shadowOpacity: 0.35, shadowRadius: 16, shadowOffset: { width: 0, height: 0 } }}>
+              <View style={[styles.center, { width: 84, height: 84, borderRadius: 24, overflow: 'hidden' }]}>
+                <Metal finish="silver" />
+                <Icon name="logo" size={44} color={color.ink} />
+              </View>
             </View>
-            <Title size={44} tone={color.brand}>Huddle</Title>
+            <Title size={44} tone={color.brand} glows>Huddle</Title>
             <T size={16} tone={color.soft} style={{ textAlign: 'center', maxWidth: 310, paddingHorizontal: 10, backgroundColor: color.wallpaper }}>{t('Chat with friends, plan together, and get AI help only when you ask.')}</T>
           </View>
           <View style={{ marginBottom: 18 }}><LanguagePicker /></View>
@@ -89,7 +95,8 @@ export function SignIn() {
           <Field label="Your name" value={name} onChangeText={setName} autoComplete="given-name" maxLength={40} autoFocus onSubmitEditing={() => name.trim() && finish()} />
         </Step>
       )}
-    </View>
+    </Pressable>
+    </KeyboardScreen>
   );
 }
 

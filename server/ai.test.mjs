@@ -95,7 +95,7 @@ test('nobody can spend more than the day\'s dollars', () => withAI({ dailyDollar
   const [ana, ben] = [phone(), phone()];
   // Each answer costs $0.00015, and one must fit at its highest price, $0.0035.
   let given = 0;
-  for (const person of [ana, ben]) for (let i = 0; i < plans.free; i++) await person.ask().then(() => given++, (error) => assert.match(error.message, /busy for today/));
+  for (const person of [ana, ben]) for (let i = 0; i < plans.free; i++) await person.ask().then(() => given++, (error) => assert.match(error.message, /reached today’s limit/));
   assert.deepEqual([given, asked.length], [7, 7]);
   time.now += 86_400_000;
   await ben.ask();
@@ -113,14 +113,23 @@ test('an answer that failed isn\'t counted', () => withAI({}, async ({ phone, re
 
 test('places come from Google with the server\'s key', () => {
   const searches = [];
+  const photos = [];
   const fetch = async (url, request) => {
+    if (url.includes('/media?')) { photos.push({ url, key: request.headers['x-goog-api-key'] }); return Response.json({ photoUri: 'https://lh3.googleusercontent.com/p/bright' }); }
     searches.push({ url, headers: request.headers, body: JSON.parse(request.body) });
-    return Response.json({ places: [{ id: 'g1', displayName: { text: 'Bright Dental' }, formattedAddress: '1 Main St', internationalPhoneNumber: '+1 512-555-0142', rating: 4.7, userRatingCount: 80, currentOpeningHours: { openNow: true } }] });
+    return Response.json({ places: [{
+      id: 'g1', displayName: { text: 'Bright Dental' }, formattedAddress: '1 Main St', internationalPhoneNumber: '+1 512-555-0142', rating: 4.7, userRatingCount: 80, currentOpeningHours: { openNow: true },
+      primaryTypeDisplayName: { text: 'Dentist' }, websiteUri: 'https://brightdental.example', regularOpeningHours: { weekdayDescriptions: ['Monday: 9 AM – 5 PM'] },
+      photos: [{ name: 'places/g1/photos/p1' }], reviews: [{ authorAttribution: { displayName: 'Sam' }, rating: 5, relativePublishTimeDescription: 'a week ago', text: { text: 'Gentle and quick.' } }],
+    }] });
   };
   return withAI({ placesKey: 'google-secret', fetch }, async ({ phone }) => {
     const ana = phone();
     assert.deepEqual(await ana.server.places({ what: 'dentist', near: '' }, { latitude: 32.81, longitude: -96.95 }, 'en'), [
-      { id: 'g1', name: 'Bright Dental', address: '1 Main St', phone: '+1 512-555-0142', rating: 4.7, ratings: 80, isOpen: true }]);
+      { id: 'g1', name: 'Bright Dental', address: '1 Main St', phone: '+1 512-555-0142', rating: 4.7, ratings: 80, isOpen: true, kind: 'Dentist', website: 'https://brightdental.example',
+        hours: ['Monday: 9 AM – 5 PM'], reviews: [{ author: 'Sam', rating: 5, when: 'a week ago', text: 'Gentle and quick.' }], photo: 'https://lh3.googleusercontent.com/p/bright' }]);
+    // The photo's address works without the key, so the key stays on the server.
+    assert.deepEqual([photos[0].key, photos[0].url.includes('places/g1/photos/p1')], ['google-secret', true]);
     assert.equal(searches[0].headers['x-goog-api-key'], 'google-secret');
     assert.equal(searches[0].body.locationBias.circle.center.latitude, 32.81);
     await ana.server.places({ what: 'dentist', near: 'Irving' }, undefined, 'en');
@@ -177,7 +186,7 @@ test('news leaves half of the day\'s dollars for answers', () => withAI({ dailyD
   const ana = phone();
   reply(newsReply([], []));
   // Each costs about $0.022, and one must fit at its highest price, $0.032, in $0.05.
-  for (const topic of ['a', 'b', 'c', 'd']) await ana.server.news(topic, 'en').catch((error) => assert.match(error.message, /busy/));
+  for (const topic of ['a', 'b', 'c', 'd']) await ana.server.news(topic, 'en').catch((error) => assert.match(error.message, /reached today’s limit/));
   assert.equal(asked.length, 1);
   reply({});
   await ana.ask();

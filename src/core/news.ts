@@ -2,7 +2,7 @@
 
 export type Topic = { id: string; name: string; isOn: boolean };
 /** `url` is the article a real summary came from. */
-export type Story = { headline: string; source: string; summary?: string; url?: string; date?: string };
+export type Story = { headline: string; source: string; summary?: string; url?: string; date?: string; /** The story's own preview picture, from its site. */ image?: string };
 /** Written at `at`. */
 export type News = { at: number; stories: Story[] };
 export type NewsCard = { note: string; figures?: { name: string; value: string; change: string }[]; stories: Story[] };

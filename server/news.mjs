@@ -51,3 +51,25 @@ export function storiesFrom(content) {
     return [story];
   }).slice(0, maxStories);
 }
+
+/**
+ * Adds each story's own preview picture: the one its site gives for link previews (og:image).
+ * A page that is slow, missing or has no picture simply keeps none.
+ */
+export async function withPictures(stories, get) {
+  await Promise.all(stories.map(async (story) => {
+    try {
+      const response = await get(story.url, { signal: AbortSignal.timeout(4000), headers: { accept: 'text/html', 'user-agent': 'Mozilla/5.0 (compatible; HuddleNews/1.0)' } });
+      if (!response?.ok) return;
+      const page = (await response.text()).slice(0, 400_000);
+      const tag = page.match(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)(?::url)?["'][^>]*>/i)?.[0];
+      const address = tag?.match(/content=["']([^"']+)["']/i)?.[1]?.replace(/&amp;/g, '&');
+      if (!address || !URL.canParse(address, story.url)) return;
+      const picture = new URL(address, story.url);
+      if (picture.protocol === 'https:') story.image = picture.href;
+    } catch {
+      // No picture: the story shows without one.
+    }
+  }));
+  return stories;
+}

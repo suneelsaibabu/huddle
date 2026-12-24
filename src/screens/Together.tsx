@@ -8,7 +8,7 @@ import { FoodCard } from './FoodCard.tsx';
 import { RideCard } from './RideCard.tsx';
 import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Avatar, Button, Metal, Page, PlainButton, T, Title, styles } from '../ui/kit.tsx';
+import { Avatar, Button, Metal, NeonFrame, Page, PlainButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
 type CardProps = { session: ChatSession; card: MovieCard };
@@ -29,7 +29,7 @@ export function TogetherPanel({ session }: { session: ChatSession }) {
         <Icon name={isMinimized ? 'down' : 'up'} size={20} color={color.bright} />
       </Pressable>
       {isMinimized ? null : card ? (
-        <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 12, gap: 12 }}>
+        <ScrollView keyboardDismissMode={dismissMode} style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 12, gap: 12 }}>
           {cards.length > 1 && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6 }}>
               {[...cards].reverse().map((item) => (
@@ -168,9 +168,9 @@ function Approval({ session, card }: CardProps) {
   if (agreedShowID(card)) text = t('Pick {count} seats to see the total.', { count: ticketCount });
   else if (found) text = t('{who} picked {time} at {theater}. Pick the same show to see the total.', { who: session.friendName, time: found.show.time, theater: found.theater.name });
   return (
-    <View style={{ padding: 12, borderRadius: 14, borderWidth: 1, borderStyle: 'dashed', borderColor: '#6B6E75' }}>
+    <NeonFrame radius={14} style={{ padding: 12, backgroundColor: color.panel }}>
       <T size={13} tone={color.soft}>{text}</T>
-    </View>
+    </NeonFrame>
   );
 }
 

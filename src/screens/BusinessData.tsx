@@ -5,7 +5,7 @@ import { app } from '../appModel.ts';
 import { dataRights, dataSources, usualRights, type BusinessData as Data, type DataRight } from '../core/directory.ts';
 import { t } from '../core/language.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Button, Choice, RoundButton, T, Title, styles } from '../ui/kit.tsx';
+import { Button, Choice, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { Chips, Section } from './BusinessAccount.tsx';
 
@@ -23,7 +23,7 @@ export function BusinessData() {
   ));
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 14 }}>
+    <ScrollView keyboardDismissMode={dismissMode} contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 14 }}>
       <View style={[styles.row, { gap: 12 }]}>
         <RoundButton icon="back" label="Back" onPress={() => app.set({ connectsBusinessData: false })} />
         <View style={{ flex: 1 }}><Title size={22}>{t('Connect your data')}</Title></View>

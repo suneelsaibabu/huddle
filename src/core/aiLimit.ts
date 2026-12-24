@@ -1,5 +1,5 @@
 /** How much Huddle AI a person gets each day. With Plus, the first `strong` answers come from a stronger model. Sample amounts: set real ones before charging anyone. */
-export const plans = { free: 10, plus: 100, topUp: 50, strong: 10 };
+export const plans = { free: 100, plus: 500, topUp: 50, strong: 10 };
 
 /**
  * Sample prices, lower where incomes are lower. In the finished app, set these as each country's price in the App Store and

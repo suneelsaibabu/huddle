@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Image, Pressable, ScrollView, View } from 'react-native';
 import { app } from '../appModel.ts';
 import { dayLabel, findMovie, findShow, timeLabel } from '../core/catalog.ts';
 import { cardFor, cautionFor, maxTopics, tidyTopics, topicIdeas, topicNameLength, type Story, type Topic } from '../core/news.ts';
 import { makeID } from '../core/room.ts';
-import { Avatar, Button, Choice, Field, Metal, Page, PlainButton, PrivateBox, T, Title, styles } from '../ui/kit.tsx';
+import { Avatar, Button, Choice, Field, Metal, Page, PlainButton, PrivateBox, RoundButton, T, Thumb, Title, styles } from '../ui/kit.tsx';
+import type { IconName } from '../ui/icons.tsx';
+import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
+import { mediaURI, pickMedia, type Media } from '../postMedia.ts';
 import { t } from '../core/language.ts';
 import { HuddleVideos } from './HuddleVideos.tsx';
+import { StatusViewer, type StoryPerson } from './StatusViewer.tsx';
+import { NewStatus } from './NewStatus.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { BusinessPosts, SponsoredCard } from './Ads.tsx';
 import { adsRefreshMs } from '../core/ads.ts';
@@ -26,20 +31,26 @@ const huddle = 'huddle';
 
 export function Status() {
   const [text, setText] = useState('');
-  const [shown, setShown] = useState(app.statusStart ?? friends[0].name);
+  const [shown, setShown] = useState<string | undefined>(app.statusStart);
   const [isEditing, setEditing] = useState(false);
   const [card, setCard] = useState(0);
+  const [media, setMedia] = useState<Media>();
+  const [mediaProblem, setMediaProblem] = useState<string>();
 
   useEffect(() => { if (app.statusStart) app.set({ statusStart: undefined }); }, []);
 
-  const post = (value: string, source?: string) => {
-    app.post(value, source);
-    setShown(me);
-  };
+  const post = (value: string, source?: string, url?: string) => app.post(value, source, undefined, url);
   const postText = () => {
     if (!text.trim()) return;
-    post(text.trim());
+    app.post(text.trim());
     setText('');
+  };
+  const addMedia = async () => {
+    setMediaProblem(undefined);
+    const picked = await pickMedia();
+    if (!picked) return;
+    if ('problem' in picked) setMediaProblem(picked.problem);
+    else setMedia(picked);
   };
   useRefresh(adsRefreshMs);
   const { sponsored } = app;
@@ -47,11 +58,14 @@ export function Status() {
 
   return (
     <Page title="Status">
-      <People shown={shown} show={setShown} />
+      <People shown={shown} show={setShown} addMedia={() => void addMedia()} />
       <View style={styles.row}>
+        <RoundButton icon="plus" label="Add a photo or video" onPress={() => void addMedia()} />
         <Field label="Post an update" placeholder="What's happening?" value={text} onChangeText={setText} maxLength={140} onSubmitEditing={postText} style={{ flex: 1, minWidth: 0 }} />
         <Button label="Post" disabled={!text.trim()} onPress={postText} />
       </View>
+      {mediaProblem && <T size={13} tone={color.dangerText}>{t(mediaProblem)}</T>}
+      {media && <NewStatus media={media} cancel={() => setMedia(undefined)} share={(caption) => { app.post(caption, undefined, media); setMedia(undefined); }} />}
       {sponsored.length > 0 && <Pager pages={sponsored.map((ad) => ({ id: ad.ad.id, content: <SponsoredCard shown={ad} /> }))} />}
       {isEditing ? <TopicEditor close={() => { setEditing(false); setCard(0); }} /> : (
         <Swiper names={['Your activity', ...topics.map((topic) => topic.name)]} edit={() => setEditing(true)} moved={setCard}>
@@ -71,47 +85,66 @@ export function Status() {
   );
 }
 
-/** Everyone's status in a row, then followed businesses. Tapping one shows what they posted. */
-function People({ shown, show }: { shown: string; show: (name: string) => void }) {
-  const friend = friends.find((person) => person.name === shown);
+/** Everyone's status in a row, then followed businesses. A person's updates open full screen; Huddle and businesses open below. */
+function People({ shown, show, addMedia }: { shown?: string; show: (id?: string) => void; addMedia: () => void }) {
+  const [viewing, setViewing] = useState<number>();
   const followed = app.businesses.filter(({ info }) => app.follows.includes(info.id)).map(({ info: { id, name } }) => ({ id, name, label: name.split(' ')[0], ads: app.adsBy(id) }));
   const businesses = [...(app.businessAccount && app.runningAds.length ? [{ id: myBusiness, name: app.businessAccount.name, label: app.businessAccount.name, ads: app.runningAds }] : []), ...followed];
   const business = businesses.find((item) => item.id === shown);
+  // Oldest first, as in other apps, so updates play in the order they were posted.
+  const mine: StoryPerson = { id: me, name: app.profile?.name ?? '', isMe: true, items: [...app.posts].reverse().map((item) => ({
+    id: item.id, kind: item.media?.kind ?? 'text', text: item.text, uri: item.media && mediaURI(item.media), time: timeLabel(item.at), url: item.url, source: item.source,
+  })) };
+  const stories: StoryPerson[] = [mine, ...friends.map((friend) => ({ id: friend.name, name: friend.name, items: [{ id: friend.name, kind: 'text' as const, text: friend.text, time: friend.time }] }))]
+    .filter((person) => person.items.length);
   const people = [{ id: me, name: app.profile?.name ?? '', label: 'You' }, { id: huddle, name: 'Huddle', label: 'Huddle' }, ...friends.map(({ name }) => ({ id: name, name, label: name })), ...businesses];
+  const open = (id: string) => {
+    const at = stories.findIndex((person) => person.id === id);
+    if (at >= 0) { show(undefined); setViewing(at); } else if (id === me) addMedia(); else show(shown === id ? undefined : id);
+  };
   return (
     <View style={{ gap: 12 }}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, justifyContent: 'space-between', gap: 10 }}>
         {people.map((person) => (
-          <Pressable key={person.id} role="button" aria-selected={shown === person.id} accessibilityLabel={person.id === me ? 'Your status' : `${person.name}'s status`}
-            onPress={() => show(person.id)} style={[styles.center, { gap: 4, minWidth: 64, opacity: shown === person.id ? 1 : 0.65 }]}>
-            {person.id === huddle ? <HuddleMark /> : <Avatar name={person.name} isMe={person.id === me} size={50} ring={person.id !== me || app.posts.length > 0} />}
-            <T bold size={12} numberOfLines={1} tone={shown === person.id ? color.white : color.muted} style={{ maxWidth: 76 }}>{person.label}</T>
+          <Pressable key={person.id} role="button" aria-selected={shown === person.id} accessibilityLabel={person.id === me ? t(app.posts.length ? 'My status' : 'Tap to add a status update') : `${person.name}'s status`}
+            onPress={() => open(person.id)} style={[styles.center, { gap: 4, minWidth: 64 }]}>
+            {person.id === huddle ? <HuddleMark /> : (
+              <View>
+                <Avatar name={person.name} isMe={person.id === me} size={50} ring={person.id !== me || app.posts.length > 0} />
+                {person.id === me && !app.posts.length && (
+                  <View style={[styles.center, { position: 'absolute', right: -2, bottom: -2, width: 22, height: 22, borderRadius: 11, backgroundColor: color.sky, borderWidth: 2, borderColor: color.black }]}>
+                    <Icon name="plus" size={12} color={color.ink} />
+                  </View>
+                )}
+              </View>
+            )}
+            <T bold size={12} numberOfLines={1} tone={shown === person.id ? color.white : color.soft} style={{ maxWidth: 76 }}>{t(person.label)}</T>
           </Pressable>
         ))}
       </ScrollView>
-      {shown === huddle ? <HuddleVideos /> : <View style={[styles.box, { gap: 8, paddingHorizontal: 14 }]}>
-        {business ? <BusinessPosts ads={business.ads} /> : friend ? (
-          <View>
-            <T>{friend.text}</T>
-            <T size={12} tone={color.muted}>{friend.name} · {friend.time}</T>
-          </View>
-        ) : app.posts.length ? app.posts.slice(0, 5).map((item) => (
-          <View key={item.id} style={styles.row}>
-            <View style={{ flex: 1 }}>
-              <T>{item.text}</T>
-              <T size={12} tone={color.muted}>You · {timeLabel(item.at)}{item.source ? ` · from ${item.source}` : ''}</T>
-            </View>
-            <PlainButton icon="close" label={`Delete update: ${item.text}`} tone={color.muted} onPress={() => app.deletePost(item.id)} style={{ marginRight: -8 }} />
-          </View>
-        )) : <T tone={color.muted}>You haven't posted anything yet.</T>}
-      </View>}
+      {shown === huddle && <HuddleVideos />}
+      {business && <View style={[styles.box, { gap: 8, paddingHorizontal: 14 }]}><BusinessPosts ads={business.ads} /></View>}
+      {viewing !== undefined && <StatusViewer people={stories} start={viewing} close={() => setViewing(undefined)} remove={(id) => app.deletePost(id)} />}
     </View>
   );
 }
 
+
+/** Huddle's own status wears a rainbow ring, so it stands apart from friends and businesses. */
+const rainbow = ['#FF5E7E', '#FFB547', '#FFE45C', '#5CF08A', '#5CCFFF', '#8B7CFF', '#E36BFF'];
+
 function HuddleMark() {
+  const size = 61;
   return (
-    <View style={{ borderWidth: 2.5, borderColor: color.bright, borderRadius: 31, padding: 3 }}>
+    <View style={[styles.center, { width: size, height: size }]}>
+      <Svg width={size} height={size} style={{ position: 'absolute' }} aria-hidden>
+        <Defs>
+          <LinearGradient id="huddleRainbow" x1="0" y1="0" x2="1" y2="1">
+            {rainbow.map((stop, i) => <Stop key={stop} offset={i / (rainbow.length - 1)} stopColor={stop} />)}
+          </LinearGradient>
+        </Defs>
+        <Circle cx={size / 2} cy={size / 2} r={size / 2 - 1.5} fill="none" stroke="url(#huddleRainbow)" strokeWidth={3} />
+      </Svg>
       <View aria-hidden style={[styles.center, { width: 50, height: 50, borderRadius: 25, overflow: 'hidden' }]}><Metal finish="silver" /><Icon name="logo" size={26} color={color.ink} /></View>
     </View>
   );
@@ -141,7 +174,7 @@ function Swiper({ names, edit, moved: shows, children }: { names: string[]; edit
             <Pressable key={name} role="button" aria-selected={i === index} onLayout={(event) => { chipLeft.current[i] = event.nativeEvent.layout.x; }}
               onPress={() => cards.current?.scrollTo({ x: i * width, animated: true })} style={styles.chip}>
               {i === index && <Metal finish="silver" />}
-              <T bold size={13} tone={i === index ? color.ink : color.soft}>{name}</T>
+              <T bold size={13} tone={i === index ? color.ink : color.soft}>{t(name)}</T>
             </Pressable>
           ))}
         </ScrollView>
@@ -218,7 +251,7 @@ function Activity({ post, edit }: { post: (text: string) => void; edit: (text: s
   if (!canSuggest) {
     return (
       <View style={[styles.box, { flex: 1, gap: 8, padding: 16 }]}>
-        <Title size={20}>Your activity</Title>
+        <Title size={20}>{t('Your activity')}</Title>
         <T tone={color.soft}>
           {!app.ai.privateIdeas ? 'AI ideas are off. You can turn them on in You › Connect your AI.'
             : booking ? 'No new ideas right now. You can post anything you like above.'
@@ -230,7 +263,7 @@ function Activity({ post, edit }: { post: (text: string) => void; edit: (text: s
   return (
     <View style={{ flex: 1 }}>
       <PrivateBox>
-        <Title size={20}>Your activity</Title>
+        <Title size={20}>{t('Your activity')}</Title>
         <T tone={color.soft}>Want to post your plans?</T>
         <T bold size={16}>“{idea}”</T>
         <Button label="Post it" onPress={() => { post(idea); app.handleIdea(booking.reference); }} />
@@ -243,7 +276,7 @@ function Activity({ post, edit }: { post: (text: string) => void; edit: (text: s
   );
 }
 
-function News({ topic, post, isNear }: { topic: string; post: (text: string, source: string) => void; /** On screen or next to it. Others wait, so nobody pays for news that isn't read. */ isNear: boolean }) {
+function News({ topic, post, isNear }: { topic: string; post: (text: string, source: string, url?: string) => void; /** On screen or next to it. Others wait, so nobody pays for news that isn't read. */ isNear: boolean }) {
   const isReal = !!app.aiServer;
   useEffect(() => { if (isNear) void app.loadNews(topic); }, [topic, isNear, app.language]);
   if (!isReal) return <SampleNews topic={topic} post={post} />;
@@ -252,7 +285,7 @@ function News({ topic, post, isNear }: { topic: string; post: (text: string, sou
   const caution = cautionFor(topic);
   return (
     <View style={[styles.box, { flex: 1, gap: 12, padding: 16 }]}>
-      <Title size={20}>{topic}</Title>
+      <Title size={20}>{t(topic)}</Title>
       {news && <T size={13} tone={color.muted}>{[t('Summarized by AI at {time}. It can make mistakes, so check the source.', { time: timeLabel(news.at) }), caution && t(caution)].filter(Boolean).join(' ')}</T>}
       <View aria-live="polite" style={{ gap: 10 }}>
         {!news && !problem && <T tone={color.soft}>{t('Getting the latest news…')}</T>}
@@ -260,17 +293,17 @@ function News({ topic, post, isNear }: { topic: string; post: (text: string, sou
         {problem && <Button small label="Try again" finish="graphite" onPress={() => void app.loadNews(topic, true)} />}
         {news && !news.stories.length && <T tone={color.soft}>{t('No recent news on this.')}</T>}
       </View>
-      {news?.stories.map((story) => <Item key={story.url} story={story} post={post} />)}
+      {news?.stories.map((story) => <Item key={story.url} story={story} post={post} topic={topic} />)}
     </View>
   );
 }
 
-function SampleNews({ topic, post }: { topic: string; post: (text: string, source: string) => void }) {
+function SampleNews({ topic, post }: { topic: string; post: (text: string, source: string, url?: string) => void }) {
   const card = cardFor(topic);
   return (
     <View style={[styles.box, { flex: 1, gap: 12, padding: 16 }]}>
       <View style={[styles.row, { justifyContent: 'space-between' }]}>
-        <View style={{ flex: 1 }}><Title size={20}>{topic}</Title></View>
+        <View style={{ flex: 1 }}><Title size={20}>{t(topic)}</Title></View>
         <T size={12} tone={color.soft} style={{ borderWidth: 1, borderColor: color.lineStrong, borderRadius: 10, paddingHorizontal: 8 }}>Sample</T>
       </View>
       <T size={13} tone={color.muted}>{card.note}</T>
@@ -282,17 +315,27 @@ function SampleNews({ topic, post }: { topic: string; post: (text: string, sourc
         </View>
       ))}
       <T size={13} tone={color.soft}>{t('In the phone app with Huddle’s server, AI searches the web and sums up real stories here, with links.')}</T>
-      {card.stories.map((story) => <Item key={story.headline} story={story} post={post} />)}
+      {card.stories.map((story) => <Item key={story.headline} story={story} post={post} topic={topic} />)}
     </View>
   );
 }
 
-function Item({ story, post }: { story: Story; post: (text: string, source: string) => void }) {
+/** The picture beside a story, from its topic. */
+const topicPictures: [RegExp, IconName][] = [
+  [/health/i, 'heart'], [/politic/i, 'globe'], [/market|money|business/i, 'store'], [/sport/i, 'ticket'], [/tech/i, 'phone'],
+  [/movie|film/i, 'film'], [/music/i, 'music'], [/food/i, 'food'], [/travel/i, 'pin'],
+];
+const pictureFor = (topic: string): IconName => topicPictures.find(([words]) => words.test(topic))?.[1] ?? 'globe';
+
+function Item({ story, post, topic }: { story: Story; post: (text: string, source: string, url?: string) => void; topic: string }) {
   const isPosted = app.posts.some((item) => item.text === story.headline && item.source === story.source);
-  const postIt = <Button small label={isPosted ? 'Posted' : 'Post'} hint={isPosted ? `Posted: ${story.headline}` : `Post to my status: ${story.headline}`} finish="graphite" disabled={isPosted} onPress={() => post(story.headline, story.source)} />;
+  const postIt = <Button small label={isPosted ? 'Posted' : 'Post'} hint={isPosted ? `Posted: ${story.headline}` : `Post to my status: ${story.headline}`} finish="graphite" disabled={isPosted} onPress={() => post(story.headline, story.source, story.url)} />;
   return (
     <View style={{ gap: 8, paddingTop: 10, borderTopWidth: 1, borderColor: color.line }}>
-      <View style={[styles.row, { gap: 12 }]}>
+      <View style={[styles.row, { gap: 12, alignItems: 'flex-start' }]}>
+        {story.image
+          ? <Image source={{ uri: story.image }} accessibilityIgnoresInvertColors aria-hidden style={{ width: 76, height: 76, borderRadius: 14, backgroundColor: color.field }} />
+          : <Thumb icon={pictureFor(topic)} size={52} />}
         <View style={{ flex: 1, gap: 2 }}>
           <T bold>{story.headline}</T>
           {story.summary && <T size={14} tone={color.soft}>{story.summary}</T>}

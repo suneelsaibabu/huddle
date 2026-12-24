@@ -1,21 +1,22 @@
 import { useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Image, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
-import { pickVideo } from '../adVideos.ts';
+import { pickVideo, pictureOf as stillOf } from '../adVideos.ts';
 import { adLengths, adTextLength, adTitleLength, followerPostDays, interests, type Ad, type AdLength, type Interest, type ShownAd, videoFactor } from '../core/ads.ts';
 import { pricesFor } from '../core/aiLimit.ts';
 import { businessPrice } from '../core/directory.ts';
 import { languages, localeOf, t } from '../core/language.ts';
 import { countryOf, countryPrices } from '../core/aiLimit.ts';
-import { Avatar, Button, Choice, Field, Metal, PlainButton, RoundButton, T, Title, styles } from '../ui/kit.tsx';
+import { Avatar, Button, Choice, Field, Metal, PlainButton, RoundButton, T, Thumb, Title, styles, dismissMode } from '../ui/kit.tsx';
+import type { IconName } from '../ui/icons.tsx';
 import { color } from '../ui/theme.ts';
 import { AdVideo } from './HuddleVideos.tsx';
 import { Chips } from './BusinessAccount.tsx';
 
 export function FollowButton({ id, name }: { id: string; name: string }) {
   const follows = app.follows.includes(id);
-  return <Button small label={follows ? 'Following' : 'Follow'} hint={t(follows ? 'Unfollow {name}' : 'Follow {name}', { name })} finish="graphite" onPress={() => app.follow(id, !follows)} style={{ flex: 1 }} />;
+  return <Button small label={follows ? 'Following' : 'Follow'} icon={follows ? 'check' : undefined} hint={t(follows ? 'Unfollow {name}' : 'Follow {name}', { name })} finish="graphite" onPress={() => app.follow(id, !follows)} style={{ flex: 1 }} />;
 }
 
 const daysText = (days: number) => (days === 1 ? t('1 day') : t('{count} days', { count: days }));
@@ -34,12 +35,27 @@ function Words({ ad }: { ad: Pick<Ad, 'title' | 'text' | 'isMine'> }) {
 
 const AskButton = ({ ad }: { ad: Ad }) => (ad.ask ? <Button small label={ad.ask} icon="chats" onPress={() => app.askFromAd(ad)} style={{ flex: 2 }} /> : null);
 
+/** The picture beside an ad, from what the business offers. */
+const pictureOf: Record<Interest, IconName> = { Travel: 'pin', Food: 'food', Shopping: 'store', Technology: 'phone', Movies: 'film', Music: 'music', Sports: 'ticket' };
+
+/** The words of an ad with its picture beside them. */
+function Body({ ad }: { ad: Ad }) {
+  return (
+    <View style={[styles.row, { gap: 14, alignItems: 'center' }]}>
+      <View style={{ flex: 1 }}><Words ad={ad} /></View>
+      {stillOf(ad.businessID) && !ad.isMine
+        ? <Image source={stillOf(ad.businessID)} aria-hidden style={{ width: 76, height: 76, borderRadius: 16, backgroundColor: color.field }} />
+        : <Thumb icon={pictureOf[ad.interest] ?? 'store'} />}
+    </View>
+  );
+}
+
 /** What a followed business, or the person's own, shows when it's tapped in the row on top of Status. */
 export function BusinessPosts({ ads }: { ads: Ad[] }) {
   if (!ads.length) return <T tone={color.muted}>{t('Nothing new from this business.')}</T>;
   return ads.map((ad) => (
     <View key={ad.id} style={{ gap: 10, paddingVertical: 4 }}>
-      <Words ad={ad} />
+      <Body ad={ad} />
       <T size={12} tone={color.muted}>{ad.name} · {ad.isMine ? `${t(ad.video ? 'Huddle video' : ad.isPaid ? 'Paid ad' : 'For followers')} · ${t('Ends {date}', { date: dateText(ad.endsAt) })}` : t('You follow this business')}</T>
       <View style={styles.row}>
         {ad.isMine ? <Button small label="Remove" hint={t('Remove {title}', { title: ad.title })} finish="graphite" onPress={() => app.removeAd(ad.id)} style={{ flex: 1 }} /> : <><AskButton ad={ad} /><FollowButton id={ad.businessID} name={ad.name} /></>}
@@ -53,17 +69,20 @@ export function SponsoredCard({ shown: { ad, because }, video }: { shown: ShownA
   const [isOpen, setOpen] = useState(false);
   const [isReported, setReported] = useState(false);
   return (
-    <View accessibilityLabel={`${t('Sponsored')}: ${ad.name}`} style={[styles.box, { gap: 10, padding: 14, borderWidth: 1, borderColor: color.line }]}>
+    <View accessibilityLabel={`${t('Sponsored')}: ${ad.name}`} style={[styles.box, card]}>
       <View style={[styles.row, { gap: 10 }]}>
-        <Avatar name={ad.name} size={40} />
-        <View style={{ flex: 1 }}>
+        <Avatar name={ad.name} size={40} ring />
+        <View style={{ flex: 1, gap: 3 }}>
           <T bold size={15}>{ad.name}</T>
-          <T size={12} tone={color.muted}>{t('Sponsored')}{ad.isMine ? ` · ${t('Your ad')}` : ` · ${t('Sample')}`}</T>
+          <View style={[styles.row, { gap: 6 }]}>
+            <View style={badge}><T bold size={11} tone={color.soft}>{t('Sponsored')}</T></View>
+            <T size={12} tone={color.muted}>{ad.isMine ? t('Your ad') : t('Sample')}</T>
+          </View>
         </View>
         <PlainButton icon="more" label={t('About this ad from {name}', { name: ad.name })} tone={color.muted} onPress={() => setOpen(!isOpen)} />
       </View>
       {video}
-      <Words ad={ad} />
+      {video ? <Words ad={ad} /> : <Body ad={ad} />}
       {!ad.isMine && <View style={styles.row}><AskButton ad={ad} /><FollowButton id={ad.businessID} name={ad.name} /></View>}
       {isOpen && (
         <View style={{ gap: 10, paddingTop: 10, borderTopWidth: 1, borderColor: color.line }}>
@@ -85,6 +104,9 @@ export function SponsoredCard({ shown: { ad, because }, video }: { shown: ShownA
     </View>
   );
 }
+
+const card = { gap: 14, padding: 16, borderRadius: 22 } as const;
+const badge = { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: color.field, borderWidth: 1, borderColor: color.line } as const;
 
 /** In Privacy and settings. */
 export function AdChoicesBox() {
@@ -170,7 +192,7 @@ export function CreateAd() {
   };
 
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 14 }}>
+    <ScrollView keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 14 }}>
       <View style={[styles.row, { gap: 12 }]}>
         <RoundButton icon="back" label="Back" onPress={() => app.set({ createsAd: false })} />
         <View style={{ flex: 1 }}>
