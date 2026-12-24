@@ -301,8 +301,12 @@ test('in AI mode nothing goes to the friend, and a suggested reply switches back
   assert.equal(session.isAsking, true, 'stays on for the next question');
   session.useReply('Sounds good');
   assert.equal(session.isAsking, false);
-  await session.submitDraft();
+  // Tapping a suggested reply sends it at once: nothing is left in the box to send again.
+  await new Promise((done) => setTimeout(done, 0));
   assert.equal(session.room.messages.length, before + 1);
+  assert.equal(session.draft, '');
+  const last = session.room.messages.at(-1)!.body;
+  assert.deepEqual(last.kind === 'text' && last.text, 'Sounds good');
   session.stop();
 });
 

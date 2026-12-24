@@ -39,6 +39,10 @@ export type Tracking = Progress & { by: string; state: 'live' | 'arrived' | 'sto
 export type RoomEvent =
   | { type: 'joined'; name: string }
   | { type: 'message'; text: string }
+  /** A voice note to the friend. Test version: the recording travels in the event itself, as base64 m4a. */
+  | { type: 'voiceNote'; audio: string; seconds: number; bars: number[] }
+  /** A photo to the friend, as base64 jpeg in the event, for the test server. */
+  | { type: 'photo'; image: string; width: number; height: number }
   | { type: 'sharedAnswer'; text: string }
   | { type: 'openCard'; cardID: string; movieID: string; day: string }
   | { type: 'chooseMovie'; cardID: string; movieID: string }
@@ -91,6 +95,8 @@ export type Booking = { quote: Quote; paidBy: string; reference: string; bookedA
 
 export type MessageBody =
   | { kind: 'text' | 'sharedAnswer' | 'notice'; text: string }
+  | { kind: 'voice'; audio: string; seconds: number; bars: number[] }
+  | { kind: 'photo'; image: string; width: number; height: number }
   | { kind: 'card'; title: string; detail: string }
   | { kind: 'trip'; cardID: string }
   | { kind: 'payRequest'; cardID: string }
@@ -307,6 +313,27 @@ const readProgress = ({ progress, milesLeft, minutesLeft }: Progress): Progress 
   [progress, milesLeft, minutesLeft].every(Number.isFinite)
     ? { progress: Math.min(1, Math.max(0, progress)), milesLeft: Math.max(0, milesLeft), minutesLeft: Math.max(0, minutesLeft) } : undefined;
 
+// Voice notes and photos ride inside a chat event, so they stay small enough for one message to the server.
+export const voiceNoteLimits = { seconds: 60, base64: 300_000, bars: 40 };
+export const photoLimit = 380_000;
+const isBase64 = (text: unknown): text is string => typeof text === 'string' && text.length > 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(text.slice(-200));
+
+export function tidyVoiceNote(note: { audio?: unknown; seconds?: unknown; bars?: unknown }): { audio: string; seconds: number; bars: number[] } | undefined {
+  const seconds = Number(note.seconds);
+  if (!isBase64(note.audio) || note.audio.length > voiceNoteLimits.base64 || !(seconds > 0) || seconds > voiceNoteLimits.seconds + 1) return undefined;
+  const bars = (Array.isArray(note.bars) ? note.bars : []).slice(0, voiceNoteLimits.bars).map((bar) => Math.min(1, Math.max(0, Number(bar) || 0)));
+  return { audio: note.audio, seconds: Math.round(seconds), bars };
+}
+
+export function tidyPhoto(photo: { image?: unknown; width?: unknown; height?: unknown }): { image: string; width: number; height: number } | undefined {
+  const [width, height] = [Number(photo.width), Number(photo.height)];
+  if (!isBase64(photo.image) || photo.image.length > photoLimit || !(width > 0 && height > 0)) return undefined;
+  return { image: photo.image, width: Math.round(width), height: Math.round(height) };
+}
+
+/** "0:18". */
+export const clockOf = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
+
 export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope): Room {
   if (room.applied.includes(id)) return room;
   const next: Room = { ...room, applied: [...room.applied, id] };
@@ -361,6 +388,16 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
     case 'message':
       post({ kind: 'text', text: event.text });
       break;
+    case 'voiceNote': {
+      const note = tidyVoiceNote(event);
+      if (note) post({ kind: 'voice', ...note });
+      break;
+    }
+    case 'photo': {
+      const photo = tidyPhoto(event);
+      if (photo) post({ kind: 'photo', ...photo });
+      break;
+    }
     case 'sharedAnswer':
       post({ kind: 'sharedAnswer', text: event.text });
       break;

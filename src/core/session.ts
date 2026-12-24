@@ -279,10 +279,21 @@ export class ChatSession {
     this.clearPanel();
   }
 
+  /** A suggested reply is for the friend, and tapping it sends it, as in other chat apps. */
   useReply(reply: string) {
-    this.draft = reply;
-    this.isAsking = false; // A suggested reply is for the friend.
+    this.isAsking = false;
     this.clearPanel();
+    void this.perform({ type: 'message', text: reply });
+  }
+
+  /** Sends a recorded voice note to the friend. */
+  sendVoiceNote(note: { audio: string; seconds: number; bars: number[] }) {
+    return this.perform({ type: 'voiceNote', ...note });
+  }
+
+  /** Sends a photo to the friend. */
+  sendPhoto(photo: { image: string; width: number; height: number }) {
+    return this.perform({ type: 'photo', ...photo });
   }
 
   clearPanel() {

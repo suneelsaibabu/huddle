@@ -24,6 +24,7 @@ import { TogetherPanel } from './Together.tsx';
 import { DocView } from './DocView.tsx';
 import { Picture } from '../ui/Picture.tsx';
 import { posterFor } from '../core/pictures.ts';
+import { PhotoBubble, VoiceNoteBubble } from './MediaBubbles.tsx';
 
 const isSameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
 const chatDay = (at: number) => (isSameDay(at, Date.now()) ? t('Today')
@@ -132,13 +133,15 @@ function Bubble({ session, message, isMine, openTogether }: { session: ChatSessi
   const time = <T size={11} tone={isMine ? color.soft : color.faint}>{`  ${timeLabel(message.sentAt)}${isMine ? ' ✓✓' : ''}`}</T>;
   const content = (
     <View style={{
-      alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: '78%', width: ride || body.kind === 'place' || body.kind === 'event' || body.kind === 'doc' ? 270 : undefined, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1,
+      alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: '78%', width: ride || body.kind === 'place' || body.kind === 'event' || body.kind === 'doc' ? 270 : undefined, paddingHorizontal: body.kind === 'photo' ? 4 : 12, paddingVertical: body.kind === 'photo' ? 4 : 8, borderRadius: 16, borderWidth: 1,
       borderBottomRightRadius: isMine ? 4 : 16, borderBottomLeftRadius: isMine ? 16 : 4, overflow: 'hidden',
       borderColor: isMine ? color.lineStrong : color.line, backgroundColor: isMine ? '#32353B' : color.surface, gap: 2,
     }}>
       {isMine && <Metal finish="bubble" />}
       {body.kind === 'sharedAnswer' && <T bold size={12} tone={color.soft}>{isMine ? 'AI answer you shared' : 'Shared AI answer'}</T>}
       {isText && <T style={{ lineHeight: 20 }}>{body.text}{time}</T>}
+      {body.kind === 'voice' && <VoiceNoteBubble id={message.id} audio={body.audio} seconds={body.seconds} bars={body.bars} isMine={isMine} />}
+      {body.kind === 'photo' && <PhotoBubble image={body.image} width={body.width} height={body.height} />}
       {body.kind === 'place' && <PlaceDetails place={body.place} />}
       {body.kind === 'doc' && <DocDetails session={session} docID={body.docID} />}
       {body.kind === 'event' && <EventDetails event={body.event} />}
@@ -158,7 +161,7 @@ function Bubble({ session, message, isMine, openTogether }: { session: ChatSessi
           <View style={{ flex: 1, gap: 2 }}><Ticket title={`${t('Tickets')} · ${findMovie(body.booking.quote.movieID)?.title}`} detail={ticketDetail(body.booking)} footer={`${t('Sample tickets')} · ${body.booking.reference}`} /></View>
         </View>
       )}
-      {!isText && <T size={11} tone={isMine ? color.soft : color.faint} style={{ alignSelf: 'flex-end' }}>{`${timeLabel(message.sentAt)}${isMine ? ' ✓✓' : ''}`}</T>}
+      {!isText && <T size={11} tone={isMine ? color.soft : color.faint} style={{ alignSelf: 'flex-end', paddingRight: body.kind === 'photo' ? 6 : 0 }}>{`${timeLabel(message.sentAt)}${isMine ? ' ✓✓' : ''}`}</T>}
     </View>
   );
   if (body.kind === 'doc') return <Pressable role="button" accessibilityHint={t('Opens it')} onPress={() => session.showDoc(body.docID)}>{content}</Pressable>;

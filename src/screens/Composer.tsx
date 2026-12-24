@@ -1,7 +1,7 @@
 import { app } from '../appModel.ts';
 import { answersLeft, leftText } from '../core/aiLimit.ts';
 import { t } from '../core/language.ts';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ChatSession } from '../core/session.ts';
@@ -10,14 +10,56 @@ import { useVoice } from './useVoice.ts';
 import { Icon } from '../ui/icons.tsx';
 import { NeonFrame, RoundButton, T, styles } from '../ui/kit.tsx';
 import { SendDoc } from './SendDoc.tsx';
+import { recordVoiceNote, type NoteRecording } from '../recorder';
+import { pickChatPhoto } from '../pictureFiles.ts';
+import { clockOf } from '../core/room.ts';
 import { color } from '../ui/theme.ts';
 
-/** The message box. The AI button switches it between the friend and private AI; holding the button talks to AI. */
+/**
+ * The message box, as in the design: + adds a photo or a doc, ✦ switches to private AI (holding it talks to AI), and the mic
+ * records a voice note for the friend. In AI mode, or in a chat with AI alone, the mic talks to AI.
+ */
 export function Composer({ session, setTyping }: { session: ChatSession; setTyping: (isTyping: boolean) => void }) {
   const insets = useSafeAreaInsets();
   const { isAsking } = session;
   const isEmpty = !session.draft.trim();
   const [isSendingDoc, setSendingDoc] = useState(false);
+  const [showsAdd, setShowsAdd] = useState(false);
+  const [note, setNote] = useState<NoteRecording>();
+  const [noteProblem, setNoteProblem] = useState<string>();
+  const [, tick] = useState(0);
+  const recording = useRef<NoteRecording | undefined>(undefined);
+  const hasFriend = !!session.friend;
+  // The timer and bars move while recording.
+  useEffect(() => {
+    if (!note) return;
+    const timer = setInterval(() => tick((n) => n + 1), 200);
+    return () => clearInterval(timer);
+  }, [note]);
+  useEffect(() => () => recording.current?.cancel(), []);
+
+  const startNote = async () => {
+    setNoteProblem(undefined);
+    const started = await recordVoiceNote();
+    if ('problem' in started) return setNoteProblem(started.problem);
+    recording.current = started;
+    setNote(started);
+  };
+  const sendNote = async () => {
+    const made = await note?.stop();
+    recording.current = undefined;
+    setNote(undefined);
+    if (made && 'problem' in made) setNoteProblem(made.problem);
+    else if (made) void session.sendVoiceNote(made);
+  };
+  const cancelNote = () => { note?.cancel(); recording.current = undefined; setNote(undefined); };
+  const addPhoto = async () => {
+    setShowsAdd(false);
+    setNoteProblem(undefined);
+    const picked = await pickChatPhoto();
+    if (picked && 'problem' in picked) setNoteProblem(picked.problem);
+    else if (picked) void session.sendPhoto(picked);
+  };
   const { isListening, problem, start, stop, clearProblem } = useVoice({
     begin: () => session.setAsking(true),
     heard: (text) => session.setDraft(text),
@@ -40,30 +82,59 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
           <T size={12} tone={color.muted}>{t(leftText(app.aiUse), { count: answersLeft(app.aiUse) })}</T>
         </View>
       )}
+      {noteProblem && <T size={12} tone={color.dangerText} aria-live="polite">{t(noteProblem)}</T>}
+      {showsAdd && !isAsking && (
+        <View style={[styles.box, { padding: 6, gap: 2, borderRadius: 18 }]}>
+          <AddRow icon="image" label="Photo" onPress={() => void addPhoto()} />
+          <AddRow icon="doc" label="Doc or sheet" onPress={() => { setShowsAdd(false); setSendingDoc(true); }} />
+        </View>
+      )}
+      {note ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <RoundButton icon="trash" label="Delete voice note" onPress={cancelNote} />
+          <View style={[styles.row, { flex: 1, minWidth: 0, minHeight: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: color.surface, borderWidth: 1, borderColor: color.edge, gap: 10 }]} aria-live="polite">
+            <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: color.danger }} />
+            <T bold size={14} style={{ fontVariant: ['tabular-nums'] }}>{clockOf(note.seconds())}</T>
+            <View style={[styles.row, { flex: 1, gap: 2, overflow: 'hidden', justifyContent: 'flex-end' }]} aria-hidden>
+              {Array.from({ length: 24 }, (_, i) => <View key={i} style={{ width: 3, borderRadius: 2, height: 4 + Math.round(18 * (i === 23 ? note.level() : Math.abs(Math.sin((note.seconds() * 4 + i) * 1.7)) * note.level())), backgroundColor: color.soft }} />)}
+            </View>
+          </View>
+          <RoundButton icon="send" label="Send voice note" finish="silver" onPress={() => void sendNote()} />
+        </View>
+      ) : (
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
-        {!isAsking && <RoundButton icon="plus" label="Send a doc or sheet" onPress={() => setSendingDoc(true)} />}
+        {!isAsking && <RoundButton icon={showsAdd ? 'close' : 'plus'} label={showsAdd ? 'Close' : 'Add a photo or doc'} selected={showsAdd} onPress={() => setShowsAdd(!showsAdd)} />}
         <RoundButton icon="sparkle" label={isAsking ? 'Stop chatting with AI' : 'Chat with AI'} hint="Tap to type to AI. Hold to talk."
           finish={isAsking ? 'silver' : 'graphite'} selected={isAsking}
-          onPress={() => { clearProblem(); if (isListening) stop(); else session.setAsking(!isAsking); }}
+          onPress={() => { clearProblem(); setShowsAdd(false); if (isListening) stop(); else session.setAsking(!isAsking); }}
           onLongPress={start} onPressOut={stop} />
         <NeonFrame on={isAsking} radius={22} style={{
           flex: 1, minWidth: 0, backgroundColor: color.surface, ...(!isAsking && { borderWidth: 1, borderColor: color.edge }),
         }}>
         <TextInput accessibilityLabel={t('Message')} placeholder={isAsking ? t('Ask Huddle AI · only you see this') : t('Message {who}', { who: session.friendName })} placeholderTextColor={color.faint} multiline
           value={session.draft} onChangeText={(text) => { clearProblem(); session.setDraft(text); }} editable={!isListening}
-          onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} keyboardAppearance="dark" rows={1}
+          onFocus={() => { setShowsAdd(false); setTyping(true); }} onBlur={() => setTyping(false)} keyboardAppearance="dark" rows={1}
           style={{
             minHeight: 44, maxHeight: 110, borderRadius: 22,
             paddingHorizontal: 16, paddingTop: 11, paddingBottom: 11, fontSize: 16, lineHeight: 20, color: color.white,
           }} />
         </NeonFrame>
-        {/* As in the design: a silver mic while the box is empty, which talks to AI, and send once there's something to send. */}
-        {isEmpty || isListening
-          ? <RoundButton icon="mic" label={isListening ? 'Stop listening' : 'Talk to AI'} hint="Only you hear AI. Your friend doesn't." finish="silver" selected={isListening} onPress={isListening ? stop : start} />
-          : <RoundButton icon="send" label={isAsking ? 'Ask AI' : 'Send'} finish="silver" onPress={() => void session.submitDraft()} />}
+        {!isEmpty && !isListening
+          ? <RoundButton icon="send" label={isAsking ? 'Ask AI' : 'Send'} finish="silver" onPress={() => void session.submitDraft()} />
+          : isAsking || !hasFriend || isListening
+            ? <RoundButton icon="mic" label={isListening ? 'Stop listening' : 'Talk to AI'} hint="Only you hear AI." finish="silver" selected={isListening} onPress={isListening ? stop : start} />
+            : <RoundButton icon="mic" label="Record a voice note" hint="Sends to your friend when you tap send." finish="silver" onPress={() => void startNote()} />}
       </View>
+      )}
       {isAsking && !isListening && <T size={11} tone={color.faint} style={{ textAlign: 'center' }}>{t('Tap to type. Press and hold the mic to speak.')}</T>}
       {isSendingDoc && <SendDoc session={session} close={() => setSendingDoc(false)} />}
     </View>
   );
 }
+
+const AddRow = ({ icon, label, onPress }: { icon: 'image' | 'doc'; label: string; onPress: () => void }) => (
+  <Pressable role="button" accessibilityLabel={t(label)} onPress={onPress} style={({ pressed }) => [styles.row, { gap: 12, minHeight: 48, paddingHorizontal: 10, borderRadius: 12, backgroundColor: pressed ? color.line : undefined }]}>
+    <View style={[styles.center, { width: 34, height: 34, borderRadius: 17, backgroundColor: color.field, borderWidth: 1, borderColor: color.edge }]}><Icon name={icon} size={18} /></View>
+    <T bold size={15}>{t(label)}</T>
+  </Pressable>
+);

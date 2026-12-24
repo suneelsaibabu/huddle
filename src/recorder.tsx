@@ -97,3 +97,82 @@ export function recordSpeech({ heard, done }: EarEvents, transcribe: Transcribe)
     cancel: () => { if (isOver) return; isOver = true; void stopRecording(); },
   };
 }
+
+export type VoiceNote = { audio: string; seconds: number; bars: number[] };
+export type NoteRecording = { stop: () => Promise<VoiceNote | { problem: string } | undefined>; cancel: () => void; seconds: () => number; level: () => number };
+
+/** How loud, from 0 to 1, out of the recorder's decibels (about −60 quiet to 0 loud). */
+const levelOf = (decibels?: number) => (decibels === undefined ? 0 : Math.min(1, Math.max(0.06, (decibels + 55) / 50)));
+
+/** Records a voice note for a friend, up to a minute. `stop` gives it back ready to send; `cancel` throws it away. */
+export async function recordVoiceNote(longest = 60): Promise<NoteRecording | { problem: string }> {
+  if (!audio || !recorder) return { problem: 'Voice notes need the microphone, which this version of Huddle can’t use.' };
+  if (isBusy) return { problem: 'The microphone is busy. Try again.' };
+  const { granted } = await audio.requestRecordingPermissionsAsync();
+  if (!granted) return { problem: 'Huddle needs the microphone to record. You can allow it in your phone settings.' };
+  isBusy = true;
+  const levels: number[] = [];
+  let startedAt = Date.now();
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let latest = 0;
+  let isDone = false;
+  try {
+    await audio.setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+    await recorder.prepareToRecordAsync();
+    recorder.record();
+    startedAt = Date.now();
+  } catch {
+    isBusy = false;
+    return { problem: 'Couldn’t start recording. Try again.' };
+  }
+  const halt = async () => {
+    if (isDone) return undefined;
+    isDone = true;
+    clearInterval(timer);
+    const uri = recorder?.uri;
+    await recorder?.stop().catch(() => {});
+    await audio?.setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
+    isBusy = false;
+    return uri ?? recorder?.uri ?? undefined;
+  };
+  let finished: Promise<VoiceNote | { problem: string } | undefined> | undefined;
+  const stop = () => (finished ??= (async () => {
+    const seconds = Math.min(longest, (Date.now() - startedAt) / 1000);
+    const uri = await halt();
+    if (!uri) return undefined;
+    const { File } = require('expo-file-system') as typeof import('expo-file-system');
+    const file = new File(uri);
+    try {
+      if (seconds < 0.7) return undefined;
+      const sound = await file.base64();
+      // Forty bars, each the loudest moment of its share of the note, like the waveform in other chat apps.
+      const bars = Array.from({ length: 40 }, (_, i) => {
+        const part = levels.slice(Math.floor((i * levels.length) / 40), Math.max(Math.floor(((i + 1) * levels.length) / 40), Math.floor((i * levels.length) / 40) + 1));
+        return Math.round((part.length ? Math.max(...part) : 0.06) * 100) / 100;
+      });
+      return { audio: sound, seconds, bars };
+    } catch {
+      return { problem: 'Couldn’t save the voice note. Try again.' };
+    } finally {
+      try { file.delete(); } catch {}
+    }
+  })());
+  timer = setInterval(() => {
+    latest = levelOf(recorder?.getStatus().metering);
+    levels.push(latest);
+    if ((Date.now() - startedAt) / 1000 >= longest) void stop();
+  }, 120);
+  return {
+    stop, seconds: () => Math.min(longest, (Date.now() - startedAt) / 1000), level: () => latest,
+    cancel: () => { void halt().then((uri) => { if (uri) try { new (require('expo-file-system') as typeof import('expo-file-system')).File(uri).delete(); } catch {} }); },
+  };
+}
+
+/** Plays a voice note from its base64, writing it to a cached file once. */
+export function voicePlayer(id: string, base64: string) {
+  if (!audio) return undefined;
+  const { File, Paths } = require('expo-file-system') as typeof import('expo-file-system');
+  const file = new File(Paths.cache, `voice-${id.replace(/[^A-Za-z0-9_-]/g, '')}.m4a`);
+  if (!file.exists) { file.create(); file.write(base64, { encoding: 'base64' }); }
+  return audio.createAudioPlayer({ uri: file.uri });
+}

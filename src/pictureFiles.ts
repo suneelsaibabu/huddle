@@ -14,3 +14,21 @@ export async function pickPicture(): Promise<{ uri: string } | { problem: string
     return { problem: 'Couldn’t open that picture. Try another one.' };
   }
 }
+
+/** A photo for a friend, made small enough to send in one chat message: at most 1080 px wide, as other chat apps do. */
+export async function pickChatPhoto(): Promise<{ image: string; width: number; height: number } | { problem: string } | undefined> {
+  try {
+    const { assets } = await launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1, exif: false });
+    if (!assets?.length) return undefined;
+    const [{ uri, width, height }] = assets;
+    const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
+    const scale = Math.min(1, 1080 / Math.max(width, height));
+    for (const [shrink, compress] of [[scale, 0.6], [scale * 0.7, 0.45], [scale * 0.5, 0.35]]) {
+      const made = await manipulateAsync(uri, shrink < 1 ? [{ resize: { width: Math.round(width * shrink) } }] : [], { compress, format: SaveFormat.JPEG, base64: true });
+      if (made.base64 && made.base64.length <= 380_000) return { image: made.base64, width: made.width, height: made.height };
+    }
+    return { problem: 'That picture is too large to send. Try another one.' };
+  } catch {
+    return { problem: 'Couldn’t open that picture. Try another one.' };
+  }
+}

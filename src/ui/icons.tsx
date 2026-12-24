@@ -11,6 +11,8 @@ export const iconPaths = {
   up: 'M6 15l6-6 6 6',
   down: 'M6 9l6 6 6-6',
   close: 'M6 6l12 12M18 6L6 18',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6',
+  image: 'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9.5a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0',
   check: 'M5 12l5 5 9-10',
   plus: 'M12 5v14M5 12h14',
   search: `${circle(11, 11, 7)}M20 20l-4-4`,

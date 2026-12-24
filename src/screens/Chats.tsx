@@ -7,7 +7,7 @@ import { languageRequestIn } from '../core/languageRequest.ts';
 import { commandIn } from '../core/understand.ts';
 import { findGroups } from '../core/groups.ts';
 import { timeLabel } from '../core/catalog.ts';
-import { cardTitle, isFinal } from '../core/room.ts';
+import { cardTitle, clockOf, isFinal } from '../core/room.ts';
 import type { ChatSession } from '../core/session.ts';
 import { BusinessCards } from './BusinessCards.tsx';
 import { BusinessRow } from './Business.tsx';
@@ -158,6 +158,8 @@ function preview(session: ChatSession): string {
   if (body.kind === 'docUpdate') return t(body.byAI ? 'Saved AI’s changes to a doc' : 'Edited a doc');
   if (body.kind === 'place') return body.place.name;
   if (body.kind === 'event') return body.event.name;
+  if (body.kind === 'voice') return `${t('Voice message')} · ${clockOf(body.seconds)}`;
+  if (body.kind === 'photo') return t('Photo');
   return body.kind === 'card' ? body.title : body.kind === 'notice' ? t(body.text) : body.text;
 }
 
