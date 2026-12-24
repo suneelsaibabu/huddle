@@ -55,14 +55,11 @@ export function SignIn() {
       {step === 0 && (
         <>
           <View style={[styles.center, { flex: 1, gap: 14 }]}>
-            {/* The glow sits outside the tile, which clips its own metal. */}
-            <View style={{ borderRadius: 24, backgroundColor: color.brand, shadowColor: color.white, shadowOpacity: 0.35, shadowRadius: 16, shadowOffset: { width: 0, height: 0 } }}>
-              <View style={[styles.center, { width: 84, height: 84, borderRadius: 24, overflow: 'hidden' }]}>
-                <Metal finish="silver" />
-                <Icon name="logo" size={44} color={color.ink} />
-              </View>
+            <View style={[styles.center, { width: 84, height: 84, borderRadius: 24, overflow: 'hidden', borderWidth: 1, borderColor: color.silverLine }]}>
+              <Metal finish="silver" />
+              <Icon name="logo" size={44} color={color.ink} />
             </View>
-            <Title size={44} tone={color.brand} glows>Huddle</Title>
+            <Title size={44} tone={color.brand}>Huddle</Title>
             <T size={16} tone={color.soft} style={{ textAlign: 'center', maxWidth: 310, paddingHorizontal: 10, backgroundColor: color.wallpaper }}>{t('Chat with friends, plan together, and get AI help only when you ask.')}</T>
           </View>
           <View style={{ marginBottom: 18 }}><LanguagePicker /></View>

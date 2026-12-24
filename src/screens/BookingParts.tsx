@@ -15,7 +15,7 @@ export const say = (line: Line) => t(line.text, line.values);
 
 export const seatLook = {
   free: { background: color.surface, border: color.fieldLine, ink: color.soft },
-  taken: { background: color.line, border: color.line, ink: color.faint },
+  taken: { background: color.card, border: '#3A3C42', ink: color.faint },
   yours: { background: '#3A3D44', border: color.soft, ink: color.white },
   picked: { background: color.white, border: color.white, ink: color.ink },
 };

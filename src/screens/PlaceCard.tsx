@@ -31,7 +31,7 @@ export function PlaceDetails({ place }: { place: Place }) {
         <View style={{ flex: 1, gap: 3 }}>
           <T bold size={16}>{name}</T>
           {!!facts && <T size={13} tone={color.soft}>{facts}</T>}
-          {isOpen !== undefined && <T bold size={13} tone={isOpen ? color.sky : color.dangerText}>{t(isOpen ? 'Open now' : 'Closed now')}</T>}
+          {isOpen !== undefined && <T bold size={13} tone={isOpen ? color.bright : color.dangerText}>{t(isOpen ? 'Open now' : 'Closed now')}</T>}
           {!!address && <T size={13} tone={color.soft} selectable>{address}</T>}
           {phone && <T size={13} tone={color.soft} selectable>{phone}</T>}
         </View>

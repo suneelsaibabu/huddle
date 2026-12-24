@@ -58,7 +58,7 @@ export function Chats() {
               <RoundButton icon="back" label="Back to all chats" onPress={() => app.set({ showsArchived: false, note: undefined })} />
               <Title size={24}>{t('Archived')}</Title>
             </View>
-          ) : <Title tone={color.brand} glows>Huddle</Title>}
+          ) : <Title tone={color.brand}>Huddle</Title>}
           <RoundButton icon="compose" label="Chat with a real friend" finish="silver" onPress={() => app.set({ tab: 'you' })} />
         </View>
         <View style={[styles.row, { height: 46, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: color.line, backgroundColor: color.field }]}>

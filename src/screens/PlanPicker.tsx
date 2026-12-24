@@ -45,7 +45,7 @@ export function PlanGrid({ plan, deck, size, lookOf, onTap, labelOf }: {
             const seat = at.get(`${r}/${c}`);
             const kind = cellOf(row.cells[c] ?? '.');
             const tall = kind === 'sleeper';
-            const box = { width: size, height: tall ? size * 1.7 : size, borderRadius: tall ? 6 : Math.max(3, size / 5), borderTopLeftRadius: tall ? 6 : Math.max(4, size / 3), borderTopRightRadius: tall ? 6 : Math.max(4, size / 3) };
+            const box = { width: size, height: tall ? size * 1.7 : Math.round(size * 0.92), borderRadius: tall ? 6 : 3, borderTopLeftRadius: tall ? 6 : Math.max(5, size / 4), borderTopRightRadius: tall ? 6 : Math.max(5, size / 4) };
             if (!seat) {
               return onTap
                 ? <Pressable key={c} role="button" accessibilityLabel={t('Empty space, row {row}', { row: row.label })} onPress={() => onTap(r, c)} style={[box, { borderWidth: 1, borderStyle: 'dashed', borderColor: '#2A2C31' }]} />
@@ -56,8 +56,8 @@ export function PlanGrid({ plan, deck, size, lookOf, onTap, labelOf }: {
             return (
               <Pressable key={c} role="button" accessibilityLabel={labelOf ? labelOf(seat.id, seat.kind) : seat.id} disabled={!onTap || look === seatLook.taken && !labelOf}
                 onPress={() => onTap?.(r, c, seat.id)} hitSlop={size < 28 ? 3 : 0}
-                style={[styles.center, box, { borderWidth: isPremium && look === seatLook.free ? 1.5 : 1, borderColor: isPremium && look === seatLook.free ? color.soft : look.border, backgroundColor: look.background }]}>
-                <T bold size={Math.min(12, Math.round(size / 3))} tone={look.ink}>{look === seatLook.taken ? '×' : markOf[seat.kind] || seat.id.replace(`${shown.prefix}${row.label}`, '')}</T>
+                style={[styles.center, box, { borderWidth: isPremium && look === seatLook.free ? 1.5 : 1, borderStyle: look === seatLook.taken ? 'dashed' : 'solid', borderColor: isPremium && look === seatLook.free ? color.soft : look.border, backgroundColor: look.background }]}>
+                <T bold size={Math.min(11, Math.round(size / 3))} tone={look.ink}>{look === seatLook.taken ? '' : markOf[seat.kind] || seat.id.replace(`${shown.prefix}${row.label}`, '')}</T>
               </Pressable>
             );
           })}
@@ -190,10 +190,10 @@ function Picker({ plan, seatKey, title, subtitle, count = maxSeatsAtOnce, close,
           <Key look={seatLook.taken} text={t('Taken')} />
           <RoundButton icon="plus" label="Zoom in" size={36} disabled={size === sizes.length - 1} onPress={() => setSize(size + 1)} />
         </View>
-        <T size={11} tone={color.muted} style={{ textAlign: 'center' }}>
+        <T size={11} bold tone={color.faint} style={{ textAlign: 'center', letterSpacing: 0.6 }}>
           {kinds.map((kind) => `${markOf[kind] ? `${markOf[kind]} ` : ''}${t(seatKindNames[kind])} ${plan.prices[kind] !== undefined ? dollars(plan.prices[kind]!) : ''}`).join('   ·   ')}
         </T>
-        <View style={[styles.box, { gap: 8 }]}>
+        <View style={{ gap: 8, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: color.dashed, backgroundColor: color.surface }}>
           {done ? (
             <>
               <T bold size={15} aria-live="polite">{t('Booked: seats {seats}', { seats: done.join(', ') })}</T>

@@ -7,15 +7,15 @@ import { Icon, iconPaths, type IconName } from './icons.tsx';
 import { color, titleFont } from './theme.ts';
 
 /** `bubble` is the darker sheen on the person's own messages. */
-type Finish = 'silver' | 'graphite' | 'sky' | 'glass' | 'bubble';
-/** Light finishes take dark ink. */
-const isLight = (finish: Finish) => finish === 'silver' || finish === 'sky';
-const lineOf = (finish: Finish) => (finish === 'silver' ? color.silverLine : finish === 'sky' ? color.skyLine : finish === 'glass' ? color.glassLine : color.graphiteLine);
+type Finish = 'silver' | 'graphite' | 'bubble';
+/** Silver takes dark ink. */
+const isLight = (finish: Finish) => finish === 'silver';
+const lineOf = (finish: Finish) => (finish === 'silver' ? color.silverLine : color.graphiteLine);
 
 /** The metal gradient behind buttons. The parent clips it. */
 export function Metal({ finish }: { finish: Finish }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const [top, bottom] = finish === 'silver' ? [color.silverTop, color.silverBottom] : finish === 'sky' ? [color.skyTop, color.skyBottom] : finish === 'glass' ? [color.glassTop, color.glassBottom] : finish === 'bubble' ? ['#3A3D44', '#2B2D32'] : [color.graphiteTop, color.graphiteBottom];
+  const [top, bottom] = finish === 'silver' ? [color.silverTop, color.silverBottom] : finish === 'bubble' ? ['#3A3D44', '#2B2D32'] : [color.graphiteTop, color.graphiteBottom];
   // On phones a percentage-sized Svg keeps its first size, so the gradient covered only part of a button
   // whose text grew after the font loaded. Measuring keeps it the size of the button.
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -84,52 +84,34 @@ export function KeyboardScreen({ children, style }: { children: ReactNode; style
   return <View ref={frame} onLayout={measure} {...swipe.panHandlers} style={[{ flex: 1, paddingBottom: space }, style]}>{children}</View>;
 }
 
-/** A small matte silver picture beside an ad or a story, so the card isn't only words. */
+/** A small tile beside an ad or a story when it has no picture, so the card isn't only words. */
 export function Thumb({ icon, size = 64 }: { icon: IconName; size?: number }) {
   return (
-    <View aria-hidden style={{ borderRadius: size * 0.24, shadowColor: color.white, shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 0 }, backgroundColor: color.silverBottom }}>
-      <View style={[styles.center, { width: size, height: size, borderRadius: size * 0.24, overflow: 'hidden' }]}>
-        <Metal finish="silver" />
-        <Icon name={icon} size={size * 0.44} color={color.ink} />
-      </View>
+    <View aria-hidden style={[styles.center, { width: size, height: size, borderRadius: Math.round(size * 0.22), backgroundColor: color.surface, borderWidth: 1, borderColor: color.graphiteLine }]}>
+      <Icon name={icon} size={size * 0.44} color={color.bright} />
     </View>
   );
 }
 
-/**
- * The neon light for anything only this person sees, and for talking to AI: a soft blue glow around a quiet edge.
- * `style` sets the size and background; the glow needs a background to follow the shape.
- */
+/** The dashed edge for anything only this person sees, and for talking to AI. `style` sets the size and background. */
 export function NeonFrame({ radius, on = true, style, children }: { radius: number; on?: boolean; style?: StyleProp<ViewStyle>; children?: ReactNode }) {
-  return <View style={[{ borderRadius: radius }, on && neonEdge, style]}>{children}</View>;
+  return <View style={[{ borderRadius: radius }, on && privateEdge, style]}>{children}</View>;
 }
 
-const neonEdge: ViewStyle = {
-  // No blue line: the box keeps the app's quiet edge, and only the light around it is blue.
-  borderWidth: 1, borderColor: color.fieldLine,
-  // Faint and close to the edge, so it lights the box without reaching the words around it.
-  shadowColor: color.neonLight, shadowOpacity: 0.32, shadowRadius: 5, shadowOffset: { width: 0, height: 0 },
-};
+const privateEdge: ViewStyle = { borderWidth: 1.5, borderStyle: 'dashed', borderColor: color.dashed };
 
 export function T({ size = 15, tone = color.white, bold, style, ...props }: TextProps & { size?: number; tone?: string; bold?: boolean }) {
   return <Text {...props} style={[{ fontSize: size, lineHeight: Math.round(size * 1.38), color: tone, fontWeight: bold ? '600' : '400' }, style]} />;
 }
 
-export function Title({ children, size = 30, tone = color.white, glows }: { children: ReactNode; size?: number; tone?: string; glows?: boolean }) {
-  return (
-    <Text role="heading" style={[{ fontFamily: titleFont, fontSize: size, lineHeight: Math.round(size * 1.25), color: tone }, glows && glow]}>{children}</Text>
-  );
+export function Title({ children, size = 30, tone = color.white }: { children: ReactNode; size?: number; tone?: string }) {
+  return <Text role="heading" style={{ fontFamily: titleFont, fontSize: size, lineHeight: Math.round(size * 1.25), color: tone }}>{children}</Text>;
 }
 
-/** A soft light around the Huddle name, so the matte gray reads as lit. */
-const glow = { textShadowColor: 'rgba(255, 255, 255, 0.45)', textShadowRadius: 12, textShadowOffset: { width: 0, height: 0 } };
-
-export function Button({ label, onPress, finish: asked = 'glass', icon, disabled, small, style, hint }: {
+export function Button({ label, onPress, finish = 'silver', icon, disabled, small, style, hint }: {
   label: string; onPress: () => void; finish?: Finish; icon?: IconName; disabled?: boolean; small?: boolean;
   style?: StyleProp<ViewStyle>; hint?: string;
 }) {
-  // Main buttons are dark with white words; the quieter graphite ones stay as they are. Color is kept for round buttons.
-  const finish: Finish = asked === 'graphite' ? 'graphite' : 'glass';
   const ink = isLight(finish) ? color.ink : color.white;
   return (
     <Pressable role="button" accessibilityLabel={t(hint ?? label)} aria-disabled={disabled} disabled={disabled} onPress={onPress}
@@ -143,10 +125,9 @@ export function Button({ label, onPress, finish: asked = 'glass', icon, disabled
   );
 }
 
-export function RoundButton({ icon, label, hint, onPress, onLongPress, onPressOut, finish: asked = 'graphite', size = 44, disabled, danger, selected }: {
+export function RoundButton({ icon, label, hint, onPress, onLongPress, onPressOut, finish = 'graphite', size = 44, disabled, danger, selected }: {
   icon: IconName; label: string; hint?: string; onPress: () => void; onLongPress?: () => void; onPressOut?: () => void; finish?: Finish; size?: number; disabled?: boolean; danger?: boolean; selected?: boolean;
 }) {
-  const finish: Finish = asked;
   return (
     <Pressable role="button" accessibilityLabel={t(label)} accessibilityHint={hint} aria-disabled={disabled} aria-selected={selected} disabled={disabled}
       onPress={onPress} onLongPress={onLongPress} onPressOut={onPressOut}
@@ -179,7 +160,7 @@ export function Avatar({ name, isMe, size = 52, ring }: { name: string; isMe?: b
       <Text style={{ fontSize: size * 0.4, fontWeight: '700', color: isMe ? color.white : color.ink }}>{name.slice(0, 1).toUpperCase()}</Text>
     </View>
   );
-  return ring ? <View style={{ borderWidth: 2.5, borderColor: color.sky, borderRadius: size, padding: 3 }}>{face}</View> : face;
+  return ring ? <View style={{ borderWidth: 2.5, borderColor: color.bright, borderRadius: size, padding: 3 }}>{face}</View> : face;
 }
 
 export function Field(props: TextInputProps & { label: string }) {
@@ -193,7 +174,7 @@ export function Field(props: TextInputProps & { label: string }) {
 /** The neon box used for anything only this person can see. */
 export function PrivateBox({ label = 'Only you see this', onClose, children }: { label?: string; onClose?: () => void; children: ReactNode }) {
   return (
-    <NeonFrame radius={18} style={styles.privateBox}>
+    <View style={styles.privateBox}>
       <View style={[styles.row, { minHeight: 24 }]}>
         <Icon name="lock" size={14} color={color.bright} />
         <T bold size={12} tone={color.bright} style={{ flex: 1 }}>{t(label)}</T>
@@ -202,7 +183,7 @@ export function PrivateBox({ label = 'Only you see this', onClose, children }: {
         {onClose && <PlainButton icon="close" label="Dismiss" onPress={onClose} tone={color.muted} style={{ margin: -10, marginLeft: -4 }} />}
       </View>
       {children}
-    </NeonFrame>
+    </View>
   );
 }
 
@@ -247,7 +228,6 @@ export function Page({ title, children }: { title: string; children: ReactNode }
   const barSpace = useContext(TabBarSpace);
   return (
     <View style={{ flex: 1 }}>
-      <Wallpaper />
       <ScrollView keyboardDismissMode={dismissMode} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: insets.top + 16, paddingBottom: barSpace + 20, gap: 16 }}>
         <Title>{t(title)}</Title>
         {children}
@@ -282,7 +262,7 @@ export const styles = StyleSheet.create({
     minHeight: 54, borderRadius: 14, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.field,
     paddingHorizontal: 16, fontSize: 17, color: color.white,
   },
-  box: { padding: 12, borderRadius: 16, borderWidth: 1, borderColor: color.edge, backgroundColor: color.surface },
-  privateBox: { padding: 12, gap: 10, borderRadius: 18, backgroundColor: color.panel },
+  box: { padding: 12, borderRadius: 16, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card },
+  privateBox: { padding: 12, gap: 10, borderRadius: 18, borderWidth: 1.5, borderStyle: 'dashed', borderColor: color.dashed, backgroundColor: color.panel },
   chip: { minHeight: 36, paddingHorizontal: 13, borderRadius: 18, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.surface, justifyContent: 'center', overflow: 'hidden' },
 });

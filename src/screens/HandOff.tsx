@@ -67,10 +67,9 @@ export function AppLink({ label, url, isQuiet }: { label: string; url: string; i
   const web = { href: url, hrefAttrs: { target: '_blank', rel: 'noopener' } };
   return (
     <Pressable role="link" accessibilityLabel={label} {...(Platform.OS === 'web' ? web : { onPress: () => void Linking.openURL(url).catch(() => {}) })}
-      style={[styles.button, isQuiet && { minHeight: 40, flex: 1 }, { borderColor: isQuiet ? color.lineStrong : color.glassLine }]}>
-      {/* Like the main buttons: dark, with white words. */}
-      <Metal finish={isQuiet ? 'graphite' : 'glass'} />
-      <T bold size={isQuiet ? 14 : undefined} tone={color.white}>{label}</T>
+      style={[styles.button, isQuiet && { minHeight: 40, flex: 1 }, { borderColor: isQuiet ? color.lineStrong : color.silverLine }]}>
+      <Metal finish={isQuiet ? 'graphite' : 'silver'} />
+      <T bold size={isQuiet ? 14 : undefined} tone={isQuiet ? color.white : color.ink}>{label}</T>
     </Pressable>
   );
 }
