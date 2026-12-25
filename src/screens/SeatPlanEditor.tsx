@@ -75,7 +75,7 @@ function Editor({ plan: start, save, close }: { plan?: SeatPlan; save: (plan: Se
 
         <View style={{ gap: 8 }}>
           <T bold size={13} tone={color.muted}>{t('Tap a tool, then tap the grid. Tap again to clear. Tap ✕ to remove a whole row or column.')}</T>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {tools.map((item) => (
               <Pressable key={item.cell} role="button" aria-selected={tool === item.cell} onPress={() => setTool(item.cell)}
                 style={[styles.chip, tool === item.cell && { backgroundColor: color.white, borderColor: color.white }]}>

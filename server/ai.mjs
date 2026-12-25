@@ -44,6 +44,8 @@ const webPlacesSchema = strictObject({ places: { type: 'array', items: strictObj
 }) } });
 /** Questions that need today's facts. Everything else is answered without searching, which is faster and cheaper. */
 const needsLiveFacts = (question) => /\b(weather|forecast|temperature|rain|snow|today|tonight|tomorrow|now|current|latest|news|score|scores|match|price|prices|cost|rate|rates|stock|traffic|open now|hours|election|results?)\b|వాతావరణం|మౌసమ్|मौसम|आज|వార్తలు|खबर/i.test(question);
+/** Writing, code and reshaping text need no web: everything else may search, so menus, prices, places and new things get real answers. */
+const isWritingTask = (question) => /\b(write|draft|rewrite|reword|translate|code|coding|function|script|regex|sql|program|format|table|summari[sz]e|poem|essay|email|letter|caption|grammar|spell|explain (this|the) code|fix (my|this))\b/i.test(question) && !needsLiveFacts(question);
 const newsLastsMs = 6 * 3_600_000;
 const retryNewsMs = 10 * 60_000;
 /** News nobody had asked for yet, for one phone in a day. */
@@ -195,11 +197,11 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     if (!noLimits && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
     const counts = countsFor(use, now());
     const model = counts.includes('strong') ? opus : haiku;
-    // Weather, news, scores and prices need today's facts, so Claude may search the web, at most twice.
-    const searches = needsLiveFacts(question) ? maxAskSearches : 0;
+    // Anything but writing and code may need today's facts (a menu, prices, hours, what's new), so Claude may search the web, at most twice, and does only when needed.
+    const searches = isWritingTask(question) ? 0 : maxAskSearches;
     return paid(id, price(model, maxPromptTokens + searches * searchTokens, maxTokens) + searches * webSearchPrice, counts, async (costs) => {
       const message = await callClaude(model, {
-        system: rules, metadata: { user_id: id },
+        system: `${rules}${searches ? '\nWhen the answer depends on current or local facts, such as a restaurant\'s menu and prices, store hours, deals, events or anything new, search the web and answer from what you find; never say you have no live data. Read past typos: "chcikfille memu" is the Chick-fil-A menu.' : ''}`, metadata: { user_id: id },
         output_config: { effort: 'low', format: { type: 'json_schema', schema: askSchema } },
         ...(searches && { tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: searches, allowed_callers: ['direct'] }] }),
         messages: [{ role: 'user', content: askPrompt(question, history, language, today, body.spoken === true) }],

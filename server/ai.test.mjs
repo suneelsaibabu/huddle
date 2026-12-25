@@ -111,10 +111,11 @@ test('nobody can spend more than the day\'s dollars', () => withAI({ dailyDollar
   const [ana, ben] = [phone(), phone()];
   // Each answer costs $0.00015, and one must fit at its highest price, $0.0035.
   let given = 0;
-  for (const person of [ana, ben]) for (let i = 0; i < freePlan.firstWeek; i++) await person.ask().then(() => given++, (error) => assert.match(error.message, /reached today’s limit/));
+  // Writing needs no web search, so each answer's highest price stays small.
+  for (const person of [ana, ben]) for (let i = 0; i < freePlan.firstWeek; i++) await person.ask('write a thank-you note').then(() => given++, (error) => assert.match(error.message, /reached today’s limit/));
   assert.deepEqual([given, asked.length], [7, 7]);
   time.now += 86_400_000;
-  await ben.ask();
+  await ben.ask('write a thank-you note');
 }));
 test('testing with no limits keeps answering past the free answers, within the day\'s dollars', () => withAI({ noLimits: true, dailyDollars: 10 }, async ({ asked, phone }) => {
   const ana = phone();
@@ -127,12 +128,14 @@ test('each phone keeps its own booking records on the server, without pictures',
   assert.deepEqual(await ana.server.loadBookings(), [{ code: 'HB4K7P', title: 'Dinner' }]);
   assert.deepEqual(await ben.server.loadBookings(), []);
 }));
-test('only questions about today\'s facts may search the web, twice at most', () => withAI({}, async ({ asked, phone }) => {
+test('questions may search the web, twice at most; writing and code may not', () => withAI({}, async ({ asked, phone }) => {
   const ana = phone();
   await ana.ask('weather in Plano today?');
-  await ana.ask('capital of France?');
+  await ana.ask('chcikfille memu list');
+  await ana.ask('write a python function to sort a list');
   assert.deepEqual(asked[0].body.tools?.map((tool) => [tool.name, tool.max_uses]), [['web_search', 2]]);
-  assert.equal(asked[1].body.tools, undefined);
+  assert.deepEqual(asked[1].body.tools?.map((tool) => tool.name), ['web_search'], 'a menu, even misspelled, is looked up');
+  assert.equal(asked[2].body.tools, undefined);
 }));
 test('a spending limit that isn\'t a number is refused, not ignored', () => assert.throws(() => makeAI({ dailyDollars: NaN })));
 

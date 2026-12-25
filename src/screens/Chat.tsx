@@ -255,7 +255,7 @@ function EditInPlace({ text, save, cancel, scrollTo }: { text: string; save: (te
           onChangeText={(value) => change(index, { kind: 'words', text: value })} style={[box, { minHeight: 80, textAlignVertical: 'top', fontSize: 15 }]} />
       ) : (
         <View key={index} style={{ gap: 6 }}>
-          <ScrollView horizontal keyboardShouldPersistTaps="handled">
+          <ScrollView horizontal style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled">
             <View style={{ gap: 4 }}>
               {part.rows.map((row, r) => (
                 <View key={r} style={{ flexDirection: 'row', gap: 4 }}>
@@ -375,7 +375,7 @@ function AIPanel({ session }: { session: ChatSession }) {
           <>
             <ScrollView keyboardDismissMode={dismissMode} style={{ maxHeight: tall, flexGrow: 0 }}><RichText text={panel.answer} size={14} /></ScrollView>
             <ChangeAnswer changing={panel.changing} change={(instruction) => void session.refineAnswer(instruction)} typeChange={() => session.setChangingAnswer(true)} />
-            {!isTyping && <Button small label="Share in chat" icon="share" onPress={() => session.shareAnswer()} />}
+            {!isTyping && <Button small finish="white" label="Share in chat" icon="share" onPress={() => session.shareAnswer()} />}
           </>
         )}
         {panel.replies.length > 0 && (

@@ -1,6 +1,7 @@
 import { useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
-import { RichText } from '../ui/RichText.tsx';
+import { MessageText } from '../ui/RichText.tsx';
+import { blocksOf } from '../core/richText.ts';
 import { LiveMoviesCard } from './LiveMoviesCard.tsx';
 import { liveMoviesText, type LiveMovie } from '../core/liveMovies.ts';
 import { ChangeAnswer } from '../ui/ChangeAnswer.tsx';
@@ -101,6 +102,8 @@ export function AskAI() {
   );
 }
 
+/** Tables and code read better across the whole width. */
+const hasWideParts = (text: string) => blocksOf(text).some((block) => block.kind === 'table' || block.kind === 'code');
 const bubble = { maxWidth: '86%', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1, gap: 8 } as const;
 const answerBox = { ...bubble, alignSelf: 'flex-start', borderBottomLeftRadius: 4, borderColor: color.line, backgroundColor: color.surface } as const;
 
@@ -129,9 +132,10 @@ function Turn({ turn }: { turn: AITurn }) {
     <>
       <Pressable onLongPress={() => app.aiChat.startEdit(id)} accessibilityHint={t('Hold to edit your question')}
         style={{ ...bubble, alignSelf: 'flex-end', borderBottomRightRadius: 4, borderColor: color.lineStrong, backgroundColor: aiChat.editingID === id ? '#45484F' : '#32353B' }}><T>{question}</T></Pressable>
-      <View aria-live="polite" style={[answerBox, answer && answer.kind !== 'text' && { width: '86%' }, answer?.kind === 'liveMovies' && { width: '100%', maxWidth: '100%' }, order && { width: '100%', maxWidth: '100%' }]}>
+      <View aria-live="polite" style={[answerBox, answer && answer.kind !== 'text' && { width: '86%' }, answer?.kind === 'text' && hasWideParts(answer.text) && { width: '100%', maxWidth: '100%' }, answer?.kind === 'liveMovies' && { width: '100%', maxWidth: '100%' }, order && { width: '100%', maxWidth: '100%' }]}>
         {!answer && <T tone={color.soft}>{say(problem ?? 'Looking…')}</T>}
-        {answer?.kind === 'text' && <RichText text={answer.text} />}
+        {/* A long answer folds, with Show all, so it never fills the whole chat. */}
+        {answer?.kind === 'text' && <MessageText text={answer.text} fold={380} />}
         {answer?.kind === 'text' && (
           <SendTo label="Send to a friend" icon="share" message={() => answer.text} isQuiet
             pick={(session) => { void session.perform({ type: 'sharedAnswer', text: answer.text }); app.openChat(session, true); }} />

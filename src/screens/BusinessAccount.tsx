@@ -335,7 +335,7 @@ function MyBusinesses() {
   return (
     <View style={{ gap: 8 }}>
       {others.length > 0 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           {current && <View style={[styles.chip, { minHeight: 40 }]}><Metal finish="silver" /><T bold size={13} tone={color.ink}>{current.name}</T></View>}
           {!current && <View style={[styles.chip, { minHeight: 40 }]}><Metal finish="silver" /><T bold size={13} tone={color.ink}>{t('New business')}</T></View>}
           {others.map((other, i) => (

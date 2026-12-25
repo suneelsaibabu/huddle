@@ -108,7 +108,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
       ) : (
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
         {!isAsking && <RoundButton icon={showsAdd ? 'close' : 'plus'} label={showsAdd ? 'Close' : 'Add a photo or doc'} selected={showsAdd} onPress={() => setShowsAdd(!showsAdd)} />}
-        <RoundButton icon="sparkle" label={isAsking ? 'Stop chatting with AI' : 'Chat with AI'} hint="Tap to type to AI. Hold to talk."
+        <RoundButton plain={isAsking} icon="sparkle" label={isAsking ? 'Stop chatting with AI' : 'Chat with AI'} hint="Tap to type to AI. Hold to talk."
           finish={isAsking ? 'silver' : 'graphite'} selected={isAsking}
           onPress={() => { clearProblem(); setShowsAdd(false); if (isListening) stop(); else session.setAsking(!isAsking); }}
           onLongPress={start} onPressOut={stop} />
@@ -124,9 +124,9 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
           }} />
         </NeonFrame>
         {!isEmpty && !isListening
-          ? <RoundButton icon="send" label={isAsking ? 'Ask AI' : 'Send'} finish="silver" onPress={() => void session.submitDraft()} />
+          ? <RoundButton plain={isAsking} icon="send" label={isAsking ? 'Ask AI' : 'Send'} finish="silver" onPress={() => void session.submitDraft()} />
           : isAsking || !hasFriend || isListening
-            ? <RoundButton icon="aiVoice" label={isListening ? 'Stop listening' : 'Speak to type'} hint="Turns what you say into text to check before sending." finish="silver" selected={isListening} onPress={isListening ? stop : start} />
+            ? <RoundButton plain={isAsking} icon="aiVoice" label={isListening ? 'Stop listening' : 'Speak to type'} hint="Turns what you say into text to check before sending." finish="silver" selected={isListening} onPress={isListening ? stop : start} />
             : <RoundButton icon="mic" label="Record a voice note" hint="Sends to your friend when you tap send." finish="silver" onPress={() => void startNote()} />}
       </View>
       )}

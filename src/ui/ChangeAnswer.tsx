@@ -18,7 +18,7 @@ export function ChangeAnswer({ change, changing, editQuestion, typeChange }: {
   const send = () => { if (!text.trim()) return; change(text.trim()); setText(''); setTyping(false); };
   return (
     <View style={{ gap: 8 }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6 }}>
+      <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, alignItems: 'center' }}>
         {editQuestion && (
           <Pressable role="button" onPress={editQuestion} style={[styles.chip, { minHeight: 32, gap: 6, flexDirection: 'row', alignItems: 'center' }]}>
             <Icon name="compose" size={13} color={color.soft} /><T bold size={12} tone={color.soft}>{t('Edit question')}</T>

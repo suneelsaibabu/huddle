@@ -251,7 +251,7 @@ export function BusinessChat({ chat }: { chat: AnyBusinessChat }) {
       </ScrollView>
 
       <View style={{ paddingTop: 10, paddingBottom: insets.bottom + 12, gap: 10, backgroundColor: color.black, borderTopWidth: 1, borderColor: '#1F2024' }}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, paddingHorizontal: 12 }}>
+        <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, paddingHorizontal: 12 }}>
           {chat.isWithPerson
             ? <Chip text={t('Back to AI')} onPress={() => chat.backToAI(app.language)} />
             : [...(chat instanceof ShopChat && chat.place ? [<Chip key="place" text={t('Change location')} onPress={() => chat.changePlace(app.language)} />] : []), ...info.quickAsks.map((ask) => <Chip key={ask} text={t(ask)} onPress={() => send(t(ask))} />)]}

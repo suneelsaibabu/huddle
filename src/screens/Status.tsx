@@ -112,7 +112,7 @@ function People({ shown, show, addMedia }: { shown?: string; show: (id?: string)
   };
   return (
     <View style={{ gap: 12 }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, justifyContent: 'space-between', gap: 10 }}>
+      <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, justifyContent: 'space-between', gap: 10 }}>
         {people.map((person) => (
           <Pressable key={person.id} role="button" aria-selected={shown === person.id} accessibilityLabel={person.id === me ? t(app.posts.length ? 'My status' : 'Tap to add a status update') : `${person.name}'s status`}
             onPress={() => open(person.id)} style={[styles.center, { gap: 4, minWidth: 64 }]}>

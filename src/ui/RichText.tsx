@@ -16,7 +16,7 @@ function Inline({ text, size, tone, bold }: { text: string; size: number; tone?:
       {parts.map((part, i) => part.startsWith('**') && part.endsWith('**')
         ? <Text key={i} style={{ fontWeight: '700', color: color.white }}>{part.slice(2, -2)}</Text>
         : part.startsWith('`') && part.endsWith('`')
-          ? <Text key={i} style={{ fontFamily: mono, backgroundColor: '#1E1F23', color: color.bright }}>{part.slice(1, -1)}</Text>
+          ? <Text key={i} style={{ fontFamily: mono, backgroundColor: '#3A3A3C', color: color.white }}>{part.slice(1, -1)}</Text>
           : part)}
     </T>
   );
@@ -49,9 +49,9 @@ export function RichText({ text, size = 15 }: { text: string; size?: number }) {
             const widths = columnWidths(block.rows, size - 2);
             return (
               <ScrollView key={i} horizontal showsHorizontalScrollIndicator={false}>
-                <View style={{ borderWidth: 1, borderColor: color.lineStrong, borderRadius: 10, overflow: 'hidden' }}>
+                <View style={{ borderWidth: 1, borderColor: '#545458', borderRadius: 10, overflow: 'hidden' }}>
                   {block.rows.map((row, r) => (
-                    <View key={r} style={{ flexDirection: 'row', backgroundColor: r === 0 ? '#34373E' : r % 2 ? '#1C1D21' : '#25272C', borderTopWidth: r ? 1 : 0, borderColor: color.lineStrong }}>
+                    <View key={r} style={{ flexDirection: 'row', backgroundColor: r === 0 ? '#48484A' : r % 2 ? '#2C2C2E' : '#3A3A3C', borderTopWidth: r ? 1 : 0, borderColor: color.lineStrong }}>
                       {widths.map((width, c) => (
                         <View key={c} style={{ width, paddingHorizontal: 10, paddingVertical: 8, borderLeftWidth: c ? 1 : 0, borderColor: color.lineStrong }}>
                           <Inline text={row[c] ?? ''} size={size - 2} bold={r === 0 || c === 0} tone={r === 0 || c === 0 ? color.white : color.bright} />
@@ -64,9 +64,9 @@ export function RichText({ text, size = 15 }: { text: string; size?: number }) {
             );
           }
           case 'code': return (
-            <View key={i} style={{ borderRadius: 10, borderWidth: 1, borderColor: color.edge, backgroundColor: '#101114', overflow: 'hidden' }}>
+            <View key={i} style={{ borderRadius: 10, borderWidth: 1, borderColor: '#48484A', backgroundColor: '#2C2C2E', overflow: 'hidden' }}>
               {block.language && <T size={11} tone={color.muted} style={{ paddingHorizontal: 10, paddingTop: 6 }}>{block.language}</T>}
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ padding: 10 }}>
+              <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ padding: 10 }}>
                 <Text selectable style={{ fontFamily: mono, fontSize: size - 2, lineHeight: (size - 2) * 1.45, color: color.white }}>{block.text}</Text>
               </ScrollView>
             </View>
@@ -79,12 +79,13 @@ export function RichText({ text, size = 15 }: { text: string; size?: number }) {
 }
 
 /** A message in a chat: in its shape, and folded when it's long, with Show all to open it. */
-export function MessageText({ text, size = 15 }: { text: string; size?: number }) {
+/** `fold` is how tall it shows before Show all. */
+export function MessageText({ text, size = 15, fold = 300 }: { text: string; size?: number; fold?: number }) {
   const long = isLong(text);
   const [isOpen, setOpen] = useState(false);
   return (
     <View style={{ gap: 6 }}>
-      <View style={long && !isOpen ? { maxHeight: 300, overflow: 'hidden' } : undefined}><RichText text={text} size={size} /></View>
+      <View style={long && !isOpen ? { maxHeight: fold, overflow: 'hidden' } : undefined}><RichText text={text} size={size} /></View>
       {long && (
         <Pressable role="button" onPress={() => setOpen(!isOpen)} hitSlop={8}>
           <T bold size={13} tone={color.bright}>{isOpen ? t('Show less') : t('Show all')}</T>

@@ -9,7 +9,7 @@ import { myPhoto } from './myPhoto.ts';
 import { color } from './theme.ts';
 
 /** `bubble` is the darker sheen on the person's own messages. */
-type Finish = 'silver' | 'graphite' | 'bubble';
+type Finish = 'silver' | 'graphite' | 'bubble' | 'white';
 
 /**
  * What used to be metal is now flat, as in today's apps: graphite is a raised dark gray, silver is white (for chosen chips),
@@ -125,12 +125,14 @@ export function Button({ label, onPress, finish = 'silver', icon, disabled, smal
   style?: StyleProp<ViewStyle>; hint?: string;
 }) {
   // The main action is filled blue; others are dark gray. Both take white words.
-  const ink = color.white;
+  // White is a plain black-and-white button, for quiet places such as AI's private answers.
+  const isWhite = finish === 'white';
+  const ink = isWhite ? '#000000' : color.white;
   const isMain = finish === 'silver';
   return (
     <Pressable role="button" accessibilityLabel={t(hint ?? label)} aria-disabled={disabled} disabled={disabled} onPress={onPress}
       style={({ pressed }) => [styles.button, small && styles.small, {
-        backgroundColor: isMain ? (pressed ? color.accentPressed : color.accent) : pressed ? color.raisedPressed : color.raised,
+        backgroundColor: isWhite ? (pressed ? '#D1D1D6' : '#FFFFFF') : isMain ? (pressed ? color.accentPressed : color.accent) : pressed ? color.raisedPressed : color.raised,
         opacity: disabled ? 0.4 : 1, transform: [{ scale: pressed ? 0.97 : 1 }],
       }, style]}>
       {icon && <Icon name={icon} size={16} color={ink} />}
@@ -140,8 +142,9 @@ export function Button({ label, onPress, finish = 'silver', icon, disabled, smal
 }
 
 /** A round metal button. A graphite one turns silver while it's pressed. */
-export function RoundButton({ icon, label, hint, onPress, onLongPress, onPressOut, finish = 'graphite', size = 44, disabled, danger, selected }: {
+export function RoundButton({ icon, label, hint, onPress, onLongPress, onPressOut, finish = 'graphite', size = 44, disabled, danger, selected, plain }: {
   icon: IconName; label: string; hint?: string; onPress: () => void; onLongPress?: () => void; onPressOut?: () => void; finish?: Finish; size?: number; disabled?: boolean; danger?: boolean; selected?: boolean;
+  /** Black and white: lit is white with a black icon, as when chatting with AI. */ plain?: boolean;
 }) {
   const litWhen = (pressed: boolean) => !danger && (finish === 'silver' || !!selected || (pressed && !disabled));
   return (
@@ -150,9 +153,9 @@ export function RoundButton({ icon, label, hint, onPress, onLongPress, onPressOu
       style={({ pressed }) => [styles.round, {
         width: size, height: size, borderRadius: size / 2, opacity: disabled ? 0.45 : 1, transform: [{ scale: pressed ? 0.94 : 1 }],
         // Blue when it's the main action, chosen or pressed; dark gray otherwise.
-        backgroundColor: danger ? color.danger : litWhen(pressed) ? (pressed ? color.accentPressed : color.accent) : color.raised,
+        backgroundColor: danger ? color.danger : litWhen(pressed) ? (plain ? (pressed ? '#D1D1D6' : '#FFFFFF') : pressed ? color.accentPressed : color.accent) : color.raised,
       }]}>
-      <Icon name={icon} size={size * 0.44} color={color.white} />
+      {({ pressed }) => <Icon name={icon} size={size * 0.44} color={plain && !danger && litWhen(pressed) ? '#000000' : color.white} />}
     </Pressable>
   );
 }
@@ -325,7 +328,8 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 16, fontSize: 17, color: color.white,
   },
   box: { padding: 14, borderRadius: 18, backgroundColor: color.card2 },
-  privateBox: { padding: 14, gap: 10, borderRadius: 18, borderWidth: 1, borderColor: '#0A84FF55', backgroundColor: '#0A84FF14' },
+  // Matte gray, with no blue: AI's private answers read like a quiet note.
+  privateBox: { padding: 14, gap: 10, borderRadius: 18, borderWidth: 1, borderColor: '#3A3A3C', backgroundColor: '#1C1C1E' },
   /** The thin gray line between rows in a list, such as chats and calls. */
   divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: color.hairline },
   chip: { minHeight: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: color.card2, justifyContent: 'center', overflow: 'hidden' },
