@@ -57,6 +57,9 @@ export const iconPaths = {
   pin: `M12 21c-5-6-7-8.5-7-11.5a7 7 0 0114 0c0 3-2 5.5-7 11.5z${circle(12, 9.5, 2.5)}`,
   ticket: 'M3 7h18v3a2 2 0 000 4v3H3v-3a2 2 0 000-4zM14 7v2M14 11v2M14 15v2',
   tag: 'M3 12V4h8l10 10-8 8L3 12zM7.5 7.5h.01',
+  // A curved arrow back, to answer a message, and one forward, to send it on.
+  reply: 'M10 7L4 12l6 5M4 12h10a6 6 0 0 1 6 6v1',
+  forward: 'M14 7l6 5-6 5M20 12H10a6 6 0 0 0-6 6v1',
   // A lipstick.
   beauty: 'M9 21h6V11H9zM9 11l1-6 4-2v8M8 21h8',
   gift: 'M4 11h16v10H4zM2 7h20v4H2zM12 7v14M12 7C10 3 6 3 6 6s6 1 6 1M12 7c2-4 6-4 6-1s-6 1-6 1',

@@ -27,6 +27,7 @@ import { Icon } from '../ui/icons.tsx';
 import { keyboardHold, Avatar, Button, Metal, PlainButton, PrivateBox, T, Wallpaper, styles, KeyboardScreen, dismissMode, useKeyboardShown } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { Composer } from './Composer.tsx';
+import { ChatInfo } from './ChatInfo.tsx';
 import { AINote } from './ChatOptions.tsx';
 import { AppLink } from './HandOff.tsx';
 import { EventDetails } from './EventCard.tsx';
@@ -62,6 +63,18 @@ export function Chat({ session }: { session: ChatSession }) {
   // On a phone the keyboard needs the room, so the Together Tab steps aside while typing, unless it's only a bar.
   const showsTogether = session.showTogether && (session.isTogetherMinimized || !isTyping);
 
+  const [showsInfo, setShowsInfo] = useState(false);
+  // Where each message sits in the list, so a reply's quote or a search result can scroll straight to it, and flash it.
+  const tops = useRef<Record<string, number>>({});
+  // The message jumped to stays lit for a moment.
+  const flashID = session.jumpToID;
+  useEffect(() => {
+    if (!flashID) return;
+    const y = tops.current[flashID];
+    if (y !== undefined) scroll.current?.scrollTo({ y: Math.max(0, y - 80), animated: true });
+    const timer = setTimeout(() => session.jumpTo(undefined), 1200);
+    return () => clearTimeout(timer);
+  }, [flashID, session]);
   // The person's newest message, for the line at the bottom saying whether the friend has seen it.
   const newestMine = [...session.room.messages].reverse().find((message) => message.sender === session.me);
   return (
@@ -69,6 +82,9 @@ export function Chat({ session }: { session: ChatSession }) {
       <Wallpaper doodles={app.chatDoodles} />
       <View style={{ paddingTop: insets.top + 4, paddingLeft: 4, paddingRight: 2, paddingBottom: 8, gap: 4, backgroundColor: color.black, borderBottomWidth: 1, borderColor: '#1F2024', flexDirection: 'row', alignItems: 'center' }}>
         <PlainButton icon="back" label="Back to chats" onPress={() => app.set({ openChatID: undefined })} style={{ minWidth: 36 }} />
+        {/* Tapping the friend's picture or name opens their page: search, summary, and what's been shared. */}
+        <Pressable role="button" accessibilityLabel={t('Contact info for {who}', { who: session.friendName })} onPress={() => setShowsInfo(true)}
+          style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' }}>
         {width >= 340 && <Avatar name={session.friendName} size={38} />}
         <View style={{ flex: 1, minWidth: 0, marginLeft: 6, gap: 1 }}>
           <View style={[styles.row, { gap: 5 }]}>
@@ -82,6 +98,7 @@ export function Chat({ session }: { session: ChatSession }) {
             </View>
           ) : <T size={12} tone={color.muted} numberOfLines={1}>{session.offline ? t('not connected') : session.friend ? t('online') : t('waiting to join')}</T>}
         </View>
+        </Pressable>
         <Pressable role="button" aria-expanded={session.showTogether} accessibilityLabel={session.showTogether ? 'Hide Together Tab' : 'Open Together Tab'}
           onPress={() => session.setTogether(!session.showTogether)}
           style={[styles.chip, styles.row, { gap: 5, minHeight: 34, paddingHorizontal: 10, borderRadius: 17, borderColor: color.graphiteLine }]}>
@@ -109,11 +126,14 @@ export function Chat({ session }: { session: ChatSession }) {
         {!session.friend && <T size={13} tone={color.muted} style={{ textAlign: 'center' }}>Ask your friend to join with the same room code.</T>}
         {session.room.messages.flatMap((message, i, all) => [
           ...(!i || !isSameDay(all[i - 1].sentAt, message.sentAt) ? [<T key={`day-${message.id}`} size={12} tone={color.muted} style={{ alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999, overflow: 'hidden', backgroundColor: color.surface }}>{chatDay(message.sentAt)}</T>] : []),
-          <Bubble key={message.id} session={session} message={message} isMine={message.sender === session.me}
-            openTogether={() => { Keyboard.dismiss(); session.setTogether(true); }} scrollTo={(y) => scroll.current?.scrollTo({ y, animated: true })} />,
+          <View key={message.id} onLayout={(event) => { tops.current[message.id] = event.nativeEvent.layout.y; }}
+            style={flashID === message.id ? { borderRadius: 18, backgroundColor: '#FFFFFF14' } : undefined}>
+            <Bubble session={session} message={message} isMine={message.sender === session.me}
+              openTogether={() => { Keyboard.dismiss(); session.setTogether(true); }} scrollTo={(y) => scroll.current?.scrollTo({ y, animated: true })} />
+          </View>,
+          // Right under the person's own newest message: when the friend saw it.
+          ...(message.id === newestMine?.id ? [<SeenLine key={`seen-${message.id}`} session={session} message={message} />] : []),
         ])}
-        {/* At the very bottom, on the person's own side: when the friend saw their newest message. */}
-        {newestMine && <SeenLine session={session} message={newestMine} />}
       </ScrollView>
 
       {app.note && <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}><AINote /></View>}
@@ -121,6 +141,7 @@ export function Chat({ session }: { session: ChatSession }) {
       {!session.editingID && <AIPanel session={session} />}
       {!session.editingID && <Composer key={session.id} session={session} setTyping={setTyping} />}
       <DocView session={session} />
+      {showsInfo && <ChatInfo session={session} close={() => setShowsInfo(false)} />}
     </KeyboardScreen>
   );
 }
@@ -169,6 +190,7 @@ const catchUpAfter = 3;
 function Bubble({ session, message, isMine, openTogether, scrollTo }: { session: ChatSession; message: ChatMessage; isMine: boolean; openTogether: () => void; scrollTo: (y: number) => void }) {
   const { body } = message;
   const [showsMenu, setMenu] = useState(false);
+  const [isForwarding, setForwarding] = useState(false);
   if (body.kind === 'notice') {
     return <T size={12} tone={color.muted} style={{ alignSelf: 'center', maxWidth: '90%', textAlign: 'center', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, overflow: 'hidden', backgroundColor: color.surface }}>{noticeText(body.text)}</T>;
   }
@@ -201,6 +223,8 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
       borderColor: isMine ? color.mine : color.raised, backgroundColor: isMine ? color.mine : color.raised, gap: 2,
     }}>
       {isMine && <Metal finish="bubble" />}
+      {message.forwarded && <T size={12} tone={color.muted} style={{ fontStyle: 'italic' }}>{`↪ ${t('Forwarded')}`}</T>}
+      {message.replyTo && <Quote session={session} id={message.replyTo} />}
       {/* Something AI wrote and the person sent reads as their own message. Only an @AI answer, asked in the chat, says so. */}
       {body.kind === 'sharedAnswer' && body.question && <T bold size={12} tone={color.soft}>✦ {t('@AI · {question}', { question: body.question })}</T>}
       {/* Lists, tables and code keep their shape, whether shared from AI or pasted in. Long ones fold. */}
@@ -242,9 +266,50 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
   const canEdit = isMine && isText && Date.now() - message.sentAt < editableMs;
   return (
     <>
-      <Pressable onLongPress={() => setMenu(true)} delayLongPress={350} accessibilityHint={t('Hold to copy or edit')}>{content}</Pressable>
-      {showsMenu && <MessageMenu words={words} canEdit={canEdit} close={() => setMenu(false)} edit={() => { setMenu(false); session.startEditing(message.id); }} />}
+      <Pressable onLongPress={() => setMenu(true)} delayLongPress={350} accessibilityHint={t('Hold to reply, forward, copy or edit')}>{content}</Pressable>
+      {showsMenu && <MessageMenu words={words} canEdit={canEdit} close={() => setMenu(false)} edit={() => { setMenu(false); session.startEditing(message.id); }}
+        reply={() => { setMenu(false); session.startReply(message.id); }} forward={() => { setMenu(false); setForwarding(true); }} />}
+      {isForwarding && <ForwardTo session={session} words={words} close={() => setForwarding(false)} />}
     </>
+  );
+}
+
+/** The message a reply answers, quoted at its top: who wrote it and its first line. Tapping it goes to that message. */
+function Quote({ session, id }: { session: ChatSession; id: string }) {
+  const quoted = session.room.messages.find((message) => message.id === id);
+  if (!quoted) return null;
+  const body = quoted.body;
+  const words = body.kind === 'text' || body.kind === 'sharedAnswer' ? body.text : body.kind === 'voice' ? `🎤 ${t('Voice message')}` : body.kind === 'photo' ? `📷 ${t('Photo')}` : t('Message');
+  return (
+    <Pressable role="button" accessibilityLabel={t('Go to the message this answers')} onPress={() => session.jumpTo(id)}
+      style={{ marginTop: 2, marginBottom: 4, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, borderLeftWidth: 3, borderLeftColor: '#AEAEB2', backgroundColor: '#00000033' }}>
+      <T bold size={12} tone={color.soft}>{quoted.sender === session.me ? t('You') : shortName(session.friendName)}</T>
+      <T size={13} tone={color.soft} numberOfLines={2}>{words}</T>
+    </Pressable>
+  );
+}
+
+/** Sends these words on to another chat, marked Forwarded. */
+function ForwardTo({ session, words, close }: { session: ChatSession; words: string; close: () => void }) {
+  const others = app.sessions.filter((other) => other !== session && other.friend);
+  const [sentTo, setSentTo] = useState<string>();
+  return (
+    <Modal transparent animationType="fade" onRequestClose={close}>
+      <Pressable aria-hidden onPress={close} style={{ flex: 1, backgroundColor: '#000000AA', justifyContent: 'center', padding: 28 }}>
+        <View style={[styles.box, { padding: 8, gap: 2 }]}>
+          <T bold size={15} style={{ padding: 10 }}>{sentTo ? t('Sent to {who}', { who: sentTo }) : t('Forward to…')}</T>
+          {!others.length && <T size={14} tone={color.muted} style={{ padding: 10 }}>{t('No other chats yet.')}</T>}
+          {!sentTo && others.map((other) => (
+            <Pressable key={other.id} role="button" onPress={() => { void other.forward(words); setSentTo(shortName(other.friendName)); setTimeout(close, 700); }}
+              style={({ pressed }) => [styles.row, { gap: 12, minHeight: 52, paddingHorizontal: 10, borderRadius: 12, backgroundColor: pressed ? color.line : undefined }]}>
+              <Avatar name={other.friendName} size={34} />
+              <T bold size={15} style={{ flex: 1 }} numberOfLines={1}>{other.friendName}</T>
+              <Icon name="forward" size={16} color={color.muted} />
+            </Pressable>
+          ))}
+        </View>
+      </Pressable>
+    </Modal>
   );
 }
 
@@ -315,13 +380,15 @@ function EditInPlace({ text, save, cancel, scrollTo }: { text: string; save: (te
 }
 
 /** Copy, and Edit for one's own words, from holding a message. */
-function MessageMenu({ words, canEdit, close, edit }: { words: string; canEdit: boolean; close: () => void; edit: () => void }) {
+function MessageMenu({ words, canEdit, close, edit, reply, forward }: { words: string; canEdit: boolean; close: () => void; edit: () => void; reply: () => void; forward: () => void }) {
   const [copied, setCopied] = useState(false);
   return (
     <Modal transparent animationType="fade" onRequestClose={close}>
       <Pressable aria-hidden onPress={close} style={{ flex: 1, backgroundColor: '#000000AA', justifyContent: 'center', padding: 32 }}>
         <View style={[styles.box, { padding: 8, gap: 2 }]}>
           <T size={13} tone={color.muted} numberOfLines={3} style={{ padding: 10 }}>{words}</T>
+          <MenuRow icon="reply" label="Reply" onPress={reply} />
+          <MenuRow icon="forward" label="Forward" onPress={forward} />
           <MenuRow icon="doc" label={copied ? 'Copied' : 'Copy'} onPress={() => { void Clipboard.setStringAsync(words).then(() => { setCopied(true); setTimeout(close, 600); }); }} />
           {canEdit && <MenuRow icon="compose" label="Edit" onPress={edit} />}
           <MenuRow icon="close" label="Cancel" onPress={close} />
@@ -331,7 +398,7 @@ function MessageMenu({ words, canEdit, close, edit }: { words: string; canEdit: 
   );
 }
 
-const MenuRow = ({ icon, label, onPress }: { icon: 'doc' | 'compose' | 'close'; label: string; onPress: () => void }) => (
+const MenuRow = ({ icon, label, onPress }: { icon: 'doc' | 'compose' | 'close' | 'reply' | 'forward'; label: string; onPress: () => void }) => (
   <Pressable role="button" onPress={onPress} style={({ pressed }) => [styles.row, { gap: 12, minHeight: 48, paddingHorizontal: 10, borderRadius: 12, backgroundColor: pressed ? color.line : undefined }]}>
     <Icon name={icon} size={18} /><T bold size={15}>{t(label)}</T>
   </Pressable>

@@ -1213,3 +1213,21 @@ test('an event reaches a friend, and only a known ticket site can sell it', asyn
   }
   assert.notEqual(last({ ...event, day: '2026-02-31' }).kind, 'event');
 });
+
+test('replying from the box sends which message it answers, then clears; forwarding marks it in the other chat', async () => {
+  const make = () => new ChatSession({ id: 'demo', me: 'me', myName: 'Me', isDemo: true, transport: localTransport(demoHistory('me', 'Me')),
+    settings: settings(), changed: () => {}, alexDelay: 10_000 });
+  const session = make();
+  const answered = session.room.messages.find((message) => message.sender !== 'me')!;
+  session.startReply(answered.id);
+  session.setDraft('Sounds great');
+  await session.submitDraft();
+  await new Promise((done) => setTimeout(done, 0));
+  const sent = session.room.messages.at(-1)!;
+  assert.deepEqual([sent.replyTo, session.replyingTo], [answered.id, undefined]);
+  const other = make();
+  await other.forward('Meet at 7');
+  await new Promise((done) => setTimeout(done, 0));
+  assert.equal(other.room.messages.at(-1)!.forwarded, true);
+  session.stop(); other.stop();
+});

@@ -268,12 +268,22 @@ export class ChatSession {
       if (this.settings.runChatCommand?.(text, this.id)) return;
       if (this.settings.canAsk?.(text) === false) return this.setDraft(text);
     }
-    if (!(await this.perform({ type: 'message', text }))) {
+    const replyTo = this.replyingTo;
+    this.replyingTo = undefined;
+    if (!(await this.perform({ type: 'message', text, ...(replyTo && { replyTo }) }))) {
       if (!this.draft) this.setDraft(text);
+      this.replyingTo = replyTo;
       return;
     }
     if (/^@ai\b/i.test(text)) await this.ask(text.slice(3), true);
   }
+
+  /** The message being answered, shown above the box until it's sent or cancelled, as in WhatsApp. */
+  replyingTo?: string;
+  startReply(messageID: string) { this.replyingTo = messageID; this.isAsking = false; this.changed(); }
+  cancelReply() { this.replyingTo = undefined; this.changed(); }
+  /** Words sent on from another chat, marked Forwarded. */
+  forward(text: string) { return this.perform({ type: 'message', text: text.slice(0, 4000), forwarded: true }); }
 
   async perform(event: RoomEvent): Promise<boolean> {
     try {

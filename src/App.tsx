@@ -5,7 +5,9 @@ import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { BlurView } from 'expo-blur';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { BackHandler, PanResponder, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { BackHandler, Keyboard, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp, type Tab } from './appModel.ts';
 import { CreateAd } from './screens/Ads.tsx';
@@ -129,11 +131,11 @@ function Screens() {
   if (app.showsGroups) return <Groups />;
   if (app.showsReviews) return <Reviews />;
   if (app.findsBusinesses) return <FindBusinesses />;
-  if (app.openSession && app.tab === 'chats') return <Chat session={app.openSession} />;
-
   const { Screen } = tabs.find((tab) => tab.id === app.tab)!;
   // As in other chat apps, lists scroll on under a see-through bar. The AI tab keeps its message box above the bar instead.
   const isOver = app.tab !== 'ai';
+  // An open chat lies over the chat list, which stays drawn underneath, so swiping the chat away shows the list, as in WhatsApp.
+  const chat = app.openSession && app.tab === 'chats' ? app.openSession : undefined;
   return (
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1 }}><TabBarSpace.Provider value={isOver ? barHeight : 0}><Screen key={app.tab} /></TabBarSpace.Provider></View>
@@ -156,6 +158,30 @@ function Screens() {
           })}
         </View>
       </View>
+      {chat && <View style={StyleSheet.absoluteFill}><SwipeBack key={chat.id} close={() => app.set({ openChatID: undefined })}><Chat session={chat} /></SwipeBack></View>}
     </View>
   );
+}
+
+/**
+ * An open chat follows the finger when swiped right from the left edge, and slides away to the chat list once it's dragged
+ * far enough or flicked, as in WhatsApp. It moves on the UI thread, so it keeps up with the finger. A drag that starts
+ * elsewhere, such as picking seats, is left to the chat.
+ */
+function SwipeBack({ close, children }: { close: () => void; children: ReactNode }) {
+  const { width } = useWindowDimensions();
+  const shift = useSharedValue(0);
+  const [swipe] = useState(() => PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_event, { dx, dy, x0 }) => x0 < 36 && dx > 8 && Math.abs(dx) > Math.abs(dy) * 1.5,
+    onPanResponderGrant: () => Keyboard.dismiss(),
+    onPanResponderMove: (_event, { dx }) => { shift.value = Math.max(0, dx); },
+    onPanResponderRelease: (_event, { dx, vx }) => {
+      if (dx > width * 0.3 || vx > 0.45) shift.value = withTiming(width, { duration: 160 }, (done) => { if (done) scheduleOnRN(close); });
+      else shift.value = withTiming(0, { duration: 160 });
+    },
+    onPanResponderTerminate: () => { shift.value = withTiming(0, { duration: 160 }); },
+    onPanResponderTerminationRequest: () => false,
+  }));
+  const moved = useAnimatedStyle(() => ({ transform: [{ translateX: shift.value }] }));
+  return <Animated.View style={[{ flex: 1, backgroundColor: color.black }, moved]} {...swipe.panHandlers}>{children}</Animated.View>;
 }

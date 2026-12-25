@@ -40,7 +40,7 @@ export type Tracking = Progress & { by: string; state: 'live' | 'arrived' | 'sto
 
 export type RoomEvent =
   | { type: 'joined'; name: string }
-  | { type: 'message'; text: string }
+  | { type: 'message'; text: string; /** Answers this message. */ replyTo?: string; /** Sent on from another chat. */ forwarded?: boolean }
   /** Read receipt: the person has seen every message sent up to this time. */
   | { type: 'read'; upTo: number }
   /** A voice note to the friend. Test version: the recording travels in the event itself, as base64 m4a. */
@@ -122,7 +122,8 @@ export type MessageBody =
   | { kind: 'doc'; docID: string }
   /** A doc was changed. Edits one after another by the same person show as one line. */
   | { kind: 'docUpdate'; docID: string; edits: number; summary?: string; byAI?: boolean };
-export type ChatMessage = { id: string; sender: string; sentAt: number; body: MessageBody; /** When the sender last changed its words. */ editedAt?: number };
+export type ChatMessage = { id: string; sender: string; sentAt: number; body: MessageBody; /** When the sender last changed its words. */ editedAt?: number;
+  /** The message this one answers, shown quoted above it, as in WhatsApp. */ replyTo?: string; /** Sent on from another chat. */ forwarded?: boolean };
 
 export type MovieCard = {
   kind: 'movie';
@@ -421,9 +422,13 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
       if (shared) post({ kind: 'event', event: shared });
       break;
     }
-    case 'message':
+    case 'message': {
       post({ kind: 'text', text: event.text });
+      // A reply only to a message in this chat; a forward is marked so.
+      const replyTo = typeof event.replyTo === 'string' && room.messages.some((message) => message.id === event.replyTo) ? event.replyTo : undefined;
+      if (replyTo || event.forwarded === true) next.messages = next.messages.map((message) => (message.id === id ? { ...message, ...(replyTo && { replyTo }), ...(event.forwarded === true && { forwarded: true }) } : message));
       break;
+    }
     case 'openPoll': {
       const poll = tidyPoll(event.poll ?? {}, sender, sentAt);
       if (!poll || room.polls?.some((item) => item.id === poll.id)) break;

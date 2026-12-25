@@ -13,7 +13,7 @@ import { SendDoc } from './SendDoc.tsx';
 import { NewPoll } from './Polls.tsx';
 import { recordVoiceNote, type NoteRecording } from '../recorder';
 import { pickChatPhoto } from '../pictureFiles.ts';
-import { clockOf } from '../core/room.ts';
+import { clockOf, shortName } from '../core/room.ts';
 import { color } from '../ui/theme.ts';
 
 /**
@@ -25,6 +25,9 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
   const { isAsking } = session;
   const [text, type] = useQuickText(session.draft, (next) => session.typeDraft(next));
   const isEmpty = !text.trim();
+  const replying = session.replyingTo ? session.room.messages.find((message) => message.id === session.replyingTo) : undefined;
+  // Starting a reply puts the cursor in the box.
+  useEffect(() => { if (session.replyingTo) input.current?.focus(); }, [session.replyingTo]);
   const tallest = Math.round(useWindowDimensions().height / 3);
   // Fixing words is for a message to the friend, a few words long, while AI is set up.
   const canPolish = !isEmpty && !session.isAsking && !session.isChangingAnswer && text.trim().length > 3 && !!app.aiServer;
@@ -78,6 +81,17 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
 
   return (
     <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: insets.bottom + 14, gap: 8, backgroundColor: color.black }}>
+      {/* Answering a message: it shows here until sent, as in WhatsApp. */}
+      {replying && !isAsking && (
+        <View style={[styles.row, { gap: 10, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, borderLeftWidth: 3, borderLeftColor: '#AEAEB2', backgroundColor: '#1C1C1E' }]}>
+          <Icon name="reply" size={15} color={color.soft} />
+          <View style={{ flex: 1, gap: 1 }}>
+            <T bold size={12} tone={color.soft}>{t('Replying to {who}', { who: replying.sender === session.me ? t('yourself') : shortName(session.friendName) })}</T>
+            <T size={13} tone={color.muted} numberOfLines={1}>{replying.body.kind === 'text' || replying.body.kind === 'sharedAnswer' ? replying.body.text : replying.body.kind === 'photo' ? `📷 ${t('Photo')}` : replying.body.kind === 'voice' ? `🎤 ${t('Voice message')}` : t('Message')}</T>
+          </View>
+          <Pressable role="button" accessibilityLabel={t('Cancel reply')} hitSlop={10} onPress={() => session.cancelReply()}><Icon name="close" size={16} color={color.soft} /></Pressable>
+        </View>
+      )}
       {isAsking && (
         <View style={styles.row} aria-live="polite">
           <Icon name={isListening ? 'aiVoice' : 'lock'} size={13} color={color.soft} />

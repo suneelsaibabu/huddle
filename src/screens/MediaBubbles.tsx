@@ -76,7 +76,7 @@ export function PhotoBubble({ image, width, height }: { image: string; width: nu
   );
 }
 
-function FullPhoto({ uri, close }: { uri: string; close: () => void }) {
+export function FullPhoto({ uri, close }: { uri: string; close: () => void }) {
   const insets = useSafeAreaInsets();
   return (
     <View style={{ flex: 1, backgroundColor: color.black }}>
