@@ -3,14 +3,14 @@
 // After their keep time, an item's reviews and replies are deleted and only its final rating, count and AI summary stay.
 // Everything here is plain data and rules, so a real backend can hold the same data behind ReviewSource.
 
-export const reviewCategories = ['Movies', 'Cars', 'Phones', 'Tech', 'Products'] as const;
+export const reviewCategories = ['Deals', 'Movies', 'Music', 'Cars', 'Phones', 'Tech', 'Products', 'Gifts'] as const;
 export type ReviewCategory = (typeof reviewCategories)[number];
 
 const day = 86_400_000;
 /** How long after release an item trends: movies for two weeks, everything else about a month. */
-export const trendingDays: Record<ReviewCategory, number> = { Movies: 14, Cars: 30, Phones: 30, Tech: 30, Products: 30 };
+export const trendingDays: Record<ReviewCategory, number> = { Deals: 7, Movies: 14, Music: 21, Cars: 30, Phones: 30, Tech: 30, Products: 30, Gifts: 60 };
 /** How long reviews and replies are kept: a year for movies, two for cars, phones and other products. */
-export const keepDays: Record<ReviewCategory, number> = { Movies: 365, Cars: 730, Phones: 730, Tech: 730, Products: 730 };
+export const keepDays: Record<ReviewCategory, number> = { Deals: 365, Movies: 365, Music: 365, Cars: 730, Phones: 730, Tech: 730, Products: 730, Gifts: 730 };
 export const reviewLimits = { text: 280, reply: 200, shownReplies: 2, title: 80, summaryLines: 3 };
 
 export type ReviewItem = {
@@ -26,6 +26,9 @@ export type ReviewItem = {
   /** A made-up sample, shown only until real items load. */ isSample?: boolean;
   /** Who makes it, such as Honda or Samsung. */ brand?: string;
   /** The latest news about it, such as a price, a recall or the date it goes on sale. */ update?: string;
+  /** For a deal: the price now, the usual price, and the store. */ price?: string; wasPrice?: string; store?: string;
+  /** Its official video, such as a trailer, on YouTube. */ video?: string;
+  /** Suggested by someone on Huddle, such as a gift idea. */ suggestedBy?: string;
 };
 export type Review = {
   id: string; itemId: string; userId: string; userName: string; stars: number; text: string;
@@ -218,10 +221,13 @@ export const pollIn = (data: ReviewData, category: ReviewCategory, now: number) 
   return open.find((poll) => !poll.isSample && !poll.aboutItem) ?? (hasReal ? undefined : open.find((poll) => !poll.aboutItem));
 };
 
-export type WebItem = { title: string; releaseDate: string; about?: string; image?: string; link?: string; brand?: string; update?: string };
+export type WebItem = { title: string; releaseDate: string; about?: string; image?: string; link?: string; brand?: string; update?: string; price?: string; wasPrice?: string; store?: string; video?: string };
 /** Brands to pick from in each category. */
 export const brandsOf: Record<ReviewCategory, string[]> = {
+  Deals: ['Amazon', 'Best Buy', 'Walmart', 'Target', 'Costco', 'Apple'],
   Movies: [],
+  Music: ['Pop', 'Hip-hop', 'R&B', 'Rock', 'Country', 'K-pop', 'Latin', 'Bollywood'],
+  Gifts: ['Birthday', 'For her', 'For him', 'For kids', 'For teens', 'Under $50', 'Tech gifts'],
   Cars: ['Toyota', 'Honda', 'Hyundai', 'Kia', 'Ford', 'Tesla', 'Nissan', 'BMW', 'Mercedes-Benz', 'Chevrolet'],
   Phones: ['Apple', 'Samsung', 'Google', 'OnePlus', 'Motorola', 'Xiaomi', 'Nothing'],
   Tech: ['Apple', 'Samsung', 'Sony', 'Google', 'Microsoft', 'Bose', 'Dell'],
@@ -233,6 +239,7 @@ const slug = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, 
 const pollQuestions: Record<ReviewCategory, string> = {
   Movies: 'Which new movie are you seeing first?', Cars: 'Best new car this month?', Phones: 'Which new phone would you buy?',
   Tech: 'Best new gadget this month?', Products: 'Which would you get first?',
+  Deals: 'Which deal would you grab?', Music: 'Best new album this month?', Gifts: 'Best gift of the year?',
 };
 /**
  * Adds real items found on the web. They start with no ratings: only people on Huddle rate them. An item already here keeps
@@ -246,7 +253,9 @@ export function withWebItems(data: ReviewData, category: ReviewCategory, found: 
     const id = `web-${category}-${slug(title)}`;
     const at = items.findIndex((item) => item.id === id);
     const fresh = { ...(web.image && { image: web.image }), ...(web.about && { about: tidy(web.about, 200) }), ...(web.link && { link: web.link }),
-      ...(web.brand && { brand: tidy(web.brand, 40) }), ...(web.update && { update: tidy(web.update, 200) }) };
+      ...(web.brand && { brand: tidy(web.brand, 40) }), ...(web.update && { update: tidy(web.update, 200) }),
+      ...(web.price && { price: tidy(web.price, 20) }), ...(web.wasPrice && { wasPrice: tidy(web.wasPrice, 20) }), ...(web.store && { store: tidy(web.store, 40) }),
+      ...(isVideo(web.video) && { video: web.video }) };
     if (at >= 0) items[at] = { ...items[at]!, ...fresh };
     else items.push({ id, category, title, releaseDate: web.releaseDate, avgRating: 0, ratingCount: 0, ratingBreakdown: [0, 0, 0, 0, 0], reviewCount: 0, ...windowsFor(category, web.releaseDate), ...fresh });
   }
@@ -263,3 +272,19 @@ export function withWebItems(data: ReviewData, category: ReviewCategory, found: 
 }
 /** The design poll for something not out yet. */
 export const designPollOf = (data: ReviewData, itemId: string) => data.polls.find((poll) => poll.aboutItem === itemId);
+
+/** Only YouTube videos, which open in the YouTube app or site. */
+export const isVideo = (link?: string): link is string => !!link && /^https:\/\/(www\.|m\.)?(youtube\.com\/(watch\?v=|shorts\/)|youtu\.be\/)[\w-]{6,}/.test(link);
+
+/** A gift idea someone on Huddle suggests. It shows in Gifts for everyone to rate. */
+export function suggestGift(data: ReviewData, gift: { title: string; link?: string; about?: string; by: string; byName: string }, now: number): ReviewData {
+  const title = tidy(gift.title, reviewLimits.title);
+  if (!title) return data;
+  const id = `gift-${slug(title)}`;
+  if (data.items.some((item) => item.id === id)) return data;
+  const day = new Date(now);
+  const releaseDate = `${day.getFullYear()}-${`${day.getMonth() + 1}`.padStart(2, '0')}-${`${day.getDate()}`.padStart(2, '0')}`;
+  const link = gift.link && /^https:\/\/\S+$/.test(gift.link) ? gift.link : undefined;
+  return { ...data, items: [...data.items, { id, category: 'Gifts', title, releaseDate, avgRating: 0, ratingCount: 0, ratingBreakdown: [0, 0, 0, 0, 0], reviewCount: 0,
+    ...windowsFor('Gifts', releaseDate), suggestedBy: tidy(gift.byName, 40), ...(link && { link }), ...(gift.about && { about: tidy(gift.about, 200) }) }] };
+}

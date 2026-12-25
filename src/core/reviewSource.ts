@@ -1,5 +1,5 @@
 // Where reviews come from. Today a sample source kept on this phone; a real backend implements the same ReviewSource.
-import { addReply, addReview, cleanUp, toggleHelpful, voteIn, windowsFor, withWebItems, type WebItem, type Reply, type Review, type ReviewCategory, type ReviewData, type ReviewItem } from './reviews.ts';
+import { addReply, addReview, cleanUp, toggleHelpful, voteIn, suggestGift, windowsFor, withWebItems, type WebItem, type Reply, type Review, type ReviewCategory, type ReviewData, type ReviewItem } from './reviews.ts';
 
 export interface ReviewSource {
   load(): Promise<ReviewData>;
@@ -9,6 +9,8 @@ export interface ReviewSource {
   toggleHelpful(reviewId: string, person: string): Promise<ReviewData>;
   vote(pollId: string, person: string, option: number): Promise<ReviewData>;
   setSummary(itemId: string, summary: string): Promise<ReviewData>;
+  /** A gift idea from someone on Huddle. */
+  suggestGift(gift: { title: string; link?: string; about?: string; by: string; byName: string }, now: number): Promise<ReviewData>;
   /** Real items found on the web for a category. */
   addWebItems(category: ReviewCategory, found: WebItem[], now: number): Promise<ReviewData>;
   /** The scheduled cleanup: deletes reviews and replies past their keep time. */
@@ -33,6 +35,7 @@ export class LocalReviewSource implements ReviewSource {
     return this.set({ ...this.data, items: this.data.items.map((item) => (item.id === itemId ? { ...item, aiSummary: summary, summaryOf: item.reviewCount } : item)) });
   }
   cleanUp(now: number) { return this.set(cleanUp(this.data, now)); }
+  suggestGift(gift: { title: string; link?: string; about?: string; by: string; byName: string }, now: number) { return this.set(suggestGift(this.data, gift, now)); }
   addWebItems(category: ReviewCategory, found: WebItem[], now: number) { return this.set(withWebItems(this.data, category, found, now)); }
 }
 

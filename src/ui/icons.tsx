@@ -56,6 +56,8 @@ export const iconPaths = {
   smile: `${circle(12, 12, 9)}M8 14a4.5 4.5 0 008 0M9 9v1M15 9v1`,
   pin: `M12 21c-5-6-7-8.5-7-11.5a7 7 0 0114 0c0 3-2 5.5-7 11.5z${circle(12, 9.5, 2.5)}`,
   ticket: 'M3 7h18v3a2 2 0 000 4v3H3v-3a2 2 0 000-4zM14 7v2M14 11v2M14 15v2',
+  tag: 'M3 12V4h8l10 10-8 8L3 12zM7.5 7.5h.01',
+  gift: 'M4 11h16v10H4zM2 7h20v4H2zM12 7v14M12 7C10 3 6 3 6 6s6 1 6 1M12 7c2-4 6-4 6-1s-6 1-6 1',
   music: `M9 17.5V5l11-2v12.5${circle(6.5, 17.5, 2.5)}${circle(17.5, 15.5, 2.5)}`,
 };
 export type IconName = keyof typeof iconPaths;

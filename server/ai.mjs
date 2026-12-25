@@ -37,7 +37,7 @@ const liveMoviesSchema = strictObject({ movies: { type: 'array', items: strictOb
   theaters: { type: 'array', items: strictObject({ name: string, address: string, times: { type: 'array', items: string }, tickets: string }) },
 }) } });
 const webEventsSchema = strictObject({ events: { type: 'array', items: strictObject({ name: string, day: string, time: string, venue: string, city: string, price: string, url: string }) } });
-const reviewItemsSchema = strictObject({ items: { type: 'array', items: strictObject({ title: string, brand: string, releaseDate: string, about: string, update: string, wikipediaTitle: string, link: string }) } });
+const reviewItemsSchema = strictObject({ items: { type: 'array', items: strictObject({ title: string, brand: string, releaseDate: string, about: string, update: string, price: string, wasPrice: string, store: string, video: string, wikipediaTitle: string, link: string }) } });
 const webPlacesSchema = strictObject({ places: { type: 'array', items: strictObject({
   name: string, address: string, phone: string, rating: { type: 'number' }, ratings: { type: 'integer' }, isOpen: { type: 'boolean' },
   kind: string, about: string, website: string, hours: { type: 'array', items: string },
@@ -368,10 +368,21 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
     Phones: 'new smartphones from well-known brands (such as Apple iPhone, Samsung Galaxy, Google Pixel, OnePlus) released in the last 6 months',
     Tech: 'new popular gadgets, such as earbuds, laptops, tablets, watches and game consoles from well-known brands, released in the last 6 months',
     Products: 'popular new consumer products, such as home, kitchen and personal care gadgets from well-known brands, released in the last 6 months',
+    Deals: 'deals on right now at big stores (such as Amazon, Best Buy, Walmart, Target, Costco) on popular products such as phones, laptops, TVs, headphones and home gadgets, with a real discount; use the deal\'s start date as its release date',
+    Music: 'music albums released in the last 4 weeks or coming soon by well-known artists',
+    Gifts: 'the best gift ideas this year, as picked by gift guides from well-known sites (such as Wirecutter, The Verge, Good Housekeeping); use the guide\'s date as the release date',
   };
+  // How a brand chip narrows the search in each category.
+  const brandAsks = { Deals: (name) => `only deals at ${name}`, Music: (name) => `only ${name} music`, Gifts: (name) => `only gifts ${/^(for|under)\b/i.test(name) ? name.toLowerCase() : `for a ${name.toLowerCase()}`}` };
   const reviewItemsKept = new Map();
   // A new time limit for each request: one made once would have run out for every request after the first few seconds.
   const wiki = () => ({ headers: { 'user-agent': 'HuddleApp/1.0', accept: 'application/json' }, signal: AbortSignal.timeout(6000) });
+  // Wikimedia won't make a picture larger than its file, so the larger one is used only if it's there.
+  const sharper = async (source) => {
+    const large = source.replace(/\/(\d+)px-/, '/800px-');
+    if (large === source) return source;
+    try { return (await get(large, { method: 'HEAD', ...wiki() })).ok ? large : source; } catch { return source; }
+  };
   const isWikiPicture = (source) => /^https:\/\/(upload|thumb)\.wikimedia\.org\/\S+$/.test(source ?? '');
   /** Wikipedia's picture for a page: by its exact title, or else the closest title Wikipedia finds. */
   const pictureOf = async (title) => {
@@ -380,13 +391,14 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
       const response = await get(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`, wiki());
       const page = response.ok ? await response.json() : undefined;
       const source = page?.thumbnail?.source ?? page?.originalimage?.source ?? '';
-      if (isWikiPicture(source)) return source;
+      // A clear picture: 800 pixels wide rather than the small preview.
+      if (isWikiPicture(source)) return sharper(source);
       // "iPhone 18 Pro and iPhone 18 Pro Max" finds the iPhone 18 Pro page.
       const search = await get(`https://en.wikipedia.org/w/rest.php/v1/search/title?q=${encodeURIComponent(title.split(/ and | & |,/)[0].slice(0, 80))}&limit=1`, wiki());
       const found = search.ok ? (await search.json())?.pages?.[0]?.thumbnail?.url ?? '' : '';
       const url = found.startsWith('//') ? `https:${found}` : found;
       // Search gives a tiny picture; the same file is there larger.
-      return isWikiPicture(url) ? url.replace(/\/(\d+)px-/, '/400px-') : '';
+      return isWikiPicture(url) ? sharper(url) : '';
     } catch { return ''; }
   };
   /** The picture a page shows in link previews, such as a product's press photo. */
@@ -410,6 +422,14 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
       return /^https:\/\/\S+$/.test(url) && !/logo|favicon|icon/i.test(url) ? url : '';
     } catch { return ''; }
   };
+  /** An album's or movie's cover from Apple's free iTunes catalog, 600 pixels square. */
+  const coverOf = async (title, artist, entity) => {
+    try {
+      const response = await get(`https://itunes.apple.com/search?term=${encodeURIComponent(`${title} ${artist ?? ''}`.trim().slice(0, 100))}&entity=${entity}&limit=1`, wiki());
+      const art = response.ok ? (await response.json())?.results?.[0]?.artworkUrl100 ?? '' : '';
+      return /^https:\/\/[a-z0-9.-]+\.mzstatic\.com\/\S+$/.test(art) ? art.replace(/\/\d+x\d+bb\./, '/600x600bb.') : '';
+    } catch { return ''; }
+  };
   const reviewItems = async (id, body) => {
     const category = Object.keys(reviewAsks).find((name) => name === body.category);
     if (!category) throw new Problem(400, 'request');
@@ -417,11 +437,12 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
     const brand = text(body.brand, 40);
     const key = `${category}:${brand}:${place?.country || 'US'}:${dayOf(now())}`;
     if (reviewItemsKept.has(key)) return reviewItemsKept.get(key);
-    const what = brand ? `${reviewAsks[category].replace(/ from well-known brands \([^)]*\)/, '')}, only from ${brand}` : reviewAsks[category];
+    const what = brand ? `${reviewAsks[category].replace(/ from well-known brands \([^)]*\)/, '')}, ${brandAsks[category]?.(brand) ?? `only from ${brand}`}` : reviewAsks[category];
     const search = (wider) => searchWeb(id, `Today is ${dayOf(now())}. Find up to 6 real ${what}${wider ? ' (or, if few are that new, the newest from the last 12 months)' : ''}${place?.country ? `, sold in country ${place.country}` : ''}, newest first.`
-      + ` Also find up to 3 that are revealed, announced or shown as concepts but not out yet (due as late as ${Number(dayOf(now()).slice(0, 4)) + 2}), with their expected date.`
-      + ' For each give its exact name, its brand, its release date or expected date as YYYY-MM-DD (the first day of the month if only the month is known, January 1 if only the year),'
+      + (category === 'Deals' || category === 'Gifts' ? ' Only things you can buy today.' : ` Also find up to 3 that are revealed, announced or shown as concepts but not out yet (due as late as ${Number(dayOf(now()).slice(0, 4)) + 2}), with their expected date.`)
+      + ` For each give its exact name, its ${category === 'Music' ? 'artist' : category === 'Deals' ? 'brand (and give the link to the deal page itself)' : 'brand'}, its release date or expected date as YYYY-MM-DD (the first day of the month if only the month is known, January 1 if only the year),`
       + ' one short sentence about it, its latest news in one short sentence (such as price, on-sale date, a recall or an update; else empty),'
+      + ' for a deal its price now, its usual price and the store (else empty), a link to its official video or trailer on YouTube if the search shows one (else empty),'
       + ` the exact title of its English Wikipedia article if one exists (else empty), and the address of its official page${category === 'Movies' ? ' or its page on a big movie site' : ''}.`, reviewItemsSchema, place, 5);
     // Nothing found is never the answer: a second, wider search follows.
     let found = await search(false);
@@ -429,11 +450,19 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
     // A month alone, such as 2026-12, counts as that month's first day.
     const dayIn = (value) => { const [, year, month, date = '01'] = /^(\d{4})-(\d\d)(?:-(\d\d))?/.exec(value ?? '') ?? []; return year ? `${year}-${month}-${date}` : ''; };
     const items = (Array.isArray(found.items) ? found.items : []).map((item) => ({ ...item, releaseDate: dayIn(item?.releaseDate) }))
-      .filter((item) => item.title && item.releaseDate && item.releaseDate <= dayOf(now() + 3 * 366 * 86_400_000)).slice(0, 9);
-    if (!items.length) log(`No ${category} found for reviews`);
+      .filter((item) => item.title && item.releaseDate && item.releaseDate <= dayOf(now() + 3 * 366 * 86_400_000))
+      // A deal without a price isn't a deal.
+      .filter((item) => category !== 'Deals' || text(item.price, 20)).slice(0, 9);
+    if (!items.length) log(`No ${category} found for reviews (${Array.isArray(found.items) ? found.items.length : 0} before checks; ${JSON.stringify(found.items?.[0] ?? {}).slice(0, 300)})`);
     // Wikipedia's photo first, as it shows the thing itself; then the official page's preview photo.
-    const pictures = await Promise.all(items.map(async (item) => (await pictureOf(item.wikipediaTitle || item.title)) || previewPictureOf(item.link)));
-    const result = { items: items.map((item, i) => ({ title: text(item.title, 80), brand: text(item.brand, 40) || brand || undefined, releaseDate: item.releaseDate, about: text(item.about, 200), update: text(item.update, 200) || undefined, image: pictures[i] || undefined, link: /^https:\/\//.test(item.link ?? '') ? item.link : undefined })) };
+    // A deal's own page shows the exact product, so it goes first there.
+    const pictures = await Promise.all(items.map(async (item) => {
+      if (category === 'Music') return (await coverOf(item.title, item.brand, 'album')) || pictureOf(item.wikipediaTitle);
+      if (category === 'Movies') return (await pictureOf(item.wikipediaTitle || item.title)) || coverOf(item.title, '', 'movie');
+      if (category === 'Deals') return (await previewPictureOf(item.link)) || pictureOf(item.wikipediaTitle || item.title);
+      return (await pictureOf(item.wikipediaTitle || item.title)) || previewPictureOf(item.link);
+    }));
+    const result = { items: items.map((item, i) => ({ title: text(item.title, 80), brand: text(item.brand, 40) || brand || undefined, releaseDate: item.releaseDate, about: text(item.about, 200), update: text(item.update, 200) || undefined, price: text(item.price, 20) || undefined, wasPrice: text(item.wasPrice, 20) || undefined, store: text(item.store, 40) || undefined, video: /^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//.test(item.video ?? '') ? item.video : undefined, image: pictures[i] || undefined, link: /^https:\/\//.test(item.link ?? '') ? item.link : undefined })) };
     if (result.items.length) reviewItemsKept.set(key, result);
     return result;
   };

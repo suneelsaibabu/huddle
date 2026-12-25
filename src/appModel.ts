@@ -1061,6 +1061,10 @@ class AppModel {
   /** Whether real items for a category or brand are still being looked up. */
   isLoadingReviews(category: ReviewCategory, brand?: string) { return this.loadingReviews.has(`${category}:${brand ?? ''}`); }
   private loadingReviews = new Set<string>();
+  async suggestGift(title: string, link?: string, about?: string) {
+    const me = this.profile;
+    if (me) this.keepReviews(await this.reviewSource.suggestGift({ title, link, about, by: me.id, byName: me.name }, Date.now()));
+  }
   async markHelpful(reviewId: string) { if (this.profile) this.keepReviews(await this.reviewSource.toggleHelpful(reviewId, this.profile.id)); }
   async voteReviewPoll(pollId: string, option: number) { if (this.profile) this.keepReviews(await this.reviewSource.vote(pollId, this.profile.id, option)); }
   private summarizing = new Set<string>();

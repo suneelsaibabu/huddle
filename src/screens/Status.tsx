@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { hotToday, itemsIn, reviewCategories, type ReviewItem } from '../core/reviews.ts';
-import { Picture, tintOf } from './Reviews.tsx';
+import { hotToday, itemsIn, reviewCategories, type ReviewCategory, type ReviewItem } from '../core/reviews.ts';
+import { DealPrice, Picture, tintOf } from './Reviews.tsx';
 import { app } from '../appModel.ts';
 import { timeLabel } from '../core/catalog.ts';
 import { cardFor, cautionFor, maxTopics, tidyTopics, topicIdeas, topicNameLength, type Story, type Topic } from '../core/news.ts';
@@ -247,9 +247,15 @@ function ReviewsCard() {
   const now = useNow(false);
   const { width } = useWindowDimensions();
   const hot = hotToday(app.reviews, now);
-  useEffect(() => { void app.loadAllReviewItems('Movies'); }, []);
+  useEffect(() => { void app.loadAllReviewItems('Deals'); }, []);
   // The newest from every category, taking turns, so one category doesn't fill the card.
-  const lists = reviewCategories.map((category) => {
+  const latestOf = (category: ReviewCategory) => {
+    const { trending, older } = itemsIn(app.reviews, category, now);
+    return trending.length ? trending : [...older].sort((a, b) => b.releaseDate.localeCompare(a.releaseDate));
+  };
+  // Deals get their own row.
+  const deals = latestOf('Deals').filter((item) => item.price || !item.isSample).slice(0, 8);
+  const lists = reviewCategories.filter((category) => category !== 'Deals').map((category) => {
     const { trending, older } = itemsIn(app.reviews, category, now);
     return (trending.length ? trending : [...older].sort((a, b) => b.releaseDate.localeCompare(a.releaseDate))).slice(0, 4);
   });
@@ -292,6 +298,26 @@ function ReviewsCard() {
             </Pressable>
           ))}
         </ScrollView>
+      )}
+      {deals.length > 0 && (
+        <View style={{ gap: 8 }}>
+          <View style={[styles.row, { gap: 6 }]}>
+            <Icon name="tag" size={15} color="#FF453A" />
+            <T bold size={16} style={{ flex: 1 }}>{t('Latest deals')}</T>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+            {deals.map((item) => (
+              <Pressable key={item.id} role="button" accessibilityLabel={item.title} onPress={() => app.openReviews(item.id)}
+                style={({ pressed }) => [styles.row, { width: 250, gap: 10, padding: 8, borderRadius: 16, backgroundColor: color.card2, opacity: pressed ? 0.75 : 1 }]}>
+                <Picture item={item} width={64} radius={12} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <T bold size={13} numberOfLines={2}>{item.title}</T>
+                  <DealPrice item={item} size={12} />
+                </View>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
       )}
       {soon.length > 0 && (
         <View style={{ borderRadius: 16, backgroundColor: color.card2, overflow: 'hidden' }}>

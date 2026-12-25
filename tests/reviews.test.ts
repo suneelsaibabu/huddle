@@ -122,3 +122,19 @@ test('models due later go to Coming soon with a design poll, and brands filter',
   assert.deepEqual(voteIn(design, 'me', 3, now).votes, [0, 0, 0, 1]);
   assert.notEqual(pollIn(data, 'Cars', now)?.id, design.id, 'the category poll is not a design poll');
 });
+
+test('deals keep their prices, only YouTube links count as videos, and people suggest gifts', async () => {
+  const { withWebItems, itemsIn, suggestGift, isVideo } = await import('../src/core/reviews.ts');
+  let data = withWebItems(sampleReviewData(now), 'Deals', [
+    { title: 'Noise-cancel headphones', releaseDate: '2026-12-24', price: '$199', wasPrice: '$349', store: 'Best Buy', video: 'https://www.youtube.com/watch?v=abcdef12', link: 'https://www.bestbuy.com/x' },
+    { title: 'Robot vacuum', releaseDate: '2026-12-23', price: '$149', video: 'https://evil.example/video' },
+  ], now);
+  const [deal, other] = itemsIn(data, 'Deals', now).trending;
+  assert.deepEqual([deal!.price, deal!.wasPrice, deal!.store, deal!.video], ['$199', '$349', 'Best Buy', 'https://www.youtube.com/watch?v=abcdef12']);
+  assert.equal(other!.video, undefined);
+  assert.ok(isVideo('https://youtu.be/abcdef12') && !isVideo('https://youtube.com.evil.com/watch?v=abcdef12'));
+  data = suggestGift(data, { title: 'Weighted blanket', about: 'For anyone who sleeps badly', by: 'me', byName: 'Ana', link: 'javascript:alert(1)' }, now);
+  data = suggestGift(data, { title: 'Weighted blanket', by: 'you', byName: 'Ben' }, now);
+  const gifts = itemsIn(data, 'Gifts', now).trending;
+  assert.deepEqual([gifts.length, gifts[0]!.suggestedBy, gifts[0]!.link], [1, 'Ana', undefined]);
+});

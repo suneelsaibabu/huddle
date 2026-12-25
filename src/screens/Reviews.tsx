@@ -15,8 +15,20 @@ import { useNow } from './useNow.ts';
 import { SendTo } from './SendTo.tsx';
 import { Sheet } from './Sheet.tsx';
 
-const iconOf: Record<ReviewCategory, IconName> = { Movies: 'film', Cars: 'car', Phones: 'phone', Tech: 'globe', Products: 'store' };
+const iconOf: Record<ReviewCategory, IconName> = { Deals: 'tag', Movies: 'film', Music: 'music', Cars: 'car', Phones: 'phone', Tech: 'globe', Products: 'store', Gifts: 'gift' };
 /** Gold stars, filled to the rating, with a half star for ratings such as 4.5. */
+/** A deal's price now, the usual price crossed out, and the store. */
+export function DealPrice({ item, size = 14 }: { item: ReviewItem; size?: number }) {
+  if (!item.price) return null;
+  return (
+    <View style={[styles.row, { gap: 6, flexWrap: 'wrap' }]}>
+      <T bold size={size + 2} tone="#32D74B">{item.price}</T>
+      {!!item.wasPrice && <Text style={{ fontSize: size - 1, color: '#8E8E93', textDecorationLine: 'line-through' }}>{item.wasPrice}</Text>}
+      {!!item.store && <T size={size - 2} tone="#8E8E93">{item.store}</T>}
+    </View>
+  );
+}
+
 export function Stars({ value, size = 14 }: { value: number; size?: number }) {
   const halves = Math.round(value * 2);
   return (
@@ -38,7 +50,7 @@ const dateText = (value: string | number) => new Date(typeof value === 'string' 
 // A modern iOS look for this screen: flat rounded cards on black, a pill-shaped category switcher, big picture cards to swipe,
 // and the system blue for actions, rather than the metal buttons used elsewhere.
 const ui = { card: '#1C1C1E', raised: '#2C2C2E', line: '#38383A', label: '#FFFFFF', second: '#8E8E93', blue: '#0A84FF', red: '#FF453A' };
-export const tintOf: Record<ReviewCategory, string> = { Movies: '#5E5CE6', Cars: '#30B0C7', Phones: '#FF9F0A', Tech: '#32D74B', Products: '#FF375F' };
+export const tintOf: Record<ReviewCategory, string> = { Deals: '#FF453A', Movies: '#5E5CE6', Music: '#BF5AF2', Cars: '#30B0C7', Phones: '#FF9F0A', Tech: '#32D74B', Products: '#FF375F', Gifts: '#FF6482' };
 
 function Pill({ label, icon, onPress, filled, disabled, style }: { label: string; icon?: IconName; onPress: () => void; filled?: boolean; disabled?: boolean; style?: object }) {
   return (
@@ -136,6 +148,7 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
       ) : !isLoading && (
         <Pressable role="button" onPress={() => void app.loadReviewItems(category, brand, true)}><T size={15} tone={ui.blue}>{t('Search again')}</T></Pressable>
       )}
+      {category === 'Gifts' && <SuggestGift />}
       {poll && <PollBox poll={poll} />}
       {upcoming.length > 0 && <Section title="Coming soon" />}
       {upcoming.map((item) => <ComingSoon key={item.id} item={item} />)}
@@ -147,6 +160,28 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
       )}
       <T size={12} tone={ui.second}>{isSample ? t(app.aiServer ? 'Finding the newest real ones on the web…' : 'These are made-up samples. Connect Huddle’s server to see real ones with photos.') : t('Found on the web by AI, with photos from Wikipedia or the maker. Ratings and reviews are from people on Huddle.')}</T>
     </View>
+  );
+}
+
+/** Anyone can suggest a gift idea for everyone to rate. */
+function SuggestGift() {
+  const [isOpen, setOpen] = useState(false);
+  const [title, setTitle] = useState('');
+  const [link, setLink] = useState('');
+  const [about, setAbout] = useState('');
+  const done = () => { setOpen(false); setTitle(''); setLink(''); setAbout(''); };
+  return (
+    <>
+      <Pill label="Suggest a gift" icon="gift" filled onPress={() => setOpen(true)} />
+      {isOpen && (
+        <Sheet title={t('Suggest a gift')} close={done}>
+          <Field label="The gift" placeholder={t('Such as a weighted blanket')} value={title} onChangeText={setTitle} maxLength={80} />
+          <Field label="Who it's for, or why" value={about} onChangeText={setAbout} maxLength={200} />
+          <Field label="A link to it (optional)" value={link} onChangeText={setLink} autoCapitalize="none" keyboardType="url" />
+          <Pill label="Suggest it" filled disabled={!title.trim()} onPress={() => { void app.suggestGift(title, link.trim() || undefined, about.trim() || undefined); done(); }} />
+        </Sheet>
+      )}
+    </>
   );
 }
 
@@ -218,6 +253,7 @@ function BigCard({ item, isHot }: { item: ReviewItem; isHot?: boolean }) {
         {isHot && <View style={{ position: 'absolute', top: 10, left: 10, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: ui.red }}><T bold size={11} tone={ui.label}>🔥 {t('Hot today')}</T></View>}
       </View>
       <T bold size={15} numberOfLines={2}>{item.title}</T>
+      <DealPrice item={item} size={13} />
       {item.ratingCount ? (
         <>
           <View style={[styles.row, { gap: 5 }]}>
@@ -270,6 +306,7 @@ function ItemView({ item }: { item: ReviewItem }) {
         <T bold size={14} tone={tintOf[item.category]}>{t('Coming {date}', { date: monthText(item.releaseDate) })}{item.brand ? ` · ${item.brand}` : ''}</T>
         {!!item.about && <T size={15} style={{ lineHeight: 21 }}>{item.about}</T>}
         {!!item.update && <T size={14} tone={ui.second} style={{ lineHeight: 20 }}><Text style={{ fontWeight: '700', color: ui.label }}>{t('Latest')}: </Text>{item.update}</T>}
+        {!!item.video && <Pill label="Watch video" icon="play" filled onPress={() => void Linking.openURL(item.video!)} />}
         {!!item.link && <Pill label="Official page" icon="globe" onPress={() => void Linking.openURL(item.link!)} />}
         {design && <PollBox poll={design} />}
         <T size={12} tone={ui.second}>{t('Reviews open once it’s out.')}</T>
@@ -290,7 +327,9 @@ function ItemView({ item }: { item: ReviewItem }) {
               <T size={13} tone={ui.second} style={{ flex: 1, lineHeight: 19 }}><Text style={{ fontWeight: '700', color: ui.label }}>{t('Latest')}: </Text>{item.update}</T>
             </View>
           )}
-          {!!item.link && <Pressable role="link" hitSlop={6} onPress={() => void Linking.openURL(item.link!)}><T bold size={14} tone={ui.blue}>{t('Official page')}</T></Pressable>}
+          <DealPrice item={item} size={16} />
+          {!!item.suggestedBy && <T size={13} tone={ui.second}>{t('Suggested by {name}', { name: item.suggestedBy })}</T>}
+          {!!item.link && !item.price && <Pressable role="link" hitSlop={6} onPress={() => void Linking.openURL(item.link!)}><T bold size={14} tone={ui.blue}>{t('Official page')}</T></Pressable>}
         </View>
       </View>
       <View style={[styles.row, { gap: 18, padding: 16, borderRadius: 18, backgroundColor: ui.card }]}>
@@ -318,6 +357,12 @@ function ItemView({ item }: { item: ReviewItem }) {
         }) : <T size={15} tone={ui.second}>{all.length ? t('Summing up the reviews…') : t('No reviews yet, so there’s nothing to sum up.')}</T>}
         {item.isArchived && <T size={12} tone={ui.second}>{t('Reviews for this were deleted after their keep time. The final rating and summary stay.')}</T>}
       </View>
+      {(item.video || (item.price && item.link)) && (
+        <View style={[styles.row, { gap: 10 }]}>
+          {item.price && item.link && <Pill label="Get this deal" icon="tag" filled onPress={() => void Linking.openURL(item.link!)} style={{ flex: 1 }} />}
+          {item.video && <Pill label="Watch video" icon="play" onPress={() => void Linking.openURL(item.video!)} style={{ flex: 1 }} />}
+        </View>
+      )}
       {!item.isArchived && (
         <View style={[styles.row, { gap: 10 }]}>
           <Pill label="Go together?" icon="together" onPress={() => setGoes(!goes)} style={{ flex: 1 }} />
