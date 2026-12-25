@@ -120,7 +120,15 @@ class AppModel {
   reviewItemID?: string;
   /** Movie and event languages the person cares about: their app language and every language chip they pick, plus English. */
   pickedLanguages: string[] = [];
+  /** The movie languages the person chose themselves, if they did. Then only these show as chips and in searches. */
+  movieLanguages?: string[];
+  setMovieLanguages(names: string[]) {
+    this.movieLanguages = names.length ? names : undefined;
+    void save('movieLanguages', this.movieLanguages ?? null);
+    this.changed();
+  }
   get tasteLanguages(): string[] {
+    if (this.movieLanguages?.length) return this.movieLanguages;
     const fromApp = ({ te: ['Telugu'], hi: ['Hindi'], es: ['Spanish'], it: ['Italian'] } as Record<string, string[]>)[this.language] ?? [];
     return [...new Set([...fromApp, ...this.pickedLanguages, 'English'])];
   }
@@ -234,6 +242,7 @@ class AppModel {
     this.pickedLanguages = (await load<string[]>('pickedLanguages')) ?? [];
     this.showsAIShortcuts = (await load<boolean>('showsAIShortcuts')) ?? undefined;
     this.reviewLikes = (await load<ReviewLikes>('reviewLikes')) ?? noLikes;
+    this.movieLanguages = (await load<string[] | null>('movieLanguages')) ?? undefined;
     this.reviewLookups = Object.fromEntries(Object.entries((await load<Record<string, number>>('reviewLookups.v3')) ?? {}).filter(([, at]) => at > 0));
     const keptEvents = await load<{ at: number; events: LiveEvent[] }>('nearbyEvents');
     // Events that already happened aren't shown.

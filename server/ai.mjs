@@ -697,12 +697,10 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     if (!(Array.isArray(found.items) && found.items.length)) found = await search(true);
     // The person's own language must really be there: with fewer than 2 of its movies playing now, its own search is added.
     const own = category === 'Movies' && !brand ? tastes.filter((name) => name !== 'English') : [];
-    for (const language of own) {
-      const playing = (found.items ?? []).filter((item) => (item.language ?? '').toLowerCase() === language.toLowerCase() && dayIn(item.releaseDate) && dayIn(item.releaseDate) <= dayOf(now()));
-      if (playing.length >= 2) continue;
-      const more = await searchWeb(id, `Today is ${dayOf(now())}. Find up to 6 real ${brandAsks.Movies(language)} playing in theaters right now or opening this week${place?.country ? `, including ones shown in country ${place.country}` : ''}, newest first. For each give its exact name, the movie's main language, its director, its lead actor, its release date as YYYY-MM-DD, one short sentence about it, its latest buzz in one short sentence, a link to its official trailer on YouTube if the search shows one, the exact title of its English Wikipedia article about this film if one exists, and its page on Rotten Tomatoes or its official site.`, reviewItemsSchema, place, 3, 6000).catch(() => ({ items: [] }));
-      found = { items: [...(found.items ?? []), ...(more.items ?? []).map((item) => ({ ...item, language: item.language || language }))] };
-    }
+    // Each language that's short gets its own search, all at the same time.
+    const short = own.filter((language) => (found.items ?? []).filter((item) => (item.language ?? '').toLowerCase() === language.toLowerCase() && dayIn(item.releaseDate) && dayIn(item.releaseDate) <= dayOf(now())).length < 2);
+    const extras = await Promise.all(short.map((language) => searchWeb(id, `Today is ${dayOf(now())}. Find up to 6 real ${brandAsks.Movies(language)} playing in theaters right now or opening this week${place?.country ? `, including ones shown in country ${place.country}` : ''}, newest first. For each give its exact name, the movie's main language, its director, its lead actor, its release date as YYYY-MM-DD, one short sentence about it, its latest buzz in one short sentence, a link to its official trailer on YouTube if the search shows one, the exact title of its English Wikipedia article about this film if one exists, and its page on Rotten Tomatoes or its official site.`, reviewItemsSchema, place, 3, 6000).catch(() => ({ items: [] })).then((more) => (more.items ?? []).map((item) => ({ ...item, language: item.language || language }))).catch(() => [])));
+    found = { items: [...(found.items ?? []), ...extras.flat()] };
     // A month alone, such as 2026-12, counts as that month's first day.
     const items = (Array.isArray(found.items) ? found.items : []).map((item) => ({ ...item, releaseDate: dayIn(item?.releaseDate) || (category === 'Deals' || category === 'Gifts' ? dayOf(now()) : '') }))
       .filter((item) => item.title && item.releaseDate && item.releaseDate <= dayOf(now() + 3 * 366 * 86_400_000))
@@ -716,9 +714,8 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     if (!items.length) log(`No ${category} found for reviews (${Array.isArray(found.items) ? found.items.length : 0} before checks; ${JSON.stringify(found.items?.[0] ?? {}).slice(0, 300)})`);
     // Wikipedia's photo first, as it shows the thing itself; then the official page's preview photo.
     // A deal's own page shows the exact product, so it goes first there.
-    // One item at a time, so picture libraries aren't flooded.
-    const pictures = [];
-    for (const item of items) pictures.push(await pictureFor(category, item));
+    // Side by side: Wikipedia's own requests still queue one at a time, so it isn't flooded.
+    const pictures = await Promise.all(items.map((item) => pictureFor(category, item).catch(() => '')));
     // A film Wikipedia dates to an earlier year isn't new, whatever date the search gave: it's left out.
     // Wikipedia's release date wins over the search's: a film out 2 months ago isn't new.
     for (const item of items) if (category === 'Movies' && item.filmDate && item.filmDate < item.releaseDate) { log(`${item.title}: released ${item.filmDate}, not ${item.releaseDate}`); item.releaseDate = item.filmDate; }

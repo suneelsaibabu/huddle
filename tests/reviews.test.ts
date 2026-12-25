@@ -268,3 +268,11 @@ test('For you shows only liked categories, and only the picked chips within them
   assert.deepEqual(picked.upcoming.map((item) => item.title), ['Spirit']);
   assert.deepEqual(forYou(data, { categories: [], chips: [] }, now).out, []);
 });
+
+test('a language search clears that language\'s films no longer playing, and older films never show as in theaters', async () => {
+  const { withWebItems, itemsIn } = await import('../src/core/reviews.ts');
+  let data = withWebItems({ items: [], reviews: [], replies: [], polls: [] }, 'Movies', [{ title: 'OG', releaseDate: '2025-09-25', language: 'Telugu' }, { title: 'Werwulf', releaseDate: '2026-12-25', language: 'English' }], now, 'Telugu');
+  data = withWebItems(data, 'Movies', [{ title: 'Dada', releaseDate: '2026-12-24', language: 'Telugu' }, { title: 'King 100', releaseDate: '2026-12-24', language: 'Telugu' }], now, 'Telugu');
+  assert.deepEqual(data.items.map((item) => item.title).sort(), ['Dada', 'King 100', 'Werwulf']);
+  assert.ok(!itemsIn(data, 'Movies', now, 'Telugu').trending.some((item) => item.title === 'OG'));
+});

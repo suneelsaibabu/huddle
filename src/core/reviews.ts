@@ -337,6 +337,16 @@ export function withWebItems(data: ReviewData, category: ReviewCategory, found: 
       if (item.category === category && item.id.startsWith(`web-${category}-`) && !current.has(item.id) && !reviewed.has(item.id) && !(item.chips?.length) && !isUpcoming(item, now)) items.splice(i, 1);
     }
   }
+  // A language's own search, such as Telugu, is the list of that language's films on now: its films no longer playing go too.
+  const tongue = category === 'Movies' ? (language ?? chip)?.toLowerCase() : undefined;
+  if (tongue && found.length >= 2) {
+    const current = new Set(found.map((web) => `web-Movies-${slug(tidy(web.title, reviewLimits.title))}`));
+    const reviewed = new Set(data.reviews.map((review) => review.itemId));
+    for (let i = items.length - 1; i >= 0; i--) {
+      const item = items[i]!;
+      if (item.category === 'Movies' && item.language?.toLowerCase() === tongue && item.id.startsWith('web-Movies-') && !current.has(item.id) && !reviewed.has(item.id) && !isUpcoming(item, now)) items.splice(i, 1);
+    }
+  }
   const real = itemsIn({ ...data, items }, category, now, language).trending.slice(0, 3);
   const pollID = `poll-web-${category}${language ? `-${slug(language)}` : ''}`;
   const question = language ? `Which new ${language} movie are you seeing first?` : pollQuestions[category];

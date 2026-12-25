@@ -369,7 +369,7 @@ function ReviewsCard() {
           ))}
         </View>
       </View>
-      {!heroes.length && <T size={14} tone={color.label2}>{t('AI is finding the newest releases…')}</T>}
+      {!heroes.length && <T size={14} tone={color.label2}>{t('Huddle is searching for the newest releases…')}</T>}
     </View>
   );
 }

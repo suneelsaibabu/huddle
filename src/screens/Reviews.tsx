@@ -176,9 +176,9 @@ function SearchResults({ query, open, category }: { query: string; open: (catego
         </View>
       ) : <T size={14} tone={ui.second}>{t('Nothing here matches “{query}” yet.', { query: typed })}</T>}
       {isLoading ? (
-        <View style={[styles.row, { gap: 8 }]}><ActivityIndicator color={tintOf[where]} /><T size={13} tone={ui.second}>{t('AI is finding the newest from {brand}…', { brand: typed })}</T></View>
+        <View style={[styles.row, { gap: 8 }]}><ActivityIndicator color={tintOf[where]} /><T size={13} tone={ui.second}>{t('Huddle is searching for the newest from {brand}…', { brand: typed })}</T></View>
       ) : typed.length > 1 && (
-        <Pill label={t('Ask AI to find “{query}” in {category}', { query: typed, category: t(where) })} icon="sparkle" onPress={() => void app.loadReviewItems(where, typed, true)} />
+        <Pill label={t('Search Huddle for “{query}” in {category}', { query: typed, category: t(where) })} icon="sparkle" onPress={() => void app.loadReviewItems(where, typed, true)} />
       )}
     </View>
   );
@@ -212,7 +212,7 @@ function ForYou({ category, open }: { category: ReviewCategory; open: (category:
             <View style={{ borderRadius: 14, backgroundColor: ui.card, overflow: 'hidden' }}>
               {picked.out.map((item, i) => <ItemRow key={item.id} item={item} isLast={i === picked.out.length - 1} showsCategory />)}
             </View>
-          ) : <T size={14} tone={ui.second}>{t('AI is finding the newest releases…')}</T>}
+          ) : <T size={14} tone={ui.second}>{t('Huddle is searching for the newest releases…')}</T>}
           {picked.upcoming.length > 0 && <Section title="Coming soon" />}
           {picked.upcoming.map((item) => <ComingSoon key={item.id} item={item} />)}
         </>
@@ -267,6 +267,28 @@ function PickLikes({ close }: { close: () => void }) {
   );
 }
 
+/** Which movie languages show as chips, and are mixed into the Movies list. */
+function PickLanguages({ close }: { close: () => void }) {
+  const [picked, setPicked] = useState(app.tasteLanguages);
+  return (
+    <Sheet title={t('Your movie languages')} close={close}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {brandsOf.Movies.map((name) => {
+          const isOn = picked.includes(name);
+          return (
+            <Pressable key={name} role="checkbox" aria-checked={isOn} onPress={() => setPicked(isOn ? picked.filter((one) => one !== name) : [...picked, name])}
+              style={[styles.row, { gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, borderColor: isOn ? tintOf.Movies : ui.line, backgroundColor: isOn ? `${tintOf.Movies}33` : undefined }]}>
+              {isOn && <Icon name="check" size={13} color={ui.label} />}
+              <T bold size={14} tone={isOn ? ui.label : ui.second}>{t(name)}</T>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Pill label="Save" icon="check" filled disabled={!picked.length} onPress={() => { app.setMovieLanguages(picked); close(); }} />
+    </Sheet>
+  );
+}
+
 function List({ category, setCategory }: { category: ReviewCategory; setCategory: (category: ReviewCategory) => void }) {
   const now = useNow(false);
   // A chip opened from search or For you shows at once.
@@ -274,7 +296,8 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
   const setBrand = (next?: string) => { setShownBrand(next); app.showChip(next); };
   const found = itemsIn(app.reviews, category, now, brand);
   // With nothing brand new, the newest releases take the top spot rather than an empty one.
-  const isNewest = !found.trending.length && found.older.length > 0;
+  // Not for movies: an older film is never shown as in theaters now.
+  const isNewest = category !== 'Movies' && !found.trending.length && found.older.length > 0;
   const trending = isNewest ? [...found.older].sort((a, b) => b.releaseDate.localeCompare(a.releaseDate)).slice(0, 6) : found.trending;
   const older = isNewest ? found.older.filter((item) => !trending.includes(item)) : found.older;
   const { upcoming } = found;
@@ -284,7 +307,9 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
   const isLoading = app.isLoadingReviews(category, brand);
   useEffect(() => { void (brand ? app.loadReviewItems(category, brand) : app.loadReviewItems(category)); }, [category, brand]);
   useEffect(() => { void app.loadAllReviewItems(category); }, []);
-  const brands = brandsOf[category];
+  // Movies show only the person's own languages, with More to change them.
+  const brands = category === 'Movies' ? app.tasteLanguages.filter((name) => brandsOf.Movies.includes(name)) : brandsOf[category];
+  const [isPickingLanguages, setPickingLanguages] = useState(false);
   // Swiping sideways goes to the next or previous category, as in other apps. Rows that scroll sideways keep their own swipes.
   const at = reviewCategories.indexOf(category);
   // The list is made fresh for each category, so `at` stays the same while it's on screen.
@@ -300,6 +325,12 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
       <CategoryTabs category={category} pick={setCategory} />
       {brands.length > 0 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6 }}>
+          {category === 'Movies' && (
+            <Pressable role="button" accessibilityLabel={t('Choose your movie languages')} onPress={() => setPickingLanguages(true)}
+              style={[styles.row, { gap: 4, height: 30, paddingHorizontal: 12, borderRadius: 15, borderWidth: 1, borderColor: ui.line }]}>
+              <Icon name="plus" size={12} color={ui.second} /><T bold size={13} tone={ui.second}>{t('More')}</T>
+            </Pressable>
+          )}
           {[undefined, ...brands].map((name) => {
             const isOn = name === brand;
             return (
@@ -311,10 +342,11 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
           })}
         </ScrollView>
       )}
+      {isPickingLanguages && <PickLanguages close={() => setPickingLanguages(false)} />}
       {isLoading && (
         <View style={[styles.row, { gap: 8 }]}>
           <ActivityIndicator color={tintOf[category]} />
-          <T size={13} tone={ui.second}>{brand ? t('AI is finding the newest from {brand}…', { brand }) : t('AI is finding the newest releases…')}</T>
+          <T size={13} tone={ui.second}>{brand ? t('Huddle is searching for the newest from {brand}…', { brand }) : t('Huddle is searching for the newest releases…')}</T>
         </View>
       )}
       <Section title={category === 'Movies' ? 'Now in theaters' : isNewest ? 'Latest releases' : 'Trending now'} />
@@ -324,7 +356,7 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
         </ScrollView>
       ) : !isLoading && (app.reviewsArePaused ? (
         <View style={{ padding: 14, borderRadius: 14, backgroundColor: ui.card, gap: 4 }}>
-          <T bold size={15}>{t('AI has reached today’s limit')}</T>
+          <T bold size={15}>{t('Huddle has reached today’s search limit')}</T>
           <T size={13} tone={ui.second}>{t('New {category} will load when it resets. Everything else still works.', { category: t(category).toLowerCase() })}</T>
           <Pressable role="button" hitSlop={6} onPress={() => void app.loadReviewItems(category, brand, true)}><T bold size={14} tone={ui.blue}>{t('Try again')}</T></Pressable>
         </View>
@@ -341,7 +373,7 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
           {older.map((item, i) => <ItemRow key={item.id} item={item} isLast={i === older.length - 1} />)}
         </View>
       )}
-      <T size={12} tone={ui.second}>{isSample ? t(app.aiServer ? 'Finding the newest real ones on the web…' : 'These are made-up samples. Connect Huddle’s server to see real ones with photos.') : t('Found on the web by AI, with photos from Wikipedia or the maker. Ratings and reviews are from people on Huddle.')}</T>
+      <T size={12} tone={ui.second}>{isSample ? t(app.aiServer ? 'Finding the newest real ones on the web…' : 'These are made-up samples. Connect Huddle’s server to see real ones with photos.') : t('Found on the web by Huddle, with photos from Wikipedia or the maker. Ratings and reviews are from people on Huddle.')}</T>
     </View>
   );
 }
