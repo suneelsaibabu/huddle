@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { money } from '../core/catalog.ts';
 import { referralCreditCents } from '../core/referral.ts';
 import { Invite } from './Invite.tsx';
+import { SavedDates } from './SavedDates.tsx';
 import { Pressable, View } from 'react-native';
 import { pickProfilePhoto } from '../postMedia.ts';
 import { app } from '../appModel.ts';
@@ -14,6 +15,7 @@ import { color } from '../ui/theme.ts';
 
 export function You() {
   const [isInviting, setInviting] = useState(false);
+  const [showsDates, setShowsDates] = useState(false);
   const [server, setServer] = useState('');
   const [code, setCode] = useState('');
   const [problem, setProblem] = useState<string>();
@@ -67,6 +69,13 @@ export function You() {
         <Icon name="next" size={16} color={color.faint} />
       </Pressable>
       {isInviting && <Invite close={() => setInviting(false)} />}
+      <Pressable role="button" onPress={() => setShowsDates(true)} style={[styles.box, styles.row, { padding: 14 }]}>
+        <Icon name="heart" size={18} />
+        <T bold size={16} style={{ flex: 1 }}>{t('Saved dates and wishes')}</T>
+        <T tone={color.muted}>{app.savedDates.length || ''}</T>
+        <Icon name="next" size={16} color={color.faint} />
+      </Pressable>
+      {showsDates && <SavedDates close={() => setShowsDates(false)} />}
 
       <Pressable role="button" onPress={() => app.set({ showsSettings: true })} style={[styles.box, styles.row, { padding: 14 }]}>
         <Icon name="lock" size={18} />

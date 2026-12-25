@@ -1,3 +1,4 @@
+import { dateLimits, dueToday, tidyDate, wishAsk, type PendingWish, type SavedDate } from './core/savedDates.ts';
 import { inviteCodeOf, rewardFirstBooking, startReferral, useCode, type Referral } from './core/referral.ts';
 import { hearsOverSpeech, listen } from './voice';
 import { mouthFor } from './speak.ts';
@@ -19,7 +20,7 @@ import { adsFor, endOf, interestsOf, isRunning, sampleAds, sampleVideoAds, usual
 import { groupRequestIn, groupSearchIn, tidyGroupName } from './core/groupName.ts';
 import { sampleGroups, type Group, type GroupTrip } from './core/groups.ts';
 import { muteLengths, type ChatCommand, type MuteLength } from './core/chatCommands.ts';
-import { addLanguage, deviceLanguage, hasLanguage, isBuiltIn, localeOf, nativeNameOf, showLanguage, t, translate, type Language } from './core/language.ts';
+import { addLanguage, deviceLanguage, hasLanguage, isBuiltIn, localeOf, nameOf, nativeNameOf, showLanguage, t, translate, type Language } from './core/language.ts';
 import { languageRequestIn } from './core/languageRequest.ts';
 import { commandIn, isSameName, languageOf } from './core/understand.ts';
 import { demoFriends, demoHistory } from './core/demoFriend.ts';
@@ -178,6 +179,8 @@ class AppModel {
     this.chatDoodles = (await load<boolean>('chatDoodles')) ?? true;
     this.translatesChats = (await load<boolean>('translatesChats')) ?? false;
     this.savedReferral = await load<Referral>('referral');
+    this.savedDates = (await load<SavedDate[]>('savedDates')) ?? [];
+    this.pendingWishes = (await load<PendingWish[]>('pendingWishes')) ?? [];
     this.savedUse = aiUse;
     this.businessAccount = businessAccount;
     this.otherBusinesses = (await load<BusinessAccount[]>('otherBusinesses')) ?? [];
@@ -251,7 +254,7 @@ class AppModel {
     this.topics = defaultTopics;
     this.tab = 'chats';
     this.ai = { privateIdeas: true };
-    ['profile', 'liveRoom', 'ai', 'posts', 'topics', 'chatChoices', 'hidesPreviews', 'businessAccount', 'otherBusinesses', 'myGroups', 'myAds', 'follows', 'adChoices', 'savedPlaces', 'myBookings', 'bookingInbox', 'referral'].forEach((key) => save(key, undefined));
+    ['profile', 'liveRoom', 'ai', 'posts', 'topics', 'chatChoices', 'hidesPreviews', 'businessAccount', 'otherBusinesses', 'myGroups', 'myAds', 'follows', 'adChoices', 'savedPlaces', 'myBookings', 'bookingInbox', 'referral', 'savedDates', 'pendingWishes'].forEach((key) => save(key, undefined));
     this.changed();
   }
 
@@ -963,7 +966,56 @@ class AppModel {
       transport: localTransport(demoHistory(profile.id, profile.name, Date.now(), friend)),
     }));
     this.addLiveSession();
+    // Wishes for saved dates: now, and every 15 minutes while Huddle is open.
+    void this.checkWishes();
+    clearInterval(this.wishTimer);
+    this.wishTimer = setInterval(() => void this.checkWishes(), 15 * 60_000);
   }
+  private wishTimer?: ReturnType<typeof setInterval>;
+
+  savedDates: SavedDate[] = [];
+  pendingWishes: PendingWish[] = [];
+  saveDate(date: Omit<SavedDate, 'doneYear'>): string | undefined {
+    const tidy = tidyDate(date);
+    if ('problem' in tidy) return tidy.problem;
+    const others = this.savedDates.filter((item) => item.id !== tidy.id);
+    if (others.length >= dateLimits.dates) return 'That’s the most dates for now.';
+    this.keepDates([...others, tidy]);
+    void this.checkWishes();
+    return undefined;
+  }
+  removeDate(id: string) {
+    this.keepDates(this.savedDates.filter((item) => item.id !== id));
+    this.keepWishes(this.pendingWishes.filter((wish) => wish.dateID !== id));
+  }
+  /** Writes today's wishes. Each is sent by itself, or kept for a yes when the person asked for that. */
+  async checkWishes() {
+    const now = new Date();
+    for (const date of dueToday(this.savedDates, now)) {
+      const session = this.sessions.find((item) => item.id === date.chatID);
+      if (!session) continue;
+      // Marked first, so a slow answer can't write it twice.
+      this.keepDates(this.savedDates.map((item) => (item.id === date.id ? { ...item, doneYear: now.getFullYear() } : item)));
+      try {
+        const answer = await this.sessionSettings.assistant().ask(wishAsk(date, nameOf(this.language), this.profile?.name ?? ''), [], this.language);
+        const text = answer.kind === 'text' ? answer.text.trim() : '';
+        if (!text) throw new Error('no wish');
+        if (date.askFirst) this.keepWishes([...this.pendingWishes, { dateID: date.id, chatID: date.chatID, text, year: now.getFullYear() }]);
+        else await session.perform({ type: 'message', text });
+      } catch {
+        // Try again on the next check.
+        this.keepDates(this.savedDates.map((item) => (item.id === date.id ? { ...item, doneYear: undefined } : item)));
+      }
+    }
+  }
+  async sendWish(wish: PendingWish, text: string) {
+    const session = this.sessions.find((item) => item.id === wish.chatID);
+    if (!session || !text.trim()) return;
+    if (await session.perform({ type: 'message', text: text.trim() })) this.keepWishes(this.pendingWishes.filter((item) => item !== wish));
+  }
+  dropWish(wish: PendingWish) { this.keepWishes(this.pendingWishes.filter((item) => item !== wish)); }
+  private keepDates(dates: SavedDate[]) { this.savedDates = dates; save('savedDates', dates); this.changed(); }
+  private keepWishes(wishes: PendingWish[]) { this.pendingWishes = wishes; save('pendingWishes', wishes); this.changed(); }
 
   private addLiveSession() {
     if (!this.profile || !this.liveRoom) return;

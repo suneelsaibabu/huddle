@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef, useState, type ComponentRef } from 'reac
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { plainLine } from '../core/richText.ts';
+import { WishesToSend } from './SavedDates.tsx';
 import { app } from '../appModel.ts';
 import { t } from '../core/language.ts';
 import { languageRequestIn } from '../core/languageRequest.ts';
@@ -94,6 +95,7 @@ export function Chats() {
             ))}
           </ScrollView>
         )}
+        {!app.showsArchived && <View style={{ marginHorizontal: -16 }}><WishesToSend /></View>}
         <SwipeSides style={{ flexGrow: 1, gap: 14 }} onSwipe={(by) => {
           if (app.showsArchived || query) return;
           const next = filterNames[filterNames.indexOf(filter) + by];
