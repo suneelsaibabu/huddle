@@ -352,6 +352,8 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
           <T size={13} tone={ui.second}>{brand ? t('Huddle is searching for the newest from {brand}…', { brand }) : t('Huddle is searching for the newest releases…')}</T>
         </View>
       )}
+      {/* Movies: what's on near the person, with theaters and times, right in the list; a language chip narrows it. */}
+      {category === 'Movies' && <Showtimes key={brand ?? 'all'} search={brand ? `${brand} movies` : ''} most={3} />}
       <Section title={category === 'Movies' ? 'Now in theaters' : isNewest ? 'Latest releases' : 'Trending now'} />
       {trending.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginHorizontal: -16 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 16 }}>
@@ -383,24 +385,29 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
 
 /** A small Buy button under a card: the store page, or a shopping search for it. */
 /** Where a movie plays near the person, today or tomorrow: each theater with its times, which open the ticket page. */
-function Showtimes({ item }: { item: ReviewItem }) {
+function Showtimes({ title, search = title, heading = 'Showtimes near you', most }: {
+  /** One movie's page: only its times. */ title?: string; /** What to look for, such as "Telugu movies"; everything playing if empty. */ search?: string;
+  heading?: string; /** How many movies show before "Show all". */ most?: number }) {
   const [isTomorrow, setTomorrow] = useState(false);
+  const [showsAll, setShowsAll] = useState(false);
   const [found, setFound] = useState<{ day: string; movies?: LiveMovies; problem?: string }>();
   const day = localDay(isTomorrow ? 1 : 0);
   useEffect(() => {
     let isOpen = true;
-    app.movieShowtimes(item.title, day)
+    app.movieShowtimes(search ?? '', day)
       .then((movies) => { if (isOpen) setFound({ day, movies }); })
       .catch((error: unknown) => { if (isOpen) setFound({ day, problem: error instanceof Error ? error.message : 'Couldn’t find showtimes. Try again.' }); });
     return () => { isOpen = false; };
-  }, [item.title, day]);
+  }, [search, day]);
   const isLoading = found?.day !== day;
   // This movie's own times, not other films the search found playing too.
-  const mine = found?.movies && { ...found.movies, movies: found.movies.movies.filter((movie) => isSameTitle(movie.title, item.title)) };
+  const matching = found?.movies && (title ? found.movies.movies.filter((movie) => isSameTitle(movie.title, title)) : found.movies.movies);
+  const mine = found?.movies && matching && { ...found.movies, movies: most && !showsAll ? matching.slice(0, most) : matching };
+  const hidden = (matching?.length ?? 0) - (mine?.movies.length ?? 0);
   return (
     <View style={{ gap: 10 }}>
       <View style={[styles.row, { gap: 8 }]}>
-        <T bold size={17} style={{ flex: 1 }}>{t('Showtimes near you')}</T>
+        <T bold size={17} style={{ flex: 1 }}>{t(heading)}</T>
         {([[false, 'Today'], [true, 'Tomorrow']] as const).map(([tomorrow, label]) => (
           <Pressable key={label} role="radio" aria-checked={isTomorrow === tomorrow} onPress={() => setTomorrow(tomorrow)}
             style={{ height: 30, paddingHorizontal: 12, borderRadius: 15, justifyContent: 'center', borderWidth: 1, borderColor: isTomorrow === tomorrow ? pearl : ui.line, backgroundColor: isTomorrow === tomorrow ? '#2C2C2E' : undefined }}>
@@ -411,7 +418,12 @@ function Showtimes({ item }: { item: ReviewItem }) {
       {isLoading ? (
         <View style={[styles.row, { gap: 8 }]}><ActivityIndicator color={pearl} /><T size={13} tone={ui.second}>{t('Finding theaters and times near you…')}</T></View>
       ) : found?.problem ? <T size={13} tone={ui.second}>{t(found.problem)}</T>
-        : mine?.movies.length ? <LiveMoviesCard found={mine} />
+        : mine?.movies.length ? (
+          <>
+            <LiveMoviesCard found={mine} />
+            {hidden > 0 && <Pill label={t('Show all {count} movies', { count: matching!.length })} icon="film" onPress={() => setShowsAll(true)} />}
+          </>
+        )
           : <T size={13} tone={ui.second}>{t('No showtimes found within 20 miles for {day}.', { day: t(isTomorrow ? 'tomorrow' : 'today') })}</T>}
     </View>
   );
@@ -666,7 +678,7 @@ function ItemView({ item }: { item: ReviewItem }) {
           {!item.image && <Pill label="See photos" icon="image" onPress={() => void Linking.openURL(photosLinkOf(item))} style={{ flexGrow: 1 }} />}
         </View>
       )}
-      {item.category === 'Movies' && <Showtimes item={item} />}
+      {item.category === 'Movies' && <Showtimes title={item.title} />}
       {!item.isArchived && (
         <View style={[styles.row, { gap: 10 }]}>
           <Pill label="Go together?" icon="together" onPress={() => setGoes(!goes)} style={{ flex: 1 }} />
