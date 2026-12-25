@@ -29,6 +29,7 @@ export type ReviewItem = {
   /** For a deal: the price now, the usual price, and the store. */ price?: string; wasPrice?: string; store?: string;
   /** Its official video, such as a trailer, on YouTube. */ video?: string;
   /** A movie's language, such as Telugu. */ language?: string;
+  /** A movie's director and lead actor. */ director?: string; star?: string;
   /** The chips it was found under, such as Beauty & makeup or Sephora. */ chips?: string[];
   /** Suggested by someone on Huddle, such as a gift idea. */ suggestedBy?: string;
 };
@@ -232,7 +233,7 @@ export const pollIn = (data: ReviewData, category: ReviewCategory, now: number, 
   return open.find((poll) => !poll.isSample && !poll.aboutItem) ?? (hasReal ? undefined : open.find((poll) => !poll.aboutItem));
 };
 
-export type WebItem = { title: string; releaseDate: string; about?: string; image?: string; link?: string; brand?: string; update?: string; price?: string; wasPrice?: string; store?: string; video?: string; buyLink?: string; language?: string };
+export type WebItem = { title: string; releaseDate: string; about?: string; image?: string; link?: string; brand?: string; update?: string; price?: string; wasPrice?: string; store?: string; video?: string; buyLink?: string; language?: string; director?: string; star?: string };
 /** Brands to pick from in each category. */
 export const brandsOf: Record<ReviewCategory, string[]> = {
   Deals: ['Beauty & makeup', 'Skincare', 'Fashion', 'Handbags', 'Jewelry', 'Sephora', 'Ulta', 'Amazon', 'Best Buy', 'Walmart', 'Target', 'Costco', 'Apple'],
@@ -245,6 +246,8 @@ export const brandsOf: Record<ReviewCategory, string[]> = {
   Products: ['Dyson', 'Ninja', 'Philips', 'Instant Pot', 'iRobot', 'Breville'],
 };
 /** The choices in a design poll, for things revealed but not out yet. */
+/** For a movie not out yet: how much people want to see it. */
+export const hypeChoices = ['🔥 Can’t wait', '🎟️ Will watch it', '🤔 Maybe', '👎 Skip it'];
 export const designChoices = ['😍 Love it', '👍 Looks good', '😐 Not sure', '👎 Not for me'];
 const slug = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 60);
 const pollQuestions: Record<ReviewCategory, string> = {
@@ -264,10 +267,12 @@ export function withWebItems(data: ReviewData, category: ReviewCategory, found: 
     if (!title || !/^\d{4}-\d\d-\d\d$/.test(web.releaseDate)) continue;
     const id = `web-${category}-${slug(title)}`;
     const at = items.findIndex((item) => item.id === id);
-    const fresh = { ...(web.image && { image: web.image }), ...(web.about && { about: tidy(web.about, 200) }), ...(web.link && { link: web.link }),
+    // A new photo replaces the old one. With none, a photo from a trusted library (Wikipedia, TMDB, Apple) stays; one from a random page goes, as it may be wrong.
+    const before = items[items.findIndex((item) => item.id === `web-${category}-${slug(title)}`)]?.image;
+    const fresh = { image: web.image || (isTrustedPicture(before) ? before : undefined), ...(web.about && { about: tidy(web.about, 200) }), ...(web.link && { link: web.link }),
       ...(web.brand && { brand: tidy(web.brand, 40) }), ...(web.update && { update: tidy(web.update, 200) }),
       ...(web.price && { price: tidy(web.price, 20) }), ...(web.wasPrice && { wasPrice: tidy(web.wasPrice, 20) }), ...(web.store && { store: tidy(web.store, 40) }),
-      ...(isVideo(web.video) && { video: web.video }), ...(web.buyLink && /^https:\/\/\S+$/.test(web.buyLink) && { buyLink: web.buyLink }), ...(web.language && { language: tidy(web.language, 20) }) };
+      ...(isVideo(web.video) && { video: web.video }), ...(web.buyLink && /^https:\/\/\S+$/.test(web.buyLink) && { buyLink: web.buyLink }), ...(web.language && { language: tidy(web.language, 20) }), ...(web.director && { director: tidy(web.director, 60) }), ...(web.star && { star: tidy(web.star, 60) }) };
     const chips = [...new Set([...(at >= 0 ? items[at]!.chips ?? [] : []), ...(chip ? [chip] : [])])];
     if (chips.length) Object.assign(fresh, { chips });
     if (at >= 0) items[at] = { ...items[at]!, ...fresh };
@@ -281,8 +286,8 @@ export function withWebItems(data: ReviewData, category: ReviewCategory, found: 
     : data.polls;
   // Each thing revealed but not out yet gets a poll on how its design looks.
   const designPolls = itemsIn({ ...data, items }, category, now).upcoming.filter((item) => !polls.some((poll) => poll.aboutItem === item.id))
-    .map((item) => ({ id: `poll-design-${item.id}`, category, question: `How’s the design of the ${item.title}?`, options: [item.id], choices: designChoices,
-      votes: designChoices.map(() => 0), voters: {}, endsAt: Math.max(now + 30 * 86_400_000, releaseTime(item.releaseDate)), aboutItem: item.id }));
+    .map((item) => ({ id: `poll-design-${item.id}`, category, question: category === 'Movies' ? `Excited for ${item.title}?` : `How’s the design of the ${item.title}?`, options: [item.id],
+      choices: category === 'Movies' ? hypeChoices : designChoices, votes: (category === 'Movies' ? hypeChoices : designChoices).map(() => 0), voters: {}, endsAt: Math.max(now + 30 * 86_400_000, releaseTime(item.releaseDate)), aboutItem: item.id }));
   return { ...data, items, polls: [...polls, ...designPolls] };
 }
 /** The design poll for something not out yet. */
@@ -324,3 +329,6 @@ export const videoLinkOf = (item: ReviewItem) => item.video
   ?? (['Cars', 'Movies', 'Phones', 'Tech', 'Music'].includes(item.category)
     ? `https://www.youtube.com/results?search_query=${encodeURIComponent([item.brand && !item.title.toLowerCase().includes(item.brand.toLowerCase()) ? item.brand : '', item.title, ({ Cars: 'review', Movies: 'trailer', Music: 'official video' } as Partial<Record<ReviewCategory, string>>)[item.category] ?? 'review'].filter(Boolean).join(' '))}`
     : undefined);
+
+/** Picture libraries that name exactly what a picture is of. */
+export const isTrustedPicture = (link?: string) => !!link && /^https:\/\/((upload|thumb)\.wikimedia\.org|image\.tmdb\.org|[a-z0-9-]+\.mzstatic\.com)\//.test(link);

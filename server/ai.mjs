@@ -37,7 +37,7 @@ const liveMoviesSchema = strictObject({ movies: { type: 'array', items: strictOb
   theaters: { type: 'array', items: strictObject({ name: string, address: string, times: { type: 'array', items: string }, tickets: string }) },
 }) } });
 const webEventsSchema = strictObject({ events: { type: 'array', items: strictObject({ name: string, day: string, time: string, venue: string, city: string, price: string, url: string }) } });
-const reviewItemsSchema = strictObject({ items: { type: 'array', items: strictObject({ title: string, brand: string, releaseDate: string, about: string, update: string, price: string, wasPrice: string, store: string, buyLink: string, video: string, language: string, wikipediaTitle: string, link: string }) } });
+const reviewItemsSchema = strictObject({ items: { type: 'array', items: strictObject({ title: string, brand: string, releaseDate: string, about: string, update: string, price: string, wasPrice: string, store: string, buyLink: string, video: string, language: string, director: string, star: string, wikipediaTitle: string, link: string }) } });
 const webPlacesSchema = strictObject({ places: { type: 'array', items: strictObject({
   name: string, address: string, phone: string, rating: { type: 'number' }, ratings: { type: 'integer' }, isOpen: { type: 'boolean' },
   kind: string, about: string, website: string, hours: { type: 'array', items: string },
@@ -78,7 +78,7 @@ class Problem extends Error {
  * `claude` is an Anthropic client. `dailyDollars` stops everything for the day once it's spent.
  * `noLimits` is for testing on one's own computer: no answer, search or phone counts run out, and the day's dollars don't stop anything.
  */
-export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, noLimits = false, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
+export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, noLimits = false, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
   if (!(dailyDollars >= 0)) throw new Error('The daily spending limit must be a number of dollars.');
   const saved = { spent: { day: '', dollars: 0 }, phones: {}, news: {} };
   try { if (file) Object.assign(saved, JSON.parse(readFileSync(file, 'utf8'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -321,12 +321,13 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
    * Real, current facts found on the web by Claude, as JSON in a given shape. Used when Huddle has no key for a better source,
    * such as showtimes, or places without Google's key. Each search is $0.01; the answer is checked against the shape.
    */
-  const searchWeb = (id, prompt, schema, place, searches = 3) => {
+  const searchWeb = (id, prompt, schema, place, searches = 3, longest = maxTokens) => {
     const use = useOf(id);
     if (!noLimits && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
     const counts = countsFor(use, now());
-    return paid(id, price(haiku, maxPromptTokens + searches * searchTokens, maxTokens) + searches * webSearchPrice, counts, async (costs) => {
+    return paid(id, price(haiku, maxPromptTokens + searches * searchTokens, longest) + searches * webSearchPrice, counts, async (costs) => {
       const message = await callClaude(haiku, {
+        max_tokens: longest,
         system: `${rules}\nFind real, current facts with web search. Only give names, addresses, phone numbers, times and links that the search results show. Leave a field empty rather than guess.`,
         metadata: { user_id: id },
         output_config: { effort: 'low', format: { type: 'json_schema', schema } },
@@ -364,7 +365,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
   // The newest real movies, cars, phones, tech and products to review, each with its photo from Wikipedia. Kept for a day per
   // category and country, so everyone opening Reviews shares one search.
   const reviewAsks = {
-    Movies: 'movies released in theaters in the last 3 weeks or opening this week',
+    Movies: 'movies playing in theaters right now or opening this week, the biggest first',
     Cars: 'new car models from well-known brands (such as Toyota, Tesla, Ford, Honda, Hyundai, BMW) released or on sale in the last 6 months',
     Phones: 'new smartphones from well-known brands (such as Apple iPhone, Samsung Galaxy, Google Pixel, OnePlus) released in the last 6 months',
     Tech: 'new popular gadgets, such as earbuds, laptops, tablets, watches and game consoles from well-known brands, released in the last 6 months',
@@ -385,22 +386,43 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
     if (large === source) return source;
     try { return (await get(large, { method: 'HEAD', ...wiki() })).ok ? large : source; } catch { return source; }
   };
+  /** Whether a page is about the item: most of the item's name words are in the page's own title, so a picture is never of something else. */
+  const words = (value) => (value ?? '').toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N} ]+/gu, ' ').split(/\s+/).filter((word) => word.length > 1 && !/^(the|and|of|a|an|with|for|in|on|new|by)$/.test(word));
+  const isAbout = (pageTitle, name) => {
+    // A model year, such as 2028, isn't in the page's name ("Honda CR-V"), so it's left out here; the brand is checked instead.
+    const want = words(name.split(/[(:–—|]/)[0]).filter((word) => !/^(19|20)\d\d$/.test(word));
+    const have = new Set(words(pageTitle));
+    if (!want.length) return false;
+    return want.filter((word) => have.has(word)).length / want.length >= 0.6;
+  };
   const isWikiPicture = (source) => /^https:\/\/(upload|thumb)\.wikimedia\.org\/\S+$/.test(source ?? '');
-  /** Wikipedia's picture for a page: by its exact title, or else the closest title Wikipedia finds. */
-  const pictureOf = async (title) => {
+  /** Wikipedia's picture for a page, only when the page is really about it: its title matches, and for a movie, it's a film. */
+  const pictureOf = async (title, name = title, kind, clues = []) => {
     if (!title) return '';
+    // For a movie: the page names its director, star or year, so it's this film and not another with the same name.
+    const named = clues.filter((clue) => clue && clue.length > 2);
+    const mentions = (page) => !named.length || named.some((clue) => `${page.description ?? ''} ${page.extract ?? ''}`.toLowerCase().includes(clue.toLowerCase().split(/\s+/).pop()));
+    // The page's title is the one asked for (or the thing's name), it shares a word with the thing's name, and it's the right kind.
+    const fits = (page) => page && (isAbout(page.title ?? '', title) || isAbout(page.title ?? '', name)) && words(page.title).some((word) => words(name).includes(word)) && (!kind || new RegExp(kind, 'i').test(`${page.description ?? ''} ${page.extract ?? ''}`.slice(0, 400))) && mentions(page);
     try {
       const response = await get(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`, wiki());
-      const page = response.ok ? await response.json() : undefined;
+      let page = response.ok ? await response.json() : undefined;
+      if (page?.type === 'disambiguation' || !fits(page)) {
+        // "Dada" alone could be anything: the search names the kind, such as "Dada 2026 film".
+        const search = await get(`https://en.wikipedia.org/w/rest.php/v1/search/page?q=${encodeURIComponent(`${name.split(/ and | & |,/)[0].slice(0, 70)}${named.find((clue) => /^\d{4}$/.test(clue)) ? ` ${named.find((clue) => /^\d{4}$/.test(clue))}` : ''}${kind ? ` ${kind.split('|')[0]}` : ''}`)}&limit=4`, wiki());
+        const pages = search.ok ? (await search.json())?.pages ?? [] : [];
+        page = undefined;
+        for (const found of pages) {
+          const summary = await get(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(found.key)}`, wiki());
+          const next = summary.ok ? await summary.json() : undefined;
+          if (next?.type !== 'disambiguation' && fits(next)) { page = next; break; }
+        }
+      }
       const source = page?.thumbnail?.source ?? page?.originalimage?.source ?? '';
+      // Not tiny: a picture under 200 pixels wide would look blurry on a card. (Wikipedia keeps movie posters at about 260 pixels.)
+      if (page?.originalimage?.width && page.originalimage.width < 200) return '';
       // A clear picture: 800 pixels wide rather than the small preview.
-      if (isWikiPicture(source)) return sharper(source);
-      // "iPhone 18 Pro and iPhone 18 Pro Max" finds the iPhone 18 Pro page.
-      const search = await get(`https://en.wikipedia.org/w/rest.php/v1/search/title?q=${encodeURIComponent(title.split(/ and | & |,/)[0].slice(0, 80))}&limit=1`, wiki());
-      const found = search.ok ? (await search.json())?.pages?.[0]?.thumbnail?.url ?? '' : '';
-      const url = found.startsWith('//') ? `https:${found}` : found;
-      // Search gives a tiny picture; the same file is there larger.
-      return isWikiPicture(url) ? sharper(url) : '';
+      return isWikiPicture(source) ? sharper(source) : '';
     } catch { return ''; }
   };
   /** The picture a page shows in link previews, such as a product's press photo. */
@@ -411,7 +433,8 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
       return protocol === 'https:' && hostname.includes('.') && !/^[\d.]+$|:|^localhost$|\.local$|\.internal$/i.test(hostname);
     } catch { return false; }
   };
-  const previewPictureOf = async (page) => {
+  /** With `name`, only when the page's own title is about it: a store page full of ads won't give a sweets picture for a laptop. */
+  const previewPictureOf = async (page, name) => {
     if (!isPublicPage(page)) return '';
     try {
       const response = await get(page, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; HuddleApp/1.0)', accept: 'text/html' }, redirect: 'follow', signal: AbortSignal.timeout(6000) });
@@ -420,27 +443,58 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
       const tag = html.match(/<meta[^>]+(?:property|name)=["'](?:og:image|og:image:url|twitter:image)["'][^>]*>/i)?.[0] ?? '';
       const found = tag.match(/content=["']([^"']+)["']/i)?.[1]?.replace(/&amp;/g, '&') ?? '';
       const url = found.startsWith('//') ? `https:${found}` : found.startsWith('/') ? new URL(found, page).href : found;
+      const pageTitle = (html.match(/<meta[^>]+property=["']og:title["'][^>]*>/i)?.[0].match(/content=["']([^"']+)["']/i)?.[1] ?? html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] ?? '').replace(/&amp;/g, '&');
+      if (name && !isAbout(pageTitle, name)) return '';
       // A brand's logo is not a picture of the product.
       return /^https:\/\/\S+$/.test(url) && !/logo|favicon|icon/i.test(url) ? url : '';
     } catch { return ''; }
   };
-  /** A photo of the thing from Wikimedia Commons, the free picture library behind Wikipedia, found by its name. */
-  const commonsPictureOf = async (title) => {
-    if (!title) return '';
+  /**
+   * A movie's exact poster and official trailer from TMDB, The Movie Database, when the server has its key.
+   * Matched by name and year, so it's this film and not another with a similar name.
+   */
+  const tmdbMovie = async (title, releaseDate, language, people = []) => {
+    if (!moviesKey) return undefined;
+    const auth = moviesKey.length > 40 ? { headers: { authorization: `Bearer ${moviesKey}`, accept: 'application/json' } } : {};
+    const keyPart = moviesKey.length > 40 ? '' : `&api_key=${encodeURIComponent(moviesKey)}`;
+    const ask = async (path) => {
+      const response = await get(`https://api.themoviedb.org/3/${path}${keyPart}`, { ...auth, signal: AbortSignal.timeout(6000) });
+      return response.ok ? response.json() : undefined;
+    };
     try {
-      const query = `https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=3&gsrsearch=${encodeURIComponent(`${title.split(/ and | & |,|\(/)[0].trim()} filetype:bitmap`)}&prop=imageinfo&iiprop=url|mime&iiurlwidth=800`;
-      const response = await get(query, wiki());
-      const pages = response.ok ? Object.values((await response.json())?.query?.pages ?? {}) : [];
-      const photo = pages.map((page) => page?.imageinfo?.[0]).find((info) => /^image\/(jpeg|png|webp)$/.test(info?.mime ?? ''));
-      const url = photo?.thumburl ?? photo?.url ?? '';
-      return isWikiPicture(url) ? url : '';
-    } catch { return ''; }
+      const year = /^\d{4}/.exec(releaseDate ?? '')?.[0];
+      const search = (withYear) => ask(`search/movie?query=${encodeURIComponent(title.slice(0, 100))}&include_adult=false${withYear && year ? `&primary_release_year=${year}` : ''}`);
+      const results = [...((await search(true))?.results ?? []), ...((await search(false))?.results ?? [])];
+      const near = (movie) => !year || !movie.release_date || Math.abs(Number(movie.release_date.slice(0, 4)) - Number(year)) <= 1;
+      const languageCode = { telugu: 'te', hindi: 'hi', tamil: 'ta', malayalam: 'ml', kannada: 'kn', korean: 'ko', spanish: 'es', japanese: 'ja', english: 'en' }[(language ?? '').toLowerCase()];
+      const named = results.filter((one) => isAbout(one.title ?? '', title) && near(one));
+      const candidates = [...named.filter((one) => !languageCode || one.original_language === languageCode), ...named].filter((one, i, all) => all.indexOf(one) === i).slice(0, 3);
+      // The director or star must be in its credits, when they're known: the same name is often another film.
+      const known = people.filter((person) => person && person.length > 2).map((person) => person.toLowerCase().split(/\s+/).pop());
+      let movie;
+      for (const one of candidates) {
+        if (!known.length) { movie = one; break; }
+        const credits = await ask(`movie/${one.id}/credits?`);
+        const names = [...(credits?.crew ?? []).filter((person) => person.job === 'Director'), ...(credits?.cast ?? []).slice(0, 8)].map((person) => (person.name ?? '').toLowerCase());
+        if (names.some((full) => known.some((last) => full.includes(last)))) { movie = one; break; }
+      }
+      if (!movie) return undefined;
+      const videos = (await ask(`movie/${movie.id}/videos?language=en-US`))?.results ?? [];
+      const trailer = videos.find((video) => video.site === 'YouTube' && video.type === 'Trailer' && video.official) ?? videos.find((video) => video.site === 'YouTube' && /Trailer|Teaser/.test(video.type));
+      return {
+        image: movie.poster_path ? `https://image.tmdb.org/t/p/w780${movie.poster_path}` : '',
+        video: trailer && /^[\w-]{6,}$/.test(trailer.key) ? `https://www.youtube.com/watch?v=${trailer.key}` : '',
+      };
+    } catch { return undefined; }
   };
   /** An album's or movie's cover from Apple's free iTunes catalog, 600 pixels square. */
   const coverOf = async (title, artist, entity) => {
     try {
-      const response = await get(`https://itunes.apple.com/search?term=${encodeURIComponent(`${title} ${artist ?? ''}`.trim().slice(0, 100))}&entity=${entity}&limit=1`, wiki());
-      const art = response.ok ? (await response.json())?.results?.[0]?.artworkUrl100 ?? '' : '';
+      const response = await get(`https://itunes.apple.com/search?term=${encodeURIComponent(`${title} ${artist ?? ''}`.trim().slice(0, 100))}&entity=${entity}&limit=5`, wiki());
+      const results = response.ok ? (await response.json())?.results ?? [] : [];
+      // Only a cover whose name is this album or film.
+      const match = results.find((result) => isAbout(result.collectionName ?? result.trackName ?? '', title));
+      const art = match?.artworkUrl100 ?? '';
       return /^https:\/\/[a-z0-9.-]+\.mzstatic\.com\/\S+$/.test(art) ? art.replace(/\/\d+x\d+bb\./, '/600x600bb.') : '';
     } catch { return ''; }
   };
@@ -449,23 +503,28 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
     if (!category) throw new Problem(400, 'request');
     const place = placeOf(body);
     const brand = text(body.brand, 40);
+    // The person's languages, such as Telugu and English: movies in those languages are mixed in.
+    const tastes = (Array.isArray(body.languages) ? body.languages : []).map((name) => text(name, 20)).filter((name) => /^[A-Za-z]{3,20}$/.test(name)).slice(0, 5);
+    const isIndian = tastes.some((name) => /^(telugu|hindi|tamil|malayalam|kannada)$/i.test(name));
     // Kept for a while, then looked up fresh: deals every 6 hours, movies and music every 12, the rest once a day.
     const hours = { Deals: 6, Movies: 12, Music: 12 }[category] ?? 24;
-    const key = `${category}:${brand}:${place?.country || 'US'}:${Math.floor(now() / (hours * 3_600_000))}`;
+    const key = `${category}:${brand}:${place?.country || 'US'}:${category === 'Movies' && !brand ? tastes.join('+') : ''}:${Math.floor(now() / (hours * 3_600_000))}`;
     if (reviewItemsKept.has(key)) return reviewItemsKept.get(key);
     // A kind of deal, such as Beauty & makeup, gets a search of its own rather than the general one.
     const dealKind = category === 'Deals' && /^(beauty|skincare|fashion|handbags|jewelry)/i.test(brand)
       ? `deals on right now on ${brand.toLowerCase()}${/fashion/i.test(brand) ? ' for women' : ''} (such as ${{ beauty: 'makeup, lipstick, foundation and perfume', skincare: 'serums, moisturizers and sunscreen', fashion: 'dresses, tops, shoes and coats', handbags: 'handbags, totes and wallets', jewelry: 'necklaces, earrings, bracelets and rings' }[brand.toLowerCase().split(/\W/)[0]]}) at stores such as Sephora, Ulta, Nordstrom, Macy\'s, Amazon and Target, with a real discount; nothing else; use the deal\'s start date as its release date` : '';
-    const what = dealKind || (brand ? `${reviewAsks[category].replace(/ from well-known brands \([^)]*\)/, '')}, ${brandAsks[category]?.(brand) ?? `only from ${brand}`}` : reviewAsks[category]);
+    const mix = category === 'Movies' && !brand && tastes.some((name) => name !== 'English')
+      ? `, mixing ${tastes.join(', ')} movies${isIndian ? ' (Indian films playing in theaters near the person and in India)' : ''}, about half of them in ${tastes.filter((name) => name !== 'English').join(' and ')}` : '';
+    const what = dealKind || (brand ? `${reviewAsks[category].replace(/ from well-known brands \([^)]*\)/, '')}, ${brandAsks[category]?.(brand) ?? `only from ${brand}`}` : reviewAsks[category] + mix);
     const search = (wider) => searchWeb(id, `Today is ${dayOf(now())}. Find up to 6 real ${what}${wider ? ' (or, if few are that new, the newest from the last 12 months)' : ''}${place?.country ? `, sold in country ${place.country}` : ''}, newest first.`
-      + (category === 'Deals' || category === 'Gifts' ? ' Only things you can buy today.' : ` Also find up to 3 that are revealed, announced or shown as concepts but not out yet (due as late as ${Number(dayOf(now()).slice(0, 4)) + 2}), with their expected date.`)
+      + (category === 'Deals' || category === 'Gifts' ? ' Only things you can buy today.' : category === 'Movies' ? ` Also find up to 6 of the most anticipated movies coming to theaters in the next 12 months that have a trailer out, with their release date; for these, the latest news is the buzz, such as trailer views, early reactions or ticket presales.` : ` Also find up to 3 that are revealed, announced or shown as concepts but not out yet (due as late as ${Number(dayOf(now()).slice(0, 4)) + 2}), with their expected date.`)
       + ` For each give its exact name, its ${category === 'Music' ? 'artist' : category === 'Deals' ? 'brand (and give the link to the deal page itself)' : 'brand'}, its release date or expected date as YYYY-MM-DD (the first day of the month if only the month is known, January 1 if only the year),`
       + ' one short sentence about it, its latest news in one short sentence (such as price, on-sale date, a recall or an update; else empty),'
       + ' for a deal its price now, its usual price and the store (else empty), a link to its official video on YouTube if the search shows one (else empty),'
       + ({ Cars: ' for cars the maker\'s reveal or walkaround video, or a first-drive review from a big car channel, as the video,', Movies: ' for movies the official trailer as the video,', Phones: ' for phones the official launch video or a hands-on review as the video,', Tech: ' for gadgets the official video or a hands-on review as the video,' }[category] ?? '')
-      + (['Movies', 'Music', 'Cars'].includes(category) ? '' : ' the store page where it can be bought today, such as on Amazon, Best Buy, Walmart, Target or the maker\'s own store, with the store\'s name in the store field (else empty),')
-      + (category === 'Movies' ? ' the movie\'s main language (such as English, Telugu, Hindi, Tamil, Korean),' : '')
-      + ` the exact title of its English Wikipedia article if one exists (else empty), and always the address of its official page (the maker's product page, from the search results)${category === 'Movies' ? ' or its page on a big movie site' : ''}.`, reviewItemsSchema, place, 3);
+      + (['Movies', 'Music', 'Cars'].includes(category) ? '' : ' the store\'s own page for this one product, where it can be bought today, such as on Amazon, Best Buy, Walmart, Target, Sephora or the maker\'s own store (not a deals site or sale list), with the store\'s name in the store field (else empty),')
+      + (category === 'Movies' ? ' the movie\'s main language (such as English, Telugu, Hindi, Tamil, Korean), its director, its lead actor (the hero or heroine),' : '')
+      + ` the exact title of its English Wikipedia article about this exact ${category === 'Movies' ? 'film' : category === 'Music' ? 'album' : 'thing'} if one exists (else empty), and always the address of its own page from the search results: ${category === 'Movies' ? 'the film\'s page on Rotten Tomatoes, or its official site, never a box office chart or news list' : category === 'Music' ? 'the album\'s page on Apple Music, Spotify or the artist\'s site' : 'the product\'s own page at the maker or store, never a list, sale page, article or deals site'}.`, reviewItemsSchema, place, 3, 8000);
     // Nothing found is never the answer: a second, wider search follows.
     let found = await search(false);
     if (!(Array.isArray(found.items) && found.items.length)) found = await search(true);
@@ -481,16 +540,19 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
     // One item at a time, so picture libraries aren't flooded.
     const pictures = [];
     for (const item of items) pictures.push(await (async () => {
-      if (category === 'Music') return (await coverOf(item.title, item.brand, 'album')) || pictureOf(item.wikipediaTitle);
-      if (category === 'Movies') return (await pictureOf(item.wikipediaTitle || item.title)) || coverOf(item.title, '', 'movie');
-      // Every way to find a photo, best first, so people can see what it is.
-      const tries = category === 'Deals'
-        ? [() => previewPictureOf(item.link), () => previewPictureOf(item.buyLink), () => pictureOf(item.wikipediaTitle || item.title), () => commonsPictureOf(item.title)]
-        : [() => pictureOf(item.wikipediaTitle || item.title), () => commonsPictureOf(item.title), () => previewPictureOf(item.link), () => previewPictureOf(item.buyLink)];
+      const name = item.title;
+      if (category === 'Music') return (await coverOf(item.title, item.brand, 'album')) || pictureOf(item.wikipediaTitle || item.title, name, 'album');
+      // Movies: the film's own Wikipedia page, its official or ticket page, then Apple's catalog — each checked to be this film.
+      const tries = category === 'Movies'
+        ? [async () => { const found = await tmdbMovie(item.title, item.releaseDate, item.language, [item.director, item.star]); if (found?.video && !item.video) item.video = found.video; return found?.image ?? ''; }, () => pictureOf(item.wikipediaTitle || item.title, name, 'film|movie', [item.director, item.star, item.releaseDate.slice(0, 4)]), () => previewPictureOf(item.link, name), () => coverOf(item.title, '', 'movie')]
+        : category === 'Deals'
+          ? [() => previewPictureOf(item.buyLink, name), () => previewPictureOf(item.link, name), () => pictureOf(item.wikipediaTitle || item.title, name)]
+          // Cars, phones, gadgets and products: the page is that kind of thing and names its brand.
+          : [() => pictureOf(item.wikipediaTitle || item.title, name, { Cars: 'car|vehicle|automobile|suv|truck|sedan|crossover|hatchback|minivan|pickup', Phones: 'phone|smartphone' }[category], [item.brand]), () => previewPictureOf(item.link, name), () => previewPictureOf(item.buyLink, name)];
       for (const tryOne of tries) { const found = await tryOne(); if (found) return found; }
       return '';
     })());
-    const result = { items: items.map((item, i) => ({ title: text(item.title, 80), brand: text(item.brand, 40) || brand || undefined, releaseDate: item.releaseDate, about: text(item.about, 200), update: text(item.update, 200) || undefined, price: text(item.price, 20) || undefined, wasPrice: text(item.wasPrice, 20) || undefined, store: text(item.store, 40) || undefined, language: category === 'Movies' ? (brand || text(item.language, 20) || undefined) : undefined, buyLink: isPublicPage(item.buyLink) ? item.buyLink : category === 'Deals' && isPublicPage(item.link) ? item.link : undefined, video: /^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//.test(item.video ?? '') ? item.video : undefined, image: pictures[i] || undefined, link: /^https:\/\//.test(item.link ?? '') ? item.link : undefined })) };
+    const result = { items: items.map((item, i) => ({ title: text(item.title, 80), brand: text(item.brand, 40) || brand || undefined, releaseDate: item.releaseDate, about: text(item.about, 200), update: text(item.update, 200) || undefined, price: text(item.price, 20) || undefined, wasPrice: text(item.wasPrice, 20) || undefined, store: text(item.store, 40) || undefined, language: category === 'Movies' ? (brand || text(item.language, 20) || undefined) : undefined, director: category === 'Movies' ? text(item.director, 60) || undefined : undefined, star: category === 'Movies' ? text(item.star, 60) || undefined : undefined, buyLink: isPublicPage(item.buyLink) ? item.buyLink : category === 'Deals' && isPublicPage(item.link) ? item.link : undefined, video: /^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//.test(item.video ?? '') ? item.video : undefined, image: pictures[i] || undefined, link: /^https:\/\//.test(item.link ?? '') ? item.link : undefined })) };
     if (result.items.length) {
       // Only recent look-ups are kept, so memory stays small.
       if (reviewItemsKept.size > 300) reviewItemsKept.clear();

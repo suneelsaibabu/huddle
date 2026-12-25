@@ -142,7 +142,7 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
           {[undefined, ...brands].map((name) => {
             const isOn = name === brand;
             return (
-              <Pressable key={name ?? 'all'} role="radio" aria-checked={isOn} onPress={() => setBrand(name)}
+              <Pressable key={name ?? 'all'} role="radio" aria-checked={isOn} onPress={() => { setBrand(name); if (name && category === 'Movies') app.pickLanguage(name); }}
                 style={{ height: 30, paddingHorizontal: 12, borderRadius: 15, justifyContent: 'center', borderWidth: 1, borderColor: isOn ? tintOf[category] : ui.line, backgroundColor: isOn ? `${tintOf[category]}33` : undefined }}>
                 <T bold size={13} tone={isOn ? ui.label : ui.second}>{name ? t(name) : t(category === 'Movies' ? 'All languages' : category === 'Music' ? 'All genres' : category === 'Gifts' || category === 'Deals' ? 'All' : 'All brands')}</T>
               </Pressable>
@@ -156,7 +156,7 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
           <T size={13} tone={ui.second}>{brand ? t('AI is finding the newest from {brand}…', { brand }) : t('AI is finding the newest releases…')}</T>
         </View>
       )}
-      <Section title={isNewest ? 'Latest releases' : 'Trending now'} />
+      <Section title={category === 'Movies' ? 'Now in theaters' : isNewest ? 'Latest releases' : 'Trending now'} />
       {trending.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginHorizontal: -16 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 16 }}>
           {trending.map((item) => <BigCard key={item.id} item={item} isHot={hot.has(item.id)} />)}
@@ -172,8 +172,8 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
       ))}
       {category === 'Gifts' && <SuggestGift />}
       {poll && <PollBox poll={poll} />}
-      {upcoming.length > 0 && <Section title="Coming soon" />}
-      {upcoming.map((item) => <ComingSoon key={item.id} item={item} />)}
+      {upcoming.length > 0 && <Section title={category === 'Movies' ? 'Coming soon · trailers and buzz' : 'Coming soon'} />}
+      {[...upcoming].sort((a, b) => a.releaseDate.localeCompare(b.releaseDate)).map((item) => <ComingSoon key={item.id} item={item} />)}
       {older.length > 0 && <Section title="Older" />}
       {older.length > 0 && (
         <View style={{ borderRadius: 14, backgroundColor: ui.card, overflow: 'hidden' }}>
@@ -240,9 +240,15 @@ function ComingSoon({ item }: { item: ReviewItem }) {
             <T bold size={11} tone={ui.label}>{t('Due {date}', { date: monthText(item.releaseDate) })}</T>
           </View>
           <T bold size={16} numberOfLines={2}>{item.title}</T>
-          {!!(item.update || item.about) && <T size={13} tone={ui.second} numberOfLines={2}>{item.update || item.about}</T>}
+          {!!item.update && <T size={13} tone="#FF9F0A" numberOfLines={2}>🔥 {item.update}</T>}
+          {!item.update && !!item.about && <T size={13} tone={ui.second} numberOfLines={2}>{item.about}</T>}
         </View>
       </Pressable>
+      {item.category === 'Movies' && !!videoLinkOf(item) && (
+        <View style={{ paddingHorizontal: 12, paddingBottom: poll ? 0 : 12 }}>
+          <Pill label="Watch trailer" icon="play" filled onPress={() => void Linking.openURL(videoLinkOf(item)!)} />
+        </View>
+      )}
       {poll && <View style={{ paddingHorizontal: 12, paddingBottom: 12 }}><PollBox poll={poll} compact /></View>}
     </View>
   );
@@ -376,6 +382,7 @@ function ItemView({ item }: { item: ReviewItem }) {
             </View>
           )}
           <DealPrice item={item} size={16} />
+          {!!(item.director || item.star || item.language) && <T size={13} tone={ui.second}>{[item.language, item.director && t('Directed by {name}', { name: item.director }), item.star && t('Starring {name}', { name: item.star })].filter(Boolean).join(' · ')}</T>}
           {!!item.suggestedBy && <T size={13} tone={ui.second}>{t('Suggested by {name}', { name: item.suggestedBy })}</T>}
           {!!item.link && !item.price && <Pressable role="link" hitSlop={6} onPress={() => void Linking.openURL(item.link!)}><T bold size={14} tone={ui.blue}>{t('Official page')}</T></Pressable>}
         </View>

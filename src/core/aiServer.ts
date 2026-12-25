@@ -111,8 +111,8 @@ export class AIServer {
   }
 
   /** The newest real items in a review category, with photos. */
-  async reviewItems(category: string, place?: RoughPlace, brand?: string): Promise<WebItem[]> {
-    const found = await this.call('reviews/items', 'POST', { category, place, brand }, true) as { items?: WebItem[] };
+  async reviewItems(category: string, place?: RoughPlace, brand?: string, languages?: string[]): Promise<WebItem[]> {
+    const found = await this.call('reviews/items', 'POST', { category, place, brand, languages }, true) as { items?: WebItem[] };
     return Array.isArray(found.items) ? found.items : [];
   }
 

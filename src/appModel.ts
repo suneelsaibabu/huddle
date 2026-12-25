@@ -118,6 +118,18 @@ class AppModel {
   /** The Reviews screen, and the item open on it. */
   showsReviews = false;
   reviewItemID?: string;
+  /** Movie and event languages the person cares about: their app language and every language chip they pick, plus English. */
+  pickedLanguages: string[] = [];
+  get tasteLanguages(): string[] {
+    const fromApp = ({ te: ['Telugu'], hi: ['Hindi'], es: ['Spanish'], it: ['Italian'] } as Record<string, string[]>)[this.language] ?? [];
+    return [...new Set([...fromApp, ...this.pickedLanguages, 'English'])];
+  }
+  /** A movie language chip was picked, so it's one of theirs from now on. */
+  pickLanguage(name: string) {
+    if (this.pickedLanguages.includes(name)) return;
+    this.pickedLanguages = [...this.pickedLanguages, name].slice(-4);
+    void save('pickedLanguages', this.pickedLanguages);
+  }
   /** The category Reviews opens on. */
   reviewCategory: ReviewCategory = 'Movies';
   reviews: ReviewData = { items: [], reviews: [], replies: [], polls: [] };
@@ -199,7 +211,8 @@ class AppModel {
     this.pendingWishes = (await load<PendingWish[]>('pendingWishes')) ?? [];
     const keptReviews = await load<ReviewData>('reviews');
     // Waits after nothing was found are kept; older versions also saved waits after the AI limit, which are dropped here.
-    this.reviewLookups = Object.fromEntries(Object.entries((await load<Record<string, number>>('reviewLookups')) ?? {}).filter(([, at]) => at > 0));
+    this.pickedLanguages = (await load<string[]>('pickedLanguages')) ?? [];
+    this.reviewLookups = Object.fromEntries(Object.entries((await load<Record<string, number>>('reviewLookups.v2')) ?? {}).filter(([, at]) => at > 0));
     const keptEvents = await load<{ at: number; events: LiveEvent[] }>('nearbyEvents');
     // Events that already happened aren't shown.
     if (keptEvents) { this.nearbyEventsAt = keptEvents.at; this.nearbyEvents = keptEvents.events.filter((event) => event.day >= new Date().toISOString().slice(0, 10)); }
@@ -815,7 +828,10 @@ class AppModel {
       const at = await roughLocation();
       if (!at) return;
       const day = (ahead: number) => new Date(now + ahead * 86_400_000).toISOString().slice(0, 10);
-      const found = await this.aiServer.events({ what: 'concerts, games, comedy and shows', near: '', from: day(0), to: day(7) }, at, await roughPlace(), true);
+      const tastes = this.tasteLanguages.filter((name) => name !== 'English');
+      const indian = tastes.some((name) => ['Telugu', 'Hindi', 'Tamil', 'Malayalam', 'Kannada'].includes(name));
+      const what = `concerts, games, comedy and shows${tastes.length ? `, including ${tastes.join(' and ')}${indian ? ' and other Indian' : ''} events such as concerts, comedy and festivals` : ''}`;
+      const found = await this.aiServer.events({ what, near: '', from: day(0), to: day(7) }, at, await roughPlace(), true);
       this.nearbyEvents = found.filter((event) => !event.isSample).slice(0, 6);
       this.nearbyEventsAt = Date.now();
       void save('nearbyEvents', { at: this.nearbyEventsAt, events: this.nearbyEvents });
@@ -1107,13 +1123,13 @@ class AppModel {
     this.loadingReviews.add(name);
     this.changed();
     try {
-      const found = await this.aiServer.reviewItems(category, await roughPlace(), brand);
+      const found = await this.aiServer.reviewItems(category, await roughPlace(), brand, this.tasteLanguages);
       if (found.length) {
         this.keepReviews(await this.reviewSource.addWebItems(category, found, Date.now(), category === 'Movies' ? brand : undefined, brand));
         this.reviewLookups[name] = Date.now();
       // Found nothing: try again in an hour, not on every visit.
       } else this.reviewLookups[name] = -(Date.now() + 3_600_000);
-      void save('reviewLookups', this.reviewLookups);
+      void save('reviewLookups.v2', this.reviewLookups);
     } catch (problem) {
       // Today's AI spending ran out: wait an hour, quietly.
       if (problem instanceof ServerProblem && (problem.code === 'budget' || problem.code === 'limit')) { this.reviewsPausedUntil = Date.now() + 10 * 60_000; }

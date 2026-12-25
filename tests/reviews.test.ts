@@ -201,3 +201,13 @@ test('a deal found under a chip shows under that chip, whatever its brand', asyn
   assert.equal(itemsIn(data, 'Deals', now, 'Sephora').trending.length, 1, 'by its store too');
   assert.equal(itemsIn(data, 'Deals', now, 'Jewelry').trending.length, 0);
 });
+
+test('a good poster stays when a later search finds none; a picture from a random page does not', async () => {
+  const { withWebItems, itemsIn } = await import('../src/core/reviews.ts');
+  const poster = 'https://upload.wikimedia.org/wikipedia/en/1/1d/Jumanji_Open_World.jpg';
+  let data = withWebItems({ items: [], reviews: [], replies: [], polls: [] }, 'Movies', [{ title: 'Jumanji: Open World', releaseDate: '2026-12-20', image: poster }, { title: 'Artificial', releaseDate: '2026-12-20', image: 'https://ads.example.com/mints.jpg' }], now);
+  data = withWebItems(data, 'Movies', [{ title: 'Jumanji: Open World', releaseDate: '2026-12-20' }, { title: 'Artificial', releaseDate: '2026-12-20' }], now);
+  const byTitle = Object.fromEntries(itemsIn(data, 'Movies', now).trending.map((item) => [item.title, item.image]));
+  assert.equal(byTitle['Jumanji: Open World'], poster);
+  assert.equal(byTitle['Artificial'], undefined);
+});
