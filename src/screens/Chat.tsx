@@ -1,7 +1,8 @@
 import { localeOf, nameOf, t, translate, type Values } from '../core/language.ts';
 import { languageOf } from '../core/understand.ts';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Keyboard, Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Modal, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
+import { columnWidths, segmentsOf, textOf, type Segment } from '../core/richText.ts';
 import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MessageText, RichText } from '../ui/RichText.tsx';
@@ -100,20 +101,21 @@ export function Chat({ session }: { session: ChatSession }) {
         </Pressable>
       )}
 
-      <ScrollView keyboardDismissMode={dismissMode} ref={scroll} style={{ flex: 1, minHeight: 76 }} contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1, justifyContent: 'flex-end' }}
-        keyboardShouldPersistTaps="handled" onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
+      <ScrollView keyboardDismissMode={session.editingID ? 'none' : dismissMode} ref={scroll} style={{ flex: 1, minHeight: 76 }} contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1, justifyContent: 'flex-end' }}
+        keyboardShouldPersistTaps="handled" onContentSizeChange={() => { if (!session.editingID) scroll.current?.scrollToEnd({ animated: true }); }}
         onLayout={() => scroll.current?.scrollToEnd({ animated: false })}>
         {!session.friend && <T size={13} tone={color.muted} style={{ textAlign: 'center' }}>Ask your friend to join with the same room code.</T>}
         {session.room.messages.flatMap((message, i, all) => [
           ...(!i || !isSameDay(all[i - 1].sentAt, message.sentAt) ? [<T key={`day-${message.id}`} size={12} tone={color.muted} style={{ alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999, overflow: 'hidden', backgroundColor: color.surface }}>{chatDay(message.sentAt)}</T>] : []),
           <Bubble key={message.id} session={session} message={message} isMine={message.sender === session.me}
-            openTogether={() => { Keyboard.dismiss(); session.setTogether(true); }} />,
+            openTogether={() => { Keyboard.dismiss(); session.setTogether(true); }} scrollTo={(y) => scroll.current?.scrollTo({ y, animated: true })} />,
         ])}
       </ScrollView>
 
       {app.note && <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}><AINote /></View>}
-      <AIPanel session={session} />
-      <Composer key={session.id} session={session} setTyping={setTyping} />
+      {/* While a message is edited in its bubble, the bubble gets the room. */}
+      {!session.editingID && <AIPanel session={session} />}
+      {!session.editingID && <Composer key={session.id} session={session} setTyping={setTyping} />}
       <DocView session={session} />
     </KeyboardScreen>
   );
@@ -160,7 +162,7 @@ function VoiceText({ session, id, isMine }: { session: ChatSession; id: string; 
 /** Catch me up shows once this many messages were missed. */
 const catchUpAfter = 3;
 
-function Bubble({ session, message, isMine, openTogether }: { session: ChatSession; message: ChatMessage; isMine: boolean; openTogether: () => void }) {
+function Bubble({ session, message, isMine, openTogether, scrollTo }: { session: ChatSession; message: ChatMessage; isMine: boolean; openTogether: () => void; scrollTo: (y: number) => void }) {
   const { body } = message;
   const [showsMenu, setMenu] = useState(false);
   if (body.kind === 'notice') {
@@ -225,6 +227,7 @@ function Bubble({ session, message, isMine, openTogether }: { session: ChatSessi
   if (body.kind === 'doc') return <Pressable role="button" accessibilityHint={t('Opens it')} onPress={() => session.showDoc(body.docID)}>{content}</Pressable>;
   if (body.kind === 'card' || body.kind === 'ticket' || request) return <Pressable role="button" onPress={() => { if (request) session.showCard(request.id); openTogether(); }}>{content}</Pressable>;
   // Hold a message to copy it, or to change one's own words.
+  if (isText && session.editingID === message.id) return <EditInPlace text={body.text} scrollTo={scrollTo} save={(text) => void session.saveEdit(text)} cancel={() => session.stopEditing()} />;
   const words = isText ? body.text : body.kind === 'voice' ? session.voiceTexts[message.id]?.text : undefined;
   if (!words) return content;
   const canEdit = isMine && isText && Date.now() - message.sentAt < editableMs;
@@ -233,6 +236,49 @@ function Bubble({ session, message, isMine, openTogether }: { session: ChatSessi
       <Pressable onLongPress={() => setMenu(true)} delayLongPress={350} accessibilityHint={t('Hold to copy or edit')}>{content}</Pressable>
       {showsMenu && <MessageMenu words={words} canEdit={canEdit} close={() => setMenu(false)} edit={() => { setMenu(false); session.startEditing(message.id); }} />}
     </>
+  );
+}
+
+/** One's own message edited right in the chat: its words in a big box, and each table cell in its own box. */
+function EditInPlace({ text, save, cancel, scrollTo }: { text: string; save: (text: string) => void; cancel: () => void; scrollTo: (y: number) => void }) {
+  const [parts, setParts] = useState(() => segmentsOf(text));
+  const top = useRef(0);
+  const change = (index: number, part: Segment) => setParts(parts.map((item, i) => (i === index ? part : item)));
+  const focus = () => scrollTo(Math.max(0, top.current - 8));
+  const box = { borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.field, color: color.white, borderRadius: 8, fontSize: 14, padding: 8 } as const;
+  return (
+    <View onLayout={(event) => { top.current = event.nativeEvent.layout.y; scrollTo(Math.max(0, top.current - 8)); }}
+      style={{ alignSelf: 'stretch', gap: 10, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: color.bright, backgroundColor: '#2A2C31' }}>
+      <View style={[styles.row, { gap: 6 }]}><Icon name="compose" size={14} color={color.soft} /><T bold size={13} tone={color.soft}>{t('Editing your message')}</T></View>
+      {parts.map((part, index) => part.kind === 'words' ? (
+        <TextInput key={index} multiline value={part.text} onFocus={focus} autoFocus={index === 0} accessibilityLabel={t('Message')}
+          onChangeText={(value) => change(index, { kind: 'words', text: value })} style={[box, { minHeight: 80, textAlignVertical: 'top', fontSize: 15 }]} />
+      ) : (
+        <View key={index} style={{ gap: 6 }}>
+          <ScrollView horizontal keyboardShouldPersistTaps="handled">
+            <View style={{ gap: 4 }}>
+              {part.rows.map((row, r) => (
+                <View key={r} style={{ flexDirection: 'row', gap: 4 }}>
+                  {columnWidths(part.rows, 14, 260).map((width, c) => (
+                    <TextInput key={c} multiline value={row[c] ?? ''} onFocus={focus} accessibilityLabel={t('Row {row}, column {column}', { row: r + 1, column: c + 1 })}
+                      onChangeText={(value) => change(index, { kind: 'table', rows: part.rows.map((cells, i) => (i === r ? Array.from({ length: Math.max(cells.length, c + 1) }, (_, k) => (k === c ? value : cells[k] ?? '')) : cells)) })}
+                      style={[box, { width, fontWeight: r === 0 ? '700' : '400' }]} />
+                  ))}
+                </View>
+              ))}
+            </View>
+          </ScrollView>
+          <View style={[styles.row, { gap: 16 }]}>
+            <PlainButton icon="plus" label="Add row" text="Add row" tone={color.soft} onPress={() => change(index, { kind: 'table', rows: [...part.rows, part.rows[0]!.map(() => '')] })} />
+            {part.rows.length > 2 && <PlainButton icon="close" label="Remove last row" text="Remove last row" tone={color.soft} onPress={() => change(index, { kind: 'table', rows: part.rows.slice(0, -1) })} />}
+          </View>
+        </View>
+      ))}
+      <View style={[styles.row, { gap: 8, justifyContent: 'flex-end' }]}>
+        <Button small label="Cancel" icon="close" finish="graphite" onPress={cancel} />
+        <Button small label="Save" icon="send" finish="silver" onPress={() => save(textOf(parts))} />
+      </View>
+    </View>
   );
 }
 

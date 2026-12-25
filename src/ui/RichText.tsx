@@ -6,7 +6,7 @@ import { t } from '../core/language.ts';
 import { T } from './kit.tsx';
 import { color } from './theme.ts';
 
-import { blocksOf, isLong } from '../core/richText.ts';
+import { blocksOf, columnWidths, isLong } from '../core/richText.ts';
 
 /** **Bold** and `code` inside a line. */
 function Inline({ text, size, tone, bold }: { text: string; size: number; tone?: string; bold?: boolean }) {
@@ -44,21 +44,25 @@ export function RichText({ text, size = 15 }: { text: string; size?: number }) {
               <View style={{ flex: 1 }}><Inline text={block.text} size={size} /></View>
             </View>
           );
-          case 'table': return (
-            <ScrollView key={i} horizontal showsHorizontalScrollIndicator={false}>
-              <View style={{ borderWidth: 1, borderColor: color.edge, borderRadius: 10, overflow: 'hidden' }}>
-                {block.rows.map((row, r) => (
-                  <View key={r} style={{ flexDirection: 'row', backgroundColor: r === 0 ? '#1B1C20' : undefined, borderTopWidth: r ? 1 : 0, borderColor: color.edge }}>
-                    {row.map((cell, c) => (
-                      <View key={c} style={{ minWidth: 90, maxWidth: 200, padding: 8, borderLeftWidth: c ? 1 : 0, borderColor: color.edge }}>
-                        <Inline text={cell} size={size - 2} bold={r === 0} />
-                      </View>
-                    ))}
-                  </View>
-                ))}
-              </View>
-            </ScrollView>
-          );
+          case 'table': {
+            // Every row uses the same column widths, so the table lines up. Rows take turns in shade so each is easy to follow.
+            const widths = columnWidths(block.rows, size - 2);
+            return (
+              <ScrollView key={i} horizontal showsHorizontalScrollIndicator={false}>
+                <View style={{ borderWidth: 1, borderColor: color.lineStrong, borderRadius: 10, overflow: 'hidden' }}>
+                  {block.rows.map((row, r) => (
+                    <View key={r} style={{ flexDirection: 'row', backgroundColor: r === 0 ? '#34373E' : r % 2 ? '#1C1D21' : '#25272C', borderTopWidth: r ? 1 : 0, borderColor: color.lineStrong }}>
+                      {widths.map((width, c) => (
+                        <View key={c} style={{ width, paddingHorizontal: 10, paddingVertical: 8, borderLeftWidth: c ? 1 : 0, borderColor: color.lineStrong }}>
+                          <Inline text={row[c] ?? ''} size={size - 2} bold={r === 0 || c === 0} tone={r === 0 || c === 0 ? color.white : color.bright} />
+                        </View>
+                      ))}
+                    </View>
+                  ))}
+                </View>
+              </ScrollView>
+            );
+          }
           case 'code': return (
             <View key={i} style={{ borderRadius: 10, borderWidth: 1, borderColor: color.edge, backgroundColor: '#101114', overflow: 'hidden' }}>
               {block.language && <T size={11} tone={color.muted} style={{ paddingHorizontal: 10, paddingTop: 6 }}>{block.language}</T>}

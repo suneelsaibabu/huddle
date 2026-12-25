@@ -56,3 +56,42 @@ export function plainLine(text: string): string {
   if (first.kind === 'table') return 'Table';
   return first.text.replace(/\*\*|`/g, '');
 }
+
+/** A message split into tables and the words around them, so each can be edited in its own way. */
+export type Segment = { kind: 'words'; text: string } | { kind: 'table'; rows: string[][] };
+const isTableLine = (line: string) => /^\s*\|.*\|\s*$/.test(line);
+const cellsOf = (line: string) => line.trim().slice(1, -1).split('|').map((cell) => cell.trim());
+
+export function segmentsOf(text: string): Segment[] {
+  const segments: Segment[] = [];
+  for (const line of text.replace(/\r\n/g, '\n').split('\n')) {
+    const last = segments.at(-1);
+    if (isTableLine(line)) {
+      const cells = cellsOf(line);
+      if (cells.every((cell) => /^:?-{2,}:?$/.test(cell))) continue;
+      if (last?.kind === 'table') last.rows.push(cells); else segments.push({ kind: 'table', rows: [cells] });
+    } else if (last?.kind === 'words') last.text += `\n${line}`;
+    else segments.push({ kind: 'words', text: line });
+  }
+  return segments;
+}
+
+/** The message again, from its edited parts. A table gets its header line back. */
+export function textOf(segments: Segment[]): string {
+  return segments.map((segment) => {
+    if (segment.kind === 'words') return segment.text;
+    const width = Math.max(...segment.rows.map((row) => row.length));
+    const line = (row: string[]) => `| ${Array.from({ length: width }, (_, i) => (row[i] ?? '').replace(/\|/g, '/').replace(/\n/g, ' ').trim()).join(' | ')} |`;
+    const [head = [], ...rest] = segment.rows;
+    return [line(head), `|${' --- |'.repeat(width)}`, ...rest.map(line)].join('\n');
+  }).join('\n').trim();
+}
+
+/** Each column's width, from its longest words, so every row lines up. */
+export function columnWidths(rows: string[][], size: number, most = 220): number[] {
+  const width = Math.max(0, ...rows.map((row) => row.length));
+  return Array.from({ length: width }, (_, c) => {
+    const longest = Math.max(0, ...rows.map((row) => (row[c] ?? '').replace(/\*\*|`/g, '').length));
+    return Math.round(Math.min(most, Math.max(80, longest * size * 0.56 + 20)));
+  });
+}

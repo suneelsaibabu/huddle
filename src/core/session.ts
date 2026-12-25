@@ -215,25 +215,23 @@ export class ChatSession {
   startEditing(messageID: string) {
     const message = this.room.messages.find((item) => item.id === messageID);
     if (!message || message.sender !== this.me || (message.body.kind !== 'text' && message.body.kind !== 'sharedAnswer')) return;
+    // It's edited right in its bubble, with room for a table's cells.
     this.editingID = messageID;
-    this.isAsking = false;
-    this.draft = message.body.text;
     this.changed();
   }
-  stopEditing() { this.editingID = undefined; this.draft = ''; this.changed(); }
+  stopEditing() { this.editingID = undefined; this.changed(); }
+  saveEdit(text: string) {
+    const messageID = this.editingID;
+    this.editingID = undefined;
+    this.changed();
+    return messageID && text.trim() ? this.perform({ type: 'editMessage', messageID, text: text.trim() }) : undefined;
+  }
 
   /** The message box is saying how to change AI's answer, rather than asking something new. */
   isChangingAnswer = false;
   setChangingAnswer(isOn: boolean) { this.isChangingAnswer = isOn && !!this.panel.answer; if (this.isChangingAnswer) this.isAsking = true; this.changed(); }
 
   submitDraft() {
-    if (this.editingID) {
-      const [messageID, text] = [this.editingID, this.draft.trim()];
-      this.editingID = undefined;
-      this.draft = '';
-      this.changed();
-      return text ? this.perform({ type: 'editMessage', messageID, text }) : undefined;
-    }
     if (this.isChangingAnswer && this.panel.answer) {
       const change = this.draft;
       this.draft = '';

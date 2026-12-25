@@ -27,6 +27,9 @@ export function businessPages<Item>(items: Item[], now: number): Item[][] {
 const riding = matcher('uber taxi* cab ride eats ఉబర్* టాక్సీ* उबर* टैक्सी*');
 /** Planning, estimates and ideas are for AI, even when they mention hotels or flights: "a 3-day New York plan with hotel costs". */
 const planning = matcher('plan* itinerar* trip* estimat* budget* cost* ideas idea suggest* compar* average days weekend vacation holiday guide ప్లాన్* प्लान* यात्रा*');
+/** Words that ask AI to write or lay something out, such as a table, list, chart or report. */
+const writing = matcher('create creat make write draft format* formate* tabular column* row* chart* graph* sheet* spreadsheet* excel csv report* data sales revenue* profit* expense* invoice* salar* inventory stock* marks grades template* markdown summar* convert* అమరిక* ఫార్మాట్* फॉर्मेट* बनाओ बनाइए');
+
 const asksFor: [string, ReturnType<typeof matcher>][] = [
   ['drive', matcher('drivethru* drivethrough* drive-thr* thru')],
   ['hotel', matcher('hotel* హోటల్* होटल*')],
@@ -42,6 +45,8 @@ export function businessFor(text: string): string | undefined {
   const named = businesses.find(({ name }) => asked.includes(` ${fold(name.split(' ')[0])} `));
   if (named) return named.id;
   if (tokens.some(planning)) return undefined;
+  // "Create a table of sales" asks AI to write something, not to reserve a table.
+  if (tokens.some(writing)) return undefined;
   if (asked.includes(' drive through ')) return 'drive';
   return isFlightAsk(text) ? 'airline' : asksFor.find(([, test]) => tokens.some(test))?.[0];
 }

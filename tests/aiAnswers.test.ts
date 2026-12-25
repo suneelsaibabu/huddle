@@ -79,3 +79,23 @@ test('only the sender edits their own words, and everyone sees it marked edited'
   room = applyEvent(room, envelope('ana', { type: 'editMessage', messageID: id, text: 'too late' }, at + editableMs + 1));
   assert.equal((room.messages.at(-1)!.body as { text: string }).text, 'See you at 8');
 });
+
+test('a message with a table edits cell by cell and comes back as the same table', async () => {
+  const { segmentsOf, textOf, blocksOf, columnWidths } = await import('../src/core/richText.ts');
+  const text = 'Sales by month:\n| Month | Sales |\n| --- | --- |\n| Jan | 100 |\n| Feb | 120 |\nTotal is 220';
+  const parts = segmentsOf(text);
+  assert.deepEqual(parts.map((part) => part.kind), ['words', 'table', 'words']);
+  const table = parts[1] as { kind: 'table'; rows: string[][] };
+  assert.deepEqual(table.rows, [['Month', 'Sales'], ['Jan', '100'], ['Feb', '120']]);
+  table.rows[2]![1] = '1|30';
+  const again = blocksOf(textOf(parts)).find((block) => block.kind === 'table') as { rows: string[][] };
+  assert.deepEqual(again.rows, [['Month', 'Sales'], ['Jan', '100'], ['Feb', '1/30']]);
+  const widths = columnWidths([['Full name', 'x'], ['A much longer place of birth', 'y']], 13);
+  assert.ok(widths[0]! > widths[1]! && widths.every((width) => width >= 80 && width <= 220));
+});
+
+test('asking AI to make a table or report never opens a restaurant chat', async () => {
+  const { businessFor } = await import('../src/core/directory.ts');
+  for (const ask of ['create a table formate of sales', 'table of sales by month', 'make a sales report table']) assert.equal(businessFor(ask), undefined, ask);
+  for (const ask of ['book a table for 4 tonight', 'reserve a table']) assert.equal(businessFor(ask), 'restaurant', ask);
+});
