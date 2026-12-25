@@ -70,10 +70,16 @@ test('a question about past chats is answered from only the messages found, and 
   await assert.rejects(ana.server.recall('what did Alex say?', [], 'en'), { code: 'request' });
 }));
 
-test('simple requests never leave the phone or count', () => withAI({}, async ({ asked, phone }) => {
+test('AI says what each request wants, and the app gives it its shape', () => withAI({}, async ({ asked, phone, reply }) => {
   const ana = phone();
-  for (const [question, kind] of [['order pizza', 'food'], ['get an Uber to the airport', 'ride'], ['find a dentist near me', 'places']]) assert.equal((await ana.ask(question)).kind, kind);
-  assert.deepEqual([asked.length, ana.pass], [0, null]);
+  const said = (values) => reply({ content: [{ type: 'text', text: JSON.stringify({ ...output, ...values }) }] });
+  said({ kind: 'movie_search', movie: 'King', answer: '' });
+  assert.equal((await ana.ask('king movie near me')).kind, 'movies');
+  said({ kind: 'ride', dropoff: 'the airport', answer: '' });
+  assert.deepEqual((await ana.ask('get an Uber to the airport')), { kind: 'ride', trip: { pickup: '', dropoff: 'the airport' } });
+  said({ kind: 'place', what: 'dentist', near: '', answer: '' });
+  assert.deepEqual((await ana.ask('find a dentist near me')), { kind: 'places', ask: { what: 'dentist', near: '' } });
+  assert.equal(asked.length, 3);
 }));
 
 test('a question about a movie, food or a ride goes to AI, so a review is never answered with showtimes', () => withAI({}, async ({ asked, phone }) => {

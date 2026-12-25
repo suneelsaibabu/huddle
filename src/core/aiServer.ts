@@ -160,16 +160,15 @@ export class AIServer {
   /** Simple requests are handled on the phone, for free. Only the rest goes to Claude. */
   readonly assistant: Assistant = {
     ask: async (question, history, language): Promise<Answer> => {
-      // A plain request, such as "order pizza" or "Uber to the airport", is done on the phone: free and at once.
-      // Anything asked about something, such as "a review of Kalki", goes to AI, so it gets reviews, not showtimes, just for saying "movie".
-      const simple = await huddleAssistant.ask(question, history, language);
-      if (simple.kind !== 'text' && !asksAbout(question) && !(simple.kind === 'events' && language !== 'en')) return simple;
+      // AI reads every question and says what the person wants; the app only gives that its shape, such as a list of
+      // movies or places. So "a review of Kalki" gets reviews, not showtimes, and "king movie near me" gets showtimes, not hotels.
       try {
         const { output } = await this.call('ask', 'POST', { question, history, language, today: dayOf(new Date()), spoken: !!this.settings.isSpoken?.() }) as { output: AskOutput };
         return answerFrom(output, question, language);
       } catch (error) {
-        // With no answer from the server, the phone's own rules still help.
-        if (simple.kind !== 'text') return simple;
+        // With no answer from the server, the phone's own word rules still help with plain requests.
+        const simple = await huddleAssistant.ask(question, history, language);
+        if (simple.kind !== 'text' && !asksAbout(question)) return simple;
         throw error;
       }
     },

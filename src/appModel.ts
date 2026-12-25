@@ -840,7 +840,8 @@ class AppModel {
     try {
       return await this.aiServer.places(ask, at, language, place);
     } catch (error) {
-      if (error instanceof ServerProblem && error.code === 'places') return samplePlaces(ask);
+      // No made-up places: without the server's places search, it says so.
+      if (error instanceof ServerProblem && error.code === 'places') throw new Error('Finding real places isn’t set up on Huddle’s server yet.');
       if (error instanceof ServerProblem && error.code === 'places-limit') return undefined;
       throw error;
     }
@@ -889,7 +890,7 @@ class AppModel {
     try {
       return await this.aiServer.events(ask, at, place);
     } catch (error) {
-      if (error instanceof ServerProblem && error.code === 'events') return sampleEvents(ask);
+      if (error instanceof ServerProblem && error.code === 'events') throw new Error('Finding real events isn’t set up on Huddle’s server yet.');
       throw error;
     }
   }

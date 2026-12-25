@@ -73,10 +73,17 @@ export type Finders = {
 /** Looks places and events up once an assistant has understood that the person wants some. */
 export const withFinders = (assistant: Assistant, find: Finders): Assistant => ({
   async ask(question, history, language) {
-    // Businesses' own data answers first, so "who has a deal on burgers near me" never needs Claude.
-    const reply = await find.listings?.(question, language);
-    if (reply) return { kind: 'listings', reply };
+    // With Huddle's server, AI says what's wanted first; businesses' own data then answers a search for places.
+    // On the phone alone, the businesses' data answers first, so "who has a deal on burgers near me" needs no AI.
+    if (!find.isLive) {
+      const reply = await find.listings?.(question, language);
+      if (reply) return { kind: 'listings', reply };
+    }
     const first = await assistant.ask(question, history, language);
+    if (find.isLive && first.kind === 'places') {
+      const reply = await find.listings?.(question, language);
+      if (reply) return { kind: 'listings', reply };
+    }
     // Real restaurants near the person, each with its own site, instead of sample menus.
     const answer: Answer = first.kind === 'food' && find.isLive ? { kind: 'places', ask: placeAskIn(question) ?? { what: 'restaurants', near: '' } } : first;
     if (answer.kind === 'places' && !answer.places) {
