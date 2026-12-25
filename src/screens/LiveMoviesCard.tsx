@@ -1,12 +1,13 @@
 // Real movies near the person: each with its theaters, that day's showtimes, the ticket page and a map.
 import { Linking, Platform, Pressable, View } from 'react-native';
 import { t } from '../core/language.ts';
-import { mapLink, movieMessage, type LiveMovies } from '../core/liveMovies.ts';
+import { mapLink, movieMessage, type LiveMovie, type LiveMovies } from '../core/liveMovies.ts';
 import { Icon } from '../ui/icons.tsx';
-import { T, styles } from '../ui/kit.tsx';
+import { Button, T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
-export function LiveMoviesCard({ found, share }: { found: LiveMovies; /** Sends one movie's times, such as to a friend. */ share?: (text: string) => void }) {
+export function LiveMoviesCard({ found, share, planTogether }: { found: LiveMovies; /** Sends one movie's times, such as to a friend. */ share?: (text: string) => void;
+  /** Opens a plan in the chat so friends pick a showtime and book together. */ planTogether?: (movie: LiveMovie) => void }) {
   return (
     <View style={{ gap: 10 }}>
       <T size={12} tone={color.muted}>{t('Showtimes near {where} · {day} · from the web', { where: found.where, day: found.day })}</T>
@@ -24,6 +25,7 @@ export function LiveMoviesCard({ found, share }: { found: LiveMovies; /** Sends 
             )}
           </View>
           {!!movie.about && <T size={13} tone={color.soft} numberOfLines={2}>{movie.about}</T>}
+          {planTogether && <Button small finish="silver" label="Book together" icon="ticket" hint={movie.title} onPress={() => planTogether(movie)} />}
           {movie.theaters.map((theater) => (
             <View key={theater.name} style={{ gap: 6, borderTopWidth: 1, borderColor: color.line, paddingTop: 8 }}>
               <View style={[styles.row, { gap: 8 }]}>

@@ -12,7 +12,8 @@ import { activeCard, applyEvent, emptyRoom, envelope, findDoc, makeID, type Food
 import { phoneEdit, phoneEditHelp, preview, type DocChange, type DocContent, type DocEdit } from './docs.ts';
 import type { Transport, TransportUpdate } from './transport.ts';
 import { listingText } from './listing.ts';
-import { liveMoviesText, type LiveMovies } from './liveMovies.ts';
+import { liveMoviesText, type LiveMovies, type LiveTheater } from './liveMovies.ts';
+import type { PlanKind } from './livePlans.ts';
 import { localOptions, optionsAsk, optionsFrom } from './polls.ts';
 import { catchUpAsk, changeAsk, translateAsk } from './aiChat.ts';
 
@@ -27,7 +28,7 @@ const emptyPanel: PrivatePanel = { replies: [], question: '', isThinking: false 
 /** AI's suggested change to a shared doc. It stays on this phone until the person taps Save. */
 export type DocAsk = { docID: string; ask: string; isThinking: boolean; edit?: DocEdit; problem?: string };
 
-export type SessionSettings = { assistant(): Assistant; /** Writes out speech in any language, from base64 audio. */ transcribe?: (audio: string, format: string) => Promise<string>; readsChats: boolean; privateIdeas: boolean;
+export type SessionSettings = { /** Huddle's server is there, so real data is used and the built-in samples aren't. */ isLive?: boolean; assistant(): Assistant; /** Writes out speech in any language, from base64 audio. */ transcribe?: (audio: string, format: string) => Promise<string>; readsChats: boolean; privateIdeas: boolean;
   /** Mutes, archives or finds a chat if that's what the text asks. Returns whether it did. */
   runChatCommand?(text: string, chatID: string): boolean;
   /** Asks Huddle's server for doc changes, for requests too hard for the phone. Missing without a server. */
@@ -546,6 +547,12 @@ export class ChatSession {
     return (booking && findShow(booking.quote.movieID, booking.quote.showID)?.theater.name) ?? '';
   }
 
+  /** Opens a plan to do something real together: friends pick the same place and time, then one books on its site. */
+  openPlan(kind: PlanKind, title: string, day: string, options: LiveTheater[]) {
+    this.clearPanel();
+    void this.perform({ type: 'openPlan', plan: { id: makeID(), kind, title, day, theaters: options } });
+  }
+
   openCard(movie: Movie, day: string) {
     this.setTogether(true);
     this.chosenCardID = undefined;
@@ -558,7 +565,8 @@ export class ChatSession {
     if (!this.settings.privateIdeas || !this.isOpen || this.panel.question
       || !last || last.sender === this.me || last.body.kind !== 'text') return;
     const number = ++this.askNumber;
-    const movieIdea = !this.card && isMovieAsk(last.body.text) ? searchMovies(last.body.text) : undefined;
+    // The built-in sample movies only show on a phone without Huddle's server.
+    const movieIdea = !this.settings.isLive && !this.card && isMovieAsk(last.body.text) ? searchMovies(last.body.text) : undefined;
     this.panel = movieIdea ? { ...emptyPanel, movies: movieIdea } : emptyPanel;
     const replies = await this.settings.assistant().replies(this.recentLines).catch(() => []);
     if (number !== this.askNumber || !replies.length) return;

@@ -34,7 +34,7 @@ export function demoHistory(me: string, myName: string, now = Date.now(), friend
     envelope(me, { type: 'message', text: 'Sure, I’ll get a lemon cake' }, at(day + 1)),
     envelope(alexID, { type: 'message', text: 'Free Saturday evening?' }, at(30)),
     envelope(me, { type: 'message', text: "Yeah, I'm free. Movie?" }, at(29)),
-    envelope(alexID, { type: 'message', text: 'Heard Midnight Harbor is really good' }, at(27)),
+    envelope(alexID, { type: 'message', text: 'Anything good playing near us?' }, at(27)),
   ];
 }
 
@@ -87,6 +87,12 @@ export function alexNext(room: Room, me: string, alexID: string = demoFriends[0]
       ];
     }
   }
+  // In a plan for a real movie, place or event, Alex picks the same time as the person.
+  const plan = room.plans?.find((item) => !item.bought && item.picks[me] && (item.picks[alexID]?.theater !== item.picks[me]!.theater || item.picks[alexID]?.time !== item.picks[me]!.time));
+  if (plan) {
+    const pick = plan.picks[me]!;
+    return [{ type: 'pickPlanTime', planID: plan.id, ...pick }, { type: 'message', text: `${pick.time} works for me!` }];
+  }
   const last = room.messages[room.messages.length - 1];
   if (!last || last.sender !== me) return [];
   switch (last.body.kind) {
@@ -111,6 +117,7 @@ export function alexNext(room: Room, me: string, alexID: string = demoFriends[0]
     case 'place': return [{ type: 'message', text: 'Got the details, thank you!' }];
     case 'event': return [{ type: 'message', text: 'That looks fun! Thanks for sending it.' }];
     case 'sharedAnswer': return [{ type: 'message', text: 'Nice, thanks for sharing' }];
+    case 'livePlan': return [{ type: 'message', text: 'Ooh yes, pick a time and I’ll match it' }];
     case 'poll': {
       // Alex votes for the first option, so a poll between two people closes with a winner.
       const poll = room.polls?.find((item) => item.id === (last.body as { pollID: string }).pollID);

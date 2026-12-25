@@ -36,6 +36,7 @@ const liveMoviesSchema = strictObject({ movies: { type: 'array', items: strictOb
   title: string, rating: string, runtime: string, about: string,
   theaters: { type: 'array', items: strictObject({ name: string, address: string, times: { type: 'array', items: string }, tickets: string }) },
 }) } });
+const webEventsSchema = strictObject({ events: { type: 'array', items: strictObject({ name: string, day: string, time: string, venue: string, city: string, price: string, url: string }) } });
 const webPlacesSchema = strictObject({ places: { type: 'array', items: strictObject({
   name: string, address: string, phone: string, rating: { type: 'number' }, ratings: { type: 'integer' }, isOpen: { type: 'boolean' },
   kind: string, about: string, website: string, hours: { type: 'array', items: string },
@@ -368,9 +369,23 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
     return { places: (Array.isArray(found.places) ? found.places : []).filter((item) => item?.name && item.address).slice(0, 5).map((item, i) => ({ ...item, id: `web-${i}-${item.name}`, website: /^https?:\/\//.test(item.website ?? '') ? item.website : undefined, rating: item.rating || undefined, ratings: item.ratings || undefined })), isFromWeb: true };
   };
 
+  /** Events from the web when Huddle has no Ticketmaster key, in the same shape. */
+  const webEvents = async (id, body) => {
+    const place = placeOf(body);
+    const [what, where] = [text(body.what, 60), whereOf(text(body.near, 80), place)];
+    if (!what || !where) throw new Problem(400, 'request');
+    const isTime = (value) => Number.isFinite(value) && Math.abs(value - now()) < 2 * 366 * 86_400_000;
+    const from = dayOf(isTime(body.after) ? body.after : now());
+    const to = dayOf(isTime(body.before) ? body.before : now() + 14 * 86_400_000);
+    const found = await searchWeb(id, `Find up to 5 real upcoming ${what} near ${where} between ${from} and ${to}. For each give its name, the day as YYYY-MM-DD, the start time like 7:30 PM, the venue, the city, the lowest price if shown, and the page to buy tickets.`, webEventsSchema, place);
+    return { events: (Array.isArray(found.events) ? found.events : []).filter((item) => item?.name && /^\d{4}-\d\d-\d\d$/.test(item.day ?? '')).slice(0, 5)
+      .map((item, i) => ({ id: `web-${i}-${item.name}`, name: item.name, day: item.day, time: item.time || undefined, venue: item.venue, city: item.city, price: item.price || undefined, url: /^https:\/\//.test(item.url ?? '') ? item.url : undefined })) };
+  };
+
   /** Concerts, games and shows from Ticketmaster. The search is free, so it isn't one of the person's answers. */
   const events = async (id, body) => {
-    if (!eventsKey) throw new Problem(501, 'events');
+    // Without Ticketmaster's key, Claude finds real events on the web instead.
+    if (!eventsKey) return webEvents(id, body);
     const [what, near] = [text(body.what, 60), text(body.near, 80)];
     const { latitude, longitude } = body.at ?? {};
     const isAt = Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;

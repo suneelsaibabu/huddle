@@ -2,7 +2,7 @@ import { useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { RichText } from '../ui/RichText.tsx';
 import { LiveMoviesCard } from './LiveMoviesCard.tsx';
-import { liveMoviesText } from '../core/liveMovies.ts';
+import { liveMoviesText, type LiveMovie } from '../core/liveMovies.ts';
 import { ChangeAnswer } from '../ui/ChangeAnswer.tsx';
 import { app } from '../appModel.ts';
 import type { AITurn } from '../core/aiChat.ts';
@@ -123,6 +123,7 @@ function Turn({ turn }: { turn: AITurn }) {
   };
   // An answer uses the language of its question.
   const say = (text: string, values?: Values) => translate(language, text, values);
+  const [planMovie, setPlanMovie] = useState<LiveMovie>();
   return (
     <>
       <Pressable onLongPress={() => app.aiChat.startEdit(id)} accessibilityHint={t('Hold to edit your question')}
@@ -142,7 +143,11 @@ function Turn({ turn }: { turn: AITurn }) {
             message={() => t('Want to see {movie}? {day}', { movie: movie.title, day: dayLabel(answer.result.day) })}
             share={(session) => session.openCard(movie, answer.result.day)} />
         ))}
-        {answer?.kind === 'liveMovies' && <LiveMoviesCard found={answer.found} />}
+        {answer?.kind === 'liveMovies' && <LiveMoviesCard found={answer.found} planTogether={setPlanMovie} />}
+        {answer?.kind === 'liveMovies' && planMovie && (
+          <SendTo label={say('Pick a friend to book {movie} with', { movie: planMovie.title })} icon="ticket" message={() => liveMoviesText({ ...answer.found, movies: [planMovie] })}
+            pick={(session) => { session.openPlan('movie', planMovie.title, answer.found.day, planMovie.theaters); setPlanMovie(undefined); app.openChat(session, true); }} />
+        )}
         {answer?.kind === 'liveMovies' && (
           <SendTo label="Send to a friend" icon="share" message={() => liveMoviesText(answer.found)} isQuiet
             pick={(session) => { void session.perform({ type: 'sharedAnswer', text: liveMoviesText(answer.found) }); app.openChat(session, true); }} />

@@ -5,6 +5,11 @@ import { Keyboard, Modal, Pressable, ScrollView, View, useWindowDimensions } fro
 import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MessageText, RichText } from '../ui/RichText.tsx';
+import { LivePlanCard } from './LivePlanCard.tsx';
+import { usualSlots } from '../core/livePlans.ts';
+
+/** Today on this phone, as YYYY-MM-DD. */
+const localDay = () => { const now = new Date(); return `${now.getFullYear()}-${`${now.getMonth() + 1}`.padStart(2, '0')}-${`${now.getDate()}`.padStart(2, '0')}`; };
 import { PollCard } from './Polls.tsx';
 import { LiveMoviesCard } from './LiveMoviesCard.tsx';
 import { hasShape, isLong, isWide } from '../core/richText.ts';
@@ -192,6 +197,7 @@ function Bubble({ session, message, isMine, openTogether }: { session: ChatSessi
       {body.kind === 'voice' && <VoiceNoteBubble id={message.id} audio={body.audio} seconds={body.seconds} bars={body.bars} isMine={isMine} />}
       {body.kind === 'voice' && <VoiceText session={session} id={message.id} isMine={isMine} />}
       {!isMine && body.kind === 'text' && <Translation session={session} id={message.id} text={body.text} />}
+      {body.kind === 'livePlan' && (() => { const plan = session.room.plans?.find((item) => item.id === body.planID); return plan ? <LivePlanCard session={session} plan={plan} /> : null; })()}
       {body.kind === 'poll' && (() => { const poll = session.room.polls?.find((item) => item.id === body.pollID); return poll ? <PollCard session={session} poll={poll} /> : null; })()}
       {body.kind === 'photo' && <PhotoBubble image={body.image} width={body.width} height={body.height} />}
       {body.kind === 'place' && <PlaceDetails place={body.place} />}
@@ -340,7 +346,11 @@ function AIPanel({ session }: { session: ChatSession }) {
             {panel.places.slice(0, 3).map((place) => (
               <View key={place.id} style={[styles.box, { padding: 10, gap: 8 }]}>
                 <PlaceDetails place={place} />
-                <Button small label="Send details" icon="send" hint={place.name} onPress={() => { session.sharePlace(place); session.clearPanel(); }} />
+                <View style={[styles.row, { gap: 8 }]}>
+                  <Button small label="Send details" icon="send" hint={place.name} onPress={() => { session.sharePlace(place); session.clearPanel(); }} />
+                  <Button small finish="silver" label="Plan together" icon="ticket" hint={place.name}
+                    onPress={() => session.openPlan('place', place.name, localDay(), [{ name: place.name, address: place.address ?? '', times: usualSlots, tickets: place.website ?? '' }])} />
+                </View>
               </View>
             ))}
           </ScrollView>
@@ -351,7 +361,11 @@ function AIPanel({ session }: { session: ChatSession }) {
             {panel.events.slice(0, 3).map((event) => (
               <View key={event.id} style={[styles.box, { padding: 10, gap: 8 }]}>
                 <EventDetails event={event} />
-                <Button small label="Send details" icon="send" hint={event.name} onPress={() => { session.shareEvent(event); session.clearPanel(); }} />
+                <View style={[styles.row, { gap: 8 }]}>
+                  <Button small label="Send details" icon="send" hint={event.name} onPress={() => { session.shareEvent(event); session.clearPanel(); }} />
+                  {!event.isSample && <Button small finish="silver" label="Plan together" icon="ticket" hint={event.name}
+                    onPress={() => session.openPlan('event', event.name, event.day, [{ name: event.venue, address: event.city, times: [event.time ?? 'Any time'], tickets: event.url ?? '' }])} />}
+                </View>
               </View>
             ))}
           </ScrollView>
@@ -378,7 +392,8 @@ function AIPanel({ session }: { session: ChatSession }) {
         )}
         {panel.liveMovies && (
           <ScrollView keyboardDismissMode={dismissMode} style={{ maxHeight: tall + 60, flexGrow: 0 }}>
-            <LiveMoviesCard found={panel.liveMovies} share={(text) => { void session.perform({ type: 'sharedAnswer', text }); session.clearPanel(); }} />
+            <LiveMoviesCard found={panel.liveMovies} share={(text) => { void session.perform({ type: 'sharedAnswer', text }); session.clearPanel(); }}
+              planTogether={(movie) => session.openPlan('movie', movie.title, panel.liveMovies!.day, movie.theaters)} />
           </ScrollView>
         )}
         {panel.movies && movies.map((movie) => (

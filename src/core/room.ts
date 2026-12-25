@@ -2,6 +2,7 @@
 // so both friends always see the same Together Tab.
 // AI suggestions are never events until the person taps Share.
 import { tidyPoll, vote, type Poll } from './polls.ts';
+import { markBought, pickTime, setTickets, tidyPlan, type LivePlan } from './livePlans.ts';
 import { deliveryAt, dishLimit, driverNoteLength, findRestaurant, isPickedUp, sampleDriver, type DeliverTo } from './food.ts';
 import { tidyEvent, type LiveEvent } from './events.ts';
 import { tidyPlaceCard, type Place } from './places.ts';
@@ -46,6 +47,10 @@ export type RoomEvent =
   | { type: 'photo'; image: string; width: number; height: number }
   | { type: 'openPoll'; poll: { id: string; question: string; options: string[]; closesAt: number } }
   | { type: 'vote'; pollID: string; option: number }
+  | { type: 'openPlan'; plan: { id: string; kind?: string; title: string; day: string; theaters: unknown[] } }
+  | { type: 'pickPlanTime'; planID: string; theater: number; time: string }
+  | { type: 'setPlanTickets'; planID: string; count: number }
+  | { type: 'markPlanBought'; planID: string; code?: string; totalCents?: number }
   /** The sender changes the words of their own message. Everyone sees it marked Edited. */
   | { type: 'editMessage'; messageID: string; text: string }
   | { type: 'sharedAnswer'; text: string; /** Asked with @AI in the chat: the answer is a card everyone in it sees, with the question. */ question?: string }
@@ -103,6 +108,7 @@ export type MessageBody =
   | { kind: 'text' | 'notice'; text: string }
   | { kind: 'sharedAnswer'; text: string; question?: string }
   | { kind: 'poll'; pollID: string }
+  | { kind: 'livePlan'; planID: string }
   | { kind: 'voice'; audio: string; seconds: number; bars: number[] }
   | { kind: 'photo'; image: string; width: number; height: number }
   | { kind: 'card'; title: string; detail: string }
@@ -158,7 +164,7 @@ export type Stage = 'picking' | 'approving' | 'payment' | 'booked';
 /** How long after sending a message its words can still be changed. */
 export const editableMs = 24 * 3_600_000;
 
-export type Room = { participants: Participant[]; messages: ChatMessage[]; cards: Card[]; applied: string[]; /** Docs and sheets shared in the chat, each at its newest version. */ docs?: SharedDoc[]; polls?: Poll[] };
+export type Room = { participants: Participant[]; messages: ChatMessage[]; cards: Card[]; applied: string[]; /** Docs and sheets shared in the chat, each at its newest version. */ docs?: SharedDoc[]; polls?: Poll[]; /** Real movies friends plan to see together. */ plans?: LivePlan[] };
 
 export const emptyRoom: Room = { participants: [], messages: [], cards: [], applied: [], docs: [] };
 
@@ -408,6 +414,25 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
       if (!poll || room.polls?.some((item) => item.id === poll.id)) break;
       next.polls = [...(room.polls ?? []), poll];
       post({ kind: 'poll', pollID: poll.id });
+      break;
+    }
+    case 'openPlan': {
+      const plan = tidyPlan(event.plan ?? {}, sender);
+      if (!plan || room.plans?.some((item) => item.id === plan.id)) break;
+      next.plans = [...(room.plans ?? []), plan];
+      post({ kind: 'livePlan', planID: plan.id });
+      break;
+    }
+    case 'pickPlanTime':
+    case 'setPlanTickets':
+    case 'markPlanBought': {
+      const people = room.participants.map((person) => person.id);
+      const before = room.plans?.find((plan) => plan.id === event.planID);
+      if (!before) break;
+      const after = event.type === 'pickPlanTime' ? pickTime(before, sender, { theater: event.theater, time: event.time })
+        : event.type === 'setPlanTickets' ? setTickets(before, event.count) : markBought(before, sender, people, sentAt, event.code, event.totalCents);
+      next.plans = (room.plans ?? []).map((plan) => (plan.id === before.id ? after : plan));
+      if (event.type === 'markPlanBought' && after.bought && !before.bought) post({ kind: 'notice', text: `${senderName ?? 'Someone'} bought the tickets` });
       break;
     }
     case 'editMessage': {

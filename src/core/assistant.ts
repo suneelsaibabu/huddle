@@ -59,6 +59,7 @@ export type Finders = {
   /** Nothing if the month's searches are used up. */ places(ask: PlaceAsk, language: Language): Promise<Place[] | undefined>; events(ask: EventAsk): Promise<LiveEvent[]>;
   /** An answer from what businesses listed, if the question is about them. */ listings?(question: string, language: Language): Promise<ListingReply | undefined>;
   /** Real movies and showtimes near the person. Nothing when there's no server to ask. */ movies?(question: string): Promise<LiveMovies | undefined>;
+  /** Real data is there, so food is found as real restaurants rather than the sample Uber Eats menus. */ isLive?: boolean;
 };
 
 /** Looks places and events up once an assistant has understood that the person wants some. */
@@ -67,7 +68,9 @@ export const withFinders = (assistant: Assistant, find: Finders): Assistant => (
     // Businesses' own data answers first, so "who has a deal on burgers near me" never needs Claude.
     const reply = await find.listings?.(question, language);
     if (reply) return { kind: 'listings', reply };
-    const answer = await assistant.ask(question, history, language);
+    const first = await assistant.ask(question, history, language);
+    // Real restaurants near the person, each with its own site, instead of sample menus.
+    const answer: Answer = first.kind === 'food' && find.isLive ? { kind: 'places', ask: placeAskIn(question) ?? { what: 'restaurants', near: '' } } : first;
     if (answer.kind === 'places' && !answer.places) {
       const places = await find.places(answer.ask, language);
       return { ...answer, places: places ?? [], ...(!places && { isOver: true }) };

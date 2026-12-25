@@ -168,6 +168,7 @@ export type MyBooking = {
   rules: BookingRules;
   /** What's been paid so far, after any refunds. */ paidCents: number;
   status: 'upcoming' | 'cancelled';
+  /** Booked on the place's own site, so it's changed or cancelled there, not in Huddle. */ siteLink?: string;
   /** Asked of a small hotel that runs its rooms in Huddle: nothing is paid until its owner confirms. */ isRequest?: boolean;
   history: HistoryLine[];
   /** A movie booked with a friend. It lives in that chat, so both phones see any change. */

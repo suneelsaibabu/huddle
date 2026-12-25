@@ -822,7 +822,6 @@ test('private results stay private until Share', async () => {
   const session = demo();
   session.setOpen(true);
   await until(() => session.panel.replies.length === 2);
-  assert.ok(session.panel.movies);
   const before = session.room.applied.length;
   session.setDraft('find movie tickets');
   await session.askPrivately();

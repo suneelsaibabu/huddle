@@ -1,7 +1,7 @@
 // My bookings: everything this person booked, soonest first. Each can change seats or food, or be cancelled,
 // under its business's own rules. What it costs shows first, and nothing changes until the customer confirms.
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Linking, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { AirlineChat } from '../core/airline.ts';
@@ -92,7 +92,8 @@ function Detail({ booking }: { booking: MyBooking }) {
   const [problem, setProblem] = useState<Line>();
   const layout = layoutOf(booking);
   const now = Date.now();
-  const canAct = isUpcoming(booking, now) && (!booking.group || booking.group.paidByMe);
+  // Booked on the place's own site: changes and cancels happen there.
+  const canAct = !booking.siteLink && isUpcoming(booking, now) && (!booking.group || booking.group.paidByMe) && !booking.history.some((line) => line.text === 'Booked on their site');
   const proposal = proposalID ? app.bookings.proposal(proposalID) : undefined;
   const review = (action: 'cancel' | { seats?: string[]; extras?: typeof extras }) => {
     const made = app.bookings.propose(booking.code, action);
@@ -119,6 +120,12 @@ function Detail({ booking }: { booking: MyBooking }) {
         </View>
       </View>
 
+      {booking.history.some((line) => line.text === 'Booked on their site') && (
+        <View style={{ gap: 6 }}>
+          <T size={13} tone={color.muted}>{t('Booked on {business}’s own site. Change or cancel it there.', { business: booking.businessName })}</T>
+          {booking.siteLink && <Button label="Open their site" icon="globe" finish="graphite" onPress={() => void Linking.openURL(booking.siteLink!)} />}
+        </View>
+      )}
       <ExtrasPicker menu={booking.menu.filter((extra) => booking.extras.some((line) => line.id === extra.id))} lines={booking.extras} title="Food and extras" />
 
       {canAct && editing === undefined && (

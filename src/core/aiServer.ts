@@ -108,8 +108,8 @@ export class AIServer {
     return tidyLiveMovies(await this.call('movies', 'POST', { movie: question, day, place, near }) as LiveMovies);
   }
 
-  async events(ask: EventAsk, at: { latitude: number; longitude: number } | undefined): Promise<LiveEvent[]> {
-    return (await this.call('events', 'POST', { what: ask.what, near: ask.near, ...timesOf(ask), at })).events;
+  async events(ask: EventAsk, at: { latitude: number; longitude: number } | undefined, place?: RoughPlace): Promise<LiveEvent[]> {
+    return (await this.call('events', 'POST', { what: ask.what, near: ask.near, ...timesOf(ask), at, place })).events;
   }
 
   /** The app's screens in one more language. The first person to pick it waits a minute or two. */

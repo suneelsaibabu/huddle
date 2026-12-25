@@ -1,4 +1,5 @@
 import type { LiveMovies } from './core/liveMovies.ts';
+import { planBooking } from './core/livePlans.ts';
 import { dayKey, roomsFor, roomsLeft, type RoomCounts } from './core/hotels.ts';
 import { dateIn, dateLimits, dueToday, tidyDate, wishAsk, type PendingWish, type SavedDate } from './core/savedDates.ts';
 import { inviteCodeOf, rewardFirstBooking, startReferral, useCode, type Referral } from './core/referral.ts';
@@ -773,8 +774,9 @@ class AppModel {
     if (!this.aiServer) return sampleEvents(ask);
     const at = ask.near ? undefined : await roughLocation();
     if (!ask.near && !at) throw new Error('Name the city too, such as “concerts in Dallas”, or allow location in your phone settings.');
+    const place = ask.near ? undefined : await roughPlace();
     try {
-      return await this.aiServer.events(ask, at);
+      return await this.aiServer.events(ask, at, place);
     } catch (error) {
       if (error instanceof ServerProblem && error.code === 'events') return sampleEvents(ask);
       throw error;
@@ -791,7 +793,7 @@ class AppModel {
     const app = this;
     return {
       assistant: () => withFinders(app.aiServer?.assistant ?? huddleAssistant, {
-        places: (ask, language) => app.findPlaces(ask, language), events: (ask) => app.findEvents(ask), movies: (question) => app.findMovies(question),
+        places: (ask, language) => app.findPlaces(ask, language), events: (ask) => app.findEvents(ask), movies: (question) => app.findMovies(question), isLive: !!app.aiServer,
         listings: async (question) => {
           if (!app.listingReply(question)) return undefined;
           if (!app.here) await app.findHere();
@@ -799,6 +801,7 @@ class AppModel {
         },
       }),
       // A friend's voice message may be in any language, so none is assumed.
+      get isLive() { return !!app.aiServer; },
       get transcribe() { return app.aiServer ? (audio: string, format: string) => app.aiServer!.hear(audio, format) : undefined; },
       canAsk: (question: string) => {
         // Rides, food, movies, businesses' listed data and other simple requests don't use up answers. Huddle's server keeps its own count of the rest.
@@ -936,8 +939,15 @@ class AppModel {
 
   /** Movies booked with a friend live in that chat, so both phones see any change. */
   private get ticketBookings(): MyBooking[] {
-    return this.sessions.flatMap((session) => session.room.cards.flatMap((card) => (card.kind === 'movie' && card.booking
-      ? [ticketBooking(card, card.booking, { me: session.me, payerName: session.nameOf(card.booking.paidBy), sessionID: session.id })] : [])));
+    return this.sessions.flatMap((session) => [
+      ...session.room.cards.flatMap((card) => (card.kind === 'movie' && card.booking
+        ? [ticketBooking(card, card.booking, { me: session.me, payerName: session.nameOf(card.booking.paidBy), sessionID: session.id })] : [])),
+      // Real movies, restaurants and events booked together on their own sites.
+      ...(session.room.plans ?? []).flatMap((plan) => {
+        const booking = plan.bought && planBooking(plan, session.room.participants.map((person) => person.id), { me: session.me, payerName: session.nameOf(plan.bought.by), sessionID: session.id });
+        return booking ? [booking] : [];
+      }),
+    ]);
   }
 
   readonly bookings: Bookings = new Bookings({
