@@ -1,38 +1,91 @@
-import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { ScrollView, View } from 'react-native';
+import { forwardRef, useImperativeHandle, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
 import { t } from '../core/language.ts';
-import { RoundButton } from '../ui/kit.tsx';
+import { T } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
-/** Pages side by side that swipe left and right. The arrows are for people who can't swipe, such as with a mouse. */
-export function Pager({ pages, onPage }: { pages: { id: string; content: ReactNode }[]; onPage?: (index: number) => void }) {
-  const [width, setWidth] = useState(0);
-  const [index, setIndex] = useState(0);
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const shown = Math.min(index, pages.length - 1);
-  const moved = (x: number) => {
-    const next = Math.min(pages.length - 1, Math.max(0, Math.round(x / width)));
-    if (next === index) return;
-    setIndex(next);
-    onPage?.(next);
-  };
-  const go = (by: number) => scroll.current?.scrollTo({ x: (shown + by) * width, animated: true });
+export type LoopHandle = { go: (index: number) => void };
+
+/**
+ * Pages side by side that swipe left and right without an end: past the last page comes the first again, and before the
+ * first comes the last. A copy of each end sits beyond the other, and once a swipe settles on a copy it jumps to the real page.
+ */
+export const Loop = forwardRef<LoopHandle, { pages: { id: string; content: ReactNode }[]; width: number; onPage: (index: number) => void; pageStyle?: object }>(
+  function Loop({ pages, width, onPage, pageStyle }, handle) {
+    const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+    const count = pages.length;
+    const loops = count > 1;
+    const shown = useRef(0);
+    const placed = useRef(false);
+    const real = (slot: number) => (loops ? (slot - 1 + count) % count : 0);
+    const tell = (slot: number) => {
+      const index = real(slot);
+      if (index === shown.current) return;
+      shown.current = index;
+      onPage(index);
+    };
+    useImperativeHandle(handle, () => ({ go: (index: number) => scroll.current?.scrollTo({ x: (loops ? index + 1 : index) * width, animated: true }) }), [width, loops]);
+    const settle = (x: number) => {
+      if (!loops) return;
+      const slot = Math.round(x / width);
+      if (slot === 0) scroll.current?.scrollTo({ x: count * width, animated: false });
+      else if (slot === count + 1) scroll.current?.scrollTo({ x: width, animated: false });
+    };
+    const slots = loops ? [{ ...pages[count - 1]!, id: `${pages[count - 1]!.id}-before` }, ...pages, { ...pages[0]!, id: `${pages[0]!.id}-after` }] : pages;
+    return (
+      <ScrollView ref={scroll} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
+        contentOffset={{ x: loops ? width : 0, y: 0 }}
+        onContentSizeChange={() => { if (!placed.current && loops) { placed.current = true; scroll.current?.scrollTo({ x: (shown.current + 1) * width, animated: false }); } }}
+        onScroll={(event) => tell(Math.round(event.nativeEvent.contentOffset.x / width))}
+        onMomentumScrollEnd={(event) => settle(event.nativeEvent.contentOffset.x)}
+        onScrollEndDrag={(event) => { if (!event.nativeEvent.velocity?.x) settle(event.nativeEvent.contentOffset.x); }}>
+        {slots.map(({ id, content }) => <View key={id} style={[{ width }, pageStyle]}>{content}</View>)}
+      </ScrollView>
+    );
+  },
+);
+
+/**
+ * The dots under swiping pages. Tapping one goes to its page. A long press lists every page by name, to jump straight to the one wanted.
+ */
+export function Dots({ count, shown, go, names }: { count: number; shown: number; go: (index: number) => void; names?: string[] }) {
+  const [isPicking, setPicking] = useState(false);
+  if (count < 2) return null;
+  const label = (i: number) => names?.[i] ?? t('Page {page}', { page: i + 1 });
   return (
-    <View style={{ gap: 10 }} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-      {width > 0 && (
-        <ScrollView ref={scroll} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32} onScroll={(event) => moved(event.nativeEvent.contentOffset.x)}>
-          {pages.map(({ id, content }) => <View key={id} style={{ width }}>{content}</View>)}
-        </ScrollView>
-      )}
-      {pages.length > 1 && (
-        <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 16 }}>
-          <RoundButton icon="back" label="Previous page" disabled={shown === 0} onPress={() => go(-1)} />
-          <View accessible accessibilityLabel={t('Page {page} of {count}', { page: shown + 1, count: pages.length })} style={{ flexDirection: 'row', gap: 6 }}>
-            {pages.map(({ id }, i) => <View key={id} style={{ width: i === shown ? 22 : 6, height: 6, borderRadius: 3, backgroundColor: i === shown ? color.bright : color.lineStrong }} />)}
-          </View>
-          <RoundButton icon="next" label="Next page" disabled={shown === pages.length - 1} onPress={() => go(1)} />
+    <View style={{ gap: 10 }}>
+      <Pressable accessibilityLabel={t('Page {page} of {count}', { page: shown + 1, count })} accessibilityHint={t('Hold to pick a page')} delayLongPress={300}
+        onLongPress={() => setPicking(!isPicking)} style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, paddingVertical: 6 }}>
+        {Array.from({ length: count }, (_, i) => (
+          <Pressable key={i} role="button" accessibilityLabel={label(i)} hitSlop={8} onPress={() => go(i)} delayLongPress={300} onLongPress={() => setPicking(!isPicking)}>
+            <View style={{ width: i === shown ? 22 : 6, height: 6, borderRadius: 3, backgroundColor: i === shown ? color.bright : color.lineStrong }} />
+          </Pressable>
+        ))}
+      </Pressable>
+      {isPicking && (
+        <View role="menu" style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, padding: 12, borderRadius: 18, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card }}>
+          {Array.from({ length: count }, (_, i) => (
+            <Pressable key={i} role="menuitem" onPress={() => { go(i); setPicking(false); }}
+              style={{ minHeight: 36, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 18, borderWidth: 1, borderColor: i === shown ? color.bright : color.graphiteLine, backgroundColor: color.surface }}>
+              <T bold size={13} tone={i === shown ? color.white : color.soft} numberOfLines={1}>{label(i)}</T>
+            </Pressable>
+          ))}
         </View>
       )}
+    </View>
+  );
+}
+
+/** Pages that swipe left and right, round and round, with dots below. */
+export function Pager({ pages, onPage, names }: { pages: { id: string; content: ReactNode }[]; onPage?: (index: number) => void; names?: string[] }) {
+  const [width, setWidth] = useState(0);
+  const [index, setIndex] = useState(0);
+  const loop = useRef<LoopHandle>(null);
+  const shown = Math.min(index, pages.length - 1);
+  return (
+    <View style={{ gap: 10 }} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      {width > 0 && <Loop ref={loop} pages={pages} width={width} onPage={(next) => { setIndex(next); onPage?.(next); }} />}
+      <Dots count={pages.length} shown={shown} names={names} go={(i) => loop.current?.go(i)} />
     </View>
   );
 }

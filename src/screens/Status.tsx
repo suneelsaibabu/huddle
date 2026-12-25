@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Image, Pressable, ScrollView, View } from 'react-native';
+import { Image, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { app } from '../appModel.ts';
 import { dayLabel, findMovie, findShow, timeLabel } from '../core/catalog.ts';
 import { cardFor, cautionFor, maxTopics, tidyTopics, topicIdeas, topicNameLength, type Story, type Topic } from '../core/news.ts';
@@ -17,7 +17,7 @@ import { BusinessPosts, SponsoredCard } from './Ads.tsx';
 import { adsRefreshMs } from '../core/ads.ts';
 import { AppLink } from './HandOff.tsx';
 import { useRefresh } from './useRefresh.ts';
-import { Pager } from './Pager.tsx';
+import { Dots, Loop, Pager, type LoopHandle } from './Pager.tsx';
 import { color } from '../ui/theme.ts';
 
 const friends = [
@@ -66,7 +66,7 @@ export function Status() {
       </View>
       {mediaProblem && <T size={13} tone={color.dangerText}>{t(mediaProblem)}</T>}
       {media && <NewStatus media={media} cancel={() => setMedia(undefined)} share={(caption) => { app.post(caption, undefined, media); setMedia(undefined); }} />}
-      {sponsored.length > 0 && <Pager pages={sponsored.map((ad) => ({ id: ad.ad.id, content: <SponsoredCard shown={ad} /> }))} />}
+      {sponsored.length > 0 && <Pager pages={sponsored.map((ad) => ({ id: ad.ad.id, content: <SponsoredCard shown={ad} /> }))} names={sponsored.map((ad) => ad.ad.name)} />}
       {isEditing ? <TopicEditor close={() => { setEditing(false); setCard(0); }} /> : (
         <Swiper names={['Your activity', ...topics.map((topic) => topic.name)]} edit={() => setEditing(true)} moved={setCard}>
           {[
@@ -152,15 +152,15 @@ function HuddleMark() {
 
 /** Cards side by side: swipe, or tap a name to jump to it. */
 function Swiper({ names, edit, moved: shows, children }: { names: string[]; edit: () => void; /** Tells which card is on screen. */ moved: (index: number) => void; children: ReactNode[] }) {
-  const cards = useRef<ComponentRef<typeof ScrollView>>(null);
+  const loop = useRef<LoopHandle>(null);
   const chips = useRef<ComponentRef<typeof ScrollView>>(null);
   const chipLeft = useRef<Record<number, number>>({});
   const [width, setWidth] = useState(0);
   const [index, setIndex] = useState(0);
+  // Each card fills the screen down to the tab bar, so it reads as a page to swipe, not a small box.
+  const tall = Math.round(useWindowDimensions().height * 0.62);
 
-  const moved = (x: number) => {
-    const next = Math.min(names.length - 1, Math.max(0, Math.round(x / width)));
-    if (next === index) return;
+  const moved = (next: number) => {
     setIndex(next);
     shows(next);
     chips.current?.scrollTo({ x: Math.max(0, (chipLeft.current[next] ?? 0) - 40), animated: true });
@@ -172,7 +172,7 @@ function Swiper({ names, edit, moved: shows, children }: { names: string[]; edit
         <ScrollView ref={chips} horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ gap: 6 }}>
           {names.map((name, i) => (
             <Pressable key={name} role="button" aria-selected={i === index} onLayout={(event) => { chipLeft.current[i] = event.nativeEvent.layout.x; }}
-              onPress={() => cards.current?.scrollTo({ x: i * width, animated: true })} style={styles.chip}>
+              onPress={() => loop.current?.go(i)} style={styles.chip}>
               {i === index && <Metal finish="silver" />}
               <T bold size={13} tone={i === index ? color.ink : color.soft}>{t(name)}</T>
             </Pressable>
@@ -180,15 +180,10 @@ function Swiper({ names, edit, moved: shows, children }: { names: string[]; edit
         </ScrollView>
         <PlainButton icon="moreVertical" label="Edit cards" tone={color.soft} onPress={edit} />
       </View>
-      {width > 0 && (
-        <ScrollView ref={cards} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
-          onScroll={(event) => moved(event.nativeEvent.contentOffset.x)}>
-          {children.map((child, i) => <View key={names[i]} style={{ width, paddingHorizontal: 1 }}>{child}</View>)}
-        </ScrollView>
-      )}
-      <View accessibilityLabel={`Card ${index + 1} of ${names.length}: ${names[index]}`} style={{ flexDirection: 'row', justifyContent: 'center', gap: 6 }}>
-        {names.map((name, i) => <View key={name} style={{ width: i === index ? 22 : 6, height: 6, borderRadius: 3, backgroundColor: i === index ? color.bright : color.lineStrong }} />)}
-      </View>
+      {/* Round and round: past the last card comes Your activity again. */}
+      {width > 0 && <Loop ref={loop} width={width} onPage={moved} pageStyle={{ minHeight: tall, paddingHorizontal: 1 }}
+        pages={children.map((child, i) => ({ id: names[i]!, content: child }))} />}
+      <Dots count={names.length} shown={index} names={names.map((name) => t(name))} go={(i) => loop.current?.go(i)} />
     </View>
   );
 }

@@ -64,7 +64,15 @@ export type OwnedLocation = { brandID: string; brandName: string; location: Bran
 export type BusinessAccount = {
   name: string; kind: BusinessKind; plan: BusinessPlan['id'] | typeof locationPlan.id; period: Period; data?: BusinessData; listing?: Listing;
   /** Set when this account owns one location of a brand. */ owns?: OwnedLocation;
+  /** Call minutes bought on top of the plan this month. */ extraMinutes?: number;
 };
+
+/**
+ * More call minutes, at what calls cost Huddle and no more, so a busy business never pays extra for being popular.
+ * Chats with customers are always free and unlimited; only phone and video minutes are counted.
+ */
+export const minutePack = { minutes: 1000, factor: 2 } as const;
+export const minutePackPrice = (country: CountryPrices = countryPrices[0], locale = 'en-US') => money(Math.round(country.month * minutePack.factor), country.currency, locale);
 
 /** Plans saved before they were built on data map to the one that's now closest. */
 const renamed: Record<string, BusinessPlan['id']> = { starter: 'local', growth: 'chain', pro: 'brand' };

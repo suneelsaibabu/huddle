@@ -1,14 +1,16 @@
-import { useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Keyboard, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { app } from '../appModel.ts';
+import { app, mostBusinesses } from '../appModel.ts';
 import type { Period } from '../core/aiLimit.ts';
 import { businessKinds, type BusinessKind } from '../core/business.ts';
-import { brandTotal, businessPlans, fitsPlan, locationPlan, planFor, planOf, planPrice, type BusinessPlan } from '../core/directory.ts';
-import { claimed, ended, hoursIn, invitedBy, isStale, itemsAt, sampleInviteCode, withLocation, type BrandLocation, type SyncMode } from '../core/listing.ts';
+import { brandTotal, businessPlans, fitsPlan, locationPlan, minutePack, minutePackPrice, planFor, planOf, planPrice, type BusinessAccount as Account, type BusinessPlan } from '../core/directory.ts';
+import {
+  claimed, ended, hoursIn, invitedBy, isStale, itemsAt, longestNews, newsKinds, postNews, sampleInviteCode, withLocation, wordsFor, type BrandLocation, type Listing, type NewsKind, type SyncMode,
+} from '../core/listing.ts';
 import { localeOf, t } from '../core/language.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Avatar, Button, Field, Metal, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
+import { Avatar, Button, Field, KeyboardScreen, Metal, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { Picture } from '../ui/Picture.tsx';
 import { logoFor } from '../core/pictures.ts';
@@ -17,16 +19,34 @@ import { pickPicture } from '../pictureFiles.ts';
 /** Where a business picks a plan, and sees its account after. Nothing is ever bought without a yes here. */
 export function BusinessAccount() {
   const insets = useSafeAreaInsets();
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  // The keyboard pushes the page up instead of covering the box being typed in.
   return (
-    <ScrollView keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 14 }}>
-      <View style={[styles.row, { gap: 12 }]}>
-        <RoundButton icon="back" label="Back" onPress={() => app.set({ showsBusinessAccount: false })} />
-        <View style={{ flex: 1 }}><Title size={22}>Huddle for Business</Title></View>
-      </View>
-      {app.businessAccount?.owns ? <OwnerAccount /> : app.businessAccount ? <Account /> : <SignUp />}
-    </ScrollView>
+    <KeyboardScreen>
+      <ScrollView ref={scroller} keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
+        contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 14 }}>
+        <View style={[styles.row, { gap: 12 }]}>
+          <RoundButton icon="back" label="Back" onPress={() => app.set({ showsBusinessAccount: false })} />
+          <View style={{ flex: 1 }}><Title size={22}>Huddle for Business</Title></View>
+        </View>
+        <MyBusinesses />
+        {app.businessAccount?.owns ? <OwnerAccount /> : app.businessAccount ? <AccountPage top={() => scroller.current?.scrollTo({ y: 0 })} />
+          : <SignUp toEnd={() => setTimeout(() => scroller.current?.scrollToEnd(), 250)} top={() => scroller.current?.scrollTo({ y: 0, animated: false })} />}
+      </ScrollView>
+    </KeyboardScreen>
   );
 }
+
+/** The page a business starts with: empty, ready for its details. */
+export const startListing = (account: Account): Listing =>
+  account.listing ?? { id: 'mine', name: account.name, kind: account.kind, about: '', items: [], deals: [], locations: [], sync: planOf(account.plan).sync, syncedAt: Date.now(), isBrand: account.plan === 'brand' };
+
+/** Buys the plan and launches the page, then shows the welcome. */
+const launch = (account: Account, top: () => void) => {
+  Keyboard.dismiss();
+  app.setBusinessAccount({ ...account, listing: { ...startListing(account), launchedAt: Date.now() } });
+  top();
+};
 
 const number = (value: number) => value.toLocaleString(localeOf(app.language));
 const hourLabel = (hour: number) => new Date(2026, 0, 1, Math.floor(hour), Math.round((hour % 1) * 60)).toLocaleTimeString(localeOf(app.language), { hour: 'numeric', minute: '2-digit' });
@@ -46,7 +66,7 @@ const includesText = (plan: BusinessPlan) => [
 ].join(' · ');
 const locationIncludes = () => t('Your location’s hours, local menu changes and bookings, chats with {seats} people answering, and {minutes} call minutes a month', { seats: locationPlan.seats, minutes: number(locationPlan.callMinutes) });
 
-function SignUp() {
+function SignUp({ toEnd, top }: { toEnd: () => void; top: () => void }) {
   const [name, setName] = useState('');
   const [kind, setKind] = useState<BusinessKind>();
   const [period, setPeriod] = useState<Period>('month');
@@ -86,7 +106,7 @@ function SignUp() {
           <T size={13} tone={color.muted}>{t(period === 'year' ? 'Renews every year until you cancel.' : 'Renews every month until you cancel.')}</T>
           <T size={13} tone={color.muted}>{t('Test version: no money is charged. Plans and prices are samples.')}</T>
           <View style={styles.row}>
-            <Button small label="Confirm test purchase" onPress={() => app.setBusinessAccount({ name: name.trim(), kind, plan: plan.id, period })} style={{ flex: 1 }} />
+            <Button small label="Confirm test purchase" onPress={() => kind && launch({ name: name.trim(), kind, plan: plan.id, period }, top)} style={{ flex: 1 }} />
             <Button small label="Cancel" finish="graphite" onPress={() => setConfirming(false)} />
           </View>
         </View>
@@ -94,16 +114,18 @@ function SignUp() {
         <>
           {!canChoose && <T size={13} tone={color.soft}>{t('Add a name and type to go on.')}</T>}
           <Button label={!plan.factor ? 'Start free' : 'Continue'} disabled={!canChoose}
-            onPress={() => (!plan.factor && kind ? app.setBusinessAccount({ name: name.trim(), kind, plan: plan.id, period }) : setConfirming(true))} />
+            onPress={() => { if (!kind) return; if (!plan.factor) return launch({ name: name.trim(), kind, plan: plan.id, period }, top); Keyboard.dismiss(); setConfirming(true); toEnd(); }} />
         </>
       )}
     </>
   );
 }
 
-function Account() {
+function AccountPage({ top }: { top: () => void }) {
   const [isEnding, setEnding] = useState(false);
   const account = app.businessAccount!;
+  const page = startListing(account);
+  const keep = (next: Listing) => app.setBusinessAccount({ ...app.businessAccount!, listing: next });
   const plan = planOf(account.plan);
   const { listing } = account;
   const locations = listing?.locations.length ?? 0;
@@ -115,9 +137,12 @@ function Account() {
         {account.listing?.logo ? <Picture picture={account.listing.logo} size={56} label={t('{business} logo', { business: account.name })} /> : <Avatar name={account.name} size={56} />}
         <View style={{ flex: 1 }}>
           <T bold size={18}>{account.name}</T>
-          <T size={13} tone={color.muted}>{t(account.kind)}</T>
+          <T size={13} tone={page.isClosed ? color.dangerText : color.muted}>{page.isClosed ? t('Closed for now') : t(account.kind)}</T>
         </View>
       </View>
+      <Launched page={page} keep={keep} />
+      <PageDetails page={page} isBrand={plan.id === 'brand'} keep={keep} />
+      <FollowerNews page={page} keep={keep} />
       <Section title={t('{plan} test plan', { plan: t(plan.name) })}>
         <T size={14} tone={color.soft}>{priceText(plan, account.period)}</T>
         <T size={13} tone={color.muted}>{includesText(plan)}</T>
@@ -125,9 +150,12 @@ function Account() {
           <T size={14} tone={color.soft}>{t('{count} locations on your page, each paid by its owner. Together with your page: {total} a month.', { count: number(owned), total: brandTotal(owned, app.prices, localeOf(app.language)) })}</T>
         ) : <T size={14} tone={color.soft}>{t('{count} of {total} locations listed', { count: number(locations), total: number(plan.locations) })}</T>}
         {!fitsPlan(plan, locations) && <ChangePlan to={better} />}
+        <ExtraMinutes included={plan.callMinutes} />
+        <Button small label={page.isClosed ? 'Reopen your page' : 'Close for now'} finish="graphite" onPress={() => keep({ ...page, isClosed: !page.isClosed })} />
+        <T size={12} tone={color.muted}>{t(page.isClosed ? 'Customers and their AI don’t find you while you’re closed. Your data and followers stay.' : 'Closing for now hides your page and every location until you reopen. Nothing is deleted.')}</T>
         {isEnding ? (
           <View style={styles.row}>
-            <Button small label="End plan and remove page" onPress={() => app.setBusinessAccount(undefined)} style={{ flex: 1 }} />
+            <Button small label="End plan and remove page" onPress={() => { app.setBusinessAccount(undefined); top(); }} style={{ flex: 1 }} />
             <Button small label="Cancel" finish="graphite" onPress={() => setEnding(false)} />
           </View>
         ) : <Button small label="End test plan" finish="graphite" onPress={() => setEnding(true)} />}
@@ -142,7 +170,7 @@ function Account() {
           : t('Add your menu or products, deals and locations so customers’ AI can answer from them.')}</T>
         {listing && isStale(listing, Date.now()) && <T size={13} tone={color.dangerText}>{t('Your data hasn’t been updated in a while, so customers may see old prices. Update it now.')}</T>}
         {account.data && <T size={13} tone={color.muted}>{t('{source}: sample connected', { source: t(account.data.source) })}</T>}
-        <Button small label={listing ? 'Update your data' : 'Add your data'} finish={listing ? 'graphite' : 'silver'} onPress={() => app.set({ connectsBusinessData: true })} />
+        <Button small label={listing?.items.length ? t('Update your {list}', { list: t(wordsFor(account.kind).list).toLowerCase() }) : t('Add your {list}', { list: t(wordsFor(account.kind).list).toLowerCase() })} finish={listing?.items.length ? 'graphite' : 'silver'} onPress={() => app.set({ connectsBusinessData: true })} />
       </Section>
       <Section title={t('Before customers can find you')}>
         <Todo text={t('Huddle checks that the business is yours')} />
@@ -256,6 +284,9 @@ function OwnerAccount() {
           </View>
         ) : isActive ? <Button small label="End test plan" finish="graphite" onPress={() => setEnding(true)} />
           : <Button small label="Leave the brand" finish="graphite" onPress={() => app.setBusinessAccount(undefined)} />}
+        {isActive && <ExtraMinutes included={locationPlan.callMinutes} />}
+        {isActive && <Button small label={location.isClosed ? 'Reopen this location' : 'Close this location for now'} finish="graphite" onPress={() => keep({ ...location, isClosed: !location.isClosed })} />}
+        {location.isClosed && <T size={13} tone={color.dangerText}>{t('Closed for now: customers don’t see this location until you reopen it.')}</T>}
       </Section>
       <Section title={t('Hours')}>
         <T size={14} tone={color.soft}>{location.hours[0] <= 0 && location.hours[1] >= 24 ? t('Open 24 hours') : t('Open {from} to {to}', { from: hourLabel(location.hours[0]), to: hourLabel(location.hours[1]) })}</T>
@@ -264,6 +295,7 @@ function OwnerAccount() {
       </Section>
       <Section title={t('Your local menu')}>
         <T size={13} tone={color.muted}>{t('The brand sets the menu. Mark what you don’t sell, and change prices for your location.')}</T>
+        <T size={12} tone={color.muted}>{t('When the brand adds a new item, it shows here by itself, from the brand’s live link or upload. You don’t need to add it.')}</T>
         {brand?.items.map((item) => {
           const isSold = sold.some((other) => other.id === item.id);
           const here = sold.find((other) => other.id === item.id);
@@ -285,12 +317,159 @@ function OwnerAccount() {
           );
         })}
       </Section>
-      <Section title={t('Bookings, chats and calls')}>
-        <Button small label={location.takesBookings ? 'Stop taking bookings' : 'Take bookings'} finish="graphite" onPress={() => keep({ ...location, takesBookings: !location.takesBookings })} />
+      <LocalItems location={location} keep={keep} />
+      <Section title={t('Orders, bookings, chats and calls')}>
+        <Button small label={location.takesBookings ? 'Stop taking orders and bookings' : 'Take orders and bookings'} finish="graphite" onPress={() => keep({ ...location, takesBookings: !location.takesBookings })} />
         <T size={13} tone={color.muted}>{t('Chats and calls from customers of your location come to you, not to the brand.')}</T>
       </Section>
       <T size={12} tone={color.faint}>{t('Test version: your changes show on this phone only. In the finished app the brand invites you, and Huddle checks you run this location.')}</T>
     </>
+  );
+}
+
+/** Someone who runs more than one business switches between them here, or adds another. */
+function MyBusinesses() {
+  const current = app.businessAccount;
+  const others = app.otherBusinesses;
+  if (!current && !others.length) return null;
+  return (
+    <View style={{ gap: 8 }}>
+      {others.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          {current && <View style={[styles.chip, { minHeight: 40 }]}><Metal finish="silver" /><T bold size={13} tone={color.ink}>{current.name}</T></View>}
+          {!current && <View style={[styles.chip, { minHeight: 40 }]}><Metal finish="silver" /><T bold size={13} tone={color.ink}>{t('New business')}</T></View>}
+          {others.map((other, i) => (
+            <Pressable key={`${other.name}-${i}`} role="button" accessibilityLabel={t('Open {name}', { name: other.name })} onPress={() => app.switchBusiness(i)} style={[styles.chip, { minHeight: 40 }]}>
+              <T bold size={13} tone={color.soft}>{other.name}</T>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
+      {current && others.length + 1 < mostBusinesses && <Button small label="Add another business" icon="plus" finish="graphite" onPress={() => app.addBusiness()} />}
+      {!current && <T size={13} tone={color.muted}>{t('Each business has its own plan, page and data. Tap one above to go back to it.')}</T>}
+    </View>
+  );
+}
+
+/** Shown once after a business launches: it's live, and what to add so customers find it. */
+function Launched({ page, keep }: { page: Listing; keep: (next: Listing) => void }) {
+  if (!page.launchedAt) return null;
+  const words = wordsFor(page.kind);
+  const steps: [string, boolean][] = [
+    ['Add your logo', !!page.logo],
+    [page.isBrand ? 'Tell your brand’s story' : 'Say what you do', !!page.about.trim()],
+    [`Add your ${words.list.toLowerCase()}`, page.items.length > 0],
+    [page.isBrand ? 'Invite your location owners' : 'Add your locations and hours', page.locations.length > 0],
+    ['Send your first news to followers', !!page.news?.length],
+  ];
+  return (
+    <View style={[styles.box, { padding: 14, gap: 10, borderColor: color.bright }]} aria-live="polite">
+      <View style={[styles.row, { gap: 8 }]}><Icon name="check" size={20} color={color.bright} /><T bold size={17} style={{ flex: 1 }}>{t('You launched {name}', { name: page.name })}</T></View>
+      <T size={13} tone={color.soft}>{t('Your page is ready. Add these so customers and their AI can find you:')}</T>
+      {steps.map(([text, done]) => (
+        <View key={text} style={[styles.row, { gap: 8 }]}>
+          <Icon name={done ? 'check' : 'next'} size={15} color={done ? color.bright : color.faint} />
+          <T size={14} tone={done ? color.muted : color.soft} style={{ flex: 1, textDecorationLine: done ? 'line-through' : 'none' }}>{t(text)}</T>
+        </View>
+      ))}
+      <Button small label="Got it" finish="graphite" onPress={() => keep({ ...page, launchedAt: undefined })} />
+    </View>
+  );
+}
+
+/** What customers read on the page: what the business does, a brand's story, and its website. */
+function PageDetails({ page, isBrand, keep }: { page: Listing; isBrand: boolean; keep: (next: Listing) => void }) {
+  const [about, setAbout] = useState(page.about);
+  const [history, setHistory] = useState(page.history ?? '');
+  const [website, setWebsite] = useState(page.website ?? '');
+  const [saved, setSaved] = useState(false);
+  const isSite = !website.trim() || /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(\/\S*)?$/i.test(website.trim());
+  const changed = about !== page.about || history !== (page.history ?? '') || website !== (page.website ?? '');
+  return (
+    <Section title={t(isBrand ? 'Your brand page' : 'Your page')}>
+      <Field label={isBrand ? 'What your brand is about' : 'What you do'} value={about} onChangeText={(value) => { setAbout(value); setSaved(false); }} maxLength={160} multiline />
+      {isBrand && <Field label="Your story, such as how it started" value={history} onChangeText={(value) => { setHistory(value); setSaved(false); }} maxLength={600} multiline />}
+      <Field label="Website (optional)" value={website} onChangeText={(value) => { setWebsite(value); setSaved(false); }} autoCapitalize="none" keyboardType="url" maxLength={120} />
+      {!isSite && <T size={13} tone={color.dangerText}>{t('Use your website’s https link.')}</T>}
+      <Button small label={saved ? 'Saved' : 'Save'} disabled={!changed || !isSite} onPress={() => {
+        Keyboard.dismiss();
+        keep({ ...page, about: about.trim(), history: history.trim() || undefined, website: website.trim() || undefined });
+        setSaved(true);
+      }} />
+      <T size={12} tone={color.muted}>{t('Keep it about your business. No phone numbers or home addresses of your people, and nothing customers could mistake for another brand.')}</T>
+    </Section>
+  );
+}
+
+/** A message to everyone following the business: something new, an offer, or news. It arrives in their chat with the business. */
+function FollowerNews({ page, keep }: { page: Listing; keep: (next: Listing) => void }) {
+  const [kind, setKind] = useState<NewsKind>('New item');
+  const [text, setText] = useState('');
+  const [sent, setSent] = useState(false);
+  const words = wordsFor(page.kind);
+  const send = () => {
+    const next = postNews(page, kind, text, Date.now());
+    if (!next) return;
+    Keyboard.dismiss();
+    keep(next);
+    setText('');
+    setSent(true);
+  };
+  return (
+    <Section title={t('Message your followers')}>
+      <T size={13} tone={color.muted}>{t('People who follow you get it in their chat with you. Tell them about a new {item}, an offer, or news.', { item: t(words.item) })}</T>
+      <Chips options={newsKinds} chosen={kind} onChoose={(value) => { setKind(value); setSent(false); }} />
+      <Field label={kind === 'Offer' ? 'Such as 20% off all shakes this weekend' : kind === 'New item' ? 'Such as Try our new spicy burger' : 'Such as We’re open late on Friday'}
+        value={text} onChangeText={(value) => { setText(value); setSent(false); }} maxLength={longestNews} multiline />
+      <Button small label="Send to followers" disabled={!text.trim()} onPress={send} />
+      {sent && <T size={13} tone={color.soft} aria-live="polite">{t('Sent. Followers see it in their chat with you.')}</T>}
+      {page.news?.slice(0, 3).map((news) => (
+        <T key={news.id} size={13} tone={color.muted}>{`${t(news.kind)} · ${new Date(news.at).toLocaleDateString(localeOf(app.language), { month: 'short', day: 'numeric' })} · ${news.text}`}</T>
+      ))}
+      <T size={12} tone={color.faint}>{t('Only followers get it, and they can stop following any time. At most a few messages a week, so people keep following.')}</T>
+    </Section>
+  );
+}
+
+/** Chats are free and unlimited. Call minutes come with the plan, and more are sold at what calls cost Huddle. */
+function ExtraMinutes({ included }: { included: number }) {
+  const account = app.businessAccount!;
+  const [isConfirming, setConfirming] = useState(false);
+  const extra = account.extraMinutes ?? 0;
+  const price = minutePackPrice(app.prices, localeOf(app.language));
+  return (
+    <View style={{ gap: 8 }}>
+      <T size={13} tone={color.soft}>{t('Chats with customers: free and unlimited. Calls: {count} minutes a month.', { count: number(included + extra) })}</T>
+      {isConfirming ? (
+        <View style={styles.row}>
+          <Button small label={t('Buy {count} minutes for {price}', { count: number(minutePack.minutes), price })} style={{ flex: 1 }}
+            onPress={() => { app.setBusinessAccount({ ...account, extraMinutes: extra + minutePack.minutes }); setConfirming(false); }} />
+          <Button small label="Cancel" finish="graphite" onPress={() => setConfirming(false)} />
+        </View>
+      ) : <Button small label={t('Add {count} call minutes: {price}', { count: number(minutePack.minutes), price })} finish="graphite" onPress={() => setConfirming(true)} />}
+      <T size={12} tone={color.muted}>{t('Extra minutes cost what calls cost us, with nothing added. Test version: no money is charged.')}</T>
+    </View>
+  );
+}
+
+/** Items one location sells on its own, such as a local special. The brand's menu stays the brand's. */
+function LocalItems({ location, keep }: { location: BrandLocation; keep: (next: BrandLocation) => void }) {
+  const [name, setName] = useState('');
+  const [price, setPrice] = useState('');
+  const amount = Number(price);
+  return (
+    <Section title={t('Sold only here')}>
+      {(location.localItems ?? []).map((item) => (
+        <View key={item.id} style={styles.row}>
+          <T size={14} tone={color.soft} style={{ flex: 1 }}>{`${item.name} · $${item.price}`}</T>
+          <Button small label="Remove" finish="graphite" onPress={() => keep({ ...location, localItems: (location.localItems ?? []).filter((other) => other.id !== item.id) })} />
+        </View>
+      ))}
+      <Field label="Name, such as Local special" value={name} onChangeText={setName} maxLength={60} />
+      <Field label="Price" value={price} onChangeText={setPrice} keyboardType="decimal-pad" maxLength={8} />
+      <Button small label="Add item" finish="graphite" disabled={!name.trim() || !price.trim() || !(amount >= 0)}
+        onPress={() => { Keyboard.dismiss(); keep({ ...location, localItems: [...(location.localItems ?? []), { id: `local-${Date.now()}`, name: name.trim(), price: amount }] }); setName(''); setPrice(''); }} />
+    </Section>
   );
 }
 

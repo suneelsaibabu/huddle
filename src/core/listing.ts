@@ -20,6 +20,7 @@ export type BrandLocation = {
   prices?: Record<string, number>; localItems?: ListedItem[];
   /** Whether customers can book here, such as a table or a pickup time. */ takesBookings?: boolean;
   /** The owner's own picture for this location, in place of the brand's logo. */ logo?: Picture;
+  /** Closed for now by its owner, such as for repairs: customers don't see it until it reopens. */ isClosed?: boolean;
 };
 /** `invited` has a code for the owner to join with. `active` means the owner pays for the location. `ended` hides it again. */
 export type LocationOwner = { status: 'invited' | 'active' | 'ended'; name?: string; code?: string; since?: number };
@@ -40,12 +41,50 @@ export type Listing = {
   /** The logo the business uploaded. Every location shows it unless its owner sets its own. */ logo?: Picture;
   /** How customers may change or cancel bookings, set by the business. */ bookingRules?: BookingRules;
   /** The business's own seat maps: one for each screen, bus or hall. */ seatPlans?: SeatPlan[];
+  /** The brand's story for its page: how it started and what it stands for. */ history?: string;
+  /** The business's own website, shown on its page. */ website?: string;
+  /** Closed for now by the business: customers and their AI don't find it until it reopens. */ isClosed?: boolean;
+  /** New items, offers and news sent to followers' chats, newest first. */ news?: BrandNews[];
+  /** When the business launched its page, to welcome it once. */ launchedAt?: number;
+};
+
+/** A message a business sends to everyone who follows it: something new, an offer, or news. */
+export type BrandNews = { id: string; at: number; kind: NewsKind; text: string };
+export const newsKinds = ['New item', 'Offer', 'News'] as const;
+export type NewsKind = (typeof newsKinds)[number];
+export const mostNews = 20;
+/** Every business's news, newest first, with the chat it arrives in. */
+export const newsFeed = (listings: Listing[]) => listings.flatMap((listing) => (listing.isClosed || !listing.chatID ? [] : (listing.news ?? []).map((news) => ({ news, listing, chatID: listing.chatID! }))))
+  .sort((a, b) => b.news.at - a.news.at);
+export const longestNews = 280;
+
+/** Sends news to followers: kept newest first, at most 20. Empty or over-long text isn't sent. */
+export function postNews(listing: Listing, kind: NewsKind, text: string, now: number): Listing | undefined {
+  const tidy = text.replace(/\s+/g, ' ').trim();
+  if (!tidy || tidy.length > longestNews || !newsKinds.includes(kind)) return undefined;
+  return { ...listing, news: [{ id: `news-${now}`, at: now, kind, text: tidy }, ...(listing.news ?? [])].slice(0, mostNews) };
+}
+
+/** What each kind of business calls what it sells, so every business gets the same tools in its own words. */
+export const wordsFor = (kind: BusinessKind) => kindWords[kind] ?? kindWords.Other!;
+const kindWords: Partial<Record<BusinessKind, { list: string; item: string; place: string }>> = {
+  Restaurant: { list: 'Menu', item: 'menu item', place: 'restaurant' },
+  Store: { list: 'Products', item: 'product', place: 'store' },
+  Hotel: { list: 'Rooms', item: 'room', place: 'hotel' },
+  Airline: { list: 'Flights', item: 'flight', place: 'airport desk' },
+  'Bus company': { list: 'Trips', item: 'trip', place: 'bus stop' },
+  Cinema: { list: 'Shows', item: 'show', place: 'cinema' },
+  'Event venue': { list: 'Events', item: 'event', place: 'venue' },
+  Clinic: { list: 'Services', item: 'service', place: 'clinic' },
+  Salon: { list: 'Services', item: 'service', place: 'salon' },
+  Other: { list: 'Products and services', item: 'item', place: 'location' },
 };
 
 // Brands and their location owners
 
 /** Whether customers see a location. A brand's shows only once its owner has joined and pays. */
-export const isShown = (listing: Pick<Listing, 'isBrand'>, location: BrandLocation) => !listing.isBrand || location.owner?.status === 'active';
+export const isShown = (listing: Pick<Listing, 'isBrand' | 'isClosed'>, location: BrandLocation) =>
+  !listing.isClosed && !location.isClosed && (!listing.isBrand || location.owner?.status === 'active');
 
 /** A code for a location's owner to join a brand with, such as K7P2QX. No 0, O, 1 or I, so it reads clearly. */
 export const inviteCode = (random = Math.random) => Array.from({ length: 6 }, () => '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(random() * 32)]).join('');
@@ -417,6 +456,10 @@ export const sampleListings = (now = Date.now()): Listing[] => [
       { id: 'two-burgers', title: '2 cheeseburgers for $10', items: ['i0'] },
       { id: 'shake-fries', title: 'Free fries with any shake', locations: ['riverside'], items: ['i2', 'i3'] },
     ],
+    news: [
+      { id: 'news-wrap', at: now - 2 * 3_600_000, kind: 'New item', text: 'New on the menu: the grilled chicken wrap, with greens and lime. $8 at every location.' },
+      { id: 'news-burgers', at: now - 26 * 3_600_000, kind: 'Offer', text: '2 cheeseburgers for $10, all week.' },
+    ],
     locations: [
       { id: 'riverside', name: 'Riverside', address: '214 Sample Street', at: near(-0.008, 0.009), hours: [6, 24], owner: { status: 'active', name: 'Dana' }, takesBookings: true },
       { id: 'hilltop', name: 'Hilltop', address: '90 Example Avenue', at: near(0.03, -0.012), hours: [6, 23], lacks: ['Chicken sandwich'], owner: { status: 'active', name: 'Ravi' } },
@@ -429,6 +472,7 @@ export const sampleListings = (now = Date.now()): Listing[] => [
     id: 'restaurant', chatID: 'restaurant', name: 'Thistle & Tamarind', kind: 'Restaurant', about: 'Dinner every day', sync: 'daily', syncedAt: now,
     items: [{ id: 'noodles', name: 'Tamarind noodles', price: 14 }, { id: 'squash', name: 'Roast squash', price: 16 }, { id: 'stew', name: 'Lamb stew', price: 21 }],
     deals: [{ id: 'early', title: 'Dinner before 6 PM is 15% off' }],
+    news: [{ id: 'news-early', at: now - 5 * 3_600_000, kind: 'Offer', text: 'Dinner before 6 PM is 15% off, every day this month.' }],
     locations: [{ id: 'main', name: 'Main Street', address: '12 Sample Lane', at: near(0.004, -0.003), hours: [12, 23] }],
   },
   {

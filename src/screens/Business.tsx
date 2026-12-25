@@ -124,6 +124,19 @@ export function LocationCard({ match, showsName = true, isNearest }: { match: Li
   );
 }
 
+/** New items, offers and news the business sent its followers, oldest first, as messages from the business. */
+function BrandNewsCards({ chatID }: { chatID: string }) {
+  const listing = app.listings.find((item) => item.chatID === chatID);
+  const news = [...(listing?.news ?? [])].reverse();
+  return news.map((item) => (
+    <View key={item.id} style={{ alignSelf: 'flex-start', maxWidth: '84%', padding: 12, gap: 4, borderRadius: 16, borderBottomLeftRadius: 4, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card }}>
+      <T bold size={12} tone={color.bright}>{t(item.kind)}</T>
+      <T size={15}>{item.text}</T>
+      <T size={11} tone={color.faint} style={{ alignSelf: 'flex-end' }}>{new Date(item.at).toLocaleString(localeOf(app.language), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</T>
+    </View>
+  ));
+}
+
 /** Every location of the business, nearest first, from its listed data. */
 function Locations({ chat }: { chat: AnyBusinessChat }) {
   const listing = app.listings.find((item) => item.chatID === chat.info.id);
@@ -174,6 +187,7 @@ export function BusinessChat({ chat }: { chat: AnyBusinessChat }) {
       <ScrollView keyboardDismissMode={dismissMode} ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1, justifyContent: 'flex-end' }} keyboardShouldPersistTaps="handled"
         onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
         <T size={11} tone={color.faint} style={{ alignSelf: 'center', textAlign: 'center', borderWidth: 1, borderColor: color.line, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>{t('Sample chat · {business} is made up, so its prices are too', { business: info.name })}</T>
+        <BrandNewsCards chatID={info.id} />
         {chat.messages.map((message) => <Message key={message.id} message={message} chat={chat} />)}
         {chat.isLooking && <T aria-live="polite" size={13} tone={color.muted}>{t('Checking with {name}…', { name: info.name })}</T>}
       </ScrollView>

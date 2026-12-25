@@ -84,6 +84,21 @@ export function KeyboardScreen({ children, style }: { children: ReactNode; style
   return <View ref={frame} onLayout={measure} {...swipe.panHandlers} style={[{ flex: 1, paddingBottom: space }, style]}>{children}</View>;
 }
 
+/**
+ * Swiping left or right moves to the next or previous page, such as the next chat filter. It only takes clear sideways swipes,
+ * so scrolling up and down and tapping still work.
+ */
+export function SwipeSides({ onSwipe, children, style }: { onSwipe: (by: 1 | -1) => void; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const latest = useRef(onSwipe);
+  latest.current = onSwipe;
+  const swipe = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_event, { dx, dy }) => Math.abs(dx) > 24 && Math.abs(dx) > Math.abs(dy) * 2,
+    onPanResponderRelease: (_event, { dx, vx }) => { if (Math.abs(dx) > 60 || Math.abs(vx) > 0.5) latest.current(dx < 0 ? 1 : -1); },
+    onPanResponderTerminationRequest: () => true,
+  })).current;
+  return <View {...swipe.panHandlers} style={style}>{children}</View>;
+}
+
 /** A small tile beside an ad or a story when it has no picture, so the card isn't only words. */
 export function Thumb({ icon, size = 64 }: { icon: IconName; size?: number }) {
   return (

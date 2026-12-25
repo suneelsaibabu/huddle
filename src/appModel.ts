@@ -50,6 +50,9 @@ const isGroupAsk = (text: string) => /\b(groups?|grupos?|grupp[oi]|community|com
 
 type SavedPlace = { home: string; dropoff?: string; region?: Region };
 
+/** How many businesses one person can run from one phone. */
+export const mostBusinesses = 10;
+
 class AppModel {
   isLoaded = false;
   profile?: Profile;
@@ -85,6 +88,8 @@ class AppModel {
   tripLinks: Record<string, 'sent' | 'chat' | 'blocked'> = {};
   /** The person's own business on Huddle. */
   businessAccount?: BusinessAccount;
+  /** The person's other businesses, when they run more than one. The open one is `businessAccount`. */
+  otherBusinesses: BusinessAccount[] = [];
   showsBusinessAccount = false;
   connectsBusinessData = false;
   createsAd = false;
@@ -142,6 +147,7 @@ class AppModel {
     this.hidesPreviews = hidesPreviews ?? false;
     this.savedUse = aiUse;
     this.businessAccount = businessAccount;
+    this.otherBusinesses = (await load<BusinessAccount[]>('otherBusinesses')) ?? [];
     this.myGroups = myGroups ?? [];
     this.savedPlaces = savedPlaces ?? {};
     this.myAds = (myAds ?? []).filter((ad) => !ad.video || wasKept(ad.video));
@@ -178,6 +184,7 @@ class AppModel {
     this.sessions.forEach((session) => { stopTrackingIn(session); session.stop(); });
     this.sessions = [];
     this.profile = this.liveRoom = this.openChatID = this.note = this.languageNote = this.businessID = this.businessAccount = undefined;
+    this.otherBusinesses = [];
     this.savedPlaces = {};
     this.aiChat.stop();
     this.aiChat = this.newAIChat();
@@ -200,7 +207,7 @@ class AppModel {
     this.topics = defaultTopics;
     this.tab = 'chats';
     this.ai = { privateIdeas: true };
-    ['profile', 'liveRoom', 'ai', 'posts', 'topics', 'chatChoices', 'hidesPreviews', 'businessAccount', 'myGroups', 'myAds', 'follows', 'adChoices', 'savedPlaces', 'myBookings', 'bookingInbox'].forEach((key) => save(key, undefined));
+    ['profile', 'liveRoom', 'ai', 'posts', 'topics', 'chatChoices', 'hidesPreviews', 'businessAccount', 'otherBusinesses', 'myGroups', 'myAds', 'follows', 'adChoices', 'savedPlaces', 'myBookings', 'bookingInbox'].forEach((key) => save(key, undefined));
     this.changed();
   }
 
@@ -439,9 +446,34 @@ class AppModel {
 
   /** Keeps the business account: a test purchase, its data choices, or its end. */
   setBusinessAccount(account?: BusinessAccount) {
-    this.businessAccount = account;
-    save('businessAccount', account);
+    // Ending one business opens the next one this person runs, if any.
+    const next = account ?? this.otherBusinesses[0];
+    if (!account && next) this.otherBusinesses = this.otherBusinesses.slice(1);
+    this.businessAccount = next;
+    save('businessAccount', next);
+    save('otherBusinesses', this.otherBusinesses);
     if (!account) this.keepAds([]);
+    this.changed();
+  }
+
+  /** Starts signing up another business. The open one is kept, to switch back to. */
+  addBusiness() {
+    if (!this.businessAccount || this.otherBusinesses.length + 1 >= mostBusinesses) return;
+    this.otherBusinesses = [this.businessAccount, ...this.otherBusinesses];
+    this.businessAccount = undefined;
+    save('businessAccount', undefined);
+    save('otherBusinesses', this.otherBusinesses);
+    this.changed();
+  }
+
+  /** Opens another of this person's businesses. A sign-up that wasn't finished is dropped. */
+  switchBusiness(index: number) {
+    const chosen = this.otherBusinesses[index];
+    if (!chosen) return;
+    this.otherBusinesses = [...this.otherBusinesses.filter((_, i) => i !== index), ...(this.businessAccount ? [this.businessAccount] : [])];
+    this.businessAccount = chosen;
+    save('businessAccount', chosen);
+    save('otherBusinesses', this.otherBusinesses);
     this.changed();
   }
 

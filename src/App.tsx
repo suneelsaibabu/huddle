@@ -4,8 +4,8 @@ import { SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk/700Bold';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { BlurView } from 'expo-blur';
-import { useEffect, useState } from 'react';
-import { BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { BackHandler, PanResponder, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp, type Tab } from './appModel.ts';
 import { CreateAd } from './screens/Ads.tsx';
@@ -55,7 +55,7 @@ function Page() {
     <>
       {!app.showsPlans && <TopBar hidesAI={hasOwnAI} />}
       <TalkBar />
-      <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}><View style={{ flex: 1 }}><Screens /></View></SafeAreaInsetsContext.Provider>
+      <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}><EdgeBack><Screens /></EdgeBack></SafeAreaInsetsContext.Provider>
       {app.showsPlans && <AIPlans />}
     </>
   );
@@ -88,6 +88,20 @@ function goBack(): boolean {
   else if (app.profile && app.tab !== 'chats') app.set({ tab: 'chats' });
   else return false;
   return true;
+}
+
+/** Whether something is open over a tab, so a swipe from the left edge can close it, as in other iPhone apps. */
+const hasOpen = () => !!(app.call || app.showsSettings || app.createsAd || app.connectsBusinessData || app.showsBusinessAccount || app.bookingCode || app.showsBookings
+  || app.showsBusinessPage || app.businessID || app.showsGroups || app.findsBusinesses || app.openChatID || (app.showsArchived && app.tab === 'chats'));
+
+/** Swiping right from the left edge of the screen goes back, the same as the back button. Swipes that start elsewhere are left to the page. */
+function EdgeBack({ children }: { children: ReactNode }) {
+  const swipe = useRef(PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (event, { dx, dy, x0 }) => x0 < 32 && dx > 12 && Math.abs(dx) > Math.abs(dy) * 1.5 && hasOpen(),
+    onPanResponderRelease: (_event, { dx, vx }) => { if (dx > 70 || vx > 0.6) goBack(); },
+    onPanResponderTerminationRequest: () => false,
+  })).current;
+  return <View style={{ flex: 1 }} {...swipe.panHandlers}>{children}</View>;
 }
 
 function Screens() {

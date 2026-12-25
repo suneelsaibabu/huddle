@@ -1,4 +1,4 @@
-import { useContext, useState } from 'react';
+import { useContext, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
@@ -11,11 +11,12 @@ import { cardTitle, clockOf, isFinal } from '../core/room.ts';
 import type { ChatSession } from '../core/session.ts';
 import { BusinessCards } from './BusinessCards.tsx';
 import { BusinessRow } from './Business.tsx';
+import { newsFeed } from '../core/listing.ts';
 import { memberText } from './Groups.tsx';
 import { isBusinessMatch } from './FindBusinesses.tsx';
 import { AINote, ChatOptions } from './ChatOptions.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
-import { Avatar, Button, Metal, PlainButton, PrivateBox, RoundButton, T, TabBarSpace, Title, Wallpaper, styles, dismissMode } from '../ui/kit.tsx';
+import { Avatar, Button, Metal, PlainButton, PrivateBox, RoundButton, SwipeSides, T, TabBarSpace, Title, Wallpaper, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
 const filters = {
@@ -25,8 +26,8 @@ const filters = {
 };
 type ChatFilter = keyof typeof filters;
 /** Businesses and groups have their own boxes in place of the chats. */
-type Filter = ChatFilter | 'Businesses' | 'Groups';
-const filterNames: Filter[] = ['All', 'Unread', 'Together', 'Businesses', 'Groups'];
+type Filter = ChatFilter | 'Offers' | 'Businesses' | 'Groups';
+const filterNames: Filter[] = ['All', 'Unread', 'Offers', 'Together', 'Businesses', 'Groups'];
 
 // Chats are a plain list, as in the design and other chat apps: no box around them, a thin line between rows.
 const box = { marginHorizontal: 0 } as const;
@@ -42,9 +43,13 @@ export function Chats() {
   const command = commandIn(search, app.language) ?? languageRequestIn(search);
   const archived = app.sessions.filter((session) => app.isArchived(session.id));
   // A search looks everywhere, so an archived chat can always be found.
+  const chipRow = useRef<ComponentRef<typeof ScrollView>>(null);
+  const chipLeft = useRef<Partial<Record<Filter, number>>>({});
+  // A swipe can pick a filter that's off screen, so the row follows it.
+  useEffect(() => { chipRow.current?.scrollTo({ x: Math.max(0, (chipLeft.current[filter] ?? 0) - 60), animated: true }); }, [filter]);
   const visible = query ? app.sessions.filter((session) => session.friendName.toLowerCase().includes(query))
-    : app.showsArchived ? archived : app.sessions.filter((session) => !app.isArchived(session.id)).filter(filter === 'Businesses' || filter === 'Groups' ? filters.All : filters[filter]);
-  const showsBox = !app.showsArchived && !query && (filter === 'Businesses' || filter === 'Groups');
+    : app.showsArchived ? archived : app.sessions.filter((session) => !app.isArchived(session.id)).filter(filter === 'Businesses' || filter === 'Groups' || filter === 'Offers' ? filters.All : filters[filter]);
+  const showsBox = !app.showsArchived && !query && (filter === 'Businesses' || filter === 'Groups' || filter === 'Offers');
   const findBusinesses = <LinkRow icon="search" title={t('Find businesses')} detail={t('Airlines, hotels, restaurants, stores')} onPress={() => app.set({ findsBusinesses: true })} />;
   const communityGroups = <LinkRow icon="together" title={t('Community groups')} detail={t('Travel routes, students, neighbors, jobs')} onPress={() => app.set({ showsGroups: true, groupStart: undefined })} />;
   const askAI = () => { if (app.runChatCommand(search)) setSearch(''); };
@@ -78,9 +83,9 @@ export function Chats() {
         <AINote />
         {/* One row that scrolls sideways, as in other chat apps, instead of wrapping onto a second line. */}
         {!app.showsArchived && !query && (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
+          <ScrollView ref={chipRow} horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
             {filterNames.map((name) => (
-              <Pressable key={name} role="button" aria-selected={filter === name} onPress={() => setFilter(name)}
+              <Pressable key={name} role="button" aria-selected={filter === name} onPress={() => setFilter(name)} onLayout={(event) => { chipLeft.current[name] = event.nativeEvent.layout.x; }}
                 style={[styles.chip, filter === name && { borderColor: color.silverLine }]}>
                 {filter === name && <Metal finish="silver" />}
                 <T bold size={13} tone={filter === name ? color.ink : color.soft}>{t(name)}</T>
@@ -88,6 +93,11 @@ export function Chats() {
             ))}
           </ScrollView>
         )}
+        <SwipeSides style={{ flexGrow: 1, gap: 14 }} onSwipe={(by) => {
+          if (app.showsArchived || query) return;
+          const next = filterNames[filterNames.indexOf(filter) + by];
+          if (next) setFilter(next);
+        }}>
         {!showsBox && <View style={[box, tallBox]}>
           {archived.length > 0 && !app.showsArchived && !query && (
             <Pressable role="button" onPress={() => app.set({ showsArchived: true, note: undefined })} style={[styles.row, { gap: 12, minHeight: 48 }]}>
@@ -117,12 +127,34 @@ export function Chats() {
             {findBusinesses}
           </View>
         )}
+        {showsBox && filter === 'Offers' && (
+          <View style={[box, tallBox]}>
+            {newsFeed(app.listings).map(({ news, listing, chatID }) => (
+              <Pressable key={`${listing.id}-${news.id}`} role="button" onPress={() => app.set({ businessID: chatID })}
+                style={({ pressed }) => [styles.row, styles.divider, { gap: 12, paddingVertical: 12, alignItems: 'flex-start', opacity: pressed ? 0.7 : 1 }]}>
+                <View style={[styles.center, { width: 52, height: 52, borderRadius: 26, borderWidth: 1, borderColor: color.graphiteLine, backgroundColor: color.surface }]}>
+                  <Icon name={news.kind === 'Offer' ? 'sparkle' : 'status'} size={20} color={color.bright} />
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <View style={styles.row}>
+                    <T bold size={16} style={{ flex: 1 }} numberOfLines={1}>{listing.name}</T>
+                    <T size={12} tone={color.faint}>{timeLabel(news.at)}</T>
+                  </View>
+                  <T bold size={12} tone={color.soft}>{t(news.kind)}{app.follows.includes(chatID) ? '' : ` · ${t('Sample')}`}</T>
+                  <T size={14} tone={color.muted} numberOfLines={2}>{news.text}</T>
+                </View>
+              </Pressable>
+            ))}
+            {!newsFeed(app.listings).length && <T tone={color.muted} style={{ textAlign: 'center', paddingVertical: 32 }}>{t('Follow businesses to get their new items and offers here.')}</T>}
+          </View>
+        )}
         {showsBox && filter === 'Groups' && (
           <View style={[box, tallBox]}>
             {app.myGroups.map((group) => <GroupLink key={group.id} group={group} />)}
             {communityGroups}
           </View>
         )}
+        </SwipeSides>
       </ScrollView>
       {optionsFor && <ChatOptions session={optionsFor} close={() => setOptionsFor(undefined)} />}
     </View>

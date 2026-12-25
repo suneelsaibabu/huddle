@@ -9,7 +9,7 @@ import {
 } from '../core/listing.ts';
 import { localeOf, t } from '../core/language.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Button, Choice, Field, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
+import { Button, Choice, Field, KeyboardScreen, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { Picture } from '../ui/Picture.tsx';
 import { pickPicture } from '../pictureFiles.ts';
@@ -67,7 +67,8 @@ export function BusinessData() {
   };
 
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 14 }}>
+    <KeyboardScreen>
+    <ScrollView keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 14 }}>
       <View style={[styles.row, { gap: 12 }]}>
         <RoundButton icon="back" label="Back" onPress={() => app.set({ connectsBusinessData: false })} />
         <View style={{ flex: 1 }}><Title size={22}>{t('Your data')}</Title></View>
@@ -152,6 +153,7 @@ export function BusinessData() {
       <BookingInbox rules={listing.bookingRules ?? usualRules} />
       <Records />
     </ScrollView>
+    </KeyboardScreen>
   );
 }
 
