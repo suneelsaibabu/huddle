@@ -1092,6 +1092,8 @@ class AppModel {
   private reviewLookups: Record<string, number> = {};
   /** After the server's day of spending runs out, nothing more loads until this time. */
   private reviewsPausedUntil = 0;
+  /** Today's AI spending ran out, so nothing new loads for now. */
+  get reviewsArePaused() { return Date.now() < this.reviewsPausedUntil; }
   /** Real items for a category, found on the web once a day. Without a server, the samples stay. */
   async loadReviewItems(category: ReviewCategory, brand?: string, again = false) {
     const name = `${category}:${brand ?? ''}`;
@@ -1112,7 +1114,7 @@ class AppModel {
       void save('reviewLookups', this.reviewLookups);
     } catch (problem) {
       // Today's AI spending ran out: wait an hour, quietly.
-      if (problem instanceof ServerProblem && (problem.code === 'budget' || problem.code === 'limit')) this.reviewsPausedUntil = Date.now() + 3_600_000;
+      if (problem instanceof ServerProblem && (problem.code === 'budget' || problem.code === 'limit')) { this.reviewsPausedUntil = Date.now() + 3_600_000; this.reviewLookups[name] = -(Date.now() + 3_600_000); }
     } finally { this.loadingReviews.delete(name); this.changed(); }
   }
   /** Whether real items for a category or brand are still being looked up. */

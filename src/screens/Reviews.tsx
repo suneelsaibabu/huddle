@@ -161,9 +161,14 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginHorizontal: -16 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 16 }}>
           {trending.map((item) => <BigCard key={item.id} item={item} isHot={hot.has(item.id)} />)}
         </ScrollView>
-      ) : !isLoading && (
+      ) : !isLoading && (app.reviewsArePaused ? (
+        <View style={{ padding: 14, borderRadius: 14, backgroundColor: ui.card, gap: 4 }}>
+          <T bold size={15}>{t('AI has reached today’s limit')}</T>
+          <T size={13} tone={ui.second}>{t('New {category} will load when it resets. Everything else still works.', { category: t(category).toLowerCase() })}</T>
+        </View>
+      ) : (
         <Pressable role="button" onPress={() => void app.loadReviewItems(category, brand, true)}><T size={15} tone={ui.blue}>{t('Search again')}</T></Pressable>
-      )}
+      ))}
       {category === 'Gifts' && <SuggestGift />}
       {poll && <PollBox poll={poll} />}
       {upcoming.length > 0 && <Section title="Coming soon" />}
