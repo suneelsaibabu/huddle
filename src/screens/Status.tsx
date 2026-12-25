@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import { hotToday, itemsIn, reviewCategories } from '../core/reviews.ts';
+import { Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { hotToday, itemsIn, reviewCategories, type ReviewItem } from '../core/reviews.ts';
+import { Picture, tintOf } from './Reviews.tsx';
 import { app } from '../appModel.ts';
 import { timeLabel } from '../core/catalog.ts';
 import { cardFor, cautionFor, maxTopics, tidyTopics, topicIdeas, topicNameLength, type Story, type Topic } from '../core/news.ts';
@@ -244,22 +245,67 @@ function TopicEditor({ close }: { close: () => void }) {
 /** What's trending in reviews, swiped to on Status. The Reviews chip opens the full screen. */
 function ReviewsCard() {
   const now = useNow(false);
+  const { width } = useWindowDimensions();
   const hot = hotToday(app.reviews, now);
-  const trending = reviewCategories.flatMap((category) => itemsIn(app.reviews, category, now).trending.slice(0, 1));
+  useEffect(() => { void app.loadAllReviewItems('Movies'); }, []);
+  // The newest from every category, taking turns, so one category doesn't fill the card.
+  const lists = reviewCategories.map((category) => {
+    const { trending, older } = itemsIn(app.reviews, category, now);
+    return (trending.length ? trending : [...older].sort((a, b) => b.releaseDate.localeCompare(a.releaseDate))).slice(0, 4);
+  });
+  const mixed = [0, 1, 2, 3].flatMap((i) => lists.flatMap((list) => (list[i] ? [list[i]!] : [])));
+  const featured = mixed.find((item) => item.image) ?? mixed[0];
+  const rest = mixed.filter((item) => item !== featured).slice(0, 10);
+  const soon = reviewCategories.flatMap((category) => itemsIn(app.reviews, category, now).upcoming).sort((a, b) => a.releaseDate.localeCompare(b.releaseDate)).slice(0, 3);
+  const heroWidth = width - 40 - 2;
+  const rating = (item: ReviewItem) => item.ratingCount ? `★ ${item.avgRating.toFixed(1)}` : t('New');
   return (
-    <View style={[styles.box, { flex: 1, gap: 10, padding: 16 }]}>
-      <Title size={20}>{t('Reviews')}</Title>
-      <T size={13} tone={color.muted}>{t('New movies, cars, phones, tech and products, rated by people on Huddle.')}</T>
-      {trending.map((item) => (
-        <Pressable key={item.id} role="button" onPress={() => app.openReviews(item.id)} style={({ pressed }) => [styles.row, styles.divider, { gap: 10, paddingVertical: 8, opacity: pressed ? 0.7 : 1 }]}>
-          <View style={{ flex: 1 }}>
-            <T bold size={14}>{item.title}{hot.has(item.id) ? `  · ${t('Hot today')}` : ''}</T>
-            <T size={12} tone={color.muted}>{t(item.category)} · {item.ratingCount ? <><Text style={{ color: color.star, fontWeight: '700' }}>★ {item.avgRating.toFixed(1)}</Text> · {t('{count} ratings', { count: item.ratingCount })}</> : t('No ratings yet')}</T>
-          </View>
-          <Icon name="next" size={14} color={color.faint} />
+    <View style={{ flex: 1, gap: 14 }}>
+      <View style={[styles.row, { justifyContent: 'space-between' }]}>
+        <Title size={22}>{t('Reviews')}</Title>
+        <Pressable role="button" hitSlop={8} onPress={() => app.openReviews()} style={[styles.row, { gap: 2 }]}>
+          <T bold size={15} tone={color.accent}>{t('See all')}</T>
+          <Icon name="next" size={14} color={color.accent} />
         </Pressable>
-      ))}
-      <Button small label="Open Reviews" icon="next" finish="graphite" onPress={() => app.openReviews()} />
+      </View>
+      {featured && (
+        <Pressable role="button" accessibilityLabel={featured.title} onPress={() => app.openReviews(featured.id)} style={({ pressed }) => ({ borderRadius: 20, overflow: 'hidden', opacity: pressed ? 0.85 : 1 })}>
+          <Picture item={featured} width={heroWidth} height={200} radius={20} />
+          {/* Words over the picture, on a dark fade so they read on any photo. */}
+          <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 14, gap: 2, backgroundColor: 'rgba(0,0,0,0.55)' }}>
+            <View style={[styles.row, { gap: 6 }]}>
+              <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 7, backgroundColor: tintOf[featured.category] }}><T bold size={11} tone={color.white}>{t(featured.category)}</T></View>
+              {hot.has(featured.id) && <T bold size={12} tone="#FF9F0A">🔥 {t('Hot today')}</T>}
+            </View>
+            <T bold size={19} numberOfLines={1}>{featured.title}</T>
+            <T size={13} tone="#D1D1D6" numberOfLines={1}>{featured.update || featured.about || rating(featured)}</T>
+          </View>
+        </Pressable>
+      )}
+      {rest.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+          {rest.map((item) => (
+            <Pressable key={item.id} role="button" accessibilityLabel={item.title} onPress={() => app.openReviews(item.id)} style={({ pressed }) => ({ width: 112, gap: 5, opacity: pressed ? 0.75 : 1 })}>
+              <Picture item={item} width={112} height={132} radius={14} />
+              <T bold size={13} numberOfLines={2}>{item.title}</T>
+              <T bold size={12} tone={item.ratingCount ? color.star : tintOf[item.category]}>{rating(item)}</T>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
+      {soon.length > 0 && (
+        <View style={{ borderRadius: 16, backgroundColor: color.card2, overflow: 'hidden' }}>
+          <T bold size={13} tone={color.label2} style={{ paddingHorizontal: 14, paddingTop: 10 }}>{t('Coming soon')}</T>
+          {soon.map((item, i) => (
+            <Pressable key={item.id} role="button" onPress={() => app.openReviews(item.id)} style={({ pressed }) => [styles.row, { gap: 10, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: pressed ? color.raised : undefined, borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderColor: color.hairline }]}>
+              <Picture item={item} width={36} radius={9} />
+              <T bold size={14} numberOfLines={1} style={{ flex: 1 }}>{item.title}</T>
+              <T size={12} tone={tintOf[item.category]}>{new Date(`${item.releaseDate}T12:00:00`).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</T>
+            </Pressable>
+          ))}
+        </View>
+      )}
+      {!featured && <T size={14} tone={color.label2}>{t('AI is finding the newest releases…')}</T>}
     </View>
   );
 }

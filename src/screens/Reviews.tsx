@@ -1,6 +1,6 @@
 // Reviews: new movies, cars, phones, tech and products. A category's poll, what's trending and what's older; then an item's
 // rating, AI summary, reviews as cards (friends first, then most Helpful), and replies one level deep.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Linking, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
@@ -17,7 +17,7 @@ import { Sheet } from './Sheet.tsx';
 
 const iconOf: Record<ReviewCategory, IconName> = { Movies: 'film', Cars: 'car', Phones: 'phone', Tech: 'globe', Products: 'store' };
 /** Gold stars, filled to the rating, with a half star for ratings such as 4.5. */
-function Stars({ value, size = 14 }: { value: number; size?: number }) {
+export function Stars({ value, size = 14 }: { value: number; size?: number }) {
   const halves = Math.round(value * 2);
   return (
     <View accessibilityLabel={t('{count} out of 5 stars', { count: value.toFixed(1) })} style={{ flexDirection: 'row', gap: 1 }}>
@@ -38,7 +38,7 @@ const dateText = (value: string | number) => new Date(typeof value === 'string' 
 // A modern iOS look for this screen: flat rounded cards on black, a pill-shaped category switcher, big picture cards to swipe,
 // and the system blue for actions, rather than the metal buttons used elsewhere.
 const ui = { card: '#1C1C1E', raised: '#2C2C2E', line: '#38383A', label: '#FFFFFF', second: '#8E8E93', blue: '#0A84FF', red: '#FF453A' };
-const tintOf: Record<ReviewCategory, string> = { Movies: '#5E5CE6', Cars: '#30B0C7', Phones: '#FF9F0A', Tech: '#32D74B', Products: '#FF375F' };
+export const tintOf: Record<ReviewCategory, string> = { Movies: '#5E5CE6', Cars: '#30B0C7', Phones: '#FF9F0A', Tech: '#32D74B', Products: '#FF375F' };
 
 function Pill({ label, icon, onPress, filled, disabled, style }: { label: string; icon?: IconName; onPress: () => void; filled?: boolean; disabled?: boolean; style?: object }) {
   return (
@@ -64,7 +64,7 @@ export function Reviews() {
         <T size={17} tone={ui.blue}>{item ? t('Reviews') : t('Status')}</T>
       </Pressable>
       {!item && <Text role="heading" style={{ fontSize: 34, lineHeight: 41, fontWeight: '700', color: ui.label, letterSpacing: 0.3 }}>{t('Reviews')}</Text>}
-      {item ? <ItemView item={item} /> : <List category={category} setCategory={setCategory} />}
+      {item ? <ItemView item={item} /> : <List key={category} category={category} setCategory={setCategory} />}
     </ScrollView>
   );
 }
@@ -84,19 +84,17 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
   const isLoading = app.isLoadingReviews(category, brand);
   useEffect(() => { void (brand ? app.loadReviewItems(category, brand) : app.loadReviewItems(category)); }, [category, brand]);
   useEffect(() => { void app.loadAllReviewItems(category); }, []);
-  useEffect(() => { setBrand(undefined); }, [category]);
   const brands = brandsOf[category];
   // Swiping sideways goes to the next or previous category, as in other apps. Rows that scroll sideways keep their own swipes.
   const at = reviewCategories.indexOf(category);
-  const swipe = useRef(PanResponder.create({
+  // The list is made fresh for each category, so `at` stays the same while it's on screen.
+  const [swipe] = useState(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_event, { dx, dy }) => Math.abs(dx) > 24 && Math.abs(dx) > Math.abs(dy) * 2,
     onPanResponderRelease: (_event, { dx }) => {
-      const next = reviewCategories[swipeAt.current + (dx < 0 ? 1 : -1)];
+      const next = reviewCategories[at + (dx < 0 ? 1 : -1)];
       if (Math.abs(dx) > 60 && next) setCategory(next);
     },
-  })).current;
-  const swipeAt = useRef(at);
-  swipeAt.current = at;
+  }));
   return (
     <View style={{ gap: 16 }} {...swipe.panHandlers}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -206,7 +204,7 @@ function PollBox({ poll, compact }: { poll: ReviewPoll; /** Inside another card,
   );
 }
 
-function Picture({ item, width, height = width, radius = 12 }: { item: ReviewItem; width: number; height?: number; radius?: number }) {
+export function Picture({ item, width, height = width, radius = 12 }: { item: ReviewItem; width: number; height?: number; radius?: number }) {
   return item.image ? <Image source={{ uri: item.image }} style={{ width, height, borderRadius: radius }} accessibilityIgnoresInvertColors />
     : <View style={[styles.center, { width, height, borderRadius: radius, backgroundColor: tintOf[item.category] }]}><Icon name={iconOf[item.category]} size={Math.min(width, height) * 0.4} color={ui.label} /></View>;
 }
