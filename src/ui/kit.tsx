@@ -9,15 +9,15 @@ import { Icon, iconPaths, type IconName } from './icons.tsx';
 import { myPhoto } from './myPhoto.ts';
 import { color } from './theme.ts';
 
-/** `bubble` is the darker sheen on the person's own messages. */
-type Finish = 'silver' | 'graphite' | 'bubble' | 'white';
+/** `bubble` fills the person's own messages, `theirs` a friend's: both matte black, so the two look alike but for their line. */
+type Finish = 'silver' | 'graphite' | 'bubble' | 'theirs' | 'white';
 
 /**
  * What used to be metal is now flat, as in today's apps: graphite is a raised dark gray, silver is white (for chosen chips),
  * and the person's own message bubbles are the system blue. The parent clips it to its shape.
  */
 export function Metal({ finish }: { finish: Finish }) {
-  const fill = finish === 'silver' ? color.white : finish === 'bubble' ? color.mine : color.raised;
+  const fill = finish === 'silver' ? color.white : finish === 'bubble' ? color.mine : finish === 'theirs' ? color.theirs : color.raised;
   return <View style={[StyleSheet.absoluteFill, { backgroundColor: fill }]} pointerEvents="none" aria-hidden />;
 }
 

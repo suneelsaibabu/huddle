@@ -222,7 +222,7 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
       borderBottomRightRadius: onRight ? 4 : 16, borderBottomLeftRadius: onRight ? 16 : 4, overflow: 'hidden',
       borderColor: isMine ? color.mineLine : color.theirsLine, backgroundColor: isMine ? color.mine : color.theirs, gap: 2,
     }}>
-      {isMine && <Metal finish="bubble" />}
+      <Metal finish={isMine ? 'bubble' : 'theirs'} />
       {message.forwarded && <T size={12} tone={color.muted} style={{ fontStyle: 'italic' }}>{`↪ ${t('Forwarded')}`}</T>}
       {message.replyTo && <Quote session={session} id={message.replyTo} />}
       {/* Something AI wrote and the person sent reads as their own message. Only an @AI answer, asked in the chat, says so. */}
