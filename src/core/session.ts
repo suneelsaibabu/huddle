@@ -12,11 +12,13 @@ import { activeCard, applyEvent, emptyRoom, envelope, findDoc, makeID, type Food
 import { phoneEdit, phoneEditHelp, preview, type DocChange, type DocContent, type DocEdit } from './docs.ts';
 import type { Transport, TransportUpdate } from './transport.ts';
 import { listingText } from './listing.ts';
+import { changeAsk } from './aiChat.ts';
 
 /** Everything in the "Only you see this" box. */
 export type PrivatePanel = {
   replies: string[]; question: string; isThinking: boolean;
   movies?: MovieSearchResult; /** The language of the question. */ language?: Language; trip?: Trip; food?: { restaurantID?: string }; places?: Place[]; /** Google Maps' own search, once the month's place searches are used up. */ placesLink?: string; events?: LiveEvent[]; answer?: string; problem?: string;
+  /** What the person asked to change about the answer, while it's rewritten. */ changing?: string;
 };
 const emptyPanel: PrivatePanel = { replies: [], question: '', isThinking: false };
 
@@ -202,7 +204,19 @@ export class ChatSession {
   // Shared actions
 
   /** Sends the message box to whoever it's set to: private AI or the friend. */
-  submitDraft() { return this.isAsking ? this.askPrivately() : this.sendDraft(); }
+  /** The message box is saying how to change AI's answer, rather than asking something new. */
+  isChangingAnswer = false;
+  setChangingAnswer(isOn: boolean) { this.isChangingAnswer = isOn && !!this.panel.answer; if (this.isChangingAnswer) this.isAsking = true; this.changed(); }
+
+  submitDraft() {
+    if (this.isChangingAnswer && this.panel.answer) {
+      const change = this.draft;
+      this.draft = '';
+      this.isChangingAnswer = false;
+      return this.refineAnswer(change);
+    }
+    return this.isAsking ? this.askPrivately() : this.sendDraft();
+  }
 
   async sendDraft() {
     const text = this.draft.trim();
@@ -299,6 +313,28 @@ export class ChatSession {
   clearPanel() {
     this.askNumber++;
     this.panel = emptyPanel;
+    this.isChangingAnswer = false;
+    this.changed();
+  }
+
+  /** Rewrites the private answer the way the person asks, such as as a list, without asking the question again. */
+  async refineAnswer(instruction: string) {
+    const { question, answer, language } = this.panel;
+    const change = instruction.trim().slice(0, 300);
+    if (!question || !answer || !change) return;
+    const number = ++this.askNumber;
+    this.panel = { ...this.panel, isThinking: true, changing: change };
+    this.changed();
+    try {
+      const history = [...(this.settings.readsChats ? this.recentLines : []), { isMe: true, text: question }, { isMe: false, isAI: true, text: answer }];
+      const changed = await this.settings.assistant().ask(changeAsk(question, change), history, language ?? this.settings.language ?? 'en');
+      this.settings.answered?.(changed);
+      if (number !== this.askNumber) return;
+      this.panel = { ...this.panel, isThinking: false, changing: undefined, answer: changed.kind === 'text' ? changed.text : answer };
+    } catch (error) {
+      if (number !== this.askNumber) return;
+      this.panel = { ...this.panel, isThinking: false, changing: undefined, problem: error instanceof Error ? error.message : 'Something went wrong. Try again.' };
+    }
     this.changed();
   }
 

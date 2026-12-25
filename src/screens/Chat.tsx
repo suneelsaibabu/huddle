@@ -3,6 +3,8 @@ import { languageOf } from '../core/understand.ts';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { RichText } from '../ui/RichText.tsx';
+import { ChangeAnswer } from '../ui/ChangeAnswer.tsx';
 import { app } from '../appModel.ts';
 import { spellingFix } from '../core/assistant.ts';
 import { dayLabel, findMovie, findShow, timeLabel } from '../core/catalog.ts';
@@ -12,7 +14,7 @@ import { cardSummary, findDoc, type Booking, type ChatMessage } from '../core/ro
 import { sizeLabel } from '../core/docs.ts';
 import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Avatar, Button, Metal, PlainButton, PrivateBox, T, Wallpaper, styles, KeyboardScreen, dismissMode } from '../ui/kit.tsx';
+import { Avatar, Button, Metal, PlainButton, PrivateBox, T, Wallpaper, styles, KeyboardScreen, dismissMode, useKeyboardShown } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { Composer } from './Composer.tsx';
 import { AINote } from './ChatOptions.tsx';
@@ -139,7 +141,9 @@ function Bubble({ session, message, isMine, openTogether }: { session: ChatSessi
     }}>
       {isMine && <Metal finish="bubble" />}
       {body.kind === 'sharedAnswer' && <T bold size={12} tone={color.soft}>{isMine ? 'AI answer you shared' : 'Shared AI answer'}</T>}
-      {isText && <T style={{ lineHeight: 20 }}>{body.text}{time}</T>}
+      {body.kind === 'text' && <T style={{ lineHeight: 20 }}>{body.text}{time}</T>}
+      {/* A shared AI answer keeps its lists, tables and code. */}
+      {body.kind === 'sharedAnswer' && <><RichText text={body.text} size={15} /><T>{time}</T></>}
       {body.kind === 'voice' && <VoiceNoteBubble id={message.id} audio={body.audio} seconds={body.seconds} bars={body.bars} isMine={isMine} />}
       {body.kind === 'photo' && <PhotoBubble image={body.image} width={body.width} height={body.height} />}
       {body.kind === 'place' && <PlaceDetails place={body.place} />}
@@ -211,6 +215,9 @@ function noticeText(text: string): string {
 /** Everything here stays on this phone until the person taps Share or Send. */
 function AIPanel({ session }: { session: ChatSession }) {
   const { panel } = session;
+  // With the keyboard open, the answer gets shorter, so the box being typed in stays above the keyboard.
+  const isTyping = useKeyboardShown();
+  const tall = isTyping ? 90 : 260;
   // An answer uses the language of its question.
   const say = (text: string, values?: Values) => translate(panel.language ?? app.language, text, values);
   const fix = app.ai.privateIdeas && languageOf(session.draft, app.language) === 'en' ? spellingFix(session.draft) : undefined;
@@ -234,8 +241,9 @@ function AIPanel({ session }: { session: ChatSession }) {
         {panel.problem && <T size={14} tone={color.soft}>{panel.problem}</T>}
         {panel.answer && (
           <>
-            <ScrollView keyboardDismissMode={dismissMode} style={{ maxHeight: 140, flexGrow: 0 }}><T size={14}>{panel.answer}</T></ScrollView>
-            <Button small label="Share in chat" icon="share" onPress={() => session.shareAnswer()} />
+            <ScrollView keyboardDismissMode={dismissMode} style={{ maxHeight: tall, flexGrow: 0 }}><RichText text={panel.answer} size={14} /></ScrollView>
+            <ChangeAnswer changing={panel.changing} change={(instruction) => void session.refineAnswer(instruction)} typeChange={() => session.setChangingAnswer(true)} />
+            {!isTyping && <Button small label="Share in chat" icon="share" onPress={() => session.shareAnswer()} />}
           </>
         )}
         {panel.replies.length > 0 && (
@@ -248,7 +256,7 @@ function AIPanel({ session }: { session: ChatSession }) {
         {panel.placesLink && <><T size={14}>{say(placesOver)}</T><AppLink label={say('Open in Google Maps')} url={panel.placesLink} /></>}
         {panel.places && !panel.places.length && <T size={14}>{say('No places found. Try another area or word.')}</T>}
         {!!panel.places?.length && (
-          <ScrollView keyboardDismissMode={dismissMode} style={{ maxHeight: 260, flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
+          <ScrollView keyboardDismissMode={dismissMode} style={{ maxHeight: tall, flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
             {panel.places.slice(0, 3).map((place) => (
               <View key={place.id} style={[styles.box, { padding: 10, gap: 8 }]}>
                 <PlaceDetails place={place} />
@@ -259,7 +267,7 @@ function AIPanel({ session }: { session: ChatSession }) {
         )}
         {panel.events && !panel.events.length && <T size={14}>{say('No events found. Try another city or date. Ticketmaster doesn’t cover every country.')}</T>}
         {!!panel.events?.length && (
-          <ScrollView style={{ maxHeight: 260, flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
+          <ScrollView style={{ maxHeight: tall, flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
             {panel.events.slice(0, 3).map((event) => (
               <View key={event.id} style={[styles.box, { padding: 10, gap: 8 }]}>
                 <EventDetails event={event} />

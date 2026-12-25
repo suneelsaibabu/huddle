@@ -156,7 +156,8 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
     const today = /^\d{4}-\d\d-\d\d$/.test(body.today) ? body.today : dayOf(now());
     const question = text(body.question, 1000);
     if (!question || !Array.isArray(body.history ?? [])) throw new Problem(400, 'request');
-    const history = (body.history ?? []).slice(-12).map((line) => ({ isMe: line?.isMe === true, isAI: line?.isAI === true, text: text(line?.text, 500) })).filter((line) => line.text);
+    // AI's own answers may be long, such as a filled-in form or code, and are kept whole so they can be changed without asking again.
+    const history = (body.history ?? []).slice(-12).map((line) => ({ isMe: line?.isMe === true, isAI: line?.isAI === true, text: text(line?.text, line?.isAI === true ? 4000 : 500) })).filter((line) => line.text);
     const language = isLanguage(body.language) ? body.language : 'en';
     const use = useOf(id);
     if (answersLeft(use, now()) < 1) throw new Problem(429, 'limit');

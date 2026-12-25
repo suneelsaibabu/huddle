@@ -1,7 +1,7 @@
 import { app } from '../appModel.ts';
 import { answersLeft, leftText } from '../core/aiLimit.ts';
 import { t } from '../core/language.ts';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ChatSession } from '../core/session.ts';
@@ -29,6 +29,9 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
   const [noteProblem, setNoteProblem] = useState<string>();
   const [, tick] = useState(0);
   const recording = useRef<NoteRecording | undefined>(undefined);
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  // Change it… puts the cursor in this box, the one place to type above the keyboard.
+  useEffect(() => { if (session.isChangingAnswer) input.current?.focus(); }, [session.isChangingAnswer]);
   const hasFriend = !!session.friend;
   // The timer and bars move while recording.
   useEffect(() => {
@@ -63,8 +66,8 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
   const { isListening, problem, start, stop, clearProblem } = useVoice({
     begin: () => session.setAsking(true),
     heard: (text) => session.setDraft(text),
-    // What was said goes to private AI only, never to the friend.
-    submit: () => void session.submitDraft(),
+    // Speaking only types: what's heard stays in the box to check, change and send. Nothing is spoken back.
+    submit: () => {},
   });
 
   return (
@@ -74,6 +77,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
           <Icon name={isListening ? 'aiVoice' : 'lock'} size={13} color={color.soft} />
           <T bold size={12} tone={color.soft} style={{ flex: 1 }}>
             {isListening ? `${t('Listening…')}${isSampleVoice ? ` (${t('sample voice in this preview')})` : ''}`
+              : session.isChangingAnswer ? t('Say how to change the answer. Send changes it.')
               : problem ? t(problem) : t("Chatting with AI. {who} can't see this.", { who: session.friend ? session.friendName : t('Your friend') })}
           </T>
           <T size={12} tone={color.muted}>{t(leftText(app.aiUse), { count: answersLeft(app.aiUse) })}</T>
@@ -108,7 +112,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
         <NeonFrame on={isAsking} radius={22} style={{
           flex: 1, minWidth: 0, backgroundColor: color.surface, ...(!isAsking && { borderWidth: 1, borderColor: color.edge }),
         }}>
-        <TextInput accessibilityLabel={t('Message')} placeholder={isAsking ? t('Ask Huddle AI · only you see this') : t('Message {who}', { who: session.friendName })} placeholderTextColor={color.faint} multiline
+        <TextInput ref={input} accessibilityLabel={t('Message')} placeholder={session.isChangingAnswer ? t('How should AI change it? Such as add my education') : isAsking ? t('Ask Huddle AI · only you see this') : t('Message {who}', { who: session.friendName })} placeholderTextColor={color.faint} multiline
           value={session.draft} onChangeText={(text) => { clearProblem(); session.setDraft(text); }} editable={!isListening}
           onFocus={() => { setShowsAdd(false); setTyping(true); }} onBlur={() => setTyping(false)} keyboardAppearance="dark" rows={1}
           style={{
@@ -119,11 +123,11 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
         {!isEmpty && !isListening
           ? <RoundButton icon="send" label={isAsking ? 'Ask AI' : 'Send'} finish="silver" onPress={() => void session.submitDraft()} />
           : isAsking || !hasFriend || isListening
-            ? <RoundButton icon="aiVoice" label={isListening ? 'Stop listening' : 'Talk to AI'} hint="Only you hear AI." finish="silver" selected={isListening} onPress={isListening ? stop : start} />
+            ? <RoundButton icon="aiVoice" label={isListening ? 'Stop listening' : 'Speak to type'} hint="Turns what you say into text to check before sending." finish="silver" selected={isListening} onPress={isListening ? stop : start} />
             : <RoundButton icon="mic" label="Record a voice note" hint="Sends to your friend when you tap send." finish="silver" onPress={() => void startNote()} />}
       </View>
       )}
-      {isAsking && !isListening && <T size={11} tone={color.faint} style={{ textAlign: 'center' }}>{t('Tap to type. Press and hold the mic to speak.')}</T>}
+      {isAsking && !isListening && <T size={11} tone={color.faint} style={{ textAlign: 'center' }}>{t('Type, or tap the mic and speak. Your words appear in the box to check before sending.')}</T>}
       {isSendingDoc && <SendDoc session={session} close={() => setSendingDoc(false)} />}
     </View>
   );

@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { AIChat, changeAsk } from '../src/core/aiChat.ts';
+import type { Assistant } from '../src/core/assistant.ts';
+import { blocksOf } from '../src/core/richText.ts';
+
+test('answers read as lists, steps, tables and code', () => {
+  const blocks = blocksOf('# Bio data\n**Name:** [Your name]\n- Height\n  - in feet\n1. Fill it\n\n| Field | Value |\n|---|---|\n| Age | 28 |\n```python\nprint(1)\n```');
+  assert.deepEqual(blocks.map((block) => block.kind), ['heading', 'text', 'bullet', 'bullet', 'step', 'gap', 'table', 'code']);
+  assert.deepEqual(blocks[6], { kind: 'table', rows: [['Field', 'Value'], ['Age', '28']] });
+  assert.deepEqual(blocks[7], { kind: 'code', text: 'print(1)', language: 'python' });
+  assert.equal((blocks[3] as { depth: number }).depth, 1);
+});
+
+test('an answer changes in place, with the question and old answer sent along', async () => {
+  const asks: { question: string; history: string[] }[] = [];
+  const assistant: Assistant = {
+    ask: async (question, history) => { asks.push({ question, history: history.map((line) => line.text) }); return { kind: 'text', text: asks.length === 1 ? 'Name, age' : '- Name\n- Age' }; },
+  } as unknown as Assistant;
+  const chat = new AIChat({ assistant: () => assistant, language: 'en', canAsk: () => true, answered: () => {}, doChatCommand: () => '' }, () => {});
+  await chat.ask('bio data fields');
+  await chat.refine(chat.turns[0]!.id, 'As a list');
+  assert.equal(chat.turns.length, 1);
+  assert.deepEqual(chat.turns[0]!.answer, { kind: 'text', text: '- Name\n- Age' });
+  assert.equal(asks[1]!.question, changeAsk('bio data fields', 'As a list'));
+  assert.deepEqual(asks[1]!.history, ['bio data fields', 'Name, age']);
+  chat.startEdit(chat.turns[0]!.id);
+  assert.equal(chat.draft, 'bio data fields');
+  await chat.editQuestion(chat.turns[0]!.id, 'bio data for marriage');
+  assert.equal(chat.turns.length, 1);
+  assert.equal(chat.turns[0]!.question, 'bio data for marriage');
+});

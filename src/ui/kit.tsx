@@ -46,6 +46,18 @@ export const dismissMode = Platform.OS === 'ios' ? 'interactive' : 'on-drag';
  * It measures where the screen is on the phone each time the keyboard moves, so the bar on top,
  * or anything else that shifts the screen, can't leave the message box under the keyboard.
  */
+/** Whether the keyboard is open, so tall boxes can shrink and leave room for what's being typed. */
+export function useKeyboardShown() {
+  const [isShown, setShown] = useState(() => Keyboard.isVisible());
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardWillShow', () => setShown(true));
+    const shown = Keyboard.addListener('keyboardDidShow', () => setShown(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setShown(false));
+    return () => { show.remove(); shown.remove(); hide.remove(); };
+  }, []);
+  return isShown;
+}
+
 export function KeyboardScreen({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const frame = useRef<ComponentRef<typeof View>>(null);
   // Where the screen is on the phone, measured ahead of time, so the screen moves together with the keyboard.

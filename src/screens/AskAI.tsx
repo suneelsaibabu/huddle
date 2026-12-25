@@ -1,5 +1,7 @@
 import { useRef, useState, type ComponentRef } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, TextInput, View } from 'react-native';
+import { RichText } from '../ui/RichText.tsx';
+import { ChangeAnswer } from '../ui/ChangeAnswer.tsx';
 import { app } from '../appModel.ts';
 import type { AITurn } from '../core/aiChat.ts';
 import { answersLeft, leftText } from '../core/aiLimit.ts';
@@ -43,11 +45,14 @@ export function AskAI() {
   };
   const submit = (text: string) => {
     if (!text.trim()) return;
+    const editing = aiChat.editingID;
+    if (editing) { aiChat.editingID = undefined; aiChat.setDraft(''); return void aiChat.editQuestion(editing, text); }
     aiChat.setDraft('');
     app.askAnywhere(text.trim());
   };
   const [forSomeone, setForSomeone] = useState<'ride' | 'food'>();
-  const voice = useVoice({ begin: () => {}, heard: (text) => aiChat.setDraft(text), submit });
+  // Speaking only types: what's heard stays in the box to check and send. Nothing is spoken back.
+  const voice = useVoice({ begin: () => {}, heard: (text) => aiChat.setDraft(text), submit: () => {} });
   if (app.talk && app.showsTalkView) return <TalkView talk={app.talk} />;
 
   return (
@@ -76,10 +81,16 @@ export function AskAI() {
           </T>
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          {!app.talk && <Button small label="Talk out loud" icon="mic" onPress={() => app.startTalk()} style={{ flexGrow: 1, paddingHorizontal: 8 }} />}
           <Button small label="Ride for someone" icon="car" finish="graphite" onPress={() => setForSomeone('ride')} style={{ flexGrow: 1, paddingHorizontal: 8 }} />
           <Button small label="Food for someone" icon="food" finish="graphite" onPress={() => setForSomeone('food')} style={{ flexGrow: 1, paddingHorizontal: 8 }} />
         </View>
+        {aiChat.editingID && (
+          <View style={[styles.row, { gap: 8 }]}>
+            <Icon name="compose" size={13} color={color.soft} />
+            <T bold size={12} tone={color.soft} style={{ flex: 1 }}>{t('Editing your question. Send asks it again.')}</T>
+            <PlainButton label="Cancel" onPress={() => aiChat.cancelEdit()} />
+          </View>
+        )}
         <AskBox text={aiChat.draft} setText={(text) => aiChat.setDraft(text)} submit={submit} voice={voice} />
       </View>
       {forSomeone && <ForSomeone kind={forSomeone} close={() => setForSomeone(undefined)} />}
@@ -91,7 +102,8 @@ const bubble = { maxWidth: '86%', paddingHorizontal: 12, paddingVertical: 8, bor
 const answerBox = { ...bubble, alignSelf: 'flex-start', borderBottomLeftRadius: 4, borderColor: color.line, backgroundColor: color.surface } as const;
 
 function Turn({ turn }: { turn: AITurn }) {
-  const { id, question, language, answer, problem } = turn;
+  const { id, question, language, answer, problem, changing } = turn;
+  const { aiChat } = app;
   const order = app.aiChat.orderIn(turn);
   const food = order?.card.kind === 'food' ? order.card : undefined;
   const total = food && orderFor(food);
@@ -111,10 +123,14 @@ function Turn({ turn }: { turn: AITurn }) {
   const say = (text: string, values?: Values) => translate(language, text, values);
   return (
     <>
-      <View style={{ ...bubble, alignSelf: 'flex-end', borderBottomRightRadius: 4, borderColor: color.lineStrong, backgroundColor: '#32353B' }}><T>{question}</T></View>
+      <Pressable onLongPress={() => app.aiChat.startEdit(id)} accessibilityHint={t('Hold to edit your question')}
+        style={{ ...bubble, alignSelf: 'flex-end', borderBottomRightRadius: 4, borderColor: color.lineStrong, backgroundColor: aiChat.editingID === id ? '#45484F' : '#32353B' }}><T>{question}</T></Pressable>
       <View aria-live="polite" style={[answerBox, answer && answer.kind !== 'text' && { width: '86%' }, order && { width: '100%', maxWidth: '100%' }]}>
         {!answer && <T tone={color.soft}>{say(problem ?? 'Looking…')}</T>}
-        {answer?.kind === 'text' && <T selectable>{answer.text}</T>}
+        {answer?.kind === 'text' && <RichText text={answer.text} />}
+        {answer?.kind === 'text' && (
+          <ChangeAnswer changing={changing} change={(instruction) => void app.aiChat.refine(id, instruction)} editQuestion={() => app.aiChat.startEdit(id)} />
+        )}
         {answer?.kind === 'movies' && answer.result.movies.slice(0, 3).map((movie) => (
           <Result key={movie.id} title={movie.title} detail={`${say('{count} sample shows', { count: movie.starline.length + movie.grand.length })} · ${dayLabel(answer.result.day)}`}
             message={() => t('Want to see {movie}? {day}', { movie: movie.title, day: dayLabel(answer.result.day) })}

@@ -15,7 +15,7 @@ export function AskBox({ text, setText, submit, voice }: { text: string; setText
         style={{ height: 48, borderRadius: 24, paddingHorizontal: 16, fontSize: 16, color: color.white }} />
       </NeonFrame>
       {voice.isListening || !text.trim()
-        ? <RoundButton icon="mic" label={voice.isListening ? 'Stop listening' : 'Talk to AI'} finish="silver" onPress={voice.isListening ? voice.stop : voice.start} />
+        ? <RoundButton icon="mic" label={voice.isListening ? 'Stop listening' : 'Speak to type'} finish="silver" onPress={voice.isListening ? voice.stop : voice.start} />
         : <RoundButton icon="send" label="Ask AI" finish="silver" onPress={() => submit(text)} />}
     </View>
   );

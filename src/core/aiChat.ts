@@ -9,7 +9,12 @@ import { listingText } from './listing.ts';
 
 export type AIAnswer = Exclude<Answer, { kind: 'command' }>;
 /** A question and what came back. With neither an answer nor a problem, AI is still looking. */
-export type AITurn = { id: string; question: string; language: Language; answer?: AIAnswer; problem?: string; /** A food order or ride only this person sees. It follows the shared order's rules, in a room nobody else is in. */ solo?: Room };
+export type AITurn = { id: string; question: string; language: Language; answer?: AIAnswer; problem?: string; /** What the person asked to change about the answer, such as As a list, while it's rewritten. */ changing?: string; /** A food order or ride only this person sees. It follows the shared order's rules, in a room nobody else is in. */ solo?: Room };
+
+/** The ask sent to change an answer: the question again, and what to change about the last answer. */
+export const changeAsk = (question: string, change: string) => `${question}\n\nChange your last answer: ${change}`;
+/** Quick changes, one tap each, for an answer that isn't in the shape wanted. */
+export const quickChanges = ['As a list', 'As a table', 'Shorter', 'More detail', 'As code', 'As a form to fill in'] as const;
 
 /** This person, in an order of their own. */
 const me = 'me';
@@ -46,6 +51,8 @@ const lineFor = (answer: AIAnswer): string => {
 export class AIChat {
   turns: AITurn[] = [];
   draft = '';
+  /** The question being edited in the message box, which is asked again in its place. */
+  editingID?: string;
   private isStopped = false;
   private readonly settings: AIChatSettings;
   private readonly changed: () => void;
@@ -57,6 +64,9 @@ export class AIChat {
 
   stop() { this.isStopped = true; }
   setDraft(text: string) { this.draft = text; this.changed(); }
+  /** Puts a question back in the message box to edit, so the keyboard never covers it. */
+  startEdit(id: string) { const turn = this.turns.find((item) => item.id === id); if (!turn) return; this.editingID = id; this.draft = turn.question; this.changed(); }
+  cancelEdit() { this.editingID = undefined; this.draft = ''; this.changed(); }
 
   async ask(text: string) {
     const question = text.trim();
@@ -79,6 +89,53 @@ export class AIChat {
     } catch (error) {
       this.update(id, { problem: error instanceof Error ? error.message : 'Something went wrong. Try again.' });
     }
+  }
+
+  /**
+   * Rewrites an answer the way the person asks, such as as a list, shorter, or as code, in place of the old one.
+   * They don't repeat their question: it and the old answer go along with the change.
+   */
+  async refine(id: string, instruction: string) {
+    const turn = this.turns.find((item) => item.id === id);
+    const change = instruction.trim().slice(0, 300);
+    if (!turn?.answer || !change) return;
+    const ask = changeAsk(turn.question, change);
+    if (!this.settings.canAsk(ask)) return;
+    const history = [...this.historyBefore(id), { isMe: true, text: turn.question }, { isMe: false, isAI: true, text: lineFor(turn.answer) }];
+    const before = turn.answer;
+    this.update(id, { changing: change, problem: undefined });
+    try {
+      const answer = await this.settings.assistant().ask(ask, history, turn.language);
+      if (this.isStopped) return;
+      this.settings.answered(answer);
+      this.update(id, { changing: undefined, answer: answer.kind === 'text' ? answer : before });
+    } catch (error) {
+      this.update(id, { changing: undefined, problem: error instanceof Error ? error.message : 'Something went wrong. Try again.' });
+    }
+  }
+
+  /** Asks an edited question in place of the old one, so the conversation reads as if it had been asked that way. */
+  async editQuestion(id: string, text: string) {
+    const question = text.trim();
+    const turn = this.turns.find((item) => item.id === id);
+    if (!turn || !question || question === turn.question) return;
+    if (!this.settings.canAsk(question)) return;
+    const history = this.historyBefore(id);
+    this.update(id, { question, answer: undefined, problem: undefined, solo: undefined, changing: undefined });
+    try {
+      const answer = await this.settings.assistant().ask(question, history, turn.language);
+      if (this.isStopped) return;
+      this.settings.answered(answer);
+      this.update(id, { answer: answer.kind === 'command' ? { kind: 'text', text: this.settings.doChatCommand(answer.command, turn.language) } : answer });
+    } catch (error) {
+      this.update(id, { problem: error instanceof Error ? error.message : 'Something went wrong. Try again.' });
+    }
+  }
+
+  private historyBefore(id: string): ChatLine[] {
+    const at = this.turns.findIndex((turn) => turn.id === id);
+    return this.turns.slice(Math.max(0, at - 6), at).flatMap(({ question, answer }) =>
+      answer ? [{ isMe: true, text: question }, { isMe: false, isAI: true, text: lineFor(answer) }] : []);
   }
 
   /** Shows an answer the phone worked out by itself, such as a change to a booking. */
@@ -141,7 +198,7 @@ export class AIChat {
     return turn;
   }
 
-  private update(id: string, result: Pick<AITurn, 'answer' | 'problem' | 'solo'>) {
+  private update(id: string, result: Partial<Pick<AITurn, 'answer' | 'problem' | 'solo' | 'changing' | 'question'>>) {
     this.turns = this.turns.map((turn) => (turn.id === id ? { ...turn, ...result } : turn));
     this.changed();
   }

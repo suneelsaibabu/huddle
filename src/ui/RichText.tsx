@@ -1,0 +1,73 @@
+// AI answers in the shape they were asked for: bullet lists, numbered steps, "Label: value" forms, tables and code.
+// It reads the small part of markdown AI is asked to use, and shows anything else as plain words.
+import { Platform, ScrollView, Text, View } from 'react-native';
+import { T } from './kit.tsx';
+import { color } from './theme.ts';
+
+import { blocksOf } from '../core/richText.ts';
+
+/** **Bold** and `code` inside a line. */
+function Inline({ text, size, tone, bold }: { text: string; size: number; tone?: string; bold?: boolean }) {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter(Boolean);
+  return (
+    <T selectable size={size} tone={tone} bold={bold}>
+      {parts.map((part, i) => part.startsWith('**') && part.endsWith('**')
+        ? <Text key={i} style={{ fontWeight: '700', color: color.white }}>{part.slice(2, -2)}</Text>
+        : part.startsWith('`') && part.endsWith('`')
+          ? <Text key={i} style={{ fontFamily: mono, backgroundColor: '#1E1F23', color: color.bright }}>{part.slice(1, -1)}</Text>
+          : part)}
+    </T>
+  );
+}
+
+const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
+
+export function RichText({ text, size = 15 }: { text: string; size?: number }) {
+  const blocks = blocksOf(text);
+  return (
+    <View style={{ gap: 6 }}>
+      {blocks.map((block, i) => {
+        switch (block.kind) {
+          case 'gap': return <View key={i} style={{ height: 2 }} />;
+          case 'heading': return <Inline key={i} text={block.text} size={size + 1} bold />;
+          case 'bullet': return (
+            <View key={i} style={{ flexDirection: 'row', gap: 8, paddingLeft: block.depth * 16 }}>
+              <T size={size} tone={color.soft}>•</T>
+              <View style={{ flex: 1 }}><Inline text={block.text} size={size} /></View>
+            </View>
+          );
+          case 'step': return (
+            <View key={i} style={{ flexDirection: 'row', gap: 8 }}>
+              <T bold size={size} tone={color.soft} style={{ minWidth: 20 }}>{`${block.number}.`}</T>
+              <View style={{ flex: 1 }}><Inline text={block.text} size={size} /></View>
+            </View>
+          );
+          case 'table': return (
+            <ScrollView key={i} horizontal showsHorizontalScrollIndicator={false}>
+              <View style={{ borderWidth: 1, borderColor: color.edge, borderRadius: 10, overflow: 'hidden' }}>
+                {block.rows.map((row, r) => (
+                  <View key={r} style={{ flexDirection: 'row', backgroundColor: r === 0 ? '#1B1C20' : undefined, borderTopWidth: r ? 1 : 0, borderColor: color.edge }}>
+                    {row.map((cell, c) => (
+                      <View key={c} style={{ minWidth: 90, maxWidth: 200, padding: 8, borderLeftWidth: c ? 1 : 0, borderColor: color.edge }}>
+                        <Inline text={cell} size={size - 2} bold={r === 0} />
+                      </View>
+                    ))}
+                  </View>
+                ))}
+              </View>
+            </ScrollView>
+          );
+          case 'code': return (
+            <View key={i} style={{ borderRadius: 10, borderWidth: 1, borderColor: color.edge, backgroundColor: '#101114', overflow: 'hidden' }}>
+              {block.language && <T size={11} tone={color.muted} style={{ paddingHorizontal: 10, paddingTop: 6 }}>{block.language}</T>}
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ padding: 10 }}>
+                <Text selectable style={{ fontFamily: mono, fontSize: size - 2, lineHeight: (size - 2) * 1.45, color: color.white }}>{block.text}</Text>
+              </ScrollView>
+            </View>
+          );
+          default: return <Inline key={i} text={block.text} size={size} />;
+        }
+      })}
+    </View>
+  );
+}
