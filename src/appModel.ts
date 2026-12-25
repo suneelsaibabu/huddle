@@ -1,5 +1,5 @@
 import { dayKey, roomsFor, roomsLeft, type RoomCounts } from './core/hotels.ts';
-import { dateLimits, dueToday, tidyDate, wishAsk, type PendingWish, type SavedDate } from './core/savedDates.ts';
+import { dateIn, dateLimits, dueToday, tidyDate, wishAsk, type PendingWish, type SavedDate } from './core/savedDates.ts';
 import { inviteCodeOf, rewardFirstBooking, startReferral, useCode, type Referral } from './core/referral.ts';
 import { hearsOverSpeech, listen } from './voice';
 import { mouthFor } from './speak.ts';
@@ -968,10 +968,11 @@ class AppModel {
     }));
     this.addLiveSession();
     void this.restoreBookings();
-    // Wishes for saved dates: now, and every 15 minutes while Huddle is open.
+    // Wishes for saved dates: now, and every minute while Huddle is open.
     void this.checkWishes();
     clearInterval(this.wishTimer);
-    this.wishTimer = setInterval(() => void this.checkWishes(), 15 * 60_000);
+    // Every minute, so a wish goes out right after 12:00 AM where its person lives.
+    this.wishTimer = setInterval(() => void this.checkWishes(), 60_000);
   }
   private wishTimer?: ReturnType<typeof setInterval>;
 
@@ -1025,12 +1026,12 @@ class AppModel {
       const session = this.sessions.find((item) => item.id === date.chatID);
       if (!session) continue;
       // Marked first, so a slow answer can't write it twice.
-      this.keepDates(this.savedDates.map((item) => (item.id === date.id ? { ...item, doneYear: now.getFullYear() } : item)));
+      this.keepDates(this.savedDates.map((item) => (item.id === date.id ? { ...item, doneYear: dateIn(now, date.timeZone).year } : item)));
       try {
         const answer = await this.sessionSettings.assistant().ask(wishAsk(date, nameOf(this.language), this.profile?.name ?? ''), [], this.language);
         const text = answer.kind === 'text' ? answer.text.trim() : '';
         if (!text) throw new Error('no wish');
-        if (date.askFirst) this.keepWishes([...this.pendingWishes, { dateID: date.id, chatID: date.chatID, text, year: now.getFullYear() }]);
+        if (date.askFirst) this.keepWishes([...this.pendingWishes, { dateID: date.id, chatID: date.chatID, text, year: dateIn(now, date.timeZone).year }]);
         else await session.perform({ type: 'message', text });
       } catch {
         // Try again on the next check.

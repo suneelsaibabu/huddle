@@ -560,7 +560,7 @@ test('food is ordered before arriving, changed until the yes, and picked up by n
 });
 
 test('AI finds the right business, and businesses pay for data and people, not answers', () => {
-  for (const [text, id] of [['flights to Dallas', 'airline'], ['find me a hotel', 'hotel'], ['message Pebblewick', 'store'], ['book a table for 2', 'restaurant'], ['drive-through near me', 'drive'], ['order at the drive through', 'drive'], ['get an Uber to the hotel', undefined], ['order dinner', undefined], ['find a movie', undefined], ['mute Alex', undefined]] as const) {
+  for (const [text, id] of [['flights to Dallas', 'airline'], ['find me a hotel', 'hotel'], ['message Pebblewick', 'store'], ['book a table for 2', 'restaurant'], ['drive-through near me', 'drive'], ['order at the drive through', 'drive'], ['get an Uber to the hotel', undefined], ['order dinner', undefined], ['find a movie', undefined], ['mute Alex', undefined], ['give me new york plan and hotels estimate for 3 days', undefined], ['plan a trip to Dallas with flights', undefined], ['Quillbrook hotel trip', 'hotel']] as const) {
     assert.equal(businessFor(text), id, text);
   }
   // Businesses pay for listing data, locations and people, never for AI answers.

@@ -25,6 +25,8 @@ export function businessPages<Item>(items: Item[], now: number): Item[][] {
 }
 
 const riding = matcher('uber taxi* cab ride eats ఉబర్* టాక్సీ* उबर* टैक्सी*');
+/** Planning, estimates and ideas are for AI, even when they mention hotels or flights: "a 3-day New York plan with hotel costs". */
+const planning = matcher('plan* itinerar* trip* estimat* budget* cost* ideas idea suggest* compar* average days weekend vacation holiday guide ప్లాన్* प्लान* यात्रा*');
 const asksFor: [string, ReturnType<typeof matcher>][] = [
   ['drive', matcher('drivethru* drivethrough* drive-thr* thru')],
   ['hotel', matcher('hotel* హోటల్* होटल*')],
@@ -36,8 +38,10 @@ export function businessFor(text: string): string | undefined {
   const tokens = tokensOf(text);
   if (tokens.some(riding)) return undefined;
   const asked = ` ${fold(text)} `;
+  // A business named by its name always opens its chat.
   const named = businesses.find(({ name }) => asked.includes(` ${fold(name.split(' ')[0])} `));
   if (named) return named.id;
+  if (tokens.some(planning)) return undefined;
   if (asked.includes(' drive through ')) return 'drive';
   return isFlightAsk(text) ? 'airline' : asksFor.find(([, test]) => tokens.some(test))?.[0];
 }

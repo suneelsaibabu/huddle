@@ -14,7 +14,35 @@ export type SavedDate = {
   /** Keep the wish for a yes, instead of sending it by itself. */ askFirst: boolean;
   /** Something for AI to use, such as "turning 60" or "loves cricket". */ note?: string;
   /** The year a wish was last sent or offered, so it happens once a year. */ doneYear?: number;
+  /** Where the person getting it lives, so it arrives at 12:00 AM on their day. This phone's time when missing. */ timeZone?: string;
 };
+
+/** Time zones to pick from for who gets a wish. */
+export const wishZones = [
+  { label: 'My time', zone: '' },
+  { label: 'India', zone: 'Asia/Kolkata' },
+  { label: 'US Eastern', zone: 'America/New_York' },
+  { label: 'US Central', zone: 'America/Chicago' },
+  { label: 'US Mountain', zone: 'America/Denver' },
+  { label: 'US Pacific', zone: 'America/Los_Angeles' },
+  { label: 'UK', zone: 'Europe/London' },
+  { label: 'Europe', zone: 'Europe/Berlin' },
+  { label: 'Gulf', zone: 'Asia/Dubai' },
+  { label: 'Singapore', zone: 'Asia/Singapore' },
+  { label: 'Australia East', zone: 'Australia/Sydney' },
+] as const;
+
+/** The year, month and day it is now in a time zone, or on this phone. */
+export function dateIn(now: Date, timeZone?: string): { year: number; month: number; day: number } {
+  if (!timeZone) return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(now);
+    const part = (type: string) => Number(parts.find((item) => item.type === type)?.value);
+    return { year: part('year'), month: part('month'), day: part('day') };
+  } catch {
+    return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
+  }
+}
 
 /** A wish written for today, waiting for the person's yes. */
 export type PendingWish = { dateID: string; chatID: string; text: string; year: number };
@@ -54,16 +82,19 @@ export function tidyDate(date: Omit<SavedDate, 'doneYear'>): SavedDate | { probl
   return { ...date, name, ...(note ? { note } : { note: undefined }) };
 }
 
-/** Dates that are today and haven't had their wish this year. 29 February falls on the 28th in other years. */
+/**
+ * Dates whose day has begun where the person getting the wish lives, from 12:00 AM, and that haven't had their wish this year.
+ * A birthday on 12 July goes out at 12:00 AM on 12 July in their time zone. 29 February falls on the 28th in other years.
+ */
 export function dueToday(dates: SavedDate[], now: Date): SavedDate[] {
-  const year = now.getFullYear();
-  const isLeap = new Date(year, 1, 29).getDate() === 29;
   return dates.filter((date) => {
-    if (date.doneYear === year) return false;
-    const found = dayIn(date, year);
+    const today = dateIn(now, date.timeZone);
+    if (date.doneYear === today.year) return false;
+    const found = dayIn(date, today.year);
     if (!found) return false;
+    const isLeap = new Date(today.year, 1, 29).getDate() === 29;
     const [month, day] = found[0] === 2 && found[1] === 29 && !isLeap ? [2, 28] : found;
-    return month === now.getMonth() + 1 && day === now.getDate();
+    return month === today.month && day === today.day;
   });
 }
 

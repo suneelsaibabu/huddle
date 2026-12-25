@@ -4,7 +4,7 @@ import { Pressable, TextInput, View } from 'react-native';
 import { app } from '../appModel.ts';
 import { localeOf, t } from '../core/language.ts';
 import { makeID } from '../core/room.ts';
-import { dateKinds, dateLimits, festivals, nextOn, type DateKind, type PendingWish } from '../core/savedDates.ts';
+import { dateKinds, dateLimits, festivals, nextOn, wishZones, type DateKind, type PendingWish } from '../core/savedDates.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Button, Choice, Field, PlainButton, T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
@@ -37,7 +37,7 @@ export function SavedDates({ close }: { close: () => void }) {
         );
       })}
       {isAdding ? <NewDate close={() => setAdding(false)} /> : <Button label="Add a date" icon="plus" onPress={() => setAdding(true)} />}
-      <T size={12} tone={color.muted}>{t('Wishes go out while Huddle is open on the day. Festival dates that follow the moon are set for each year.')}</T>
+      <T size={12} tone={color.muted}>{t('Wishes go out at 12:00 AM in their time, when Huddle is open then; otherwise as soon as you open it that day. Festival dates that follow the moon are set for each year.')}</T>
     </Sheet>
   );
 }
@@ -51,11 +51,12 @@ function NewDate({ close }: { close: () => void }) {
   const [day, setDay] = useState('');
   const [chatID, setChatID] = useState(chats[0]?.id ?? '');
   const [askFirst, setAskFirst] = useState(false);
+  const [timeZone, setTimeZone] = useState('');
   const [note, setNote] = useState('');
   const [problem, setProblem] = useState<string>();
   const isFestival = kind === 'Festival';
   const save = () => {
-    const found = app.saveDate({ id: makeID(), kind, name: isFestival ? festival : name, month, day: Number(day), ...(isFestival && { festival, month: 1, day: 1 }), chatID, askFirst, note });
+    const found = app.saveDate({ id: makeID(), kind, name: isFestival ? festival : name, month, day: Number(day), ...(isFestival && { festival, month: 1, day: 1 }), chatID, askFirst, note, ...(timeZone && { timeZone }) });
     if (found) setProblem(found);
     else close();
   };
@@ -75,6 +76,9 @@ function NewDate({ close }: { close: () => void }) {
       <T bold size={13} tone={color.muted}>{t('Who gets the wish')}</T>
       {chats.length ? <Chips options={chats.map((session) => ({ id: session.id, label: session.friendName }))} chosen={chatID} choose={setChatID} />
         : <T size={13} tone={color.soft}>{t('Start a chat with someone first.')}</T>}
+      <T bold size={13} tone={color.muted}>{t('Where they live')}</T>
+      <Chips options={wishZones.map((item) => ({ id: item.zone, label: t(item.label) }))} chosen={timeZone} choose={setTimeZone} />
+      <T size={12} tone={color.muted}>{t('It goes out at 12:00 AM on their day, in their time.')}</T>
       <Field label="Something AI can use (optional)" placeholder={t('Such as turning 60, or loves cricket')} value={note} maxLength={dateLimits.note} onChangeText={setNote} />
       <Choice label={t('Ask me first')} value={askFirst} onChange={setAskFirst} />
       {problem && <T size={13} tone={color.dangerText} aria-live="polite">{t(problem)}</T>}

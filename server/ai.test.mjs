@@ -127,6 +127,13 @@ test('each phone keeps its own booking records on the server, without pictures',
   assert.deepEqual(await ana.server.loadBookings(), [{ code: 'HB4K7P', title: 'Dinner' }]);
   assert.deepEqual(await ben.server.loadBookings(), []);
 }));
+test('only questions about today\'s facts may search the web, twice at most', () => withAI({}, async ({ asked, phone }) => {
+  const ana = phone();
+  await ana.ask('weather in Plano today?');
+  await ana.ask('capital of France?');
+  assert.deepEqual(asked[0].body.tools?.map((tool) => [tool.name, tool.max_uses]), [['web_search', 2]]);
+  assert.equal(asked[1].body.tools, undefined);
+}));
 test('a spending limit that isn\'t a number is refused, not ignored', () => assert.throws(() => makeAI({ dailyDollars: NaN })));
 
 test('an answer that failed isn\'t counted', () => withAI({}, async ({ phone, reply }) => {

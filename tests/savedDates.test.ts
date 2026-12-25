@@ -25,3 +25,12 @@ test('a wish is due once a year, on the day, and festivals follow their own date
 test('the wish ask names the person, the language and the note', () => {
   assert.match(wishAsk({ ...mom, note: 'turning 60' }, 'Telugu', 'Ana'), /birthday wish for Mom[\s\S]*turning 60[\s\S]*Telugu/);
 });
+
+test('a wish goes out at 12:00 AM on the day where its person lives', () => {
+  const july12 = { ...mom, month: 7, day: 12, timeZone: 'Asia/Kolkata' };
+  // 11:59 PM on 11 July in India is 18:29 UTC; 12:00 AM on 12 July is 18:30 UTC.
+  assert.equal(dueToday([july12], new Date(Date.UTC(2027, 6, 11, 18, 29))).length, 0);
+  assert.equal(dueToday([july12], new Date(Date.UTC(2027, 6, 11, 18, 30))).length, 1);
+  assert.equal(dueToday([{ ...july12, timeZone: 'America/Chicago' }], new Date(Date.UTC(2027, 6, 12, 4, 59))).length, 0);
+  assert.equal(dueToday([{ ...july12, timeZone: 'America/Chicago' }], new Date(Date.UTC(2027, 6, 12, 5, 0))).length, 1);
+});
