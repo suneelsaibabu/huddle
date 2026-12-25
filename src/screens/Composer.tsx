@@ -2,7 +2,7 @@ import { app } from '../appModel.ts';
 import { answersLeft, leftText } from '../core/aiLimit.ts';
 import { t } from '../core/language.ts';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ChatSession } from '../core/session.ts';
 import { isSampleVoice } from '../voice';
@@ -25,6 +25,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
   const { isAsking } = session;
   const [text, type] = useQuickText(session.draft, (next) => session.typeDraft(next));
   const isEmpty = !text.trim();
+  const tallest = Math.round(useWindowDimensions().height / 3);
   // Fixing words is for a message to the friend, a few words long, while AI is set up.
   const canPolish = !isEmpty && !session.isAsking && !session.isChangingAnswer && text.trim().length > 3 && !!app.aiServer;
   const [isSendingDoc, setSendingDoc] = useState(false);
@@ -122,9 +123,9 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
           value={text} onChangeText={(next) => { clearProblem(); type(next); }} editable={!isListening}
           onFocus={() => { setShowsAdd(false); setTyping(true); }} onBlur={() => setTyping(false)} keyboardAppearance="dark" rows={1}
           style={{
-            // Grows a line at a time as the words get longer, up to about seven lines, then scrolls inside, as in WhatsApp.
-            minHeight: 46, maxHeight: 24 + 7 * 25, borderRadius: 23,
-            paddingHorizontal: 16, paddingRight: canPolish ? 46 : 16, paddingTop: 11, paddingBottom: 12, fontSize: 19, lineHeight: 25, color: color.white,
+            // Normal-size words in a box that grows taller a line at a time, to a third of the screen, so long messages are easy to read and edit.
+            minHeight: 44, maxHeight: tallest, borderRadius: 22,
+            paddingHorizontal: 16, paddingRight: canPolish ? 46 : 16, paddingTop: 11, paddingBottom: 11, fontSize: 16, lineHeight: 21, color: color.white,
           }} />
         {/* A small ✦ in the box fixes the spelling and grammar in place, as in other 2026 apps. Nothing is sent. */}
         {canPolish && (
