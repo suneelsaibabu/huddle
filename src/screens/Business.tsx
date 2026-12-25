@@ -72,6 +72,7 @@ export function BusinessPage({ chat }: { chat: AnyBusinessChat }) {
       </View>
       <View style={styles.row}><FollowButton id={info.id} name={info.name} /></View>
       <T size={13} tone={color.muted}>{t('Follow to see their posts on your Status.')}</T>
+      <PageUpdates chatID={info.id} />
       <Locations chat={chat} />
       <Section title="What AI can help with">
         {info.canHelp.map((item) => <Line key={item} icon="sparkle" text={t(item)} />)}
@@ -135,6 +136,22 @@ function BrandNewsCards({ chatID }: { chatID: string }) {
       <T size={11} tone={color.faint} style={{ alignSelf: 'flex-end' }}>{new Date(item.at).toLocaleString(localeOf(app.language), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</T>
     </View>
   ));
+}
+
+/** The business's updates on its page, newest first: new items, offers and news. Only to read. */
+function PageUpdates({ chatID }: { chatID: string }) {
+  const listing = app.listings.find((item) => item.chatID === chatID);
+  if (!listing?.news?.length) return null;
+  return (
+    <Section title="Updates">
+      {listing.news.map((item) => (
+        <View key={item.id} style={[styles.divider, { gap: 2, paddingBottom: 8 }]}>
+          <T bold size={12} tone={color.bright}>{`${t(item.kind)} · ${new Date(item.at).toLocaleDateString(localeOf(app.language), { month: 'short', day: 'numeric' })}`}</T>
+          <T size={14} tone={color.soft}>{item.text}</T>
+        </View>
+      ))}
+    </Section>
+  );
 }
 
 /** Every location of the business, nearest first, from its listed data. */

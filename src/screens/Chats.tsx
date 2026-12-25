@@ -26,8 +26,8 @@ const filters = {
 };
 type ChatFilter = keyof typeof filters;
 /** Businesses and groups have their own boxes in place of the chats. */
-type Filter = ChatFilter | 'Offers' | 'Businesses' | 'Groups';
-const filterNames: Filter[] = ['All', 'Unread', 'Offers', 'Together', 'Businesses', 'Groups'];
+type Filter = ChatFilter | 'Updates' | 'Businesses' | 'Groups';
+const filterNames: Filter[] = ['All', 'Unread', 'Updates', 'Together', 'Businesses', 'Groups'];
 
 // Chats are a plain list, as in the design and other chat apps: no box around them, a thin line between rows.
 const box = { marginHorizontal: 0 } as const;
@@ -48,8 +48,8 @@ export function Chats() {
   // A swipe can pick a filter that's off screen, so the row follows it.
   useEffect(() => { chipRow.current?.scrollTo({ x: Math.max(0, (chipLeft.current[filter] ?? 0) - 60), animated: true }); }, [filter]);
   const visible = query ? app.sessions.filter((session) => session.friendName.toLowerCase().includes(query))
-    : app.showsArchived ? archived : app.sessions.filter((session) => !app.isArchived(session.id)).filter(filter === 'Businesses' || filter === 'Groups' || filter === 'Offers' ? filters.All : filters[filter]);
-  const showsBox = !app.showsArchived && !query && (filter === 'Businesses' || filter === 'Groups' || filter === 'Offers');
+    : app.showsArchived ? archived : app.sessions.filter((session) => !app.isArchived(session.id)).filter(filter === 'Businesses' || filter === 'Groups' || filter === 'Updates' ? filters.All : filters[filter]);
+  const showsBox = !app.showsArchived && !query && (filter === 'Businesses' || filter === 'Groups' || filter === 'Updates');
   const findBusinesses = <LinkRow icon="search" title={t('Find businesses')} detail={t('Airlines, hotels, restaurants, stores')} onPress={() => app.set({ findsBusinesses: true })} />;
   const communityGroups = <LinkRow icon="together" title={t('Community groups')} detail={t('Travel routes, students, neighbors, jobs')} onPress={() => app.set({ showsGroups: true, groupStart: undefined })} />;
   const askAI = () => { if (app.runChatCommand(search)) setSearch(''); };
@@ -127,10 +127,11 @@ export function Chats() {
             {findBusinesses}
           </View>
         )}
-        {showsBox && filter === 'Offers' && (
+        {/* Notices from businesses, such as a new menu item or an offer. They're only to read, so there's no reply box. */}
+        {showsBox && filter === 'Updates' && (
           <View style={[box, tallBox]}>
             {newsFeed(app.listings).map(({ news, listing, chatID }) => (
-              <Pressable key={`${listing.id}-${news.id}`} role="button" onPress={() => app.set({ businessID: chatID })}
+              <Pressable key={`${listing.id}-${news.id}`} role="button" accessibilityHint={t('Opens the business’s page')} onPress={() => app.set({ businessID: chatID, showsBusinessPage: true })}
                 style={({ pressed }) => [styles.row, styles.divider, { gap: 12, paddingVertical: 12, alignItems: 'flex-start', opacity: pressed ? 0.7 : 1 }]}>
                 <View style={[styles.center, { width: 52, height: 52, borderRadius: 26, borderWidth: 1, borderColor: color.graphiteLine, backgroundColor: color.surface }]}>
                   <Icon name={news.kind === 'Offer' ? 'sparkle' : 'status'} size={20} color={color.bright} />
@@ -145,7 +146,8 @@ export function Chats() {
                 </View>
               </Pressable>
             ))}
-            {!newsFeed(app.listings).length && <T tone={color.muted} style={{ textAlign: 'center', paddingVertical: 32 }}>{t('Follow businesses to get their new items and offers here.')}</T>}
+            {!newsFeed(app.listings).length && <T tone={color.muted} style={{ textAlign: 'center', paddingVertical: 32 }}>{t('Follow businesses to get their updates here.')}</T>}
+            <T size={12} tone={color.faint} style={{ textAlign: 'center', paddingVertical: 12 }}>{t('Updates from businesses you follow: new menu items, offers and news. There’s nothing to reply to.')}</T>
           </View>
         )}
         {showsBox && filter === 'Groups' && (
