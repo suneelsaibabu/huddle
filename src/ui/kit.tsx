@@ -46,9 +46,14 @@ export function useKeyboardShown() {
  */
 export function useQuickText(outside: string, push: (text: string) => void): [string, (text: string) => void] {
   const [text, setText] = useState(outside);
-  const [known, setKnown] = useState(outside);
-  if (outside !== known) { setKnown(outside); setText(outside); }
-  return [text, (next) => { setText(next); setKnown(next); push(next); }];
+  // `outside` can lag behind the keys for a moment, so only a new value that wasn't typed here replaces the words.
+  const [seen, setSeen] = useState(outside);
+  const [typed, setTyped] = useState(outside);
+  if (outside !== seen) {
+    setSeen(outside);
+    if (outside !== typed) { setText(outside); setTyped(outside); }
+  }
+  return [text, (next) => { setText(next); setTyped(next); push(next); }];
 }
 
 /** While something is being edited, such as a message in place, a swipe doesn't put the keyboard away. */
