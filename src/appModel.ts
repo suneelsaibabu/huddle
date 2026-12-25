@@ -107,6 +107,9 @@ class AppModel {
   translatesChats = false;
   /** Which side the person's own messages sit on: the right, as in WhatsApp, unless they switch it. */
   myMessagesLeft = false;
+  /** An area, city or ZIP code typed for showtimes; empty means near the phone. */
+  movieArea = '';
+  setMovieArea(area: string) { this.movieArea = area.trim().slice(0, 80); save('movieArea', this.movieArea); this.changed(); }
   setMyMessagesLeft(isLeft: boolean) { this.myMessagesLeft = isLeft; save('myMessagesLeft.v2', isLeft); this.changed(); }
   /** A call with a friend, or with a business, which has only a name. */
   call?: { session?: ChatSession; name: string; isVideo: boolean };
@@ -240,6 +243,7 @@ class AppModel {
     this.chatDoodles = (await load<boolean>('chatDoodles')) ?? true;
     this.translatesChats = (await load<boolean>('translatesChats')) ?? false;
     this.myMessagesLeft = (await load<boolean>('myMessagesLeft.v2')) ?? false;
+    this.movieArea = (await load<string>('movieArea')) ?? '';
     this.savedReferral = await load<Referral>('referral');
     this.savedDates = (await load<SavedDate[]>('savedDates')) ?? [];
     this.pendingWishes = (await load<PendingWish[]>('pendingWishes')) ?? [];
@@ -854,9 +858,10 @@ class AppModel {
     }
   }
 
-  /** Where one movie plays near the phone on a day (YYYY-MM-DD), for its page in Reviews. */
-  async movieShowtimes(title: string, day: string): Promise<LiveMovies> {
+  /** Where a movie plays on a day (YYYY-MM-DD): in the area or ZIP code given, or near the phone. */
+  async movieShowtimes(title: string, day: string, area = ''): Promise<LiveMovies> {
     if (!this.aiServer) throw new Error('Showtimes need Huddle’s server.');
+    if (area) return this.aiServer.liveMovies(title, day, undefined, area);
     const place = await roughPlace();
     if (!place) throw new Error('Allow location for Huddle in Settings to see showtimes near you.');
     return this.aiServer.liveMovies(title, day, place);

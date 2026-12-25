@@ -392,16 +392,20 @@ function Showtimes({ title, search = title, heading = 'Showtimes near you', most
   const [showsAll, setShowsAll] = useState(false);
   // The whole section folds away with a tap on its name.
   const [isShut, setShut] = useState(false);
-  const [found, setFound] = useState<{ day: string; movies?: LiveMovies; problem?: string }>();
+  // An area or ZIP code the person typed, kept for next time; empty is near the phone.
+  useApp();
+  const area = app.movieArea;
+  const [typing, setTyping] = useState<string>();
+  const [found, setFound] = useState<{ day: string; area: string; movies?: LiveMovies; problem?: string }>();
   const day = localDay(isTomorrow ? 1 : 0);
   useEffect(() => {
     let isOpen = true;
-    app.movieShowtimes(search ?? '', day)
-      .then((movies) => { if (isOpen) setFound({ day, movies }); })
-      .catch((error: unknown) => { if (isOpen) setFound({ day, problem: error instanceof Error ? error.message : 'Couldn’t find showtimes. Try again.' }); });
+    app.movieShowtimes(search ?? '', day, area)
+      .then((movies) => { if (isOpen) setFound({ day, area, movies }); })
+      .catch((error: unknown) => { if (isOpen) setFound({ day, area, problem: error instanceof Error ? error.message : 'Couldn’t find showtimes. Try again.' }); });
     return () => { isOpen = false; };
-  }, [search, day]);
-  const isLoading = found?.day !== day;
+  }, [search, day, area]);
+  const isLoading = found?.day !== day || found?.area !== area;
   // This movie's own times, not other films the search found playing too.
   const matching = found?.movies && (title ? found.movies.movies.filter((movie) => isSameTitle(movie.title, title)) : found.movies.movies);
   const mine = found?.movies && matching && { ...found.movies, movies: most && !showsAll ? matching.slice(0, most) : matching };
@@ -420,6 +424,27 @@ function Showtimes({ title, search = title, heading = 'Showtimes near you', most
           </Pressable>
         ))}
       </View>
+      {!isShut && (typing === undefined ? (
+        <Pressable role="button" accessibilityLabel={t('Change area or ZIP code')} onPress={() => setTyping(area)} style={[styles.row, { gap: 6, alignSelf: 'flex-start' }]}>
+          <Icon name="pin" size={14} color={ui.second} />
+          <T size={13} tone={ui.second}>{area || t('Near you')}</T>
+          <T bold size={13} tone={pearl}>{t('Change')}</T>
+        </Pressable>
+      ) : (
+        <View style={[styles.row, { gap: 8 }]}>
+          <TextInput autoFocus value={typing} onChangeText={setTyping} placeholder={t('Area, city or ZIP code')} placeholderTextColor={ui.second}
+            returnKeyType="search" maxLength={80} onSubmitEditing={() => { app.setMovieArea(typing); setTyping(undefined); }}
+            style={{ flex: 1, height: 38, paddingHorizontal: 12, borderRadius: 19, borderWidth: 1, borderColor: ui.line, color: pearl, fontSize: 14 }} />
+          <Pressable role="button" onPress={() => { app.setMovieArea(typing); setTyping(undefined); }} style={{ height: 38, paddingHorizontal: 14, borderRadius: 19, justifyContent: 'center', backgroundColor: '#2C2C2E' }}>
+            <T bold size={13} tone={pearl}>{t('Search')}</T>
+          </Pressable>
+          {!!area && (
+            <Pressable role="button" accessibilityLabel={t('Use my location')} onPress={() => { app.setMovieArea(''); setTyping(undefined); }} hitSlop={6}>
+              <Icon name="pin" size={18} color={pearl} />
+            </Pressable>
+          )}
+        </View>
+      ))}
       {isShut ? null : isLoading ? (
         <View style={[styles.row, { gap: 8 }]}><ActivityIndicator color={pearl} /><T size={13} tone={ui.second}>{t('Finding theaters and times near you…')}</T></View>
       ) : found?.problem ? <T size={13} tone={ui.second}>{t(found.problem)}</T>
@@ -430,7 +455,7 @@ function Showtimes({ title, search = title, heading = 'Showtimes near you', most
             {hidden > 0 && <Pill label={t('Show all {count} movies', { count: matching!.length })} icon="film" onPress={() => setShowsAll(true)} />}
           </>
         )
-          : <T size={13} tone={ui.second}>{t('No showtimes found within 20 miles for {day}.', { day: t(isTomorrow ? 'tomorrow' : 'today') })}</T>}
+          : <T size={13} tone={ui.second}>{t('No showtimes found within 20 miles of {where} for {day}.', { where: area || t('you'), day: t(isTomorrow ? 'tomorrow' : 'today') })}</T>}
     </View>
   );
 }
