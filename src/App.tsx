@@ -96,8 +96,8 @@ function goBack(): boolean {
 // Business setup, such as drawing a seat map, uses sideways drags, so there only the back arrow goes back: nothing is lost to a stray swipe.
 const isBusinessSetup = () => !!(app.createsAd || app.connectsBusinessData || app.showsBusinessAccount);
 const hasOpen = () => !isBusinessSetup() && !!(app.call || app.showsSettings || app.bookingCode || app.showsBookings
-  || app.showsBusinessPage || app.showsGroups || app.showsReviews || app.findsBusinesses || (app.showsArchived && app.tab === 'chats'));
-// Chats are left out: a sideways drag there, such as picking seats or a date while booking, must never close the chat. The back arrow does that.
+  || app.showsBusinessPage || app.showsGroups || (app.showsReviews && !!app.reviewItemID) || app.findsBusinesses || (app.showsArchived && app.tab === 'chats'));
+// The Reviews list is left out too: sideways swipes there change the category. Chats are left out: a sideways drag there, such as picking seats or a date while booking, must never close the chat. The back arrow does that.
 
 /** Swiping right from the left edge of the screen goes back, the same as the back button. Swipes that start elsewhere are left to the page. */
 function EdgeBack({ children }: { children: ReactNode }) {
@@ -145,10 +145,10 @@ function Screens() {
           <BlurView intensity={60} tint="dark" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(28, 29, 33, 0.55)' }]} />
           {tabs.map((tab) => {
             const isActive = tab.id === app.tab;
-            const tone = isActive ? color.white : color.soft;
+            const tone = isActive ? color.accent : color.label2;
             return (
               <Pressable key={tab.id} role="tab" aria-selected={isActive} onPress={() => app.set({ tab: tab.id })}
-                style={[styles.center, { flex: 1, minHeight: 52, gap: 2, borderRadius: 30 }, isActive && { backgroundColor: 'rgba(255, 255, 255, 0.14)' }]}>
+                style={[styles.center, { flex: 1, minHeight: 52, gap: 2, borderRadius: 30 }, isActive && { backgroundColor: 'rgba(10, 132, 255, 0.16)' }]}>
                 <Icon name={tab.icon} color={tone} />
                 <T bold size={11} tone={tone}>{t(tab.label)}</T>
               </Pressable>

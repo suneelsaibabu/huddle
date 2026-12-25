@@ -1040,15 +1040,20 @@ class AppModel {
   }
   private loadedReviewItems = new Set<string>();
   /** Real items for a category, found on the web once a day. Without a server, the samples stay. */
-  async loadReviewItems(category: ReviewCategory) {
-    const key = `${category}:${new Date().toDateString()}`;
+  async loadReviewItems(category: ReviewCategory, brand?: string) {
+    const key = `${category}:${brand ?? ''}:${new Date().toDateString()}`;
     if (!this.aiServer || this.loadedReviewItems.has(key)) return;
     this.loadedReviewItems.add(key);
+    this.loadingReviews.add(`${category}:${brand ?? ''}`);
+    this.changed();
     try {
-      const found = await this.aiServer.reviewItems(category, await roughPlace());
+      const found = await this.aiServer.reviewItems(category, await roughPlace(), brand);
       if (found.length) this.keepReviews(await this.reviewSource.addWebItems(category, found, Date.now()));
-    } catch { this.loadedReviewItems.delete(key); }
+    } catch { this.loadedReviewItems.delete(key); } finally { this.loadingReviews.delete(`${category}:${brand ?? ''}`); this.changed(); }
   }
+  /** Whether real items for a category or brand are still being looked up. */
+  isLoadingReviews(category: ReviewCategory, brand?: string) { return this.loadingReviews.has(`${category}:${brand ?? ''}`); }
+  private loadingReviews = new Set<string>();
   async markHelpful(reviewId: string) { if (this.profile) this.keepReviews(await this.reviewSource.toggleHelpful(reviewId, this.profile.id)); }
   async voteReviewPoll(pollId: string, option: number) { if (this.profile) this.keepReviews(await this.reviewSource.vote(pollId, this.profile.id, option)); }
   private summarizing = new Set<string>();

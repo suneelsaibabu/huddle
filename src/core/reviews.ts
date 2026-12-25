@@ -24,6 +24,8 @@ export type ReviewItem = {
   /** Its reviews were deleted after its keep time. Only the final rating, count and summary stay. */ isArchived?: boolean;
   /** One sentence about it, and its official page, from the web. */ about?: string; link?: string;
   /** A made-up sample, shown only until real items load. */ isSample?: boolean;
+  /** Who makes it, such as Honda or Samsung. */ brand?: string;
+  /** The latest news about it, such as a price, a recall or the date it goes on sale. */ update?: string;
 };
 export type Review = {
   id: string; itemId: string; userId: string; userName: string; stars: number; text: string;
@@ -35,6 +37,8 @@ export type Reply = { id: string; reviewId: string; userId: string; userName: st
 export type ReviewPoll = {
   id: string; category: ReviewCategory; question: string; /** Item ids. */ options: string[];
   votes: number[]; /** Each person's choice, so a vote can change but never count twice. */ voters: Record<string, number>; endsAt: number; isSample?: boolean;
+  /** Words to pick from, such as how a design looks, in place of items. */ choices?: string[];
+  /** The item a design poll is about. */ aboutItem?: string;
 };
 export type ReviewData = { items: ReviewItem[]; reviews: Review[]; replies: Reply[]; polls: ReviewPoll[] };
 
@@ -50,13 +54,18 @@ export const windowsFor = (category: ReviewCategory, releaseDate: string) => {
 export const isTrending = (item: ReviewItem, now: number) => !item.isArchived && now < item.trendingUntil && releaseTime(item.releaseDate) <= now + day;
 
 /** A category's items: trending ones newest first, then by most reviews; and older ones by rating. */
-export function itemsIn(data: ReviewData, category: ReviewCategory, now: number): { trending: ReviewItem[]; older: ReviewItem[] } {
-  const all = data.items.filter((item) => item.category === category);
+/** Revealed or announced, but not out yet. */
+export const isUpcoming = (item: ReviewItem, now: number) => !item.isArchived && releaseTime(item.releaseDate) > now + day;
+
+export function itemsIn(data: ReviewData, category: ReviewCategory, now: number, brand?: string): { trending: ReviewItem[]; older: ReviewItem[]; upcoming: ReviewItem[] } {
+  const all = data.items.filter((item) => item.category === category && (!brand || item.brand?.toLowerCase() === brand.toLowerCase()));
   // Once real items are in, the made-up samples step aside.
   const items = all.some((item) => !item.isSample) ? all.filter((item) => !item.isSample) : all;
   return {
     trending: items.filter((item) => isTrending(item, now)).sort((a, b) => b.releaseDate.localeCompare(a.releaseDate) || b.reviewCount - a.reviewCount),
-    older: items.filter((item) => !isTrending(item, now)).sort((a, b) => b.avgRating - a.avgRating || b.ratingCount - a.ratingCount),
+    older: items.filter((item) => !isTrending(item, now) && !isUpcoming(item, now)).sort((a, b) => b.avgRating - a.avgRating || b.ratingCount - a.ratingCount),
+    // Soonest first.
+    upcoming: items.filter((item) => isUpcoming(item, now)).sort((a, b) => a.releaseDate.localeCompare(b.releaseDate)),
   };
 }
 
@@ -152,7 +161,7 @@ export function repliesOf(data: ReviewData, reviewId: string) {
 // Polls
 
 export function voteIn(poll: ReviewPoll, person: string, option: number, now: number): ReviewPoll {
-  if (now >= poll.endsAt || !(option >= 0 && option < poll.options.length)) return poll;
+  if (now >= poll.endsAt || !(option >= 0 && option < (poll.choices ?? poll.options).length)) return poll;
   const before = poll.voters[person];
   if (before === option) return poll;
   const votes = [...poll.votes];
@@ -206,10 +215,20 @@ export const pollIn = (data: ReviewData, category: ReviewCategory, now: number) 
   const open = data.polls.filter((poll) => poll.category === category && poll.endsAt > now);
   const hasReal = data.items.some((item) => item.category === category && !item.isSample);
   // A sample poll asks about made-up items, so it goes once real ones are in.
-  return open.find((poll) => !poll.isSample) ?? (hasReal ? undefined : open[0]);
+  return open.find((poll) => !poll.isSample && !poll.aboutItem) ?? (hasReal ? undefined : open.find((poll) => !poll.aboutItem));
 };
 
-export type WebItem = { title: string; releaseDate: string; about?: string; image?: string; link?: string };
+export type WebItem = { title: string; releaseDate: string; about?: string; image?: string; link?: string; brand?: string; update?: string };
+/** Brands to pick from in each category. */
+export const brandsOf: Record<ReviewCategory, string[]> = {
+  Movies: [],
+  Cars: ['Toyota', 'Honda', 'Hyundai', 'Kia', 'Ford', 'Tesla', 'Nissan', 'BMW', 'Mercedes-Benz', 'Chevrolet'],
+  Phones: ['Apple', 'Samsung', 'Google', 'OnePlus', 'Motorola', 'Xiaomi', 'Nothing'],
+  Tech: ['Apple', 'Samsung', 'Sony', 'Google', 'Microsoft', 'Bose', 'Dell'],
+  Products: ['Dyson', 'Ninja', 'Philips', 'Instant Pot', 'iRobot', 'Breville'],
+};
+/** The choices in a design poll, for things revealed but not out yet. */
+export const designChoices = ['😍 Love it', '👍 Looks good', '😐 Not sure', '👎 Not for me'];
 const slug = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 60);
 const pollQuestions: Record<ReviewCategory, string> = {
   Movies: 'Which new movie are you seeing first?', Cars: 'Best new car this month?', Phones: 'Which new phone would you buy?',
@@ -226,7 +245,8 @@ export function withWebItems(data: ReviewData, category: ReviewCategory, found: 
     if (!title || !/^\d{4}-\d\d-\d\d$/.test(web.releaseDate)) continue;
     const id = `web-${category}-${slug(title)}`;
     const at = items.findIndex((item) => item.id === id);
-    const fresh = { ...(web.image && { image: web.image }), ...(web.about && { about: tidy(web.about, 200) }), ...(web.link && { link: web.link }) };
+    const fresh = { ...(web.image && { image: web.image }), ...(web.about && { about: tidy(web.about, 200) }), ...(web.link && { link: web.link }),
+      ...(web.brand && { brand: tidy(web.brand, 40) }), ...(web.update && { update: tidy(web.update, 200) }) };
     if (at >= 0) items[at] = { ...items[at]!, ...fresh };
     else items.push({ id, category, title, releaseDate: web.releaseDate, avgRating: 0, ratingCount: 0, ratingBreakdown: [0, 0, 0, 0, 0], reviewCount: 0, ...windowsFor(category, web.releaseDate), ...fresh });
   }
@@ -235,5 +255,11 @@ export function withWebItems(data: ReviewData, category: ReviewCategory, found: 
   const polls = real.length >= 2 && !data.polls.some((poll) => poll.id === pollID)
     ? [...data.polls, { id: pollID, category, question: pollQuestions[category], options: real.map((item) => item.id), votes: real.map(() => 0), voters: {}, endsAt: now + 30 * 86_400_000 }]
     : data.polls;
-  return { ...data, items, polls };
+  // Each thing revealed but not out yet gets a poll on how its design looks.
+  const designPolls = itemsIn({ ...data, items }, category, now).upcoming.filter((item) => !polls.some((poll) => poll.aboutItem === item.id))
+    .map((item) => ({ id: `poll-design-${item.id}`, category, question: `How’s the design of the ${item.title}?`, options: [item.id], choices: designChoices,
+      votes: designChoices.map(() => 0), voters: {}, endsAt: Math.max(now + 30 * 86_400_000, releaseTime(item.releaseDate)), aboutItem: item.id }));
+  return { ...data, items, polls: [...polls, ...designPolls] };
 }
+/** The design poll for something not out yet. */
+export const designPollOf = (data: ReviewData, itemId: string) => data.polls.find((poll) => poll.aboutItem === itemId);

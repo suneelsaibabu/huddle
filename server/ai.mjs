@@ -37,7 +37,7 @@ const liveMoviesSchema = strictObject({ movies: { type: 'array', items: strictOb
   theaters: { type: 'array', items: strictObject({ name: string, address: string, times: { type: 'array', items: string }, tickets: string }) },
 }) } });
 const webEventsSchema = strictObject({ events: { type: 'array', items: strictObject({ name: string, day: string, time: string, venue: string, city: string, price: string, url: string }) } });
-const reviewItemsSchema = strictObject({ items: { type: 'array', items: strictObject({ title: string, releaseDate: string, about: string, wikipediaTitle: string, link: string }) } });
+const reviewItemsSchema = strictObject({ items: { type: 'array', items: strictObject({ title: string, brand: string, releaseDate: string, about: string, update: string, wikipediaTitle: string, link: string }) } });
 const webPlacesSchema = strictObject({ places: { type: 'array', items: strictObject({
   name: string, address: string, phone: string, rating: { type: 'number' }, ratings: { type: 'integer' }, isOpen: { type: 'boolean' },
   kind: string, about: string, website: string, hours: { type: 'array', items: string },
@@ -414,17 +414,23 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
     const category = Object.keys(reviewAsks).find((name) => name === body.category);
     if (!category) throw new Problem(400, 'request');
     const place = placeOf(body);
-    const key = `${category}:${place?.country || 'US'}:${dayOf(now())}`;
+    const brand = text(body.brand, 40);
+    const key = `${category}:${brand}:${place?.country || 'US'}:${dayOf(now())}`;
     if (reviewItemsKept.has(key)) return reviewItemsKept.get(key);
-    const found = await searchWeb(id, `Today is ${dayOf(now())}. Find 5 or 6 real ${reviewAsks[category]}${place?.country ? `, sold in country ${place.country}` : ''}, newest first. For each give its exact name, its release date as YYYY-MM-DD (use the first day of the month if only the month is known), one short sentence about it, the exact title of its English Wikipedia article if one exists (else empty), and the address of its official product page${category === 'Movies' ? ' or its page on a big movie site' : ''}.`, reviewItemsSchema, place, 5);
+    const what = brand ? `${reviewAsks[category].replace(/ from well-known brands \([^)]*\)/, '')}, only from ${brand}` : reviewAsks[category];
+    const found = await searchWeb(id, `Today is ${dayOf(now())}. Find up to 6 real ${what}${place?.country ? `, sold in country ${place.country}` : ''}, newest first.`
+      + ` Also find up to 3 that are revealed, announced or shown as concepts but not out yet (due as late as ${Number(dayOf(now()).slice(0, 4)) + 2}), with their expected date.`
+      + ' For each give its exact name, its brand, its release date or expected date as YYYY-MM-DD (the first day of the month if only the month is known, January 1 if only the year),'
+      + ' one short sentence about it, its latest news in one short sentence (such as price, on-sale date, a recall or an update; else empty),'
+      + ` the exact title of its English Wikipedia article if one exists (else empty), and the address of its official page${category === 'Movies' ? ' or its page on a big movie site' : ''}.`, reviewItemsSchema, place, 5);
     // A month alone, such as 2026-12, counts as that month's first day.
     const dayIn = (value) => { const [, year, month, date = '01'] = /^(\d{4})-(\d\d)(?:-(\d\d))?/.exec(value ?? '') ?? []; return year ? `${year}-${month}-${date}` : ''; };
     const items = (Array.isArray(found.items) ? found.items : []).map((item) => ({ ...item, releaseDate: dayIn(item?.releaseDate) }))
-      .filter((item) => item.title && item.releaseDate && item.releaseDate <= dayOf(now() + 31 * 86_400_000)).slice(0, 6);
+      .filter((item) => item.title && item.releaseDate && item.releaseDate <= dayOf(now() + 3 * 366 * 86_400_000)).slice(0, 9);
     if (!items.length) log(`No ${category} found for reviews`);
     // Wikipedia's photo first, as it shows the thing itself; then the official page's preview photo.
     const pictures = await Promise.all(items.map(async (item) => (await pictureOf(item.wikipediaTitle || item.title)) || previewPictureOf(item.link)));
-    const result = { items: items.map((item, i) => ({ title: text(item.title, 80), releaseDate: item.releaseDate, about: text(item.about, 200), image: pictures[i] || undefined, link: /^https:\/\//.test(item.link ?? '') ? item.link : undefined })) };
+    const result = { items: items.map((item, i) => ({ title: text(item.title, 80), brand: text(item.brand, 40) || brand || undefined, releaseDate: item.releaseDate, about: text(item.about, 200), update: text(item.update, 200) || undefined, image: pictures[i] || undefined, link: /^https:\/\//.test(item.link ?? '') ? item.link : undefined })) };
     if (result.items.length) reviewItemsKept.set(key, result);
     return result;
   };

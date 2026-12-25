@@ -2,53 +2,21 @@ import { t } from '../core/language.ts';
 import { createContext, useContext, useEffect, useId, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Dimensions, Image, Keyboard, LayoutAnimation, PanResponder, type KeyboardEvent, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, G, LinearGradient, Path, Pattern, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, G, LinearGradient, Path, Pattern, Rect, Stop } from 'react-native-svg';
 import { Icon, iconPaths, type IconName } from './icons.tsx';
 import { myPhoto } from './myPhoto.ts';
-import { color, titleFont } from './theme.ts';
+import { color } from './theme.ts';
 
 /** `bubble` is the darker sheen on the person's own messages. */
 type Finish = 'silver' | 'graphite' | 'bubble';
-/** Silver takes dark ink. */
-const isLight = (finish: Finish) => finish === 'silver';
-const lineOf = (finish: Finish) => (finish === 'silver' ? color.silverLine : color.graphiteLine);
 
-/** The metal behind buttons: graphite is a round sheen lit from the top, silver a polished gradient. Both carry a soft shine along the top edge. The parent clips it. */
+/**
+ * What used to be metal is now flat, as in today's apps: graphite is a raised dark gray, silver is white (for chosen chips),
+ * and the person's own message bubbles are the system blue. The parent clips it to its shape.
+ */
 export function Metal({ finish }: { finish: Finish }) {
-  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const [top, bottom] = finish === 'silver' ? [color.silverTop, color.silverBottom] : finish === 'bubble' ? ['#3A3D44', '#2B2D32'] : [color.graphiteLit, color.graphiteBottom];
-  const shine = finish === 'silver' ? 0.55 : finish === 'graphite' ? 0.14 : 0;
-  // On phones a percentage-sized Svg keeps its first size, so the gradient covered only part of a button
-  // whose text grew after the font loaded. Measuring keeps it the size of the button.
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none" aria-hidden
-      onLayout={({ nativeEvent: { layout } }) => setSize({ width: layout.width, height: layout.height })}>
-      {size.width > 0 && (
-        <Svg width={size.width} height={size.height}>
-          <Defs>
-            {finish === 'graphite' ? (
-              <RadialGradient id={id} cx="50%" cy="20%" rx="80%" ry="90%" fx="50%" fy="20%">
-                <Stop offset="0" stopColor={top} />
-                <Stop offset="1" stopColor={bottom} />
-              </RadialGradient>
-            ) : (
-            <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={top} />
-              <Stop offset="1" stopColor={bottom} />
-            </LinearGradient>
-            )}
-            <LinearGradient id={`${id}s`} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#FFFFFF" stopOpacity={shine} />
-              <Stop offset="0.35" stopColor="#FFFFFF" stopOpacity={0} />
-            </LinearGradient>
-          </Defs>
-          <Rect width={size.width} height={size.height} fill={`url(#${id})`} />
-          {shine > 0 && <Rect width={size.width} height={size.height} fill={`url(#${id}s)`} />}
-        </Svg>
-      )}
-    </View>
-  );
+  const fill = finish === 'silver' ? color.white : finish === 'bubble' ? color.accent : color.raised;
+  return <View style={[StyleSheet.absoluteFill, { backgroundColor: fill }]} pointerEvents="none" aria-hidden />;
 }
 
 /** Dragging a list down slides the keyboard away, as in other chat apps. */
@@ -147,21 +115,23 @@ export function T({ size = 15, tone = color.white, bold, style, ...props }: Text
 }
 
 export function Title({ children, size = 30, tone = color.white }: { children: ReactNode; size?: number; tone?: string }) {
-  return <Text role="heading" style={{ fontFamily: titleFont, fontSize: size, lineHeight: Math.round(size * 1.25), color: tone }}>{children}</Text>;
+  // Bold system type for headings, as in today's apps. Page titles are large.
+  return <Text role="heading" style={{ fontSize: size >= 28 ? 34 : size, lineHeight: Math.round((size >= 28 ? 34 : size) * 1.22), fontWeight: '700', letterSpacing: size >= 28 ? 0.3 : 0, color: tone }}>{children}</Text>;
 }
 
 export function Button({ label, onPress, finish = 'silver', icon, disabled, small, style, hint }: {
   label: string; onPress: () => void; finish?: Finish; icon?: IconName; disabled?: boolean; small?: boolean;
   style?: StyleProp<ViewStyle>; hint?: string;
 }) {
-  const ink = isLight(finish) ? color.ink : color.white;
+  // The main action is filled blue; others are dark gray. Both take white words.
+  const ink = color.white;
+  const isMain = finish === 'silver';
   return (
     <Pressable role="button" accessibilityLabel={t(hint ?? label)} aria-disabled={disabled} disabled={disabled} onPress={onPress}
       style={({ pressed }) => [styles.button, small && styles.small, {
-        borderColor: lineOf(finish), opacity: disabled ? 0.4 : 1,
-        transform: [{ scale: pressed ? 0.96 : 1 }],
+        backgroundColor: isMain ? (pressed ? color.accentPressed : color.accent) : pressed ? color.raisedPressed : color.raised,
+        opacity: disabled ? 0.4 : 1, transform: [{ scale: pressed ? 0.97 : 1 }],
       }, style]}>
-      <Metal finish={finish} />
       {icon && <Icon name={icon} size={16} color={ink} />}
       <T bold size={small ? 13 : 15} tone={ink} style={{ textAlign: 'center', flexShrink: 1 }}>{t(label)}</T>
     </Pressable>
@@ -178,15 +148,10 @@ export function RoundButton({ icon, label, hint, onPress, onLongPress, onPressOu
       onPress={onPress} onLongPress={onLongPress} onPressOut={onPressOut}
       style={({ pressed }) => [styles.round, {
         width: size, height: size, borderRadius: size / 2, opacity: disabled ? 0.45 : 1, transform: [{ scale: pressed ? 0.94 : 1 }],
-        borderColor: danger ? color.danger : litWhen(pressed) ? color.silverLine : color.graphiteLine,
-        backgroundColor: danger ? color.danger : undefined,
+        // Blue when it's the main action, chosen or pressed; dark gray otherwise.
+        backgroundColor: danger ? color.danger : litWhen(pressed) ? (pressed ? color.accentPressed : color.accent) : color.raised,
       }]}>
-      {({ pressed }) => (
-        <>
-          {!danger && <Metal finish={litWhen(pressed) ? 'silver' : finish} />}
-          <Icon name={icon} size={size * 0.44} color={litWhen(pressed) ? color.ink : color.white} />
-        </>
-      )}
+      <Icon name={icon} size={size * 0.44} color={color.white} />
     </Pressable>
   );
 }
@@ -198,9 +163,8 @@ export function Shortcut({ icon, label, hint, onPress }: { icon: IconName; label
       style={({ pressed }) => ({ flex: 1, minWidth: 0, alignItems: 'center', gap: 6, paddingVertical: 2, transform: [{ scale: pressed ? 0.94 : 1 }] })}>
       {({ pressed }) => (
         <>
-          <View style={[styles.round, { width: 54, height: 54, borderRadius: 27, borderColor: pressed ? color.silverLine : color.graphiteLine }]}>
-            <Metal finish={pressed ? 'silver' : 'graphite'} />
-            <Icon name={icon} size={22} color={pressed ? color.ink : color.white} />
+          <View style={[styles.round, { width: 54, height: 54, borderRadius: 27, backgroundColor: pressed ? color.accent : color.raised }]}>
+            <Icon name={icon} size={22} color={pressed ? color.white : color.accent} />
           </View>
           <T bold size={11} tone={color.bright} numberOfLines={2} style={{ textAlign: 'center', lineHeight: 14 }}>{t(label)}</T>
         </>
@@ -347,19 +311,19 @@ export const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   center: { alignItems: 'center', justifyContent: 'center' },
   button: {
-    minHeight: 48, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, overflow: 'hidden',
+    minHeight: 48, paddingHorizontal: 18, borderRadius: 24, overflow: 'hidden',
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
   },
-  small: { minHeight: 40, borderRadius: 12 },
-  round: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, overflow: 'hidden' },
+  small: { minHeight: 38, borderRadius: 19, paddingHorizontal: 14 },
+  round: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   plain: { minWidth: 44, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   field: {
-    minHeight: 54, borderRadius: 14, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.field,
+    minHeight: 50, borderRadius: 12, borderWidth: 0, backgroundColor: color.card2,
     paddingHorizontal: 16, fontSize: 17, color: color.white,
   },
-  box: { padding: 12, borderRadius: 16, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card },
-  privateBox: { padding: 14, gap: 10, borderRadius: 18, borderWidth: 1, borderColor: '#3A3C42', backgroundColor: '#16171A' },
+  box: { padding: 14, borderRadius: 18, backgroundColor: color.card2 },
+  privateBox: { padding: 14, gap: 10, borderRadius: 18, borderWidth: 1, borderColor: '#0A84FF55', backgroundColor: '#0A84FF14' },
   /** The thin gray line between rows in a list, such as chats and calls. */
-  divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#2A2C31' },
-  chip: { minHeight: 36, paddingHorizontal: 13, borderRadius: 12, borderWidth: 1, borderColor: color.graphiteLine, backgroundColor: color.graphiteMid, justifyContent: 'center', overflow: 'hidden' },
+  divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: color.hairline },
+  chip: { minHeight: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: color.card2, justifyContent: 'center', overflow: 'hidden' },
 });

@@ -1,11 +1,11 @@
 // Reviews: new movies, cars, phones, tech and products. A category's poll, what's trending and what's older; then an item's
 // rating, AI summary, reviews as cards (friends first, then most Helpful), and replies one level deep.
-import { useEffect, useState } from 'react';
-import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Image, Linking, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { localeOf, t } from '../core/language.ts';
-import { hotToday, itemsIn, pollIn, looksFake, pollPercents, repliesOf, reviewCategories, reviewLimits, sortReviews, type Review, type ReviewCategory, type ReviewItem, type ReviewPoll } from '../core/reviews.ts';
+import { brandsOf, designPollOf, hotToday, isUpcoming, itemsIn, pollIn, looksFake, pollPercents, repliesOf, reviewCategories, reviewLimits, sortReviews, type Review, type ReviewCategory, type ReviewItem, type ReviewPoll } from '../core/reviews.ts';
 import { makeID } from '../core/room.ts';
 import type { ChatSession } from '../core/session.ts';
 import { Icon, type IconName } from '../ui/icons.tsx';
@@ -71,65 +71,123 @@ export function Reviews() {
 
 function List({ category, setCategory }: { category: ReviewCategory; setCategory: (category: ReviewCategory) => void }) {
   const now = useNow(false);
-  const { trending, older } = itemsIn(app.reviews, category, now);
+  const [brand, setBrand] = useState<string>();
+  const { trending, older, upcoming } = itemsIn(app.reviews, category, now, brand);
   const hot = hotToday(app.reviews, now);
-  const poll = pollIn(app.reviews, category, now);
+  const poll = brand ? undefined : pollIn(app.reviews, category, now);
   const isSample = [...trending, ...older].every((item) => item.isSample);
-  useEffect(() => { void app.loadReviewItems(category); }, [category]);
+  const isLoading = app.isLoadingReviews(category, brand);
+  useEffect(() => { void app.loadReviewItems(category, brand); }, [category, brand]);
+  useEffect(() => { setBrand(undefined); }, [category]);
+  const brands = brandsOf[category];
+  // Swiping sideways goes to the next or previous category, as in other apps. Rows that scroll sideways keep their own swipes.
+  const at = reviewCategories.indexOf(category);
+  const swipe = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_event, { dx, dy }) => Math.abs(dx) > 24 && Math.abs(dx) > Math.abs(dy) * 2,
+    onPanResponderRelease: (_event, { dx }) => {
+      const next = reviewCategories[swipeAt.current + (dx < 0 ? 1 : -1)];
+      if (Math.abs(dx) > 60 && next) setCategory(next);
+    },
+  })).current;
+  const swipeAt = useRef(at);
+  swipeAt.current = at;
   return (
-    <>
+    <View style={{ gap: 16 }} {...swipe.panHandlers}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {reviewCategories.map((name) => {
           const isOn = name === category;
           return (
             <Pressable key={name} role="tab" aria-selected={isOn} onPress={() => setCategory(name)}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: isOn ? ui.label : ui.card }}>
-              <Icon name={iconOf[name]} size={15} color={isOn ? color.black : ui.second} />
-              <T bold size={14} tone={isOn ? color.black : ui.label}>{t(name)}</T>
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: isOn ? tintOf[name] : ui.card }}>
+              <Icon name={iconOf[name]} size={15} color={isOn ? ui.label : ui.second} />
+              <T bold size={14} tone={ui.label}>{t(name)}</T>
             </Pressable>
           );
         })}
       </ScrollView>
+      {brands.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+          {[undefined, ...brands].map((name) => {
+            const isOn = name === brand;
+            return (
+              <Pressable key={name ?? 'all'} role="radio" aria-checked={isOn} onPress={() => setBrand(name)}
+                style={{ height: 30, paddingHorizontal: 12, borderRadius: 15, justifyContent: 'center', borderWidth: 1, borderColor: isOn ? tintOf[category] : ui.line, backgroundColor: isOn ? `${tintOf[category]}33` : undefined }}>
+                <T bold size={13} tone={isOn ? ui.label : ui.second}>{name ?? t('All brands')}</T>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      )}
+      {isLoading && (
+        <View style={[styles.row, { gap: 8 }]}>
+          <ActivityIndicator color={tintOf[category]} />
+          <T size={13} tone={ui.second}>{brand ? t('AI is finding the newest from {brand}…', { brand }) : t('AI is finding the newest releases…')}</T>
+        </View>
+      )}
       <Section title="Trending now" />
       {trending.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 16 }}>
           {trending.map((item) => <BigCard key={item.id} item={item} isHot={hot.has(item.id)} />)}
         </ScrollView>
-      ) : <T size={15} tone={ui.second}>{t('Nothing new right now.')}</T>}
+      ) : <T size={15} tone={ui.second}>{isLoading ? ' ' : t('Nothing new right now.')}</T>}
       {poll && <PollBox poll={poll} />}
+      {upcoming.length > 0 && <Section title="Coming soon" />}
+      {upcoming.map((item) => <ComingSoon key={item.id} item={item} />)}
       {older.length > 0 && <Section title="Older" />}
       {older.length > 0 && (
         <View style={{ borderRadius: 14, backgroundColor: ui.card, overflow: 'hidden' }}>
           {older.map((item, i) => <ItemRow key={item.id} item={item} isLast={i === older.length - 1} />)}
         </View>
       )}
-      <T size={12} tone={ui.second}>{isSample ? t(app.aiServer ? 'Finding the newest real ones on the web…' : 'These are made-up samples. Connect Huddle’s server to see real ones with photos.') : t('Found on the web by AI, with photos from Wikipedia. Ratings and reviews are from people on Huddle.')}</T>
-    </>
+      <T size={12} tone={ui.second}>{isSample ? t(app.aiServer ? 'Finding the newest real ones on the web…' : 'These are made-up samples. Connect Huddle’s server to see real ones with photos.') : t('Found on the web by AI, with photos from Wikipedia or the maker. Ratings and reviews are from people on Huddle.')}</T>
+    </View>
   );
 }
+
+/** Something revealed but not out yet: its picture, when it's due, the latest news, and how people like the design. */
+function ComingSoon({ item }: { item: ReviewItem }) {
+  const poll = designPollOf(app.reviews, item.id);
+  return (
+    <View style={{ borderRadius: 18, backgroundColor: ui.card, overflow: 'hidden' }}>
+      <Pressable role="button" onPress={() => openItem(item)} style={({ pressed }) => [styles.row, { gap: 12, padding: 12, opacity: pressed ? 0.75 : 1 }]}>
+        <Picture item={item} width={84} height={84} radius={14} />
+        <View style={{ flex: 1, gap: 3 }}>
+          <View style={{ alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: `${tintOf[item.category]}40` }}>
+            <T bold size={11} tone={ui.label}>{t('Due {date}', { date: monthText(item.releaseDate) })}</T>
+          </View>
+          <T bold size={16} numberOfLines={2}>{item.title}</T>
+          {!!(item.update || item.about) && <T size={13} tone={ui.second} numberOfLines={2}>{item.update || item.about}</T>}
+        </View>
+      </Pressable>
+      {poll && <View style={{ paddingHorizontal: 12, paddingBottom: 12 }}><PollBox poll={poll} compact /></View>}
+    </View>
+  );
+}
+const monthText = (value: string) => new Date(`${value}T12:00:00`).toLocaleDateString(localeOf(app.language), { month: 'short', year: 'numeric' });
 
 const Section = ({ title }: { title: string }) => <Text role="heading" style={{ fontSize: 22, lineHeight: 28, fontWeight: '700', color: ui.label, marginTop: 4 }}>{t(title)}</Text>;
 const openItem = (item: ReviewItem) => { app.openReviews(item.id); void app.summarizeReviews(item.id); };
 
-function PollBox({ poll }: { poll: ReviewPoll }) {
+function PollBox({ poll, compact }: { poll: ReviewPoll; /** Inside another card, with no box of its own. */ compact?: boolean }) {
   const mine = app.profile && poll.voters[app.profile.id];
   const percents = pollPercents(poll);
-  const lead = percents.indexOf(Math.max(...percents));
+  const lead = Math.max(...percents) > 0 ? percents.indexOf(Math.max(...percents)) : -1;
+  // A design poll picks from words; a category poll from items.
+  const labels = poll.choices ?? poll.options.map((id) => app.reviews.items.find((entry) => entry.id === id)?.title ?? id);
   return (
-    <View style={{ gap: 10, padding: 16, borderRadius: 18, backgroundColor: ui.card }}>
-      <View style={[styles.row, { gap: 6 }]}><Icon name="poll" size={14} color={ui.blue} /><T bold size={13} tone={ui.blue}>{t('Poll')}</T></View>
-      <T bold size={17}>{poll.question}</T>
-      {poll.options.map((id, i) => {
-        const item = app.reviews.items.find((entry) => entry.id === id);
+    <View style={compact ? { gap: 8 } : { gap: 10, padding: 16, borderRadius: 18, backgroundColor: ui.card }}>
+      {!compact && <View style={[styles.row, { gap: 6 }]}><Icon name="poll" size={14} color={ui.blue} /><T bold size={13} tone={ui.blue}>{t('Poll')}</T></View>}
+      <T bold size={compact ? 15 : 17}>{poll.choices ? t('How’s the design?') : poll.question}</T>
+      {labels.map((label, i) => {
         const isMine = mine === i;
         return (
-          <Pressable key={id} role="radio" aria-checked={isMine} onPress={() => void app.voteReviewPoll(poll.id, i)}
-            style={{ height: 46, borderRadius: 12, backgroundColor: ui.raised, overflow: 'hidden', justifyContent: 'center' }}>
+          <Pressable key={label} role="radio" aria-checked={isMine} onPress={() => void app.voteReviewPoll(poll.id, i)}
+            style={{ height: compact ? 40 : 46, borderRadius: 12, backgroundColor: ui.raised, overflow: 'hidden', justifyContent: 'center' }}>
             <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: `${percents[i]}%`, borderRadius: 12,
               backgroundColor: isMine ? color.pollMine : i === lead ? color.pollLead : '#48484A' }} />
             <View style={[styles.row, { paddingHorizontal: 14, gap: 8 }]}>
               {isMine && <Icon name="check" size={15} color={ui.label} />}
-              <T bold={isMine || i === lead} size={15} style={{ flex: 1 }}>{item?.title ?? id}</T>
+              <T bold={isMine || i === lead} size={15} style={{ flex: 1 }}>{poll.choices ? t(label) : label}</T>
               <T bold size={15}>{percents[i]}%</T>
             </View>
           </Pressable>
@@ -194,6 +252,24 @@ function ItemView({ item }: { item: ReviewItem }) {
   const flagged = looksFake(all);
   const sorted = sortReviews(all, app.reviewFriends, flagged);
   const most = Math.max(1, ...item.ratingBreakdown);
+  const now = useNow(false);
+  const design = designPollOf(app.reviews, item.id);
+  const screenWidth = useWindowDimensions().width;
+  // Not out yet: nobody can review it, but everyone can say how the design looks.
+  if (isUpcoming(item, now)) {
+    return (
+      <>
+        <Picture item={item} width={screenWidth - 32} height={220} radius={20} />
+        <Text role="heading" style={{ fontSize: 26, lineHeight: 31, fontWeight: '700', color: ui.label }}>{item.title}</Text>
+        <T bold size={14} tone={tintOf[item.category]}>{t('Coming {date}', { date: monthText(item.releaseDate) })}{item.brand ? ` · ${item.brand}` : ''}</T>
+        {!!item.about && <T size={15} style={{ lineHeight: 21 }}>{item.about}</T>}
+        {!!item.update && <T size={14} tone={ui.second} style={{ lineHeight: 20 }}><Text style={{ fontWeight: '700', color: ui.label }}>{t('Latest')}: </Text>{item.update}</T>}
+        {!!item.link && <Pill label="Official page" icon="globe" onPress={() => void Linking.openURL(item.link!)} />}
+        {design && <PollBox poll={design} />}
+        <T size={12} tone={ui.second}>{t('Reviews open once it’s out.')}</T>
+      </>
+    );
+  }
   return (
     <>
       <View style={[styles.row, { gap: 16, alignItems: 'flex-start' }]}>
@@ -202,6 +278,12 @@ function ItemView({ item }: { item: ReviewItem }) {
           <Text role="heading" style={{ fontSize: 26, lineHeight: 31, fontWeight: '700', color: ui.label }}>{item.title}</Text>
           <T size={13} tone={ui.second}>{t(item.category)} · {t('Released {date}', { date: dateText(item.releaseDate) })}</T>
           {!!item.about && <T size={14} tone={ui.label} style={{ lineHeight: 20 }}>{item.about}</T>}
+          {!!item.update && (
+            <View style={[styles.row, { gap: 6, alignItems: 'flex-start' }]}>
+              <View style={{ width: 8, height: 8, borderRadius: 4, marginTop: 6, backgroundColor: tintOf[item.category] }} />
+              <T size={13} tone={ui.second} style={{ flex: 1, lineHeight: 19 }}><Text style={{ fontWeight: '700', color: ui.label }}>{t('Latest')}: </Text>{item.update}</T>
+            </View>
+          )}
           {!!item.link && <Pressable role="link" hitSlop={6} onPress={() => void Linking.openURL(item.link!)}><T bold size={14} tone={ui.blue}>{t('Official page')}</T></Pressable>}
         </View>
       </View>

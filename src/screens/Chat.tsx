@@ -184,12 +184,12 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
   const shaped = isText && hasShape(body.text);
   const wide = isText && isWide(body.text);
   // The time sits at the end of a message's words, with two ticks on the person's own.
-  const time = <T size={11} tone={isMine ? color.soft : color.faint}>{`  ${message.editedAt ? `${t('Edited')} · ` : ''}${timeLabel(message.sentAt)}${isMine ? ' ✓✓' : ''}`}</T>;
+  const time = <T size={11} tone={isMine ? '#D6E8FF' : color.label2}>{`  ${message.editedAt ? `${t('Edited')} · ` : ''}${timeLabel(message.sentAt)}${isMine ? ' ✓✓' : ''}`}</T>;
   const content = (
     <View style={{
       alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: wide ? '92%' : '78%', width: wide ? '92%' : ride || body.kind === 'place' || body.kind === 'event' || body.kind === 'doc' ? 270 : undefined, paddingHorizontal: body.kind === 'photo' ? 4 : 12, paddingVertical: body.kind === 'photo' ? 4 : 8, borderRadius: 16, borderWidth: 1,
       borderBottomRightRadius: isMine ? 4 : 16, borderBottomLeftRadius: isMine ? 16 : 4, overflow: 'hidden',
-      borderColor: isMine ? color.lineStrong : color.line, backgroundColor: isMine ? '#32353B' : color.surface, gap: 2,
+      borderColor: isMine ? color.accent : color.raised, backgroundColor: isMine ? color.accent : color.raised, gap: 2,
     }}>
       {isMine && <Metal finish="bubble" />}
       {/* Something AI wrote and the person sent reads as their own message. Only an @AI answer, asked in the chat, says so. */}

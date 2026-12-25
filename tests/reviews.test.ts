@@ -106,3 +106,19 @@ test('real items from the web start unrated, replace the samples, and get a poll
   assert.deepEqual([again.ratingCount, again.image], [1, 'https://upload.wikimedia.org/b.jpg'], 'loading again keeps ratings');
   assert.equal(itemsIn(data, 'Movies', now).trending[0]!.isSample, true, 'other categories keep samples until theirs load');
 });
+
+test('models due later go to Coming soon with a design poll, and brands filter', async () => {
+  const { withWebItems, itemsIn, designPollOf, voteIn, pollIn } = await import('../src/core/reviews.ts');
+  const data = withWebItems(sampleReviewData(now), 'Cars', [
+    { title: '2027 Honda CR-V', brand: 'Honda', releaseDate: '2026-12-01' },
+    { title: 'Hyundai SUV Concept', brand: 'Hyundai', releaseDate: '2028-03-01', update: 'Shown at the auto show.' },
+  ], now);
+  const all = itemsIn(data, 'Cars', now);
+  assert.deepEqual([all.trending.map((item) => item.title), all.upcoming.map((item) => item.title)], [['2027 Honda CR-V'], ['Hyundai SUV Concept']]);
+  assert.deepEqual(itemsIn(data, 'Cars', now, 'hyundai').upcoming.map((item) => item.brand), ['Hyundai']);
+  assert.deepEqual(itemsIn(data, 'Cars', now, 'Honda').upcoming, []);
+  const design = designPollOf(data, all.upcoming[0]!.id)!;
+  assert.equal(design.choices?.length, 4);
+  assert.deepEqual(voteIn(design, 'me', 3, now).votes, [0, 0, 0, 1]);
+  assert.notEqual(pollIn(data, 'Cars', now)?.id, design.id, 'the category poll is not a design poll');
+});
