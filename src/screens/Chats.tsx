@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { plainLine } from '../core/richText.ts';
 import { app } from '../appModel.ts';
 import { t } from '../core/language.ts';
 import { languageRequestIn } from '../core/languageRequest.ts';
@@ -195,7 +196,11 @@ function preview(session: ChatSession): string {
   if (body.kind === 'event') return body.event.name;
   if (body.kind === 'voice') return `${t('Voice message')} · ${clockOf(body.seconds)}`;
   if (body.kind === 'photo') return t('Photo');
-  return body.kind === 'card' ? body.title : body.kind === 'notice' ? t(body.text) : body.text;
+  if (body.kind === 'text' || body.kind === 'sharedAnswer') {
+    const line = plainLine(body.text);
+    return line === 'Code' || line === 'Table' ? t(line) : line;
+  }
+  return body.kind === 'card' ? body.title : body.kind === 'notice' ? t(body.text) : '';
 }
 
 function Row({ session, showOptions }: { session: ChatSession; showOptions: () => void }) {

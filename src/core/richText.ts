@@ -40,3 +40,19 @@ export function blocksOf(text: string): Block[] {
   return blocks;
 }
 
+
+/** Whether a message has a list, steps, a table or code, so it's shown in that shape rather than as one long run of words. */
+export const hasShape = (text: string) => blocksOf(text).some((block) => block.kind !== 'text' && block.kind !== 'gap');
+/** Whether it has a table or code, which need the bubble's full width. */
+export const isWide = (text: string) => blocksOf(text).some((block) => block.kind === 'table' || block.kind === 'code');
+/** Long messages start folded, with Show all. */
+export const isLong = (text: string) => text.length > 700 || text.split('\n').length > 16;
+
+/** One line for the chat list: code shows as Code, a table as Table, and markdown marks are dropped. */
+export function plainLine(text: string): string {
+  const first = blocksOf(text).find((block) => block.kind !== 'gap');
+  if (!first) return '';
+  if (first.kind === 'code') return 'Code';
+  if (first.kind === 'table') return 'Table';
+  return first.text.replace(/\*\*|`/g, '');
+}

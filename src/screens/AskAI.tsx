@@ -129,6 +129,10 @@ function Turn({ turn }: { turn: AITurn }) {
         {!answer && <T tone={color.soft}>{say(problem ?? 'Looking…')}</T>}
         {answer?.kind === 'text' && <RichText text={answer.text} />}
         {answer?.kind === 'text' && (
+          <SendTo label="Send to a friend" icon="share" message={() => answer.text} isQuiet
+            pick={(session) => { void session.perform({ type: 'sharedAnswer', text: answer.text }); app.openChat(session, true); }} />
+        )}
+        {answer?.kind === 'text' && (
           <ChangeAnswer changing={changing} change={(instruction) => void app.aiChat.refine(id, instruction)} editQuestion={() => app.aiChat.startEdit(id)} />
         )}
         {answer?.kind === 'movies' && answer.result.movies.slice(0, 3).map((movie) => (

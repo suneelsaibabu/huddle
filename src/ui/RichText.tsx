@@ -1,10 +1,12 @@
 // AI answers in the shape they were asked for: bullet lists, numbered steps, "Label: value" forms, tables and code.
 // It reads the small part of markdown AI is asked to use, and shows anything else as plain words.
-import { Platform, ScrollView, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { t } from '../core/language.ts';
 import { T } from './kit.tsx';
 import { color } from './theme.ts';
 
-import { blocksOf } from '../core/richText.ts';
+import { blocksOf, isLong } from '../core/richText.ts';
 
 /** **Bold** and `code` inside a line. */
 function Inline({ text, size, tone, bold }: { text: string; size: number; tone?: string; bold?: boolean }) {
@@ -68,6 +70,22 @@ export function RichText({ text, size = 15 }: { text: string; size?: number }) {
           default: return <Inline key={i} text={block.text} size={size} />;
         }
       })}
+    </View>
+  );
+}
+
+/** A message in a chat: in its shape, and folded when it's long, with Show all to open it. */
+export function MessageText({ text, size = 15 }: { text: string; size?: number }) {
+  const long = isLong(text);
+  const [isOpen, setOpen] = useState(false);
+  return (
+    <View style={{ gap: 6 }}>
+      <View style={long && !isOpen ? { maxHeight: 300, overflow: 'hidden' } : undefined}><RichText text={text} size={size} /></View>
+      {long && (
+        <Pressable role="button" onPress={() => setOpen(!isOpen)} hitSlop={8}>
+          <T bold size={13} tone={color.bright}>{isOpen ? t('Show less') : t('Show all')}</T>
+        </Pressable>
+      )}
     </View>
   );
 }

@@ -3,7 +3,8 @@ import { languageOf } from '../core/understand.ts';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { RichText } from '../ui/RichText.tsx';
+import { MessageText, RichText } from '../ui/RichText.tsx';
+import { hasShape, isLong, isWide } from '../core/richText.ts';
 import { ChangeAnswer } from '../ui/ChangeAnswer.tsx';
 import { app } from '../appModel.ts';
 import { spellingFix } from '../core/assistant.ts';
@@ -131,19 +132,20 @@ function Bubble({ session, message, isMine, openTogether }: { session: ChatSessi
   const ride = body.kind === 'trip' ? session.room.cards.find((card) => card.id === body.cardID) : undefined;
   const request = body.kind === 'payRequest' ? session.room.cards.find((card) => card.id === body.cardID) : undefined;
   const isText = body.kind === 'text' || body.kind === 'sharedAnswer';
+  const shaped = isText && hasShape(body.text);
+  const wide = isText && isWide(body.text);
   // The time sits at the end of a message's words, with two ticks on the person's own.
   const time = <T size={11} tone={isMine ? color.soft : color.faint}>{`  ${timeLabel(message.sentAt)}${isMine ? ' ✓✓' : ''}`}</T>;
   const content = (
     <View style={{
-      alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: '78%', width: ride || body.kind === 'place' || body.kind === 'event' || body.kind === 'doc' ? 270 : undefined, paddingHorizontal: body.kind === 'photo' ? 4 : 12, paddingVertical: body.kind === 'photo' ? 4 : 8, borderRadius: 16, borderWidth: 1,
+      alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: wide ? '92%' : '78%', width: wide ? '92%' : ride || body.kind === 'place' || body.kind === 'event' || body.kind === 'doc' ? 270 : undefined, paddingHorizontal: body.kind === 'photo' ? 4 : 12, paddingVertical: body.kind === 'photo' ? 4 : 8, borderRadius: 16, borderWidth: 1,
       borderBottomRightRadius: isMine ? 4 : 16, borderBottomLeftRadius: isMine ? 16 : 4, overflow: 'hidden',
       borderColor: isMine ? color.lineStrong : color.line, backgroundColor: isMine ? '#32353B' : color.surface, gap: 2,
     }}>
       {isMine && <Metal finish="bubble" />}
       {body.kind === 'sharedAnswer' && <T bold size={12} tone={color.soft}>{isMine ? 'AI answer you shared' : 'Shared AI answer'}</T>}
-      {body.kind === 'text' && <T style={{ lineHeight: 20 }}>{body.text}{time}</T>}
-      {/* A shared AI answer keeps its lists, tables and code. */}
-      {body.kind === 'sharedAnswer' && <><RichText text={body.text} size={15} /><T>{time}</T></>}
+      {/* Lists, tables and code keep their shape, whether shared from AI or pasted in. Long ones fold. */}
+      {isText && (shaped || isLong(body.text) ? <><MessageText text={body.text} /><T>{time}</T></> : <T style={{ lineHeight: 20 }}>{body.text}{time}</T>)}
       {body.kind === 'voice' && <VoiceNoteBubble id={message.id} audio={body.audio} seconds={body.seconds} bars={body.bars} isMine={isMine} />}
       {body.kind === 'photo' && <PhotoBubble image={body.image} width={body.width} height={body.height} />}
       {body.kind === 'place' && <PlaceDetails place={body.place} />}

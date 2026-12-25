@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AIChat, changeAsk } from '../src/core/aiChat.ts';
 import type { Assistant, ChatLine } from '../src/core/assistant.ts';
-import { blocksOf } from '../src/core/richText.ts';
+import { blocksOf, hasShape, isWide, plainLine } from '../src/core/richText.ts';
 
 test('answers read as lists, steps, tables and code', () => {
   const blocks = blocksOf('# Bio data\n**Name:** [Your name]\n- Height\n  - in feet\n1. Fill it\n\n| Field | Value |\n|---|---|\n| Age | 28 |\n```python\nprint(1)\n```');
@@ -29,4 +29,11 @@ test('an answer changes in place, with the question and old answer sent along', 
   await chat.editQuestion(chat.turns[0]!.id, 'bio data for marriage');
   assert.equal(chat.turns.length, 1);
   assert.equal(chat.turns[0]!.question, 'bio data for marriage');
+});
+
+test('pasted or shared code and tables keep their shape, and the chat list shows one plain line', () => {
+  assert.ok(hasShape('```js\nlet a = 1\n```') && isWide('| a | b |\n| 1 | 2 |'));
+  assert.ok(!hasShape('just a normal message'));
+  assert.equal(plainLine('```js\nlet a = 1\n```'), 'Code');
+  assert.equal(plainLine('**Name:** Ravi'), 'Name: Ravi');
 });
