@@ -78,7 +78,7 @@ class Problem extends Error {
 
 /**
  * `claude` is an Anthropic client. `dailyDollars` stops everything for the day once it's spent.
- * `noLimits` is for testing on one's own computer: no answer, search or phone counts run out, and the day's dollars don't stop anything.
+ * `noLimits` is for testing on one's own computer: no answer, search or phone counts run out. The day's dollars still stop AI.
  */
 const monthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 /** The first date after "released" in a text, such as "released in the United States on December 18, 2026", as YYYY-MM-DD. */
@@ -134,8 +134,8 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
   const billed = async (most, work) => {
     const day = dayOf(now());
     spend(0);
-    // While testing on one's own computer, the day's dollars don't stop anything; spending is still counted.
-    if (!noLimits && saved.spent.dollars + most > dailyDollars) throw new Problem(503, 'budget');
+    // The day's dollars always stop AI, even while testing; raise HUDDLE_AI_DAILY_USD to test with more.
+    if (saved.spent.dollars + most > dailyDollars) throw new Problem(503, 'budget');
     spend(most, day);
     let cost = most;
     try {
