@@ -62,6 +62,8 @@ export function Chat({ session }: { session: ChatSession }) {
   // On a phone the keyboard needs the room, so the Together Tab steps aside while typing, unless it's only a bar.
   const showsTogether = session.showTogether && (session.isTogetherMinimized || !isTyping);
 
+  // The person's newest message, for the line at the bottom saying whether the friend has seen it.
+  const newestMine = [...session.room.messages].reverse().find((message) => message.sender === session.me);
   return (
     <KeyboardScreen>
       <Wallpaper doodles={app.chatDoodles} />
@@ -110,6 +112,8 @@ export function Chat({ session }: { session: ChatSession }) {
           <Bubble key={message.id} session={session} message={message} isMine={message.sender === session.me}
             openTogether={() => { Keyboard.dismiss(); session.setTogether(true); }} scrollTo={(y) => scroll.current?.scrollTo({ y, animated: true })} />,
         ])}
+        {/* At the very bottom, under the last message: whether the friend has seen the person's newest one. */}
+        {newestMine && <SeenLine session={session} message={newestMine} />}
       </ScrollView>
 
       {app.note && <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}><AINote /></View>}
@@ -183,13 +187,11 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
   const isText = body.kind === 'text' || body.kind === 'sharedAnswer';
   const shaped = isText && hasShape(body.text);
   const wide = isText && isWide(body.text);
-  // The time sits at the end of a message's words, with two ticks on the person's own.
-  // Two ticks on the person's own: gray once delivered, blue once the friend has seen it.
-  const seen = isMine && isSeen(session.room, message);
+  // The time sits at the end of a message's words.
   // The person's own messages sit on the side they chose; the friend's on the other.
   const onRight = isMine !== app.myMessagesLeft;
-  const ticks = isMine ? <T size={11} bold={seen} tone={seen ? seenBlue : '#AEAEB2'} accessibilityLabel={t(seen ? 'Seen' : 'Delivered')}>{' ✓✓'}</T> : null;
-  const time = <T size={11} tone={isMine ? '#C7C7CC' : color.label2}>{`  ${message.editedAt ? `${t('Edited')} · ` : ''}${timeLabel(message.sentAt).replace(/ /g, '\u00A0')}`}{ticks}</T>;
+  // Read ticks aren't on the person's own messages: one line on the friend's side says whether they've seen them.
+  const time = <T size={11} tone={isMine ? '#C7C7CC' : color.label2}>{`  ${message.editedAt ? `${t('Edited')} · ` : ''}${timeLabel(message.sentAt).replace(/ /g, '\u00A0')}`}</T>;
   const content = (
     <View style={{
       alignSelf: onRight ? 'flex-end' : 'flex-start', maxWidth: wide ? '92%' : '78%', width: wide ? '92%' : ride || body.kind === 'place' || body.kind === 'event' || body.kind === 'doc' ? 270 : undefined, paddingHorizontal: body.kind === 'photo' ? 4 : 12, paddingVertical: body.kind === 'photo' ? 4 : 8, borderRadius: 16, borderWidth: 1,
@@ -226,7 +228,7 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
           <View style={{ flex: 1, gap: 2 }}><Ticket title={`${t('Tickets')} · ${findMovie(body.booking.quote.movieID)?.title}`} detail={ticketDetail(body.booking)} footer={`${t('Sample tickets')} · ${body.booking.reference}`} /></View>
         </View>
       )}
-      {!isText && <T size={11} tone={isMine ? color.soft : color.faint} style={{ alignSelf: 'flex-end', paddingRight: body.kind === 'photo' ? 6 : 0 }}>{timeLabel(message.sentAt)}{ticks}</T>}
+      {!isText && <T size={11} tone={isMine ? color.soft : color.faint} style={{ alignSelf: 'flex-end', paddingRight: body.kind === 'photo' ? 6 : 0 }}>{timeLabel(message.sentAt)}</T>}
     </View>
   );
   if (body.kind === 'doc') return <Pressable role="button" accessibilityHint={t('Opens it')} onPress={() => session.showDoc(body.docID)}>{content}</Pressable>;
@@ -244,10 +246,24 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
   );
 }
 
-/** One's own message edited right in the chat: its words in a big box, and each table cell in its own box. */
+/** ✓✓ Seen by Alex · 11:04 in blue once the friend has read up to it, or ✓✓ Delivered in gray, on the friend's side. */
+function SeenLine({ session, message }: { session: ChatSession; message: ChatMessage }) {
+  const seen = isSeen(session.room, message);
+  const friend = session.friend;
+  const at = friend ? session.room.readAt?.[friend.id] : undefined;
+  const onRight = app.myMessagesLeft;
+  return (
+    <View aria-live="polite" style={[styles.row, { gap: 4, alignSelf: onRight ? 'flex-end' : 'flex-start', paddingHorizontal: 4 }]}>
+      <T size={12} bold tone={seen ? seenBlue : '#AEAEB2'}>✓✓</T>
+      <T size={12} tone={seen ? seenBlue : '#AEAEB2'}>{seen ? `${t('Seen by {who}', { who: session.friendName })}${at ? ` · ${timeLabel(at).replace(/ /g, '\u00A0')}` : ''}` : t('Delivered')}</T>
+    </View>
+  );
+}
+
 /** A light blue that reads on the gray bubble, as seen ticks do in other chat apps. */
 const seenBlue = '#53BDFF';
 
+/** One's own message edited right in the chat: its words in a big box, and each table cell in its own box. */
 function EditInPlace({ text, save, cancel, scrollTo }: { text: string; save: (text: string) => void; cancel: () => void; scrollTo: (y: number) => void }) {
   const [parts, setParts] = useState(() => segmentsOf(text));
   const top = useRef(0);
