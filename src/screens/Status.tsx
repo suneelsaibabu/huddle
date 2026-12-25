@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Image, Linking, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import type { LiveEvent } from '../core/events.ts';
 import { hotToday, itemsIn, reviewCategories, type ReviewCategory, type ReviewItem } from '../core/reviews.ts';
 import { BuyChip, DealPrice, Picture, tintOf } from './Reviews.tsx';
 import { app } from '../appModel.ts';
@@ -10,7 +11,7 @@ import { Avatar, Button, Choice, Field, Metal, Page, PlainButton, RoundButton, T
 import type { IconName } from '../ui/icons.tsx';
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { mediaURI, pickMedia, type Media } from '../postMedia.ts';
-import { t } from '../core/language.ts';
+import { localeOf, t } from '../core/language.ts';
 import { HuddleVideos } from './HuddleVideos.tsx';
 import { StatusViewer, type StoryPerson } from './StatusViewer.tsx';
 import { NewStatus } from './NewStatus.tsx';
@@ -247,7 +248,7 @@ function ReviewsCard() {
   const now = useNow(false);
   const { width } = useWindowDimensions();
   const hot = hotToday(app.reviews, now);
-  useEffect(() => { void app.loadAllReviewItems('Deals'); }, []);
+  useEffect(() => { void app.loadAllReviewItems('Deals'); void app.loadNearbyEvents(); }, []);
   // The newest from every category, taking turns, so one category doesn't fill the card.
   const latestOf = (category: ReviewCategory) => {
     const { trending, older } = itemsIn(app.reviews, category, now);
@@ -318,6 +319,17 @@ function ReviewsCard() {
               </Pressable>
             ))}
           </ScrollView>
+        </View>
+      )}
+      {app.nearbyEvents.length > 0 && (
+        <View style={{ gap: 8 }}>
+          <View style={[styles.row, { gap: 6 }]}>
+            <Icon name="ticket" size={15} color="#FF9F0A" />
+            <T bold size={16} style={{ flex: 1 }}>{t('Events near you this week')}</T>
+          </View>
+          <View style={{ borderRadius: 18, backgroundColor: color.card2, overflow: 'hidden' }}>
+            {app.nearbyEvents.slice(0, 4).map((event, i) => <EventRow key={event.id} event={event} isFirst={!i} />)}
+          </View>
         </View>
       )}
       {soon.length > 0 && (
@@ -411,5 +423,28 @@ function Item({ story, post, topic }: { story: Story; post: (text: string, sourc
         </View>
       )}
     </View>
+  );
+}
+
+const eventTints = ['#FF9F0A', '#BF5AF2', '#30B0C7', '#FF375F'];
+/** One event: its date in a colored tile, the name, where and when, and a Tickets button. */
+function EventRow({ event, isFirst }: { event: LiveEvent; isFirst: boolean }) {
+  const date = new Date(`${event.day}T12:00:00`);
+  const tint = eventTints[[...event.id].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % eventTints.length];
+  const open = () => { if (event.url) void Linking.openURL(event.url); };
+  return (
+    <Pressable role={event.url ? 'link' : undefined} accessibilityLabel={event.name} onPress={open} disabled={!event.url}
+      style={({ pressed }) => [styles.row, { gap: 12, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: pressed ? color.raised : undefined, borderTopWidth: isFirst ? 0 : StyleSheet.hairlineWidth, borderColor: color.hairline }]}>
+      <View style={{ width: 46, height: 50, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: tint }}>
+        <T bold size={11}>{date.toLocaleDateString(localeOf(app.language), { month: 'short' }).toUpperCase()}</T>
+        <T bold size={19}>{date.getDate()}</T>
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <T bold size={15} numberOfLines={1}>{event.name}</T>
+        <T size={13} tone={color.label2} numberOfLines={1}>{[date.toLocaleDateString(localeOf(app.language), { weekday: 'short' }), event.time, event.venue].filter(Boolean).join(' · ')}</T>
+        {!!event.price && <T size={12} tone="#32D74B">{event.price}</T>}
+      </View>
+      {!!event.url && <View style={{ paddingHorizontal: 12, height: 30, borderRadius: 15, justifyContent: 'center', backgroundColor: color.accent }}><T bold size={13}>{t('Tickets')}</T></View>}
+    </Pressable>
   );
 }

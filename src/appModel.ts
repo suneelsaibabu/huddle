@@ -197,6 +197,9 @@ class AppModel {
     this.pendingWishes = (await load<PendingWish[]>('pendingWishes')) ?? [];
     const keptReviews = await load<ReviewData>('reviews');
     this.reviewLookups = (await load<Record<string, number>>('reviewLookups')) ?? {};
+    const keptEvents = await load<{ at: number; events: LiveEvent[] }>('nearbyEvents');
+    // Events that already happened aren't shown.
+    if (keptEvents) { this.nearbyEventsAt = keptEvents.at; this.nearbyEvents = keptEvents.events.filter((event) => event.day >= new Date().toISOString().slice(0, 10)); }
     this.reviewSource = new LocalReviewSource(withoutSamples(keptReviews), (data) => save('reviews', data));
     this.reviews = await this.reviewSource.load();
     this.savedUse = aiUse;
@@ -795,6 +798,29 @@ class AppModel {
     const near = question.match(/\b(?:in|near|at)\s+([A-Z][\w .'-]+?)(?:\s+(?:today|tonight|tomorrow|this|on|for)\b|[?.!]|$)/)?.[1] ?? '';
     if (!place && !near) throw new Error('Name the city too, such as “movies in Plano tonight”, or allow location in your phone settings.');
     return this.aiServer.liveMovies(question, searchMovies(question).day, place, near);
+  }
+
+  /** Real events near the person in the next 7 days, for the Status page. Looked up twice a day at most. */
+  nearbyEvents: LiveEvent[] = [];
+  private nearbyEventsAt = 0;
+  private findsNearbyEvents = false;
+  async loadNearbyEvents() {
+    const now = Date.now();
+    if (!this.aiServer || this.findsNearbyEvents || now - this.nearbyEventsAt < 12 * 3_600_000) return;
+    this.findsNearbyEvents = true;
+    try {
+      const at = await roughLocation();
+      if (!at) return;
+      const day = (ahead: number) => new Date(now + ahead * 86_400_000).toISOString().slice(0, 10);
+      const found = await this.aiServer.events({ what: 'concerts, games, comedy and shows', near: '', from: day(0), to: day(7) }, at, await roughPlace(), true);
+      this.nearbyEvents = found.filter((event) => !event.isSample).slice(0, 6);
+      this.nearbyEventsAt = Date.now();
+      void save('nearbyEvents', { at: this.nearbyEventsAt, events: this.nearbyEvents });
+      this.changed();
+    } catch {
+      // Tried, so it waits an hour before trying again.
+      this.nearbyEventsAt = Date.now() - 11 * 3_600_000;
+    } finally { this.findsNearbyEvents = false; }
   }
 
   private async findEvents(ask: EventAsk): Promise<LiveEvent[]> {
