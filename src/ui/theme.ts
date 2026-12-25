@@ -12,7 +12,9 @@ export const color = {
   // and a gold one for the leader.
   star: '#FFB800', starEmpty: '#4A4D55', pollMine: '#2F6FED', pollLead: '#B8860B', pollBar: '#33363C',
   // The modern look, as on the Reviews screen: flat cards on black and the system blue for actions.
-  accent: '#0A84FF', accentPressed: '#0060DF', card2: '#1C1C1E', raised: '#2C2C2E', raisedPressed: '#3A3A3C', hairline: '#38383A', label2: '#8E8E93',
+  accent: '#0A84FF', accentPressed: '#0060DF', card2: '#1C1C1E', raised: '#2C2C2E', raisedPressed: '#3A3A3C',
+  /** Your own messages: a matte gray a shade lighter than your friend's, as in other apps' dark mode. */
+  mine: '#48484C', hairline: '#38383A', label2: '#8E8E93',
   me: '#5A5D64', friend: '#D9DBDF', danger: '#E5484D', dangerText: '#FF7A7E',
 };
 

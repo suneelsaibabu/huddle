@@ -24,7 +24,7 @@ import { cardSummary, editableMs, findDoc, type Booking, type ChatMessage } from
 import { sizeLabel } from '../core/docs.ts';
 import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Avatar, Button, Metal, PlainButton, PrivateBox, T, Wallpaper, styles, KeyboardScreen, dismissMode, useKeyboardShown } from '../ui/kit.tsx';
+import { keyboardHold, Avatar, Button, Metal, PlainButton, PrivateBox, T, Wallpaper, styles, KeyboardScreen, dismissMode, useKeyboardShown } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { Composer } from './Composer.tsx';
 import { AINote } from './ChatOptions.tsx';
@@ -184,12 +184,12 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
   const shaped = isText && hasShape(body.text);
   const wide = isText && isWide(body.text);
   // The time sits at the end of a message's words, with two ticks on the person's own.
-  const time = <T size={11} tone={isMine ? '#D6E8FF' : color.label2}>{`  ${message.editedAt ? `${t('Edited')} · ` : ''}${timeLabel(message.sentAt)}${isMine ? ' ✓✓' : ''}`}</T>;
+  const time = <T size={11} tone={isMine ? '#C7C7CC' : color.label2}>{`  ${message.editedAt ? `${t('Edited')} · ` : ''}${timeLabel(message.sentAt)}${isMine ? ' ✓✓' : ''}`}</T>;
   const content = (
     <View style={{
       alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: wide ? '92%' : '78%', width: wide ? '92%' : ride || body.kind === 'place' || body.kind === 'event' || body.kind === 'doc' ? 270 : undefined, paddingHorizontal: body.kind === 'photo' ? 4 : 12, paddingVertical: body.kind === 'photo' ? 4 : 8, borderRadius: 16, borderWidth: 1,
       borderBottomRightRadius: isMine ? 4 : 16, borderBottomLeftRadius: isMine ? 16 : 4, overflow: 'hidden',
-      borderColor: isMine ? color.accent : color.raised, backgroundColor: isMine ? color.accent : color.raised, gap: 2,
+      borderColor: isMine ? color.mine : color.raised, backgroundColor: isMine ? color.mine : color.raised, gap: 2,
     }}>
       {isMine && <Metal finish="bubble" />}
       {/* Something AI wrote and the person sent reads as their own message. Only an @AI answer, asked in the chat, says so. */}
@@ -243,11 +243,17 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
 function EditInPlace({ text, save, cancel, scrollTo }: { text: string; save: (text: string) => void; cancel: () => void; scrollTo: (y: number) => void }) {
   const [parts, setParts] = useState(() => segmentsOf(text));
   const top = useRef(0);
+  const placed = useRef(false);
+  // The keyboard stays up while editing: dragging the chat doesn't put it away.
+  useEffect(() => {
+    keyboardHold.count += 1;
+    return () => { keyboardHold.count -= 1; };
+  }, []);
   const change = (index: number, part: Segment) => setParts(parts.map((item, i) => (i === index ? part : item)));
   const focus = () => scrollTo(Math.max(0, top.current - 8));
   const box = { borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.field, color: color.white, borderRadius: 8, fontSize: 14, padding: 8 } as const;
   return (
-    <View onLayout={(event) => { top.current = event.nativeEvent.layout.y; scrollTo(Math.max(0, top.current - 8)); }}
+    <View onLayout={(event) => { top.current = event.nativeEvent.layout.y; if (!placed.current) { placed.current = true; scrollTo(Math.max(0, top.current - 8)); } }}
       style={{ alignSelf: 'stretch', gap: 10, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: color.bright, backgroundColor: '#2A2C31' }}>
       <View style={[styles.row, { gap: 6 }]}><Icon name="compose" size={14} color={color.soft} /><T bold size={13} tone={color.soft}>{t('Editing your message')}</T></View>
       {parts.map((part, index) => part.kind === 'words' ? (
@@ -255,7 +261,7 @@ function EditInPlace({ text, save, cancel, scrollTo }: { text: string; save: (te
           onChangeText={(value) => change(index, { kind: 'words', text: value })} style={[box, { minHeight: 80, textAlignVertical: 'top', fontSize: 15 }]} />
       ) : (
         <View key={index} style={{ gap: 6 }}>
-          <ScrollView horizontal style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled">
+          <ScrollView horizontal style={{ flexGrow: 0 }} keyboardShouldPersistTaps="always">
             <View style={{ gap: 4 }}>
               {part.rows.map((row, r) => (
                 <View key={r} style={{ flexDirection: 'row', gap: 4 }}>

@@ -48,10 +48,11 @@ export function RichText({ text, size = 15 }: { text: string; size?: number }) {
             // Every row uses the same column widths, so the table lines up. Rows take turns in shade so each is easy to follow.
             const widths = columnWidths(block.rows, size - 2);
             return (
-              <ScrollView key={i} horizontal showsHorizontalScrollIndicator={false}>
-                <View style={{ borderWidth: 1, borderColor: '#545458', borderRadius: 10, overflow: 'hidden' }}>
+              <ScrollView key={i} horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator directionalLockEnabled>
+                {/* Takes the touch itself, so a message's hold-to-copy around it doesn't stop the sideways scroll. */}
+                <View onStartShouldSetResponder={() => true} style={{ borderWidth: 1, borderColor: '#545458', borderRadius: 10, overflow: 'hidden' }}>
                   {block.rows.map((row, r) => (
-                    <View key={r} style={{ flexDirection: 'row', backgroundColor: r === 0 ? '#48484A' : r % 2 ? '#2C2C2E' : '#3A3A3C', borderTopWidth: r ? 1 : 0, borderColor: color.lineStrong }}>
+                    <View key={r} style={{ flexDirection: 'row', backgroundColor: r === 0 ? '#5A5A5E' : r % 2 ? '#2C2C2E' : '#3A3A3C', borderTopWidth: r ? 1 : 0, borderColor: color.lineStrong }}>
                       {widths.map((width, c) => (
                         <View key={c} style={{ width, paddingHorizontal: 10, paddingVertical: 8, borderLeftWidth: c ? 1 : 0, borderColor: color.lineStrong }}>
                           <Inline text={row[c] ?? ''} size={size - 2} bold={r === 0 || c === 0} tone={r === 0 || c === 0 ? color.white : color.bright} />
@@ -66,8 +67,8 @@ export function RichText({ text, size = 15 }: { text: string; size?: number }) {
           case 'code': return (
             <View key={i} style={{ borderRadius: 10, borderWidth: 1, borderColor: '#48484A', backgroundColor: '#2C2C2E', overflow: 'hidden' }}>
               {block.language && <T size={11} tone={color.muted} style={{ paddingHorizontal: 10, paddingTop: 6 }}>{block.language}</T>}
-              <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ padding: 10 }}>
-                <Text selectable style={{ fontFamily: mono, fontSize: size - 2, lineHeight: (size - 2) * 1.45, color: color.white }}>{block.text}</Text>
+              <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator directionalLockEnabled contentContainerStyle={{ padding: 10 }}>
+                <Text onStartShouldSetResponder={() => true} selectable style={{ fontFamily: mono, fontSize: size - 2, lineHeight: (size - 2) * 1.45, color: color.white }}>{block.text}</Text>
               </ScrollView>
             </View>
           );

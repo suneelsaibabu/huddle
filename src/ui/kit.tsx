@@ -40,6 +40,9 @@ export function useKeyboardShown() {
   return isShown;
 }
 
+/** While something is being edited, such as a message in place, a swipe doesn't put the keyboard away. */
+export const keyboardHold = { count: 0 };
+
 export function KeyboardScreen({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const frame = useRef<ComponentRef<typeof View>>(null);
   // Where the screen is on the phone, measured ahead of time, so the screen moves together with the keyboard.
@@ -50,7 +53,7 @@ export function KeyboardScreen({ children, style }: { children: ReactNode; style
   // A clear swipe down anywhere on the screen puts the keyboard away. It only watches, so taps and scrolling still work.
   const swipe = useRef(PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_event, { dy, dx }) => {
-      if (dy > 14 && Math.abs(dy) > Math.abs(dx) * 1.5 && Keyboard.isVisible()) Keyboard.dismiss();
+      if (!keyboardHold.count && dy > 14 && Math.abs(dy) > Math.abs(dx) * 1.5 && Keyboard.isVisible()) Keyboard.dismiss();
       return false;
     },
   })).current;
