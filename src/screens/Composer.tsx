@@ -87,7 +87,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
           <Icon name="reply" size={15} color={color.soft} />
           <View style={{ flex: 1, gap: 1 }}>
             <T bold size={12} tone={color.soft}>{t('Replying to {who}', { who: replying.sender === session.me ? t('yourself') : shortName(session.friendName) })}</T>
-            <T size={13} tone={color.muted} numberOfLines={1}>{replying.body.kind === 'text' || replying.body.kind === 'sharedAnswer' ? replying.body.text : replying.body.kind === 'photo' ? `📷 ${t('Photo')}` : replying.body.kind === 'voice' ? `🎤 ${t('Voice message')}` : t('Message')}</T>
+            <T size={13} tone={color.muted} numberOfLines={1}>{replying.body.kind === 'text' || replying.body.kind === 'sharedAnswer' ? replying.body.text : replying.body.kind === 'photo' ? `📷 ${t('Photo')}` : replying.body.kind === 'voice' ? `🎤 ${t('Voice message')}` : replying.body.kind === 'location' ? `📍 ${t('Location')}` : t('Message')}</T>
           </View>
           <Pressable role="button" accessibilityLabel={t('Cancel reply')} hitSlop={10} onPress={() => session.cancelReply()}><Icon name="close" size={16} color={color.soft} /></Pressable>
         </View>
@@ -109,6 +109,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
           <AddRow icon="image" label="Photo" onPress={() => void addPhoto()} />
           <AddRow icon="doc" label="Doc or sheet" onPress={() => { setShowsAdd(false); setSendingDoc(true); }} />
           <AddRow icon="poll" label="Poll" onPress={() => { setShowsAdd(false); setMakingPoll(true); }} />
+          <AddRow icon="pin" label="Location" onPress={() => { setShowsAdd(false); session.showLocation(); }} />
         </View>
       )}
       {note ? (
@@ -161,7 +162,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
   );
 }
 
-const AddRow = ({ icon, label, onPress }: { icon: 'image' | 'doc' | 'poll'; label: string; onPress: () => void }) => (
+const AddRow = ({ icon, label, onPress }: { icon: 'image' | 'doc' | 'poll' | 'pin'; label: string; onPress: () => void }) => (
   <Pressable role="button" accessibilityLabel={t(label)} onPress={onPress} style={({ pressed }) => [styles.row, { gap: 12, minHeight: 48, paddingHorizontal: 10, borderRadius: 12, backgroundColor: pressed ? color.line : undefined }]}>
     <View style={[styles.center, { width: 34, height: 34, borderRadius: 17, backgroundColor: color.field, borderWidth: 1, borderColor: color.edge }]}><Icon name={icon} size={18} /></View>
     <T bold size={15}>{t(label)}</T>

@@ -34,3 +34,33 @@ async function findRoughPlace(): Promise<RoughPlace | undefined> {
     return undefined;
   }
 }
+
+export type Spot = { latitude: number; longitude: number; label?: string };
+/** Where the phone is, to a few meters, with its street, for sending to a friend. Only when the person chooses to share it. */
+export async function exactLocation(): Promise<Spot | undefined> {
+  try {
+    if (!(await Location.requestForegroundPermissionsAsync()).granted) return undefined;
+    const { coords } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+    return { latitude: coords.latitude, longitude: coords.longitude, label: await streetOf(coords) };
+  } catch {
+    return undefined;
+  }
+}
+async function streetOf(at: { latitude: number; longitude: number }) {
+  try {
+    const [found] = await Location.reverseGeocodeAsync(at);
+    if (!found) return undefined;
+    return [found.name && found.name !== found.street ? found.name : [found.streetNumber, found.street].filter(Boolean).join(' '), found.city].filter(Boolean).join(', ') || undefined;
+  } catch {
+    return undefined;
+  }
+}
+/**
+ * Follows the phone while a live location is shared: each move of 20 meters or more, at most every 15 seconds.
+ * It works while Huddle is open; the friend sees the last place it was sent from when it isn't.
+ */
+export async function watchLocation(moved: (spot: Spot) => void): Promise<() => void> {
+  const watch = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, distanceInterval: 20, timeInterval: 15_000 },
+    ({ coords }) => moved({ latitude: coords.latitude, longitude: coords.longitude }));
+  return () => watch.remove();
+}

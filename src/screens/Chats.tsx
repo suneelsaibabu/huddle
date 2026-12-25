@@ -198,6 +198,7 @@ function preview(session: ChatSession): string {
   if (body.kind === 'place') return body.place.name;
   if (body.kind === 'event') return body.event.name;
   if (body.kind === 'voice') return `${t('Voice message')} · ${clockOf(body.seconds)}`;
+  if (body.kind === 'location') return `📍 ${t(body.liveUntil ? 'Live location' : 'Location')}`;
   if (body.kind === 'photo') return t('Photo');
   if (body.kind === 'poll') return `${t('Poll')}: ${session.room.polls?.find((poll) => poll.id === body.pollID)?.question ?? ''}`;
   if (body.kind === 'text' || body.kind === 'sharedAnswer') {

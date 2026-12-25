@@ -47,6 +47,11 @@ export type RoomEvent =
   | { type: 'voiceNote'; audio: string; seconds: number; bars: number[] }
   /** A photo to the friend, as base64 jpeg in the event, for the test server. */
   | { type: 'photo'; image: string; width: number; height: number }
+  /** The sender's location, once, or live for some minutes. */
+  | { type: 'location'; latitude: number; longitude: number; label?: string; liveMinutes?: number }
+  /** A live location moved, or its sender stopped sharing it. Only the sender's own message changes. */
+  | { type: 'locationUpdate'; id: string; latitude: number; longitude: number }
+  | { type: 'stopLocation'; id: string }
   | { type: 'openPoll'; poll: { id: string; question: string; options: string[]; closesAt: number } }
   | { type: 'vote'; pollID: string; option: number }
   | { type: 'openPlan'; plan: { id: string; kind?: string; title: string; day: string; theaters: unknown[] } }
@@ -113,6 +118,8 @@ export type MessageBody =
   | { kind: 'livePlan'; planID: string }
   | { kind: 'voice'; audio: string; seconds: number; bars: number[] }
   | { kind: 'photo'; image: string; width: number; height: number }
+  /** Where the sender is. A live one moves with them until `liveUntil`, or until they stop it. */
+  | { kind: 'location'; latitude: number; longitude: number; label?: string; liveUntil?: number; updatedAt?: number; stoppedAt?: number }
   | { kind: 'card'; title: string; detail: string }
   | { kind: 'trip'; cardID: string }
   | { kind: 'payRequest'; cardID: string }
@@ -365,6 +372,18 @@ export function tidyPhoto(photo: { image?: unknown; width?: unknown; height?: un
 /** "0:18". */
 export const clockOf = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
 
+/** How long a live location can be shared for, in minutes: 15 minutes, an hour or 8 hours, as in other chat apps. */
+export const liveLengths = [15, 60, 480];
+/** A real place on Earth, to about a meter. */
+function spotOf(event: { latitude?: unknown; longitude?: unknown }) {
+  const [latitude, longitude] = [Number(event.latitude), Number(event.longitude)];
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return undefined;
+  const round = (degrees: number) => Math.round(degrees * 100_000) / 100_000;
+  return { latitude: round(latitude), longitude: round(longitude) };
+}
+/** Whether a live location is still moving. */
+export const isLiveNow = (body: MessageBody, now: number) => body.kind === 'location' && !!body.liveUntil && !body.stoppedAt && now < body.liveUntil;
+
 export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope): Room {
   if (room.applied.includes(id)) return room;
   const next: Room = { ...room, applied: [...room.applied, id] };
@@ -470,6 +489,26 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
     case 'voiceNote': {
       const note = tidyVoiceNote(event);
       if (note) post({ kind: 'voice', ...note });
+      break;
+    }
+    case 'location': {
+      const at = spotOf(event);
+      if (!at) break;
+      const minutes = liveLengths.includes(Number(event.liveMinutes)) ? Number(event.liveMinutes) : undefined;
+      const label = typeof event.label === 'string' && event.label.trim() ? event.label.trim().slice(0, 120) : undefined;
+      post({ kind: 'location', ...at, ...(label && { label }), ...(minutes && { liveUntil: sentAt + minutes * 60_000, updatedAt: sentAt }) });
+      break;
+    }
+    case 'locationUpdate':
+    case 'stopLocation': {
+      next.messages = next.messages.map((message) => {
+        const body = message.body;
+        // Only the person who shared it, and only while it's still live.
+        if (message.id !== event.id || message.sender !== sender || body.kind !== 'location' || !body.liveUntil || body.stoppedAt || sentAt > body.liveUntil) return message;
+        if (event.type === 'stopLocation') return { ...message, body: { ...body, stoppedAt: sentAt } };
+        const at = spotOf(event);
+        return at ? { ...message, body: { ...body, ...at, updatedAt: sentAt } } : message;
+      });
       break;
     }
     case 'photo': {

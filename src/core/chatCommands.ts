@@ -8,7 +8,9 @@ export type MuteLength = keyof typeof muteLengths;
 export type ChatCommand =
   | { action: 'mute'; name: string; length: MuteLength }
   | { action: 'unmute' | 'archive' | 'unarchive' | 'find'; name: string }
-  | { action: 'help' };
+  | { action: 'help' }
+  /** Opens the chat with the choice of how to share; nothing is sent until the person picks. */
+  | { action: 'share_location'; name: string };
 
 /** What's left after the everyday words is the friend's name. Empty means the chat that's open. */
 const nameIn = (text: string) => text
@@ -20,6 +22,7 @@ export function chatCommandIn(text: string): ChatCommand | undefined {
   let found: RegExpMatchArray | null;
 
   if (/^(how|what)\b.*\b(un)?(mute|archived?)\b/.test(ask)) return { action: 'help' };
+  if ((found = ask.match(/^(?:send|share|give)\b(?:\s+(?:my|our))?(?:\s+(?:live|current|exact))?\s+locations?\b(.*)$/))) return { action: 'share_location', name: nameIn(found[1]) };
   if ((found = ask.match(/^(?:put|move|bring|take)\s+(.*?)\s*(?:back\b.*|out of (?:the )?archived?)$/)) && /archive|chat/.test(ask)) {
     return { action: 'unarchive', name: nameIn(found[1]) };
   }

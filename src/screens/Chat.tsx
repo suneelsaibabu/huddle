@@ -28,6 +28,7 @@ import { keyboardHold, Avatar, Button, Metal, PlainButton, PrivateBox, T, Wallpa
 import { color } from '../ui/theme.ts';
 import { Composer } from './Composer.tsx';
 import { ChatInfo } from './ChatInfo.tsx';
+import { LocationBubble, ShareLocation } from './LocationBubble.tsx';
 import { AINote } from './ChatOptions.tsx';
 import { AppLink } from './HandOff.tsx';
 import { EventDetails } from './EventCard.tsx';
@@ -142,6 +143,7 @@ export function Chat({ session }: { session: ChatSession }) {
       {!session.editingID && <Composer key={session.id} session={session} setTyping={setTyping} />}
       <DocView session={session} />
       {showsInfo && <ChatInfo session={session} close={() => setShowsInfo(false)} />}
+      {session.isSharingLocation && <ShareLocation session={session} />}
     </KeyboardScreen>
   );
 }
@@ -218,7 +220,7 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
   const time = <T size={11} tone={isMine ? '#C7C7CC' : color.label2}>{`  ${message.editedAt ? `${t('Edited')} · ` : ''}${timeLabel(message.sentAt).replace(/ /g, '\u00A0')}`}{ticks}</T>;
   const content = (
     <View style={{
-      alignSelf: onRight ? 'flex-end' : 'flex-start', maxWidth: wide ? '92%' : '78%', width: wide ? '92%' : ride || body.kind === 'place' || body.kind === 'event' || body.kind === 'doc' ? 270 : undefined, paddingHorizontal: body.kind === 'photo' ? 4 : 12, paddingVertical: body.kind === 'photo' ? 4 : 8, borderRadius: 16, borderWidth: 1,
+      alignSelf: onRight ? 'flex-end' : 'flex-start', maxWidth: wide ? '92%' : '78%', width: wide ? '92%' : ride || body.kind === 'place' || body.kind === 'event' || body.kind === 'doc' || body.kind === 'location' ? 274 : undefined, paddingHorizontal: body.kind === 'photo' ? 4 : 12, paddingVertical: body.kind === 'photo' ? 4 : 8, borderRadius: 16, borderWidth: 1,
       borderBottomRightRadius: onRight ? 4 : 16, borderBottomLeftRadius: onRight ? 16 : 4, overflow: 'hidden',
       borderColor: isMine ? color.mineLine : color.theirsLine, backgroundColor: isMine ? color.mine : color.theirs, gap: 2,
     }}>
@@ -235,6 +237,7 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
       {body.kind === 'livePlan' && (() => { const plan = session.room.plans?.find((item) => item.id === body.planID); return plan ? <LivePlanCard session={session} plan={plan} /> : null; })()}
       {body.kind === 'poll' && (() => { const poll = session.room.polls?.find((item) => item.id === body.pollID); return poll ? <PollCard session={session} poll={poll} /> : null; })()}
       {body.kind === 'photo' && <PhotoBubble image={body.image} width={body.width} height={body.height} />}
+      {body.kind === 'location' && <LocationBubble session={session} message={message} isMine={isMine} />}
       {body.kind === 'place' && <PlaceDetails place={body.place} />}
       {body.kind === 'doc' && <DocDetails session={session} docID={body.docID} />}
       {body.kind === 'event' && <EventDetails event={body.event} />}
@@ -280,7 +283,7 @@ function Quote({ session, id }: { session: ChatSession; id: string }) {
   const quoted = session.room.messages.find((message) => message.id === id);
   if (!quoted) return null;
   const body = quoted.body;
-  const words = body.kind === 'text' || body.kind === 'sharedAnswer' ? body.text : body.kind === 'voice' ? `🎤 ${t('Voice message')}` : body.kind === 'photo' ? `📷 ${t('Photo')}` : t('Message');
+  const words = body.kind === 'text' || body.kind === 'sharedAnswer' ? body.text : body.kind === 'voice' ? `🎤 ${t('Voice message')}` : body.kind === 'photo' ? `📷 ${t('Photo')}` : body.kind === 'location' ? `📍 ${t('Location')}` : t('Message');
   return (
     <Pressable role="button" accessibilityLabel={t('Go to the message this answers')} onPress={() => session.jumpTo(id)}
       style={{ marginTop: 2, marginBottom: 4, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, borderLeftWidth: 3, borderLeftColor: '#AEAEB2', backgroundColor: '#FFFFFF12' }}>

@@ -28,7 +28,9 @@ const emptyPanel: PrivatePanel = { replies: [], question: '', isThinking: false 
 /** AI's suggested change to a shared doc. It stays on this phone until the person taps Save. */
 export type DocAsk = { docID: string; ask: string; isThinking: boolean; edit?: DocEdit; problem?: string };
 
-export type SessionSettings = { /** Huddle's server is there, so real data is used and the built-in samples aren't. */ isLive?: boolean; assistant(): Assistant; /** Writes out speech in any language, from base64 audio. */ transcribe?: (audio: string, format: string) => Promise<string>; readsChats: boolean; privateIdeas: boolean;
+export type SessionSettings = { /** Huddle's server is there, so real data is used and the built-in samples aren't. */ isLive?: boolean;
+  /** Where the phone is, to send a friend; nothing if not allowed. */ locate?(): Promise<{ latitude: number; longitude: number; label?: string } | undefined>;
+  /** Follows the phone for a live location; gives back how to stop. */ watchLocation?(moved: (spot: { latitude: number; longitude: number }) => void): Promise<() => void>; assistant(): Assistant; /** Writes out speech in any language, from base64 audio. */ transcribe?: (audio: string, format: string) => Promise<string>; readsChats: boolean; privateIdeas: boolean;
   /** Mutes, archives or finds a chat if that's what the text asks. Returns whether it did. */
   runChatCommand?(text: string, chatID: string): boolean;
   /** Asks Huddle's server for doc changes, for requests too hard for the phone. Missing without a server. */
@@ -97,6 +99,7 @@ export class ChatSession {
   }
 
   stop() {
+    this.stopLive();
     this.stopTransport();
     clearTimeout(this.alexTimer);
     this.askNumber++;
@@ -276,6 +279,44 @@ export class ChatSession {
       return;
     }
     if (/^@ai\b/i.test(text)) await this.ask(text.slice(3), true);
+  }
+
+  // Location
+
+  /** Asks the person how to share their location, from + or when AI is asked to send it. */
+  isSharingLocation = false;
+  locationProblem?: string;
+  showLocation(isOn = true) { this.isSharingLocation = isOn; this.locationProblem = undefined; this.changed(); }
+  private stopWatching?: () => void;
+  private liveTimer?: ReturnType<typeof setTimeout>;
+  /** Sends where the person is, once or live for some minutes. A live one follows them while Huddle is open. */
+  async shareLocation(liveMinutes?: number) {
+    const spot = await this.settings.locate?.();
+    if (!spot) { this.locationProblem = 'Allow location for Huddle in Settings to share where you are.'; this.changed(); return; }
+    this.isSharingLocation = false;
+    this.changed();
+    if (!(await this.perform({ type: 'location', ...spot, ...(liveMinutes && { liveMinutes }) })) || !liveMinutes) return;
+    const mine = [...this.room.messages].reverse().find((message) => message.sender === this.me && message.body.kind === 'location' && message.body.liveUntil);
+    if (mine) void this.followLive(mine.id);
+  }
+  private async followLive(id: string) {
+    this.stopLive();
+    const message = this.room.messages.find((item) => item.id === id);
+    if (!message || message.body.kind !== 'location' || !message.body.liveUntil || !this.settings.watchLocation) return;
+    this.liveID = id;
+    this.stopWatching = await this.settings.watchLocation((spot) => { void this.perform({ type: 'locationUpdate', id, ...spot }); });
+    this.liveTimer = setTimeout(() => this.stopLive(), Math.max(0, message.body.liveUntil - Date.now()));
+  }
+  /** The live location being followed now, if any. */
+  liveID?: string;
+  /** Stops following, and with `tell`, tells the friend that live location (this one, or the one given) is over. */
+  stopLive(tell = false, given?: string) {
+    const id = given ?? this.liveID;
+    this.stopWatching?.();
+    this.stopWatching = undefined;
+    clearTimeout(this.liveTimer);
+    this.liveID = undefined;
+    if (tell && id) void this.perform({ type: 'stopLocation', id });
   }
 
   /** The message being answered, shown above the box until it's sent or cancelled, as in WhatsApp. */

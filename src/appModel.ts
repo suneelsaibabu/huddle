@@ -36,7 +36,7 @@ import { ChatSession } from './core/session.ts';
 import { liveTransport, localTransport } from './core/transport.ts';
 import { deleteVideo, keepVideo, wasKept } from './adVideos.ts';
 import { stopTrackingIn } from './rideTracker.ts';
-import { roughLocation, roughPlace } from './roughLocation.ts';
+import { exactLocation, roughLocation, roughPlace, watchLocation } from './roughLocation.ts';
 import { searchMovies } from './core/catalog.ts';
 import { sampleEvents, type EventAsk, type LiveEvent } from './core/events.ts';
 import { samplePlaces, type Place, type PlaceAsk } from './core/places.ts';
@@ -695,6 +695,11 @@ class AppModel {
       case 'unarchive':
         this.archive(chat.id, false);
         return say('{who} is back in Chats.', list, who);
+      case 'share_location':
+        // The chat opens with the choice of sharing once or live; nothing is sent until the person picks.
+        this.set({ tab: 'chats', openChatID: chat.id, showsArchived: false, call: undefined });
+        chat.showLocation();
+        return say('Choose how to share your location with {who}.', {}, who);
       case 'find':
         return this.isArchived(chat.id) ? say('{who} is here, in Archived. Say “unarchive {who}” to move it back.', archive, who) : say('{who} is in your Chats list.', list, who);
     }
@@ -918,6 +923,8 @@ class AppModel {
       }),
       // A friend's voice message may be in any language, so none is assumed.
       get isLive() { return !!app.aiServer; },
+      locate: () => exactLocation(),
+      watchLocation: (moved: (spot: { latitude: number; longitude: number }) => void) => watchLocation(moved),
       get transcribe() { return app.aiServer ? (audio: string, format: string) => app.aiServer!.hear(audio, format) : undefined; },
       canAsk: (question: string) => {
         // Rides, food, movies, businesses' listed data and other simple requests don't use up answers. Huddle's server keeps its own count of the rest.

@@ -40,6 +40,7 @@ A question about rides in general, such as Uber's prices, stock or news, is kind
 If they want to find a place or local service near them, such as a dentist, a pharmacy or a plumber, set kind to place, what to the kind of place and near to the area they name, or leave near empty if they don't say. Never name a real business or phone number yourself. The app does the search itself.
 If they want concerts, sports games, comedy, theater shows, festivals or tickets for an artist or team, set kind to event, what to the kind of event, artist or team in English, and near to the city they name in English with its state if they say it, or leave near empty. If they name dates, set from and to to the first and last day as YYYY-MM-DD, otherwise leave both empty. Never name an event yourself. The app does the search itself.
 A game's score or result, a team's or artist's news, or a review of a show is kind answer, not event.
+If they want to send or share their location or live location with a friend, set kind to chat, action to share_location and name to the friend's name in English letters (empty for the open chat). The app asks them how to share it.
 If they want to find, mute, unmute, archive or unarchive a chat, or ask how to, set kind to chat, action to what they want, name to the friend's name in English letters (empty for the open chat) and length to how long to mute (8 hours if they don't say).
 People write in any language, often in English letters. Write the answer in the language and script of the question, or in ${nameOf(language)} if you can't tell.
 Otherwise set kind to answer, movie to "any", and answer the question. When you have a web search tool, use it for anything current, such as weather, news, scores, prices or opening hours, and answer short: one to three sentences with the key facts and numbers, and the place and day they're for. Never say you can't look things up when you have the tool. Without it, say you have no live data for that.
@@ -57,7 +58,7 @@ export const askSchema = objectSchema({
   dropoff: { type: 'string' },
   rider: { type: 'string' },
   country: { type: 'string', enum: [...countries.map((country) => country.id).filter((id) => id !== 'OTHER'), ''] },
-  action: { type: 'string', enum: ['find', 'mute', 'unmute', 'archive', 'unarchive', 'help'] },
+  action: { type: 'string', enum: ['find', 'mute', 'unmute', 'archive', 'unarchive', 'help', 'share_location'] },
   name: { type: 'string' },
   length: { type: 'string', enum: ['8 hours', 'a week', 'always'] },
   answer: { type: 'string' },

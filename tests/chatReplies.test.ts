@@ -26,3 +26,35 @@ test('chat search needs every word, newest first, and links are listed once each
   assert.deepEqual(searchMessages(room, '  '), []);
   assert.deepEqual(linksIn(room).map((link) => link.url), ['https://example.com/menu']);
 });
+
+test('a location is sent once or live; only its sender moves or stops a live one, and only while it lasts', async () => {
+  const { isLiveNow } = await import('../src/core/room.ts');
+  let room = applyEvent(joined(), envelope('ana', { type: 'location', latitude: 33.15071234, longitude: -96.8236, label: 'Main St, Frisco' }, at + 1));
+  assert.deepEqual(room.messages.at(-1)!.body, { kind: 'location', latitude: 33.15071, longitude: -96.8236, label: 'Main St, Frisco' });
+  room = applyEvent(room, envelope('ana', { type: 'location', latitude: 33.15, longitude: -96.82, liveMinutes: 15 }, at + 2));
+  const live = room.messages.at(-1)!;
+  assert.equal(live.body.kind === 'location' && live.body.liveUntil, at + 2 + 15 * 60_000);
+  assert.ok(isLiveNow(live.body, at + 3));
+  // Ben can't move Ana's location; Ana can.
+  room = applyEvent(room, envelope('ben', { type: 'locationUpdate', id: live.id, latitude: 1, longitude: 1 }, at + 3));
+  room = applyEvent(room, envelope('ana', { type: 'locationUpdate', id: live.id, latitude: 33.16, longitude: -96.83 }, at + 4));
+  const moved = room.messages.find((message) => message.id === live.id)!.body;
+  assert.deepEqual(moved.kind === 'location' && [moved.latitude, moved.longitude, moved.updatedAt], [33.16, -96.83, at + 4]);
+  room = applyEvent(room, envelope('ana', { type: 'stopLocation', id: live.id }, at + 5));
+  const stopped = room.messages.find((message) => message.id === live.id)!.body;
+  assert.ok(!isLiveNow(stopped, at + 6));
+  // Once stopped, it doesn't move again; a made-up length or a spot off the Earth isn't taken.
+  room = applyEvent(room, envelope('ana', { type: 'locationUpdate', id: live.id, latitude: 40, longitude: -70 }, at + 6));
+  assert.equal(room.messages.find((message) => message.id === live.id)!.body.kind === 'location' && (room.messages.find((message) => message.id === live.id)!.body as { latitude: number }).latitude, 33.16);
+  const before = room.messages.length;
+  room = applyEvent(room, envelope('ana', { type: 'location', latitude: 200, longitude: 0 }, at + 7));
+  assert.equal(room.messages.length, before);
+  room = applyEvent(room, envelope('ana', { type: 'location', latitude: 1, longitude: 2, liveMinutes: 99999 }, at + 8));
+  assert.equal((room.messages.at(-1)!.body as { liveUntil?: number }).liveUntil, undefined);
+});
+
+test('asking to send a location opens the choice for that chat', async () => {
+  const { chatCommandIn } = await import('../src/core/chatCommands.ts');
+  assert.deepEqual(chatCommandIn('send my live location to Alex'), { action: 'share_location', name: 'alex' });
+  assert.deepEqual(chatCommandIn('share location'), { action: 'share_location', name: '' });
+});
