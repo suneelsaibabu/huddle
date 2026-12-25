@@ -179,3 +179,15 @@ test('cars, movies and phones always have a video to watch', async () => {
   assert.equal(videoLinkOf(crv), 'https://www.youtube.com/results?search_query=Honda%202027%20CR-V%20review');
   assert.equal(videoLinkOf(cars.find((car) => car.title === 'Kia EV3')!), 'https://www.youtube.com/watch?v=abcdef12');
 });
+
+test('movie language chips show that language, with its own poll', async () => {
+  const { withWebItems, itemsIn, pollIn } = await import('../src/core/reviews.ts');
+  let data = withWebItems({ items: [], reviews: [], replies: [], polls: [] }, 'Movies', [
+    { title: 'Pushpa 3', releaseDate: '2026-12-18', language: 'Telugu' },
+    { title: 'Devara 2', releaseDate: '2026-12-11', language: 'Telugu' },
+  ], now, 'Telugu');
+  data = withWebItems(data, 'Movies', [{ title: 'Dune: Part Three', releaseDate: '2026-12-18', language: 'English' }, { title: 'Avengers: Doomsday', releaseDate: '2026-12-18', language: 'English' }], now);
+  assert.deepEqual(itemsIn(data, 'Movies', now, 'telugu').trending.map((item) => item.title).sort(), ['Devara 2', 'Pushpa 3']);
+  assert.equal(pollIn(data, 'Movies', now, 'Telugu')?.question, 'Which new Telugu movie are you seeing first?');
+  assert.equal(pollIn(data, 'Movies', now)?.question, 'Which new movie are you seeing first?');
+});

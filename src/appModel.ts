@@ -198,7 +198,8 @@ class AppModel {
     this.savedDates = (await load<SavedDate[]>('savedDates')) ?? [];
     this.pendingWishes = (await load<PendingWish[]>('pendingWishes')) ?? [];
     const keptReviews = await load<ReviewData>('reviews');
-    this.reviewLookups = (await load<Record<string, number>>('reviewLookups')) ?? {};
+    // Waits after nothing was found are kept; older versions also saved waits after the AI limit, which are dropped here.
+    this.reviewLookups = Object.fromEntries(Object.entries((await load<Record<string, number>>('reviewLookups')) ?? {}).filter(([, at]) => at > 0));
     const keptEvents = await load<{ at: number; events: LiveEvent[] }>('nearbyEvents');
     // Events that already happened aren't shown.
     if (keptEvents) { this.nearbyEventsAt = keptEvents.at; this.nearbyEvents = keptEvents.events.filter((event) => event.day >= new Date().toISOString().slice(0, 10)); }
@@ -1100,6 +1101,7 @@ class AppModel {
     const now = Date.now();
     const last = this.reviewLookups[name];
     // Each category is searched once per its window (deals every 6 hours, the rest every 12 or 24); "Search again" skips the wait, but not a spent day.
+    if (again) this.reviewsPausedUntil = 0;
     if (!this.aiServer || this.loadingReviews.has(name) || now < this.reviewsPausedUntil) return;
     if (!again && last !== undefined && (last < 0 ? now < -last : refreshSlot(category, last) === refreshSlot(category, now))) return;
     this.loadingReviews.add(name);
@@ -1107,14 +1109,14 @@ class AppModel {
     try {
       const found = await this.aiServer.reviewItems(category, await roughPlace(), brand);
       if (found.length) {
-        this.keepReviews(await this.reviewSource.addWebItems(category, found, Date.now()));
+        this.keepReviews(await this.reviewSource.addWebItems(category, found, Date.now(), category === 'Movies' ? brand : undefined));
         this.reviewLookups[name] = Date.now();
       // Found nothing: try again in an hour, not on every visit.
       } else this.reviewLookups[name] = -(Date.now() + 3_600_000);
       void save('reviewLookups', this.reviewLookups);
     } catch (problem) {
       // Today's AI spending ran out: wait an hour, quietly.
-      if (problem instanceof ServerProblem && (problem.code === 'budget' || problem.code === 'limit')) { this.reviewsPausedUntil = Date.now() + 3_600_000; this.reviewLookups[name] = -(Date.now() + 3_600_000); }
+      if (problem instanceof ServerProblem && (problem.code === 'budget' || problem.code === 'limit')) { this.reviewsPausedUntil = Date.now() + 10 * 60_000; }
     } finally { this.loadingReviews.delete(name); this.changed(); }
   }
   /** Whether real items for a category or brand are still being looked up. */

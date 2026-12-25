@@ -37,7 +37,7 @@ const liveMoviesSchema = strictObject({ movies: { type: 'array', items: strictOb
   theaters: { type: 'array', items: strictObject({ name: string, address: string, times: { type: 'array', items: string }, tickets: string }) },
 }) } });
 const webEventsSchema = strictObject({ events: { type: 'array', items: strictObject({ name: string, day: string, time: string, venue: string, city: string, price: string, url: string }) } });
-const reviewItemsSchema = strictObject({ items: { type: 'array', items: strictObject({ title: string, brand: string, releaseDate: string, about: string, update: string, price: string, wasPrice: string, store: string, buyLink: string, video: string, wikipediaTitle: string, link: string }) } });
+const reviewItemsSchema = strictObject({ items: { type: 'array', items: strictObject({ title: string, brand: string, releaseDate: string, about: string, update: string, price: string, wasPrice: string, store: string, buyLink: string, video: string, language: string, wikipediaTitle: string, link: string }) } });
 const webPlacesSchema = strictObject({ places: { type: 'array', items: strictObject({
   name: string, address: string, phone: string, rating: { type: 'number' }, ratings: { type: 'integer' }, isOpen: { type: 'boolean' },
   kind: string, about: string, website: string, hours: { type: 'array', items: string },
@@ -374,7 +374,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
     Gifts: 'the best gift ideas this year, as picked by gift guides from well-known sites (such as Wirecutter, The Verge, Good Housekeeping); use the guide\'s date as the release date',
   };
   // How a brand chip narrows the search in each category.
-  const brandAsks = { Deals: (name) => (/^(beauty|skincare|fashion|handbags|jewelry)/i.test(name) ? `only deals on ${name.toLowerCase()}${/fashion/i.test(name) ? ' for women' : ''}, at stores such as Sephora, Ulta, Nordstrom, Macy\'s, Amazon and Target` : `only deals at ${name}`), Music: (name) => `only ${name} music`, Gifts: (name) => `only gifts ${/^(for|under)\b/i.test(name) ? name.toLowerCase() : `for a ${name.toLowerCase()}`}` };
+  const brandAsks = { Movies: (name) => `only ${name}-language movies${/telugu|hindi|tamil|malayalam|kannada/i.test(name) ? ' (Indian films, in theaters in India and abroad)' : ''}`, Deals: (name) => (/^(beauty|skincare|fashion|handbags|jewelry)/i.test(name) ? `only deals on ${name.toLowerCase()}${/fashion/i.test(name) ? ' for women' : ''}, at stores such as Sephora, Ulta, Nordstrom, Macy\'s, Amazon and Target` : `only deals at ${name}`), Music: (name) => `only ${name} music`, Gifts: (name) => `only gifts ${/^(for|under)\b/i.test(name) ? name.toLowerCase() : `for a ${name.toLowerCase()}`}` };
   const reviewItemsKept = new Map();
   // A new time limit for each request: one made once would have run out for every request after the first few seconds.
   // Wikimedia asks for a clear client name and one request at a time.
@@ -464,6 +464,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
       + ' for a deal its price now, its usual price and the store (else empty), a link to its official video on YouTube if the search shows one (else empty),'
       + ({ Cars: ' for cars the maker\'s reveal or walkaround video, or a first-drive review from a big car channel, as the video,', Movies: ' for movies the official trailer as the video,', Phones: ' for phones the official launch video or a hands-on review as the video,', Tech: ' for gadgets the official video or a hands-on review as the video,' }[category] ?? '')
       + (['Movies', 'Music', 'Cars'].includes(category) ? '' : ' the store page where it can be bought today, such as on Amazon, Best Buy, Walmart, Target or the maker\'s own store, with the store\'s name in the store field (else empty),')
+      + (category === 'Movies' ? ' the movie\'s main language (such as English, Telugu, Hindi, Tamil, Korean),' : '')
       + ` the exact title of its English Wikipedia article if one exists (else empty), and always the address of its official page (the maker's product page, from the search results)${category === 'Movies' ? ' or its page on a big movie site' : ''}.`, reviewItemsSchema, place, 3);
     // Nothing found is never the answer: a second, wider search follows.
     let found = await search(false);
@@ -489,7 +490,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
       for (const tryOne of tries) { const found = await tryOne(); if (found) return found; }
       return '';
     })());
-    const result = { items: items.map((item, i) => ({ title: text(item.title, 80), brand: text(item.brand, 40) || brand || undefined, releaseDate: item.releaseDate, about: text(item.about, 200), update: text(item.update, 200) || undefined, price: text(item.price, 20) || undefined, wasPrice: text(item.wasPrice, 20) || undefined, store: text(item.store, 40) || undefined, buyLink: isPublicPage(item.buyLink) ? item.buyLink : category === 'Deals' && isPublicPage(item.link) ? item.link : undefined, video: /^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//.test(item.video ?? '') ? item.video : undefined, image: pictures[i] || undefined, link: /^https:\/\//.test(item.link ?? '') ? item.link : undefined })) };
+    const result = { items: items.map((item, i) => ({ title: text(item.title, 80), brand: text(item.brand, 40) || brand || undefined, releaseDate: item.releaseDate, about: text(item.about, 200), update: text(item.update, 200) || undefined, price: text(item.price, 20) || undefined, wasPrice: text(item.wasPrice, 20) || undefined, store: text(item.store, 40) || undefined, language: category === 'Movies' ? (brand || text(item.language, 20) || undefined) : undefined, buyLink: isPublicPage(item.buyLink) ? item.buyLink : category === 'Deals' && isPublicPage(item.link) ? item.link : undefined, video: /^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//.test(item.video ?? '') ? item.video : undefined, image: pictures[i] || undefined, link: /^https:\/\//.test(item.link ?? '') ? item.link : undefined })) };
     if (result.items.length) {
       // Only recent look-ups are kept, so memory stays small.
       if (reviewItemsKept.size > 300) reviewItemsKept.clear();

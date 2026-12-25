@@ -28,6 +28,7 @@ export type ReviewItem = {
   /** The latest news about it, such as a price, a recall or the date it goes on sale. */ update?: string;
   /** For a deal: the price now, the usual price, and the store. */ price?: string; wasPrice?: string; store?: string;
   /** Its official video, such as a trailer, on YouTube. */ video?: string;
+  /** A movie's language, such as Telugu. */ language?: string;
   /** Suggested by someone on Huddle, such as a gift idea. */ suggestedBy?: string;
 };
 export type Review = {
@@ -40,6 +41,7 @@ export type Reply = { id: string; reviewId: string; userId: string; userName: st
 export type ReviewPoll = {
   id: string; category: ReviewCategory; question: string; /** Item ids. */ options: string[];
   votes: number[]; /** Each person's choice, so a vote can change but never count twice. */ voters: Record<string, number>; endsAt: number; isSample?: boolean;
+  /** For a movie language, such as Telugu. */ language?: string;
   /** Words to pick from, such as how a design looks, in place of items. */ choices?: string[];
   /** The item a design poll is about. */ aboutItem?: string;
 };
@@ -61,7 +63,8 @@ export const isTrending = (item: ReviewItem, now: number) => !item.isArchived &&
 export const isUpcoming = (item: ReviewItem, now: number) => !item.isArchived && releaseTime(item.releaseDate) > now + day;
 
 export function itemsIn(data: ReviewData, category: ReviewCategory, now: number, brand?: string): { trending: ReviewItem[]; older: ReviewItem[]; upcoming: ReviewItem[] } {
-  const all = data.items.filter((item) => item.category === category && (!brand || item.brand?.toLowerCase() === brand.toLowerCase()));
+  // For movies the chips are languages; elsewhere, brands.
+  const all = data.items.filter((item) => item.category === category && (!brand || (category === 'Movies' ? item.language : item.brand)?.toLowerCase() === brand.toLowerCase()));
   // Once real items are in, the made-up samples step aside.
   const items = all.some((item) => !item.isSample) ? all.filter((item) => !item.isSample) : all;
   return {
@@ -214,18 +217,19 @@ export function cleanUp(data: ReviewData, now: number): ReviewData {
 export const cleanUpEveryMs = 6 * 3_600_000;
 
 /** The category's poll: a real one once real items are in. */
-export const pollIn = (data: ReviewData, category: ReviewCategory, now: number) => {
-  const open = data.polls.filter((poll) => poll.category === category && poll.endsAt > now);
+export const pollIn = (data: ReviewData, category: ReviewCategory, now: number, language?: string) => {
+  // A language chip shows that language's poll; with none, the poll for all.
+  const open = data.polls.filter((poll) => poll.category === category && poll.endsAt > now && (poll.language ?? '') === (language ?? ''));
   const hasReal = data.items.some((item) => item.category === category && !item.isSample);
   // A sample poll asks about made-up items, so it goes once real ones are in.
   return open.find((poll) => !poll.isSample && !poll.aboutItem) ?? (hasReal ? undefined : open.find((poll) => !poll.aboutItem));
 };
 
-export type WebItem = { title: string; releaseDate: string; about?: string; image?: string; link?: string; brand?: string; update?: string; price?: string; wasPrice?: string; store?: string; video?: string; buyLink?: string };
+export type WebItem = { title: string; releaseDate: string; about?: string; image?: string; link?: string; brand?: string; update?: string; price?: string; wasPrice?: string; store?: string; video?: string; buyLink?: string; language?: string };
 /** Brands to pick from in each category. */
 export const brandsOf: Record<ReviewCategory, string[]> = {
   Deals: ['Beauty & makeup', 'Skincare', 'Fashion', 'Handbags', 'Jewelry', 'Sephora', 'Ulta', 'Amazon', 'Best Buy', 'Walmart', 'Target', 'Costco', 'Apple'],
-  Movies: [],
+  Movies: ['English', 'Telugu', 'Hindi', 'Tamil', 'Malayalam', 'Kannada', 'Korean', 'Spanish', 'Japanese'],
   Music: ['Pop', 'Hip-hop', 'R&B', 'Rock', 'Country', 'K-pop', 'Latin', 'Bollywood'],
   Gifts: ['Birthday', 'For her', 'For him', 'For kids', 'For teens', 'Under $50', 'Tech gifts'],
   Cars: ['Toyota', 'Honda', 'Hyundai', 'Kia', 'Ford', 'Tesla', 'Nissan', 'BMW', 'Mercedes-Benz', 'Chevrolet'],
@@ -245,7 +249,8 @@ const pollQuestions: Record<ReviewCategory, string> = {
  * Adds real items found on the web. They start with no ratings: only people on Huddle rate them. An item already here keeps
  * its ratings and reviews, and gets the newer picture and words. The first real items also get the category's poll.
  */
-export function withWebItems(data: ReviewData, category: ReviewCategory, found: WebItem[], now: number): ReviewData {
+/** `language` is the movie language chip the search was for, so its poll is for that language. */
+export function withWebItems(data: ReviewData, category: ReviewCategory, found: WebItem[], now: number, language?: string): ReviewData {
   const items = [...data.items];
   for (const web of found) {
     const title = tidy(web.title, reviewLimits.title);
@@ -255,14 +260,15 @@ export function withWebItems(data: ReviewData, category: ReviewCategory, found: 
     const fresh = { ...(web.image && { image: web.image }), ...(web.about && { about: tidy(web.about, 200) }), ...(web.link && { link: web.link }),
       ...(web.brand && { brand: tidy(web.brand, 40) }), ...(web.update && { update: tidy(web.update, 200) }),
       ...(web.price && { price: tidy(web.price, 20) }), ...(web.wasPrice && { wasPrice: tidy(web.wasPrice, 20) }), ...(web.store && { store: tidy(web.store, 40) }),
-      ...(isVideo(web.video) && { video: web.video }), ...(web.buyLink && /^https:\/\/\S+$/.test(web.buyLink) && { buyLink: web.buyLink }) };
+      ...(isVideo(web.video) && { video: web.video }), ...(web.buyLink && /^https:\/\/\S+$/.test(web.buyLink) && { buyLink: web.buyLink }), ...(web.language && { language: tidy(web.language, 20) }) };
     if (at >= 0) items[at] = { ...items[at]!, ...fresh };
     else items.push({ id, category, title, releaseDate: web.releaseDate, avgRating: 0, ratingCount: 0, ratingBreakdown: [0, 0, 0, 0, 0], reviewCount: 0, ...windowsFor(category, web.releaseDate), ...fresh });
   }
-  const real = itemsIn({ ...data, items }, category, now).trending.slice(0, 3);
-  const pollID = `poll-web-${category}`;
+  const real = itemsIn({ ...data, items }, category, now, language).trending.slice(0, 3);
+  const pollID = `poll-web-${category}${language ? `-${slug(language)}` : ''}`;
+  const question = language ? `Which new ${language} movie are you seeing first?` : pollQuestions[category];
   const polls = real.length >= 2 && !data.polls.some((poll) => poll.id === pollID)
-    ? [...data.polls, { id: pollID, category, question: pollQuestions[category], options: real.map((item) => item.id), votes: real.map(() => 0), voters: {}, endsAt: now + 30 * 86_400_000 }]
+    ? [...data.polls, { id: pollID, category, question, options: real.map((item) => item.id), votes: real.map(() => 0), voters: {}, endsAt: now + 30 * 86_400_000, ...(language && { language }) }]
     : data.polls;
   // Each thing revealed but not out yet gets a poll on how its design looks.
   const designPolls = itemsIn({ ...data, items }, category, now).upcoming.filter((item) => !polls.some((poll) => poll.aboutItem === item.id))

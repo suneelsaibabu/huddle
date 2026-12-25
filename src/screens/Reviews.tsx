@@ -107,7 +107,7 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
   const older = isNewest ? found.older.filter((item) => !trending.includes(item)) : found.older;
   const { upcoming } = found;
   const hot = hotToday(app.reviews, now);
-  const poll = brand ? undefined : pollIn(app.reviews, category, now);
+  const poll = brand && category !== 'Movies' ? undefined : pollIn(app.reviews, category, now, category === 'Movies' ? brand : undefined);
   const isSample = [...trending, ...older].every((item) => item.isSample);
   const isLoading = app.isLoadingReviews(category, brand);
   useEffect(() => { void (brand ? app.loadReviewItems(category, brand) : app.loadReviewItems(category)); }, [category, brand]);
@@ -144,7 +144,7 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
             return (
               <Pressable key={name ?? 'all'} role="radio" aria-checked={isOn} onPress={() => setBrand(name)}
                 style={{ height: 30, paddingHorizontal: 12, borderRadius: 15, justifyContent: 'center', borderWidth: 1, borderColor: isOn ? tintOf[category] : ui.line, backgroundColor: isOn ? `${tintOf[category]}33` : undefined }}>
-                <T bold size={13} tone={isOn ? ui.label : ui.second}>{name ?? t('All brands')}</T>
+                <T bold size={13} tone={isOn ? ui.label : ui.second}>{name ? t(name) : t(category === 'Movies' ? 'All languages' : category === 'Music' ? 'All genres' : category === 'Gifts' || category === 'Deals' ? 'All' : 'All brands')}</T>
               </Pressable>
             );
           })}
@@ -165,6 +165,7 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
         <View style={{ padding: 14, borderRadius: 14, backgroundColor: ui.card, gap: 4 }}>
           <T bold size={15}>{t('AI has reached today’s limit')}</T>
           <T size={13} tone={ui.second}>{t('New {category} will load when it resets. Everything else still works.', { category: t(category).toLowerCase() })}</T>
+          <Pressable role="button" hitSlop={6} onPress={() => void app.loadReviewItems(category, brand, true)}><T bold size={14} tone={ui.blue}>{t('Try again')}</T></Pressable>
         </View>
       ) : (
         <Pressable role="button" onPress={() => void app.loadReviewItems(category, brand, true)}><T size={15} tone={ui.blue}>{t('Search again')}</T></Pressable>
