@@ -2,26 +2,40 @@ import { t } from '../core/language.ts';
 import { useId, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, G, LinearGradient, Path, Pattern, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, G, LinearGradient, Path, Pattern, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Icon, iconPaths, type IconName } from './icons.tsx';
 import { color, titleFont } from './theme.ts';
 
 /** `bubble` is the darker sheen on the person's own messages. */
 type Finish = 'silver' | 'graphite' | 'bubble';
 
-/** The metal gradient behind buttons. The parent clips it. */
+/** The metal behind buttons: graphite is a round sheen lit from the top, silver a polished gradient. Both carry a soft shine along the top edge. The parent clips it. */
 export function Metal({ finish }: { finish: Finish }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const [top, bottom] = finish === 'silver' ? [color.silverTop, color.silverBottom] : finish === 'bubble' ? ['#3A3D44', '#2B2D32'] : [color.graphiteTop, color.graphiteBottom];
+  const [top, bottom] = finish === 'silver' ? [color.silverTop, color.silverBottom] : finish === 'bubble' ? ['#3A3D44', '#2B2D32'] : [color.graphiteLit, color.graphiteBottom];
+  const shine = finish === 'silver' ? 0.55 : finish === 'graphite' ? 0.14 : 0;
   return (
     <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" aria-hidden>
       <Defs>
-        <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={top} />
-          <Stop offset="1" stopColor={bottom} />
+        {finish === 'graphite'
+          ? (
+            <RadialGradient id={id} cx="50%" cy="20%" rx="80%" ry="90%" fx="50%" fy="20%">
+              <Stop offset="0" stopColor={top} />
+              <Stop offset="1" stopColor={bottom} />
+            </RadialGradient>
+          ) : (
+            <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={top} />
+              <Stop offset="1" stopColor={bottom} />
+            </LinearGradient>
+          )}
+        <LinearGradient id={`${id}s`} x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#FFFFFF" stopOpacity={shine} />
+          <Stop offset="0.35" stopColor="#FFFFFF" stopOpacity={0} />
         </LinearGradient>
       </Defs>
       <Rect width="100%" height="100%" fill={`url(#${id})`} />
+      {shine > 0 && <Rect width="100%" height="100%" fill={`url(#${id}s)`} />}
     </Svg>
   );
 }
@@ -42,7 +56,8 @@ export function Button({ label, onPress, finish = 'silver', icon, disabled, smal
   return (
     <Pressable role="button" accessibilityLabel={t(hint ?? label)} aria-disabled={disabled} disabled={disabled} onPress={onPress}
       style={({ pressed }) => [styles.button, small && styles.small, {
-        borderColor: finish === 'silver' ? color.silverLine : color.graphiteLine, opacity: disabled ? 0.4 : pressed ? 0.75 : 1,
+        borderColor: finish === 'silver' ? color.silverLine : color.graphiteLine, opacity: disabled ? 0.4 : 1,
+        transform: [{ scale: pressed ? 0.96 : 1 }],
       }, style]}>
       <Metal finish={finish} />
       {icon && <Icon name={icon} size={16} color={ink} />}
@@ -51,19 +66,43 @@ export function Button({ label, onPress, finish = 'silver', icon, disabled, smal
   );
 }
 
+/** A round metal button. A graphite one turns silver while it's pressed. */
 export function RoundButton({ icon, label, hint, onPress, onLongPress, onPressOut, finish = 'graphite', size = 44, disabled, danger, selected }: {
   icon: IconName; label: string; hint?: string; onPress: () => void; onLongPress?: () => void; onPressOut?: () => void; finish?: Finish; size?: number; disabled?: boolean; danger?: boolean; selected?: boolean;
 }) {
+  const litWhen = (pressed: boolean) => !danger && (finish === 'silver' || (pressed && !disabled));
   return (
     <Pressable role="button" accessibilityLabel={t(label)} accessibilityHint={hint} aria-disabled={disabled} aria-selected={selected} disabled={disabled}
       onPress={onPress} onLongPress={onLongPress} onPressOut={onPressOut}
       style={({ pressed }) => [styles.round, {
-        width: size, height: size, borderRadius: size / 2, opacity: disabled ? 0.45 : pressed ? 0.75 : 1,
-        borderColor: danger ? color.danger : finish === 'silver' ? color.silverLine : color.graphiteLine,
+        width: size, height: size, borderRadius: size / 2, opacity: disabled ? 0.45 : 1, transform: [{ scale: pressed ? 0.94 : 1 }],
+        borderColor: danger ? color.danger : litWhen(pressed) ? color.silverLine : color.graphiteLine,
         backgroundColor: danger ? color.danger : undefined,
       }]}>
-      {!danger && <Metal finish={finish} />}
-      <Icon name={icon} size={size * 0.44} color={finish === 'silver' && !danger ? color.ink : color.white} />
+      {({ pressed }) => (
+        <>
+          {!danger && <Metal finish={litWhen(pressed) ? 'silver' : finish} />}
+          <Icon name={icon} size={size * 0.44} color={litWhen(pressed) ? color.ink : color.white} />
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+/** A round shortcut with its name under it, for a row of quick actions. It turns silver while it's pressed. */
+export function Shortcut({ icon, label, hint, onPress }: { icon: IconName; label: string; hint?: string; onPress: () => void }) {
+  return (
+    <Pressable role="button" accessibilityLabel={t(label)} accessibilityHint={hint} onPress={onPress}
+      style={({ pressed }) => ({ flex: 1, minWidth: 0, alignItems: 'center', gap: 6, paddingVertical: 2, transform: [{ scale: pressed ? 0.94 : 1 }] })}>
+      {({ pressed }) => (
+        <>
+          <View style={[styles.round, { width: 54, height: 54, borderRadius: 27, borderColor: pressed ? color.silverLine : color.graphiteLine }]}>
+            <Metal finish={pressed ? 'silver' : 'graphite'} />
+            <Icon name={icon} size={22} color={pressed ? color.ink : color.white} />
+          </View>
+          <T bold size={11} tone={color.bright} numberOfLines={2} style={{ textAlign: 'center', lineHeight: 14 }}>{t(label)}</T>
+        </>
+      )}
     </Pressable>
   );
 }
@@ -184,5 +223,5 @@ export const styles = StyleSheet.create({
   },
   box: { padding: 12, borderRadius: 16, backgroundColor: color.surface },
   privateBox: { padding: 12, gap: 10, borderRadius: 18, borderWidth: 1.5, borderStyle: 'dashed', borderColor: color.dashed, backgroundColor: color.panel },
-  chip: { minHeight: 36, paddingHorizontal: 13, borderRadius: 18, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.surface, justifyContent: 'center', overflow: 'hidden' },
+  chip: { minHeight: 36, paddingHorizontal: 13, borderRadius: 12, borderWidth: 1, borderColor: color.graphiteLine, backgroundColor: color.graphiteMid, justifyContent: 'center', overflow: 'hidden' },
 });

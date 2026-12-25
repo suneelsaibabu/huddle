@@ -11,7 +11,7 @@ import { moneyIn } from '../core/countries.ts';
 import { needsAddress, orderFor, rideQuoteFor, type FoodOrder, type RideQuote } from '../core/room.ts';
 import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Button, PlainButton, T, Title, Wallpaper, styles } from '../ui/kit.tsx';
+import { Button, PlainButton, Shortcut, T, Title, Wallpaper, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { isSampleVoice } from '../voice';
 import { FoodCard } from './FoodCard.tsx';
@@ -75,10 +75,11 @@ export function AskAI() {
             {voice.isListening ? `${t('Listening…')}${isSampleVoice ? ` (${t('sample voice in this preview')})` : ''}` : t(voice.problem ?? 'Only you see this')}
           </T>
         </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          {!app.talk && <Button small label="Talk out loud" icon="mic" onPress={() => app.startTalk()} style={{ flexGrow: 1, paddingHorizontal: 8 }} />}
-          <Button small label="Ride for someone" icon="car" finish="graphite" onPress={() => setForSomeone('ride')} style={{ flexGrow: 1, paddingHorizontal: 8 }} />
-          <Button small label="Food for someone" icon="food" finish="graphite" onPress={() => setForSomeone('food')} style={{ flexGrow: 1, paddingHorizontal: 8 }} />
+        <View style={{ flexDirection: 'row', gap: 4 }}>
+          {!app.talk && <Shortcut icon="mic" label="Talk out loud" onPress={() => app.startTalk()} />}
+          <Shortcut icon="car" label="Ride for someone" onPress={() => setForSomeone('ride')} />
+          <Shortcut icon="food" label="Food for someone" onPress={() => setForSomeone('food')} />
+          <Shortcut icon="ticket" label="Book something" hint={t('Starts a booking question to AI')} onPress={() => aiChat.setDraft(`${t('Book')} `)} />
         </View>
         <AskBox text={aiChat.draft} setText={(text) => aiChat.setDraft(text)} submit={submit} voice={voice} />
       </View>

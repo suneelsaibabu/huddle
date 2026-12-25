@@ -42,10 +42,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
       )}
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
         {!isAsking && (
-          <Pressable role="button" accessibilityLabel={t('Send a doc or sheet')} onPress={() => setSendingDoc(true)}
-            style={({ pressed }) => [styles.center, { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.surface, opacity: pressed ? 0.75 : 1 }]}>
-            <Icon name="attach" size={20} />
-          </Pressable>
+          <RoundButton icon="attach" label="Send a doc or sheet" onPress={() => setSendingDoc(true)} />
         )}
         <RoundButton icon="sparkle" label={isAsking ? 'Stop chatting with AI' : 'Chat with AI'} hint="Tap to type to AI. Hold to talk."
           finish={isAsking ? 'silver' : 'graphite'} selected={isAsking}
