@@ -243,6 +243,7 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
 function EditInPlace({ text, save, cancel, scrollTo }: { text: string; save: (text: string) => void; cancel: () => void; scrollTo: (y: number) => void }) {
   const [parts, setParts] = useState(() => segmentsOf(text));
   const top = useRef(0);
+  // The chat moves to the message once, when editing starts; tapping a cell or the words later leaves it where it is.
   const placed = useRef(false);
   // The keyboard stays up while editing: dragging the chat doesn't put it away.
   useEffect(() => {
@@ -250,14 +251,13 @@ function EditInPlace({ text, save, cancel, scrollTo }: { text: string; save: (te
     return () => { keyboardHold.count -= 1; };
   }, []);
   const change = (index: number, part: Segment) => setParts(parts.map((item, i) => (i === index ? part : item)));
-  const focus = () => scrollTo(Math.max(0, top.current - 8));
   const box = { borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.field, color: color.white, borderRadius: 8, fontSize: 14, padding: 8 } as const;
   return (
     <View onLayout={(event) => { top.current = event.nativeEvent.layout.y; if (!placed.current) { placed.current = true; scrollTo(Math.max(0, top.current - 8)); } }}
       style={{ alignSelf: 'stretch', gap: 10, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: color.bright, backgroundColor: '#2A2C31' }}>
       <View style={[styles.row, { gap: 6 }]}><Icon name="compose" size={14} color={color.soft} /><T bold size={13} tone={color.soft}>{t('Editing your message')}</T></View>
       {parts.map((part, index) => part.kind === 'words' ? (
-        <TextInput key={index} multiline value={part.text} onFocus={focus} autoFocus={index === 0} accessibilityLabel={t('Message')}
+        <TextInput key={index} multiline value={part.text} autoFocus={index === 0} accessibilityLabel={t('Message')}
           onChangeText={(value) => change(index, { kind: 'words', text: value })} style={[box, { minHeight: 80, textAlignVertical: 'top', fontSize: 15 }]} />
       ) : (
         <View key={index} style={{ gap: 6 }}>
@@ -266,7 +266,7 @@ function EditInPlace({ text, save, cancel, scrollTo }: { text: string; save: (te
               {part.rows.map((row, r) => (
                 <View key={r} style={{ flexDirection: 'row', gap: 4 }}>
                   {columnWidths(part.rows, 14, 260).map((width, c) => (
-                    <TextInput key={c} multiline value={row[c] ?? ''} onFocus={focus} accessibilityLabel={t('Row {row}, column {column}', { row: r + 1, column: c + 1 })}
+                    <TextInput key={c} multiline value={row[c] ?? ''} accessibilityLabel={t('Row {row}, column {column}', { row: r + 1, column: c + 1 })}
                       onChangeText={(value) => change(index, { kind: 'table', rows: part.rows.map((cells, i) => (i === r ? Array.from({ length: Math.max(cells.length, c + 1) }, (_, k) => (k === c ? value : cells[k] ?? '')) : cells)) })}
                       style={[box, { width, fontWeight: r === 0 ? '700' : '400' }]} />
                   ))}
