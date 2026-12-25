@@ -1,14 +1,13 @@
 // Reviews: new movies, cars, phones, tech and products. A category's poll, what's trending and what's older; then an item's
 // rating, AI summary, reviews as cards (friends first, then most Helpful), and replies one level deep.
 import { memo, useEffect, useState } from 'react';
-import * as Clipboard from 'expo-clipboard';
 import { Image as WebImage } from 'expo-image';
 import { recall, remember } from '../ui/remember.ts';
 import { ActivityIndicator, RefreshControl, TextInput, Linking, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { localeOf, t } from '../core/language.ts';
-import { brandsOf, productSearchOf, chipsMatching, forYou, likedChipsIn, searchItems, buyLinkOf, videoLinkOf, buyWhere, isBuyable, photosLinkOf, designPollOf, hotToday, isUpcoming, itemsIn, pollIn, looksFake, pollPercents, repliesOf, reviewCategories, reviewLimits, sortReviews, type Review, type ReviewCategory, type ReviewItem, type ReviewPoll } from '../core/reviews.ts';
+import { brandsOf, chipsMatching, forYou, likedChipsIn, searchItems, buyLinkOf, videoLinkOf, buyWhere, isBuyable, photosLinkOf, designPollOf, hotToday, isUpcoming, itemsIn, pollIn, looksFake, pollPercents, repliesOf, reviewCategories, reviewLimits, sortReviews, type Review, type ReviewCategory, type ReviewItem, type ReviewPoll } from '../core/reviews.ts';
 import { makeID } from '../core/room.ts';
 import type { ChatSession } from '../core/session.ts';
 import { Icon, type IconName } from '../ui/icons.tsx';
@@ -381,20 +380,9 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
 }
 
 /** A small Buy button under a card: the store page, or a shopping search for it. */
-/** An item's name: hold it to select and copy, or tap the copy button, so it can be searched for in a store. */
+/** An item's name: hold it to copy it, so it can be searched for in a store. */
 function ItemName({ item }: { item: ReviewItem }) {
-  const [copied, setCopied] = useState(false);
-  const copy = () => void Clipboard.setStringAsync(productSearchOf(item)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
-  return (
-    <View style={[styles.row, { gap: 8, alignItems: 'flex-start' }]}>
-      <Text role="heading" selectable style={{ flex: 1, fontSize: 26, lineHeight: 31, fontWeight: '700', color: ui.label }}>{item.title}</Text>
-      <Pressable role="button" accessibilityLabel={copied ? t('Copied') : t('Copy the name')} hitSlop={8} onPress={copy}
-        style={({ pressed }) => [styles.row, { gap: 4, marginTop: 4, height: 28, paddingHorizontal: 10, borderRadius: 14, backgroundColor: pressed ? '#48484A' : '#2C2C2E' }]}>
-        <Icon name={copied ? 'check' : 'doc'} size={12} color={pearl} />
-        <T bold size={12} tone={pearl}>{copied ? t('Copied') : t('Copy')}</T>
-      </Pressable>
-    </View>
-  );
+  return <Text role="heading" selectable style={{ fontSize: 26, lineHeight: 31, fontWeight: '700', color: ui.label }}>{item.title}</Text>;
 }
 
 export function BuyChip({ item }: { item: ReviewItem }) {
