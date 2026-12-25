@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AIChat, changeAsk } from '../src/core/aiChat.ts';
-import type { Assistant } from '../src/core/assistant.ts';
+import type { Assistant, ChatLine } from '../src/core/assistant.ts';
 import { blocksOf } from '../src/core/richText.ts';
 
 test('answers read as lists, steps, tables and code', () => {
@@ -15,7 +15,7 @@ test('answers read as lists, steps, tables and code', () => {
 test('an answer changes in place, with the question and old answer sent along', async () => {
   const asks: { question: string; history: string[] }[] = [];
   const assistant: Assistant = {
-    ask: async (question, history) => { asks.push({ question, history: history.map((line) => line.text) }); return { kind: 'text', text: asks.length === 1 ? 'Name, age' : '- Name\n- Age' }; },
+    ask: async (question: string, history: ChatLine[]) => { asks.push({ question, history: history.map((line) => line.text) }); return { kind: 'text', text: asks.length === 1 ? 'Name, age' : '- Name\n- Age' }; },
   } as unknown as Assistant;
   const chat = new AIChat({ assistant: () => assistant, language: 'en', canAsk: () => true, answered: () => {}, doChatCommand: () => '' }, () => {});
   await chat.ask('bio data fields');
