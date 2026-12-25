@@ -186,12 +186,14 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
   // The time sits at the end of a message's words, with two ticks on the person's own.
   // Two ticks on the person's own: gray once delivered, blue once the friend has seen it.
   const seen = isMine && isSeen(session.room, message);
+  // The person's own messages sit on the side they chose; the friend's on the other.
+  const onRight = isMine !== app.myMessagesLeft;
   const ticks = isMine ? <T size={11} bold={seen} tone={seen ? seenBlue : '#AEAEB2'} accessibilityLabel={t(seen ? 'Seen' : 'Delivered')}>{' ✓✓'}</T> : null;
   const time = <T size={11} tone={isMine ? '#C7C7CC' : color.label2}>{`  ${message.editedAt ? `${t('Edited')} · ` : ''}${timeLabel(message.sentAt).replace(/ /g, '\u00A0')}`}{ticks}</T>;
   const content = (
     <View style={{
-      alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: wide ? '92%' : '78%', width: wide ? '92%' : ride || body.kind === 'place' || body.kind === 'event' || body.kind === 'doc' ? 270 : undefined, paddingHorizontal: body.kind === 'photo' ? 4 : 12, paddingVertical: body.kind === 'photo' ? 4 : 8, borderRadius: 16, borderWidth: 1,
-      borderBottomRightRadius: isMine ? 4 : 16, borderBottomLeftRadius: isMine ? 16 : 4, overflow: 'hidden',
+      alignSelf: onRight ? 'flex-end' : 'flex-start', maxWidth: wide ? '92%' : '78%', width: wide ? '92%' : ride || body.kind === 'place' || body.kind === 'event' || body.kind === 'doc' ? 270 : undefined, paddingHorizontal: body.kind === 'photo' ? 4 : 12, paddingVertical: body.kind === 'photo' ? 4 : 8, borderRadius: 16, borderWidth: 1,
+      borderBottomRightRadius: onRight ? 4 : 16, borderBottomLeftRadius: onRight ? 16 : 4, overflow: 'hidden',
       borderColor: isMine ? color.mine : color.raised, backgroundColor: isMine ? color.mine : color.raised, gap: 2,
     }}>
       {isMine && <Metal finish="bubble" />}

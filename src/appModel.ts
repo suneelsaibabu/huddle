@@ -103,6 +103,9 @@ class AppModel {
   chatDoodles = true;
   /** Friends' messages and voice messages in another language show in this person's language by themselves. */
   translatesChats = false;
+  /** Which side the person's own messages sit on. Theirs on the left, the friend's on the right, unless they switch it. */
+  myMessagesLeft = true;
+  setMyMessagesLeft(isLeft: boolean) { this.myMessagesLeft = isLeft; save('myMessagesLeft', isLeft); this.changed(); }
   /** A call with a friend, or with a business, which has only a name. */
   call?: { session?: ChatSession; name: string; isVideo: boolean };
   /** The business that's open, and whether its page is over the chat. */
@@ -234,6 +237,7 @@ class AppModel {
     this.hidesPreviews = hidesPreviews ?? false;
     this.chatDoodles = (await load<boolean>('chatDoodles')) ?? true;
     this.translatesChats = (await load<boolean>('translatesChats')) ?? false;
+    this.myMessagesLeft = (await load<boolean>('myMessagesLeft')) ?? true;
     this.savedReferral = await load<Referral>('referral');
     this.savedDates = (await load<SavedDate[]>('savedDates')) ?? [];
     this.pendingWishes = (await load<PendingWish[]>('pendingWishes')) ?? [];

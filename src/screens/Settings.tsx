@@ -45,6 +45,7 @@ export function Settings() {
         <View style={[styles.box, { paddingVertical: 4 }]}>
           <Choice label={t('Show messages in the chat list')} value={!app.hidesPreviews} onChange={(isShown) => app.setHidesPreviews(!isShown)} />
           <Choice label={t('Translate messages into my language')} value={app.translatesChats} onChange={(isOn) => app.setTranslatesChats(isOn)} />
+          <Choice label={t('My messages on the left')} value={app.myMessagesLeft} onChange={(isOn) => app.setMyMessagesLeft(isOn)} />
           <Choice label={t('Drawings behind messages')} value={app.chatDoodles} onChange={(isOn) => app.setChatDoodles(isOn)} />
         </View>
 
