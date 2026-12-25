@@ -4,7 +4,8 @@ import { SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk/700Bold';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { BlurView } from 'expo-blur';
-import { useEffect, useState, type ReactNode } from 'react';
+import { memo, useEffect, useState, type ReactNode } from 'react';
+import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import { BackHandler, Keyboard, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -39,6 +40,7 @@ export default function App() {
   useEffect(() => { void app.start(); }, []);
 
   return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
     <SafeAreaProvider style={{ backgroundColor: color.black }}>
       <StatusBar style="light" />
       {/* On a wide screen the web preview keeps a phone's width. */}
@@ -46,6 +48,7 @@ export default function App() {
         {isLoaded && (fontsLoaded || fontProblem) ? <Page /> : null}
       </View>
     </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 
@@ -147,6 +150,7 @@ function Screens() {
   const isOver = app.tab !== 'ai';
   return (
     <View style={{ flex: 1 }}>
+      <Frozen frozen={!!page}>
       <View style={{ flex: 1 }}><TabBarSpace.Provider value={isOver ? barHeight : 0}><Screen key={app.tab} /></TabBarSpace.Provider></View>
       {/* A floating, see-through bar, as in other chat apps: the open tab sits on a lighter pill. */}
       <View onLayout={({ nativeEvent }) => setBarHeight(nativeEvent.layout.height)}
@@ -167,6 +171,7 @@ function Screens() {
           })}
         </View>
       </View>
+      </Frozen>
       {/* A page opened over a tab, such as a chat or Settings, lies over the tab, which stays drawn underneath: swiping the page away from the left edge shows it, as in WhatsApp. */}
       {page && <View style={StyleSheet.absoluteFill}><SwipeBack key={page.key} close={goBack}>{page.view}</SwipeBack></View>}
     </View>
@@ -181,22 +186,32 @@ function Screens() {
 function SwipeBack({ close, children }: { /** Always the same function, such as goBack. */ close: () => unknown; children: ReactNode }) {
   const { width } = useWindowDimensions();
   const shift = useSharedValue(0);
-  // Where the finger first touched. The swipe's own start point isn't known until it's taken over, so it's kept here.
-  const [start] = useState({ x: Infinity });
   // If going back only closed something over this page, such as a booking code, the page comes back into place.
   const finish = () => { close(); shift.value = 0; };
-  const [swipe] = useState(() => PanResponder.create({
-    onStartShouldSetPanResponderCapture: (event) => { start.x = event.nativeEvent.pageX; return false; },
-    onMoveShouldSetPanResponderCapture: (_event, { dx, dy }) => start.x < edge && dx > 10 && Math.abs(dx) > Math.abs(dy) * 2,
-    onPanResponderGrant: () => Keyboard.dismiss(),
-    onPanResponderMove: (_event, { dx }) => { shift.value = Math.max(0, dx); },
-    onPanResponderRelease: (_event, { dx, vx }) => {
-      if (dx > width * 0.3 || vx > 0.45) shift.value = withTiming(width, { duration: 160 }, (done) => { if (done) scheduleOnRN(finish); });
-      else shift.value = withTiming(0, { duration: 160 });
+  // The swipe runs on the UI thread, so the page keeps up with the finger even while the app is busy. It only starts in a
+  // strip along the left edge, and only for a clear move to the right: a drag up or down, or anywhere else, is left to the page.
+  const swipe = usePanGesture({
+    hitSlop: { left: 0, width: edge },
+    activeOffsetX: 10,
+    failOffsetY: [-14, 14],
+    onActivate: () => { 'worklet'; scheduleOnRN(hideKeyboard); },
+    onUpdate: (event) => { 'worklet'; shift.value = Math.max(0, event.translationX); },
+    onDeactivate: (event) => {
+      'worklet';
+      const goes = !event.canceled && (event.translationX > width * 0.3 || event.velocityX > 500);
+      shift.value = withTiming(goes ? width : 0, { duration: goes ? 140 : 160 }, (done) => { if (done && goes) scheduleOnRN(finish); });
     },
-    onPanResponderTerminate: () => { shift.value = withTiming(0, { duration: 160 }); },
-    onPanResponderTerminationRequest: () => false,
-  }));
+  });
   const moved = useAnimatedStyle(() => ({ transform: [{ translateX: shift.value }] }));
-  return <Animated.View style={[{ flex: 1, backgroundColor: color.black }, moved]} {...swipe.panHandlers}>{children}</Animated.View>;
+  return (
+    <GestureDetector gesture={swipe}>
+      <Animated.View style={[{ flex: 1, backgroundColor: color.black }, moved]}>{children}</Animated.View>
+    </GestureDetector>
+  );
 }
+
+/** Put away the keyboard; a plain function, so the UI thread can ask for it. */
+function hideKeyboard() { Keyboard.dismiss(); }
+
+/** While a page covers it, the tab underneath doesn't redraw on every change: it's only seen while the page is swiped away. */
+const Frozen = memo(function Frozen({ children }: { frozen: boolean; children: ReactNode }) { return children; }, (_before, next) => next.frozen);
