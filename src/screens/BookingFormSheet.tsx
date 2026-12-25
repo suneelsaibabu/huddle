@@ -1,5 +1,6 @@
 // What a customer fills in to book: how many people, the day, and the business's own questions, with the total so far.
 // Nothing is booked until they confirm. A business may send customers to its own site instead, or offer both.
+import { offerCents, type HuddleOffer } from '../core/listing.ts';
 import { useState } from 'react';
 import { Linking, Pressable, TextInput, View } from 'react-native';
 import { answerLines, answersCents, answersProblem, formLimits, pricedLines, startAnswers, type Answers, type BookingField, type BookingForm } from '../core/bookingForm.ts';
@@ -18,8 +19,8 @@ const dayName = (offset: number) => {
   return day.toLocaleDateString(localeOf(app.language), { weekday: 'short', day: 'numeric' });
 };
 
-export function BookingFormSheet({ form, businessName, close, book, preview }: {
-  form: BookingForm; businessName: string; close: () => void;
+export function BookingFormSheet({ form, businessName, close, book, preview, offer }: {
+  form: BookingForm; businessName: string; close: () => void; /** The business's own discount for Huddle users. */ offer?: HuddleOffer;
   /** Books it. Returns what went wrong, if anything. */ book?: (answers: Answers) => string | undefined;
   /** The business is trying its own form: nothing is booked. */ preview?: boolean;
 }) {
@@ -71,7 +72,10 @@ export function BookingFormSheet({ form, businessName, close, book, preview }: {
         {pricedLines(form, answers).map((line, i) => (
           <View key={i} style={styles.row}><T size={13} tone={color.soft} style={{ flex: 1 }}>{line.count > 1 ? `${line.count} × ${line.name}` : line.name}</T><T size={13} tone={color.soft}>{dollars(line.cents)}</T></View>
         ))}
-        <View style={styles.row}><T bold size={15} style={{ flex: 1 }}>{t('Extras total')}</T><T bold size={15}>{dollars(total)}</T></View>
+        {offerCents(offer, total) > 0 && (
+          <View style={styles.row}><T size={13} tone={color.soft} style={{ flex: 1 }}>{t('{percent}% off for Huddle users', { percent: offer!.percent })}</T><T size={13} tone={color.soft}>−{dollars(offerCents(offer, total))}</T></View>
+        )}
+        <View style={styles.row}><T bold size={15} style={{ flex: 1 }}>{t('Extras total')}</T><T bold size={15}>{dollars(total - offerCents(offer, total))}</T></View>
         <T size={12} tone={color.muted}>{t('The business confirms the full price, with anything not listed here, before you pay.')}</T>
       </View>
 

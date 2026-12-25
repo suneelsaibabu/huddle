@@ -45,12 +45,24 @@ export type Listing = {
   /** What customers fill in when they book: how many people, then the business's own questions. */ bookingForm?: BookingForm;
   /** The brand's story for its page: how it started and what it stands for. */ history?: string;
   /** The business's own website, shown on its page. */ website?: string;
+  /** A discount the business gives Huddle users, from its own pocket, such as a local restaurant partner's 10% off. */ huddleOffer?: HuddleOffer;
   /** Closed for now by the business: customers and their AI don't find it until it reopens. */ isClosed?: boolean;
   /** New items, offers and news sent to followers' chats, newest first. */ news?: BrandNews[];
   /** When the business launched its page, to welcome it once. */ launchedAt?: number;
 };
 
 /** A message a business sends to everyone who follows it: something new, an offer, or news. */
+export type HuddleOffer = { percent: number; /** Such as "on orders over $20" or "weekdays only". */ note?: string };
+export const mostOfferPercent = 50;
+/** A discount between 1% and half, with a short note. */
+export function tidyOffer(percent: number, note = ''): HuddleOffer | undefined {
+  const whole = Math.round(percent);
+  if (!(whole >= 1 && whole <= mostOfferPercent)) return undefined;
+  const tidy = note.trim().replace(/\s+/g, ' ').slice(0, 60);
+  return { percent: whole, ...(tidy && { note: tidy }) };
+}
+export const offerCents = (offer: HuddleOffer | undefined, cents: number) => (offer ? Math.round((cents * offer.percent) / 100) : 0);
+
 export type BrandNews = { id: string; at: number; kind: NewsKind; text: string };
 export const newsKinds = ['New item', 'Offer', 'News'] as const;
 export type NewsKind = (typeof newsKinds)[number];
@@ -474,7 +486,7 @@ export const sampleListings = (now = Date.now()): Listing[] => [
     id: 'restaurant', chatID: 'restaurant', name: 'Thistle & Tamarind', kind: 'Restaurant', about: 'Dinner every day', sync: 'daily', syncedAt: now,
     items: [{ id: 'noodles', name: 'Tamarind noodles', price: 14 }, { id: 'squash', name: 'Roast squash', price: 16 }, { id: 'stew', name: 'Lamb stew', price: 21 }],
     deals: [{ id: 'early', title: 'Dinner before 6 PM is 15% off' }],
-    bookingForm: formFor('Restaurant'),
+    bookingForm: formFor('Restaurant'), huddleOffer: { percent: 10, note: 'Weekdays before 6 pm' },
     news: [{ id: 'news-early', at: now - 5 * 3_600_000, kind: 'Offer', text: 'Dinner before 6 PM is 15% off, every day this month.' }],
     locations: [{ id: 'main', name: 'Main Street', address: '12 Sample Lane', at: near(0.004, -0.003), hours: [12, 23] }],
   },

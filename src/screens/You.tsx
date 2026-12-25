@@ -1,5 +1,8 @@
 import { t } from '../core/language.ts';
 import { useState } from 'react';
+import { money } from '../core/catalog.ts';
+import { referralCreditCents } from '../core/referral.ts';
+import { Invite } from './Invite.tsx';
 import { Pressable, View } from 'react-native';
 import { pickProfilePhoto } from '../postMedia.ts';
 import { app } from '../appModel.ts';
@@ -10,6 +13,7 @@ import { Avatar, Button, Field, Page, PlainButton, T, styles } from '../ui/kit.t
 import { color } from '../ui/theme.ts';
 
 export function You() {
+  const [isInviting, setInviting] = useState(false);
   const [server, setServer] = useState('');
   const [code, setCode] = useState('');
   const [problem, setProblem] = useState<string>();
@@ -55,6 +59,14 @@ export function You() {
         <T tone={color.muted}>{app.bookings.all.filter((booking) => booking.status === 'upcoming' && booking.startsAt > Date.now()).length || ''}</T>
         <Icon name="next" size={16} color={color.faint} />
       </Pressable>
+
+      <Pressable role="button" onPress={() => setInviting(true)} style={[styles.box, styles.row, { padding: 14 }]}>
+        <Icon name="together" size={18} />
+        <T bold size={16} style={{ flex: 1 }}>{t('Invite friends')}</T>
+        <T tone={color.muted}>{app.referral.creditCents ? money(app.referral.creditCents) : t('Get {credit}', { credit: money(referralCreditCents) })}</T>
+        <Icon name="next" size={16} color={color.faint} />
+      </Pressable>
+      {isInviting && <Invite close={() => setInviting(false)} />}
 
       <Pressable role="button" onPress={() => app.set({ showsSettings: true })} style={[styles.box, styles.row, { padding: 14 }]}>
         <Icon name="lock" size={18} />

@@ -1,3 +1,4 @@
+import { inviteCodeOf, rewardFirstBooking, startReferral, useCode, type Referral } from './core/referral.ts';
 import { hearsOverSpeech, listen } from './voice';
 import { mouthFor } from './speak.ts';
 import { recallIn } from './core/recall.ts';
@@ -71,6 +72,24 @@ class AppModel {
   private savedUse?: AIUse;
   /** Keeps message text off the chat list. */
   hidesPreviews = false;
+  private savedReferral?: Referral;
+  /** This person's invite code, a friend's code they used, and their Huddle credit. */
+  get referral(): Referral {
+    const id = this.profile?.id ?? 'guest';
+    return this.savedReferral?.code === inviteCodeOf(id) ? this.savedReferral : startReferral(id);
+  }
+  /** Uses a friend's invite code. Returns why it can't be used, if it can't. */
+  useInviteCode(typed: string): string | undefined {
+    const next = useCode(this.referral, typed, this.bookings.list.length > 0);
+    if ('problem' in next) return next.problem;
+    this.keepReferral(next);
+    return undefined;
+  }
+  private rewardInvite() {
+    const next = rewardFirstBooking(this.referral, this.bookings.list.length);
+    if (next !== this.referral) this.keepReferral(next);
+  }
+  private keepReferral(referral: Referral) { this.savedReferral = referral; save('referral', referral); this.changed(); }
   /** Faint drawings behind messages, as in other chat apps. On unless the person turns them off. */
   chatDoodles = true;
   /** A call with a friend, or with a business, which has only a name. */
@@ -155,6 +174,7 @@ class AppModel {
     showLanguage(this.language);
     this.hidesPreviews = hidesPreviews ?? false;
     this.chatDoodles = (await load<boolean>('chatDoodles')) ?? true;
+    this.savedReferral = await load<Referral>('referral');
     this.savedUse = aiUse;
     this.businessAccount = businessAccount;
     this.otherBusinesses = (await load<BusinessAccount[]>('otherBusinesses')) ?? [];
@@ -228,7 +248,7 @@ class AppModel {
     this.topics = defaultTopics;
     this.tab = 'chats';
     this.ai = { privateIdeas: true };
-    ['profile', 'liveRoom', 'ai', 'posts', 'topics', 'chatChoices', 'hidesPreviews', 'businessAccount', 'otherBusinesses', 'myGroups', 'myAds', 'follows', 'adChoices', 'savedPlaces', 'myBookings', 'bookingInbox'].forEach((key) => save(key, undefined));
+    ['profile', 'liveRoom', 'ai', 'posts', 'topics', 'chatChoices', 'hidesPreviews', 'businessAccount', 'otherBusinesses', 'myGroups', 'myAds', 'follows', 'adChoices', 'savedPlaces', 'myBookings', 'bookingInbox', 'referral'].forEach((key) => save(key, undefined));
     this.changed();
   }
 
@@ -898,7 +918,7 @@ class AppModel {
   }
 
   readonly bookings: Bookings = new Bookings({
-    changed: () => { save('myBookings', this.bookings.list); save('bookingInbox', this.bookings.inbox); this.changed(); },
+    changed: () => { save('myBookings', this.bookings.list); save('bookingInbox', this.bookings.inbox); this.rewardInvite(); this.changed(); },
     elsewhere: () => this.ticketBookings,
     applyElsewhere: (booking, proposal) => {
       const session = this.sessions.find((item) => item.id === booking.group?.sessionID);

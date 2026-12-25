@@ -1,6 +1,7 @@
 // What a business asks for when someone books: always how many people, then the business's own questions, such as a
 // ticket type, food to add at a cinema, or travel insurance on a flight. Each business edits its own form, and customers
 // fill it in while booking. A business that would rather take bookings on its own site gives its link instead.
+import { offerCents, type HuddleOffer } from './listing.ts';
 import type { BusinessKind } from './business.ts';
 import type { BookingKind, BookingRules, Extra, ExtraLine, MyBooking } from './bookings.ts';
 import type { Picture } from './pictures.ts';
@@ -244,12 +245,13 @@ export function asExtras(form: BookingForm, answers: Answers): { menu: Extra[]; 
 export const bookingKindOf = (kind: BusinessKind): BookingKind => (kind === 'Airline' || kind === 'Bus company' ? 'flight' : kind === 'Cinema' || kind === 'Event venue' ? 'movie' : kind === 'Hotel' ? 'room' : 'table');
 
 /** A booking made from the form, kept in the customer's My bookings so they can change or cancel it under the business's rules. */
-export function bookingFrom(form: BookingForm, answers: Answers, business: { id: string; name: string; kind: BusinessKind; rules: BookingRules; picture?: Picture }, now: Date, code: string): MyBooking {
+export function bookingFrom(form: BookingForm, answers: Answers, business: { id: string; name: string; kind: BusinessKind; rules: BookingRules; picture?: Picture; /** The business's own discount for Huddle users. */ offer?: HuddleOffer }, now: Date, code: string): MyBooking {
   const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + answers.day);
   const hour = startHour(form, answers);
   const startsAt = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(hour), Math.round((hour % 1) * 60)).getTime();
   const { menu, extras } = asExtras(form, answers);
-  const paid = answersCents(form, answers);
+  const full = answersCents(form, answers);
+  const paid = full - offerCents(business.offer, full);
   return {
     code, businessID: business.id, businessName: business.name, kind: bookingKindOf(business.kind),
     title: '{people} at {business}', titleValues: { people: `${answers.people} ${form.people.label.toLowerCase()}`, business: business.name },

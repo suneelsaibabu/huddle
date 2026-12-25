@@ -74,6 +74,7 @@ export function BusinessPage({ chat }: { chat: AnyBusinessChat }) {
         <Button label="Chat" icon="chats" onPress={() => app.set({ showsBusinessPage: false })} style={{ flex: 1 }} />
         <Button label="Call" icon="phone" finish="graphite" onPress={() => call(info)} style={{ flex: 1 }} />
       </View>
+      <OfferBadge chatID={info.id} />
       <BookButton chatID={info.id} name={info.name} />
       <View style={styles.row}><FollowButton id={info.id} name={info.name} /></View>
       <T size={13} tone={color.muted}>{t('Follow to see their posts on your Status.')}</T>
@@ -152,8 +153,8 @@ function BookButton({ chatID, name }: { chatID: string; name: string }) {
   return (
     <>
       <Button label={form.siteOnly ? 'Book on their site' : 'Book'} icon="ticket" onPress={() => setOpen(true)} />
-      {isOpen && <BookingFormSheet form={form} businessName={name} close={() => setOpen(false)} book={(answers) => {
-        app.bookings.add(bookingFrom(form, answers, { id: chatID, name, kind: listing.kind, rules: listing.bookingRules ?? usualRules, picture: listing.logo }, new Date(), bookingCodeOf()));
+      {isOpen && <BookingFormSheet form={form} businessName={name} offer={listing.huddleOffer} close={() => setOpen(false)} book={(answers) => {
+        app.bookings.add(bookingFrom(form, answers, { id: chatID, name, kind: listing.kind, rules: listing.bookingRules ?? usualRules, picture: listing.logo, offer: listing.huddleOffer }, new Date(), bookingCodeOf()));
         return undefined;
       }} />}
     </>
@@ -161,6 +162,21 @@ function BookButton({ chatID, name }: { chatID: string; name: string }) {
 }
 
 /** The business's updates on its page, newest first: new items, offers and news. Only to read. */
+/** The business's own discount for Huddle users. */
+function OfferBadge({ chatID }: { chatID: string }) {
+  const offer = app.listings.find((item) => item.chatID === chatID)?.huddleOffer;
+  if (!offer) return null;
+  return (
+    <View style={[styles.box, styles.row, { padding: 12, gap: 10, borderColor: color.bright }]}>
+      <Icon name="sparkle" size={18} />
+      <View style={{ flex: 1 }}>
+        <T bold size={15}>{t('{percent}% off for Huddle users', { percent: offer.percent })}</T>
+        {offer.note && <T size={13} tone={color.muted}>{offer.note}</T>}
+      </View>
+    </View>
+  );
+}
+
 function PageUpdates({ chatID }: { chatID: string }) {
   const listing = app.listings.find((item) => item.chatID === chatID);
   if (!listing?.news?.length) return null;

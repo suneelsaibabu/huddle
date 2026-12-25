@@ -37,3 +37,18 @@ test('pasted or shared code and tables keep their shape, and the chat list shows
   assert.equal(plainLine('```js\nlet a = 1\n```'), 'Code');
   assert.equal(plainLine('**Name:** Ravi'), 'Name: Ravi');
 });
+
+test('an invite gives credit once, after the first booking, and never for one\'s own code', async () => {
+  const { startReferral, useCode, rewardFirstBooking, referralCreditCents } = await import('../src/core/referral.ts');
+  const ana = startReferral('ana'), ben = startReferral('ben');
+  assert.match(ana.code, /^HU[A-Z0-9]{6}$/);
+  assert.ok('problem' in useCode(ana, ana.code, false));
+  assert.ok('problem' in useCode(ben, ana.code, true));
+  const invited = useCode(ben, ana.code.toLowerCase(), false);
+  assert.ok(!('problem' in invited));
+  if ('problem' in invited) return;
+  assert.equal(rewardFirstBooking(invited, 0).creditCents, 0);
+  const rewarded = rewardFirstBooking(invited, 1);
+  assert.equal(rewarded.creditCents, referralCreditCents);
+  assert.equal(rewardFirstBooking(rewarded, 2).creditCents, referralCreditCents);
+});

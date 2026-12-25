@@ -6,8 +6,7 @@ import type { Period } from '../core/aiLimit.ts';
 import { businessKinds, type BusinessKind } from '../core/business.ts';
 import { brandTotal, businessPlans, fitsPlan, locationPlan, minutePack, minutePackPrice, planFor, planOf, planPrice, type BusinessAccount as Account, type BusinessPlan } from '../core/directory.ts';
 import {
-  claimed, ended, hoursIn, invitedBy, isStale, itemsAt, longestNews, newsKinds, postNews, sampleInviteCode, withLocation, wordsFor, type BrandLocation, type Listing, type NewsKind, type SyncMode,
-} from '../core/listing.ts';
+  claimed, ended, hoursIn, invitedBy, isStale, itemsAt, longestNews, newsKinds, postNews, sampleInviteCode, withLocation, wordsFor, type BrandLocation, type Listing, type NewsKind, type SyncMode, mostOfferPercent, tidyOffer } from '../core/listing.ts';
 import { localeOf, t } from '../core/language.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, Button, Field, KeyboardScreen, Metal, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
@@ -143,6 +142,7 @@ function AccountPage({ top }: { top: () => void }) {
       <Launched page={page} keep={keep} />
       <PageDetails page={page} isBrand={plan.id === 'brand'} keep={keep} />
       <FollowerNews page={page} keep={keep} />
+      <OfferForHuddle page={page} keep={keep} />
       <Section title={t('{plan} test plan', { plan: t(plan.name) })}>
         <T size={14} tone={color.soft}>{priceText(plan, account.period)}</T>
         <T size={13} tone={color.muted}>{includesText(plan)}</T>
@@ -397,6 +397,28 @@ function PageDetails({ page, isBrand, keep }: { page: Listing; isBrand: boolean;
         setSaved(true);
       }} />
       <T size={12} tone={color.muted}>{t('Keep it about your business. No phone numbers or home addresses of your people, and nothing customers could mistake for another brand.')}</T>
+    </Section>
+  );
+}
+
+/** A discount for Huddle users, which the business pays for itself. It shows on its page and in Find, and comes off what customers book or order here. */
+function OfferForHuddle({ page, keep }: { page: Listing; keep: (next: Listing) => void }) {
+  const [percent, setPercent] = useState(page.huddleOffer ? String(page.huddleOffer.percent) : '');
+  const [note, setNote] = useState(page.huddleOffer?.note ?? '');
+  const [saved, setSaved] = useState(false);
+  const offer = tidyOffer(Number(percent), note);
+  return (
+    <Section title={t('Discount for Huddle users')}>
+      <T size={13} tone={color.muted}>{t('Bring in Huddle customers with your own discount. You pay for it; Huddle takes nothing from it.')}</T>
+      <View style={styles.row}>
+        <Field label="Percent off" placeholder="10" keyboardType="number-pad" maxLength={2} value={percent} onChangeText={(value) => { setPercent(value.replace(/\D/g, '')); setSaved(false); }} style={{ width: 110 }} />
+        <Field label="When it applies (optional)" placeholder={t('Such as weekdays only')} value={note} maxLength={60} onChangeText={(value) => { setNote(value); setSaved(false); }} style={{ flex: 1 }} />
+      </View>
+      {!!percent && !offer && <T size={13} tone={color.dangerText}>{t('Pick from 1% to {most}%.', { most: mostOfferPercent })}</T>}
+      <View style={styles.row}>
+        <Button small label={saved ? 'Saved' : 'Save'} disabled={!offer} style={{ flex: 1 }} onPress={() => { Keyboard.dismiss(); keep({ ...page, huddleOffer: offer }); setSaved(true); }} />
+        {page.huddleOffer && <Button small label="Stop the discount" finish="graphite" onPress={() => { keep({ ...page, huddleOffer: undefined }); setPercent(''); setNote(''); }} />}
+      </View>
     </Section>
   );
 }
