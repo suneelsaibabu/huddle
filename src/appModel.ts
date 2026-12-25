@@ -1,6 +1,6 @@
 import type { LiveMovies } from './core/liveMovies.ts';
 import { planBooking } from './core/livePlans.ts';
-import { buyLinkOf, cleanUpEveryMs, needsSummary, refreshSlot, reviewCategories, summaryAsk, summaryFrom, type ReviewCategory, type ReviewData, type ReviewItem } from './core/reviews.ts';
+import { buyLinkOf, cleanUpEveryMs, missingPictures, needsSummary, refreshSlot, reviewCategories, summaryAsk, summaryFrom, type ReviewCategory, type ReviewData, type ReviewItem } from './core/reviews.ts';
 import { LocalReviewSource, withoutSamples, type ReviewSource } from './core/reviewSource.ts';
 import { dayKey, roomsFor, roomsLeft, type RoomCounts } from './core/hotels.ts';
 import { dateIn, dateLimits, dueToday, tidyDate, wishAsk, type PendingWish, type SavedDate } from './core/savedDates.ts';
@@ -1075,9 +1075,22 @@ class AppModel {
     // Fresh releases and deals on a schedule while Huddle is open: each category loads again once its window passes.
     clearInterval(this.reviewRefresh);
     this.reviewRefresh = setInterval(() => { void this.loadAllReviewItems('Deals'); }, 30 * 60_000);
+    // Every 5 minutes, items still without a picture are looked up again. It uses no AI, so it costs nothing.
+    clearInterval(this.pictureRefresh);
+    this.pictureRefresh = setInterval(() => void this.findMissingPictures(), 5 * 60_000);
+    setTimeout(() => void this.findMissingPictures(), 20_000);
   }
   private reviewTimer?: ReturnType<typeof setInterval>;
   private reviewRefresh?: ReturnType<typeof setInterval>;
+  private pictureRefresh?: ReturnType<typeof setInterval>;
+  async findMissingPictures() {
+    const missing = missingPictures(this.reviews);
+    if (!this.aiServer || !missing.length) return;
+    try {
+      const found = await this.aiServer.reviewPictures(missing);
+      if (Object.keys(found).length) this.keepReviews(await this.reviewSource.addPictures(found));
+    } catch { /* Tried again in 5 minutes. */ }
+  }
   async cleanUpReviews(now = Date.now()) { this.keepReviews(await this.reviewSource.cleanUp(now)); }
   private keepReviews(data: ReviewData) { if (data !== this.reviews) { this.reviews = data; this.changed(); } }
 

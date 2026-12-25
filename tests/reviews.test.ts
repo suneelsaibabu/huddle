@@ -36,13 +36,13 @@ test('replies attach to a review only, one level, with the first two shown', () 
 test('items trend for their window, then move to Older', () => {
   const movie = windowsFor('Movies', '2026-12-20');
   const phone = windowsFor('Phones', '2026-12-20');
-  assert.equal((movie.trendingUntil - new Date(2026, 11, 20).getTime()) / day, 14);
+  assert.equal((movie.trendingUntil - new Date(2026, 11, 20).getTime()) / day, 35);
   assert.equal((phone.trendingUntil - new Date(2026, 11, 20).getTime()) / day, 30);
   const data = sampleReviewData(now);
   const movies = itemsIn(data, 'Movies', now);
   assert.deepEqual(movies.trending.map((item) => item.id), ['m-ember', 'm-quiet']);
   assert.deepEqual(movies.older.map((item) => item.id), ['m-lanterns']);
-  assert.deepEqual(itemsIn(data, 'Movies', now + 15 * day).trending.map((item) => item.id), [], 'two weeks later nothing trends');
+  assert.deepEqual(itemsIn(data, 'Movies', now + 36 * day).trending.map((item) => item.id), [], 'five weeks later nothing is in theaters');
   assert.ok(hotToday(data, now).has('m-ember'));
 });
 
@@ -210,4 +210,16 @@ test('a good poster stays when a later search finds none; a picture from a rando
   const byTitle = Object.fromEntries(itemsIn(data, 'Movies', now).trending.map((item) => [item.title, item.image]));
   assert.equal(byTitle['Jumanji: Open World'], poster);
   assert.equal(byTitle['Artificial'], undefined);
+});
+
+test('items without a picture are looked up again, and found pictures fill only those', async () => {
+  const { withWebItems, missingPictures, withPictures } = await import('../src/core/reviews.ts');
+  let data = withWebItems({ items: [], reviews: [], replies: [], polls: [] }, 'Movies', [
+    { title: 'Dada', releaseDate: '2026-12-24' },
+    { title: 'Dune: Part Three', releaseDate: '2026-12-18', image: 'https://upload.wikimedia.org/a.jpg' },
+  ], now);
+  const missing = missingPictures(data);
+  assert.deepEqual(missing.map((item) => item.title), ['Dada']);
+  data = withPictures(data, { [missing[0]!.id]: 'https://upload.wikimedia.org/dada.jpg', nope: 'javascript:alert(1)' });
+  assert.deepEqual(missingPictures(data), []);
 });

@@ -8,7 +8,7 @@ export type ReviewCategory = (typeof reviewCategories)[number];
 
 const day = 86_400_000;
 /** How long after release an item trends: movies for two weeks, everything else about a month. */
-export const trendingDays: Record<ReviewCategory, number> = { Deals: 7, Movies: 14, Music: 21, Cars: 30, Phones: 30, Tech: 30, Products: 30, Gifts: 60 };
+export const trendingDays: Record<ReviewCategory, number> = { Deals: 7, Movies: 35, Music: 21, Cars: 30, Phones: 30, Tech: 30, Products: 30, Gifts: 60 };
 /** How long reviews and replies are kept: a year for movies, two for cars, phones and other products. */
 export const keepDays: Record<ReviewCategory, number> = { Deals: 365, Movies: 365, Music: 365, Cars: 730, Phones: 730, Tech: 730, Products: 730, Gifts: 730 };
 export const reviewLimits = { text: 280, reply: 200, shownReplies: 2, title: 80, summaryLines: 3 };
@@ -30,6 +30,7 @@ export type ReviewItem = {
   /** Its official video, such as a trailer, on YouTube. */ video?: string;
   /** A movie's language, such as Telugu. */ language?: string;
   /** A movie's director and lead actor. */ director?: string; star?: string;
+  /** Its Wikipedia page, for looking up its picture again. */ wikipediaTitle?: string;
   /** The chips it was found under, such as Beauty & makeup or Sephora. */ chips?: string[];
   /** Suggested by someone on Huddle, such as a gift idea. */ suggestedBy?: string;
 };
@@ -233,7 +234,7 @@ export const pollIn = (data: ReviewData, category: ReviewCategory, now: number, 
   return open.find((poll) => !poll.isSample && !poll.aboutItem) ?? (hasReal ? undefined : open.find((poll) => !poll.aboutItem));
 };
 
-export type WebItem = { title: string; releaseDate: string; about?: string; image?: string; link?: string; brand?: string; update?: string; price?: string; wasPrice?: string; store?: string; video?: string; buyLink?: string; language?: string; director?: string; star?: string };
+export type WebItem = { title: string; releaseDate: string; about?: string; image?: string; link?: string; brand?: string; update?: string; price?: string; wasPrice?: string; store?: string; video?: string; buyLink?: string; language?: string; director?: string; star?: string; wikipediaTitle?: string };
 /** Brands to pick from in each category. */
 export const brandsOf: Record<ReviewCategory, string[]> = {
   Deals: ['Beauty & makeup', 'Skincare', 'Fashion', 'Handbags', 'Jewelry', 'Sephora', 'Ulta', 'Amazon', 'Best Buy', 'Walmart', 'Target', 'Costco', 'Apple'],
@@ -272,7 +273,7 @@ export function withWebItems(data: ReviewData, category: ReviewCategory, found: 
     const fresh = { image: web.image || (isTrustedPicture(before) ? before : undefined), ...(web.about && { about: tidy(web.about, 200) }), ...(web.link && { link: web.link }),
       ...(web.brand && { brand: tidy(web.brand, 40) }), ...(web.update && { update: tidy(web.update, 200) }),
       ...(web.price && { price: tidy(web.price, 20) }), ...(web.wasPrice && { wasPrice: tidy(web.wasPrice, 20) }), ...(web.store && { store: tidy(web.store, 40) }),
-      ...(isVideo(web.video) && { video: web.video }), ...(web.buyLink && /^https:\/\/\S+$/.test(web.buyLink) && { buyLink: web.buyLink }), ...(web.language && { language: tidy(web.language, 20) }), ...(web.director && { director: tidy(web.director, 60) }), ...(web.star && { star: tidy(web.star, 60) }) };
+      ...(isVideo(web.video) && { video: web.video }), ...(web.buyLink && /^https:\/\/\S+$/.test(web.buyLink) && { buyLink: web.buyLink }), ...(web.language && { language: tidy(web.language, 20) }), ...(web.director && { director: tidy(web.director, 60) }), ...(web.star && { star: tidy(web.star, 60) }), ...(web.wikipediaTitle && { wikipediaTitle: tidy(web.wikipediaTitle, 100) }) };
     const chips = [...new Set([...(at >= 0 ? items[at]!.chips ?? [] : []), ...(chip ? [chip] : [])])];
     if (chips.length) Object.assign(fresh, { chips });
     if (at >= 0) items[at] = { ...items[at]!, ...fresh };
@@ -332,3 +333,14 @@ export const videoLinkOf = (item: ReviewItem) => item.video
 
 /** Picture libraries that name exactly what a picture is of. */
 export const isTrustedPicture = (link?: string) => !!link && /^https:\/\/((upload|thumb)\.wikimedia\.org|image\.tmdb\.org|[a-z0-9-]+\.mzstatic\.com)\//.test(link);
+
+/** Items still with no picture, newest first, to look up again. */
+export const missingPictures = (data: ReviewData, most = 8) => data.items.filter((item) => !item.image && !item.isSample && !item.isArchived && !item.suggestedBy)
+  .sort((a, b) => b.releaseDate.localeCompare(a.releaseDate)).slice(0, most);
+/** Puts found pictures on their items. Only https pictures. */
+export function withPictures(data: ReviewData, pictures: Record<string, string>): ReviewData {
+  const found = Object.entries(pictures).filter(([, link]) => /^https:\/\/\S+$/.test(link));
+  if (!found.length) return data;
+  const byId = new Map(found);
+  return { ...data, items: data.items.map((item) => (byId.has(item.id) && !item.image ? { ...item, image: byId.get(item.id)! } : item)) };
+}

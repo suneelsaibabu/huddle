@@ -498,6 +498,42 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, business
       return /^https:\/\/[a-z0-9.-]+\.mzstatic\.com\/\S+$/.test(art) ? art.replace(/\/\d+x\d+bb\./, '/600x600bb.') : '';
     } catch { return ''; }
   };
+  /** A picture of one item, checked to be of it: by name and year, its kind, brand, director or star. No AI is asked. */
+  const pictureFor = async (category, item) => {
+    const name = item.title;
+    if (category === 'Music') return (await coverOf(item.title, item.brand, 'album')) || pictureOf(item.wikipediaTitle || item.title, name, 'album');
+    // Movies: the film's own Wikipedia page, its official or ticket page, then Apple's catalog — each checked to be this film.
+    const tries = category === 'Movies'
+      ? [async () => { const found = await tmdbMovie(item.title, item.releaseDate, item.language, [item.director, item.star]); if (found?.video && !item.video) item.video = found.video; return found?.image ?? ''; }, () => pictureOf(item.wikipediaTitle || item.title, name, 'film|movie', [item.director, item.star, item.releaseDate.slice(0, 4)]), () => previewPictureOf(item.link, name), () => coverOf(item.title, '', 'movie')]
+      : category === 'Deals'
+        ? [() => previewPictureOf(item.buyLink, name), () => previewPictureOf(item.link, name), () => pictureOf(item.wikipediaTitle || item.title, name)]
+        // Cars, phones, gadgets and products: the page is that kind of thing and names its brand.
+        : [() => pictureOf(item.wikipediaTitle || item.title, name, { Cars: 'car|vehicle|automobile|suv|truck|sedan|crossover|hatchback|minivan|pickup', Phones: 'phone|smartphone' }[category], [item.brand]), () => previewPictureOf(item.link, name), () => previewPictureOf(item.buyLink, name)];
+    for (const tryOne of tries) { const found = await tryOne(); if (found) return found; }
+    return '';
+  };
+  // Each item is looked up again at most once in 4 minutes, however many phones ask.
+  const pictureTries = new Map();
+  /** Pictures for items that have none yet, from the phone every few minutes. Free: only picture libraries and the items' own pages. */
+  const reviewPictures = async (body) => {
+    const asked = (Array.isArray(body.items) ? body.items : []).slice(0, 8);
+    const pictures = {};
+    for (const raw of asked) {
+      const category = Object.keys(reviewAsks).find((name) => name === raw?.category);
+      const id = text(raw?.id, 120);
+      const title = text(raw?.title, 80);
+      if (!category || !id || !title) continue;
+      const tried = pictureTries.get(`${category}:${title}`);
+      if (tried && now() - tried < 4 * 60_000) continue;
+      if (pictureTries.size > 2000) pictureTries.clear();
+      pictureTries.set(`${category}:${title}`, now());
+      const item = { title, brand: text(raw.brand, 40), releaseDate: /^\d{4}-\d\d-\d\d$/.test(raw.releaseDate ?? '') ? raw.releaseDate : '', language: text(raw.language, 20), director: text(raw.director, 60), star: text(raw.star, 60),
+        wikipediaTitle: text(raw.wikipediaTitle, 100), link: isPublicPage(raw.link) ? raw.link : '', buyLink: isPublicPage(raw.buyLink) ? raw.buyLink : '' };
+      const found = await pictureFor(category, item);
+      if (found) pictures[id] = found;
+    }
+    return { pictures };
+  };
   const reviewItems = async (id, body) => {
     const category = Object.keys(reviewAsks).find((name) => name === body.category);
     if (!category) throw new Problem(400, 'request');
@@ -516,8 +552,8 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, business
     const mix = category === 'Movies' && !brand && tastes.some((name) => name !== 'English')
       ? `, mixing ${tastes.join(', ')} movies${isIndian ? ' (Indian films playing in theaters near the person and in India)' : ''}, about half of them in ${tastes.filter((name) => name !== 'English').join(' and ')}` : '';
     const what = dealKind || (brand ? `${reviewAsks[category].replace(/ from well-known brands \([^)]*\)/, '')}, ${brandAsks[category]?.(brand) ?? `only from ${brand}`}` : reviewAsks[category] + mix);
-    const search = (wider) => searchWeb(id, `Today is ${dayOf(now())}. Find up to 6 real ${what}${wider ? ' (or, if few are that new, the newest from the last 12 months)' : ''}${place?.country ? `, sold in country ${place.country}` : ''}, newest first.`
-      + (category === 'Deals' || category === 'Gifts' ? ' Only things you can buy today.' : category === 'Movies' ? ` Also find up to 6 of the most anticipated movies coming to theaters in the next 12 months that have a trailer out, with their release date; for these, the latest news is the buzz, such as trailer views, early reactions or ticket presales.` : ` Also find up to 3 that are revealed, announced or shown as concepts but not out yet (due as late as ${Number(dayOf(now()).slice(0, 4)) + 2}), with their expected date.`)
+    const search = (wider) => searchWeb(id, `Today is ${dayOf(now())}. Find up to ${category === 'Movies' ? 10 : 6} real ${what}${wider ? ' (or, if few are that new, the newest from the last 12 months)' : ''}${place?.country ? `, sold in country ${place.country}` : ''}, newest first.`
+      + (category === 'Deals' || category === 'Gifts' ? ' Only things you can buy today.' : category === 'Movies' ? ` Also find up to 4 of the most anticipated movies coming to theaters in the next 12 months that have a trailer out, with their release date; for these, the latest news is the buzz, such as trailer views, early reactions or ticket presales.` : ` Also find up to 3 that are revealed, announced or shown as concepts but not out yet (due as late as ${Number(dayOf(now()).slice(0, 4)) + 2}), with their expected date.`)
       + ` For each give its exact name, its ${category === 'Music' ? 'artist' : category === 'Deals' ? 'brand (and give the link to the deal page itself)' : 'brand'}, its release date or expected date as YYYY-MM-DD (the first day of the month if only the month is known, January 1 if only the year),`
       + ' one short sentence about it, its latest news in one short sentence (such as price, on-sale date, a recall or an update; else empty),'
       + ' for a deal its price now, its usual price and the store (else empty), a link to its official video on YouTube if the search shows one (else empty),'
@@ -533,26 +569,14 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, business
     const items = (Array.isArray(found.items) ? found.items : []).map((item) => ({ ...item, releaseDate: dayIn(item?.releaseDate) || (category === 'Deals' || category === 'Gifts' ? dayOf(now()) : '') }))
       .filter((item) => item.title && item.releaseDate && item.releaseDate <= dayOf(now() + 3 * 366 * 86_400_000))
       // A deal without a price isn't a deal.
-      .filter((item) => category !== 'Deals' || text(item.price, 20)).slice(0, 9);
+      .filter((item) => category !== 'Deals' || text(item.price, 20)).slice(0, category === 'Movies' ? 14 : 9);
     if (!items.length) log(`No ${category} found for reviews (${Array.isArray(found.items) ? found.items.length : 0} before checks; ${JSON.stringify(found.items?.[0] ?? {}).slice(0, 300)})`);
     // Wikipedia's photo first, as it shows the thing itself; then the official page's preview photo.
     // A deal's own page shows the exact product, so it goes first there.
     // One item at a time, so picture libraries aren't flooded.
     const pictures = [];
-    for (const item of items) pictures.push(await (async () => {
-      const name = item.title;
-      if (category === 'Music') return (await coverOf(item.title, item.brand, 'album')) || pictureOf(item.wikipediaTitle || item.title, name, 'album');
-      // Movies: the film's own Wikipedia page, its official or ticket page, then Apple's catalog — each checked to be this film.
-      const tries = category === 'Movies'
-        ? [async () => { const found = await tmdbMovie(item.title, item.releaseDate, item.language, [item.director, item.star]); if (found?.video && !item.video) item.video = found.video; return found?.image ?? ''; }, () => pictureOf(item.wikipediaTitle || item.title, name, 'film|movie', [item.director, item.star, item.releaseDate.slice(0, 4)]), () => previewPictureOf(item.link, name), () => coverOf(item.title, '', 'movie')]
-        : category === 'Deals'
-          ? [() => previewPictureOf(item.buyLink, name), () => previewPictureOf(item.link, name), () => pictureOf(item.wikipediaTitle || item.title, name)]
-          // Cars, phones, gadgets and products: the page is that kind of thing and names its brand.
-          : [() => pictureOf(item.wikipediaTitle || item.title, name, { Cars: 'car|vehicle|automobile|suv|truck|sedan|crossover|hatchback|minivan|pickup', Phones: 'phone|smartphone' }[category], [item.brand]), () => previewPictureOf(item.link, name), () => previewPictureOf(item.buyLink, name)];
-      for (const tryOne of tries) { const found = await tryOne(); if (found) return found; }
-      return '';
-    })());
-    const result = { items: items.map((item, i) => ({ title: text(item.title, 80), brand: text(item.brand, 40) || brand || undefined, releaseDate: item.releaseDate, about: text(item.about, 200), update: text(item.update, 200) || undefined, price: text(item.price, 20) || undefined, wasPrice: text(item.wasPrice, 20) || undefined, store: text(item.store, 40) || undefined, language: category === 'Movies' ? (brand || text(item.language, 20) || undefined) : undefined, director: category === 'Movies' ? text(item.director, 60) || undefined : undefined, star: category === 'Movies' ? text(item.star, 60) || undefined : undefined, buyLink: isPublicPage(item.buyLink) ? item.buyLink : category === 'Deals' && isPublicPage(item.link) ? item.link : undefined, video: /^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//.test(item.video ?? '') ? item.video : undefined, image: pictures[i] || undefined, link: /^https:\/\//.test(item.link ?? '') ? item.link : undefined })) };
+    for (const item of items) pictures.push(await pictureFor(category, item));
+    const result = { items: items.map((item, i) => ({ title: text(item.title, 80), brand: text(item.brand, 40) || brand || undefined, releaseDate: item.releaseDate, about: text(item.about, 200), update: text(item.update, 200) || undefined, price: text(item.price, 20) || undefined, wasPrice: text(item.wasPrice, 20) || undefined, store: text(item.store, 40) || undefined, language: category === 'Movies' ? (brand || text(item.language, 20) || undefined) : undefined, director: category === 'Movies' ? text(item.director, 60) || undefined : undefined, star: category === 'Movies' ? text(item.star, 60) || undefined : undefined, buyLink: isPublicPage(item.buyLink) ? item.buyLink : category === 'Deals' && isPublicPage(item.link) ? item.link : undefined, video: /^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//.test(item.video ?? '') ? item.video : undefined, image: pictures[i] || undefined, wikipediaTitle: text(item.wikipediaTitle, 100) || undefined, link: /^https:\/\//.test(item.link ?? '') ? item.link : undefined })) };
     if (result.items.length) {
       // Only recent look-ups are kept, so memory stays small.
       if (reviewItemsKept.size > 300) reviewItemsKept.clear();
@@ -794,7 +818,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, business
     try {
       if (method === 'POST' && path === 'accounts') return { status: 200, body: join(address) };
       if (!isKnown) throw new Problem(401, 'phone');
-      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST movies': () => liveMovies(id, body), 'POST reviews/items': () => reviewItems(id, body), 'POST bookings': () => keepBookings(id, body) }[`${method} ${path}`];
+      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST movies': () => liveMovies(id, body), 'POST reviews/items': () => reviewItems(id, body), 'POST reviews/pictures': () => reviewPictures(body), 'POST bookings': () => keepBookings(id, body) }[`${method} ${path}`];
       const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];
       // A question counts as one of the customer's answers, so the phone is told what's left.
       if (action && method === 'POST') return { status: 200, body: { ...(await askDesk(id, name, action, body)), ...(action === 'answer' && { use: useOf(id) }) } };

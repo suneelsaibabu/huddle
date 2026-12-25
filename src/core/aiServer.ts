@@ -1,3 +1,4 @@
+import type { ReviewItem } from './reviews.ts';
 import type { WebItem } from './reviews.ts';
 import { tidyLiveMovies, type LiveMovies } from './liveMovies.ts';
 import type { RoughPlace } from '../roughLocation.ts';
@@ -111,6 +112,12 @@ export class AIServer {
   }
 
   /** The newest real items in a review category, with photos. */
+  /** Pictures for items that have none yet. No AI is used, so it costs nothing. */
+  async reviewPictures(items: ReviewItem[]): Promise<Record<string, string>> {
+    const asked = items.map(({ id, category, title, brand, releaseDate, language, director, star, wikipediaTitle, link, buyLink }) => ({ id, category, title, brand, releaseDate, language, director, star, wikipediaTitle, link, buyLink }));
+    const found = await this.call('reviews/pictures', 'POST', { items: asked }, true) as { pictures?: Record<string, string> };
+    return found.pictures && typeof found.pictures === 'object' ? found.pictures : {};
+  }
   async reviewItems(category: string, place?: RoughPlace, brand?: string, languages?: string[]): Promise<WebItem[]> {
     const found = await this.call('reviews/items', 'POST', { category, place, brand, languages }, true) as { items?: WebItem[] };
     return Array.isArray(found.items) ? found.items : [];

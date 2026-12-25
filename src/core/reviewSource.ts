@@ -1,5 +1,5 @@
 // Where reviews come from. Today a sample source kept on this phone; a real backend implements the same ReviewSource.
-import { addReply, addReview, cleanUp, toggleHelpful, voteIn, suggestGift, windowsFor, withWebItems, type WebItem, type Reply, type Review, type ReviewCategory, type ReviewData, type ReviewItem } from './reviews.ts';
+import { addReply, addReview, cleanUp, toggleHelpful, voteIn, suggestGift, windowsFor, withPictures, withWebItems, type WebItem, type Reply, type Review, type ReviewCategory, type ReviewData, type ReviewItem } from './reviews.ts';
 
 export interface ReviewSource {
   load(): Promise<ReviewData>;
@@ -13,6 +13,8 @@ export interface ReviewSource {
   suggestGift(gift: { title: string; link?: string; about?: string; by: string; byName: string }, now: number): Promise<ReviewData>;
   /** Real items found on the web for a category. */
   addWebItems(category: ReviewCategory, found: WebItem[], now: number, language?: string, chip?: string): Promise<ReviewData>;
+  /** Pictures found later for items that had none. */
+  addPictures(pictures: Record<string, string>): Promise<ReviewData>;
   /** The scheduled cleanup: deletes reviews and replies past their keep time. */
   cleanUp(now: number): Promise<ReviewData>;
 }
@@ -36,6 +38,7 @@ export class LocalReviewSource implements ReviewSource {
   }
   cleanUp(now: number) { return this.set(cleanUp(this.data, now)); }
   suggestGift(gift: { title: string; link?: string; about?: string; by: string; byName: string }, now: number) { return this.set(suggestGift(this.data, gift, now)); }
+  addPictures(pictures: Record<string, string>) { return this.set(withPictures(this.data, pictures)); }
   addWebItems(category: ReviewCategory, found: WebItem[], now: number, language?: string, chip?: string) { return this.set(withWebItems(this.data, category, found, now, language, chip)); }
 }
 
