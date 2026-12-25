@@ -20,7 +20,7 @@ import { spellingFix } from '../core/assistant.ts';
 import { dayLabel, findMovie, findShow, timeLabel } from '../core/catalog.ts';
 import { findRestaurant } from '../core/food.ts';
 import { pickupLabel, priceLabel, ridesFor } from '../core/rides.ts';
-import { cardSummary, editableMs, findDoc, isSeen, type Booking, type ChatMessage } from '../core/room.ts';
+import { cardSummary, editableMs, findDoc, isSeen, shortName, type Booking, type ChatMessage } from '../core/room.ts';
 import { sizeLabel } from '../core/docs.ts';
 import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
@@ -62,6 +62,8 @@ export function Chat({ session }: { session: ChatSession }) {
   // On a phone the keyboard needs the room, so the Together Tab steps aside while typing, unless it's only a bar.
   const showsTogether = session.showTogether && (session.isTogetherMinimized || !isTyping);
 
+  // The person's newest message, for the line at the bottom saying whether the friend has seen it.
+  const newestMine = [...session.room.messages].reverse().find((message) => message.sender === session.me);
   return (
     <KeyboardScreen>
       <Wallpaper doodles={app.chatDoodles} />
@@ -70,7 +72,7 @@ export function Chat({ session }: { session: ChatSession }) {
         {width >= 340 && <Avatar name={session.friendName} size={38} />}
         <View style={{ flex: 1, minWidth: 0, marginLeft: 6, gap: 1 }}>
           <View style={[styles.row, { gap: 5 }]}>
-            <T bold size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{session.friendName}</T>
+            <T bold size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{shortName(session.friendName, 14)}</T>
             {app.isMuted(session.id) && <View accessibilityLabel={t('Muted')}><Icon name="muted" size={14} color={color.muted} /></View>}
           </View>
           {session.showTogether ? (
@@ -110,6 +112,8 @@ export function Chat({ session }: { session: ChatSession }) {
           <Bubble key={message.id} session={session} message={message} isMine={message.sender === session.me}
             openTogether={() => { Keyboard.dismiss(); session.setTogether(true); }} scrollTo={(y) => scroll.current?.scrollTo({ y, animated: true })} />,
         ])}
+        {/* At the very bottom, on the person's own side: when the friend saw their newest message. */}
+        {newestMine && <SeenLine session={session} message={newestMine} />}
       </ScrollView>
 
       {app.note && <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}><AINote /></View>}
@@ -244,10 +248,24 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
   );
 }
 
-/** One's own message edited right in the chat: its words in a big box, and each table cell in its own box. */
+/** Under the newest of the person's own messages, on their side: ✓✓ Seen by Alex · 11:04 in blue, or ✓✓ Delivered in gray. */
+function SeenLine({ session, message }: { session: ChatSession; message: ChatMessage }) {
+  const seen = isSeen(session.room, message);
+  const friend = session.friend;
+  const at = friend ? session.room.readAt?.[friend.id] : undefined;
+  const onRight = !app.myMessagesLeft;
+  return (
+    <View aria-live="polite" style={[styles.row, { gap: 4, alignSelf: onRight ? 'flex-end' : 'flex-start', marginTop: -4, paddingHorizontal: 4 }]}>
+      <T size={12} bold tone={seen ? seenBlue : '#AEAEB2'}>✓✓</T>
+      <T size={12} tone={seen ? seenBlue : '#AEAEB2'}>{seen ? `${t('Seen by {who}', { who: shortName(session.friendName) })}${at ? ` · ${timeLabel(at).replace(/ /g, '\u00A0')}` : ''}` : t('Delivered')}</T>
+    </View>
+  );
+}
+
 /** A light blue that reads on the gray bubble, as seen ticks do in other chat apps. */
 const seenBlue = '#53BDFF';
 
+/** One's own message edited right in the chat: its words in a big box, and each table cell in its own box. */
 function EditInPlace({ text, save, cancel, scrollTo }: { text: string; save: (text: string) => void; cancel: () => void; scrollTo: (y: number) => void }) {
   const [parts, setParts] = useState(() => segmentsOf(text));
   const top = useRef(0);

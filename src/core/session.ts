@@ -15,7 +15,7 @@ import { listingText } from './listing.ts';
 import { liveMoviesText, type LiveMovies, type LiveTheater } from './liveMovies.ts';
 import type { PlanKind } from './livePlans.ts';
 import { localOptions, optionsAsk, optionsFrom } from './polls.ts';
-import { catchUpAsk, changeAsk, polishAsk, translateAsk } from './aiChat.ts';
+import { catchUpAsk, chatSummaryAsk, changeAsk, polishAsk, translateAsk } from './aiChat.ts';
 
 /** Everything in the "Only you see this" box. */
 export type PrivatePanel = {
@@ -387,6 +387,28 @@ export class ChatSession {
   }
 
   /** Sums up what was missed in three lines: what was decided, and anything asked of this person. Only they see it. */
+  /** The chat's own summary, for its info page. */
+  summary: { text?: string; isLoading?: boolean; problem?: string } = {};
+  async summarizeChat() {
+    const lines = this.room.messages.slice(-200).flatMap(({ sender, body }) =>
+      body.kind === 'text' || body.kind === 'sharedAnswer' ? [{ isMe: sender === this.me, text: `${this.nameOf(sender)}: ${body.text.slice(0, 300)}` }] : []);
+    if (!lines.length) { this.summary = { text: 'No messages to sum up yet.' }; this.changed(); return; }
+    this.summary = { isLoading: true };
+    this.changed();
+    try {
+      const answer = await this.settings.assistant().ask(chatSummaryAsk(), lines, this.settings.language ?? 'en');
+      this.settings.answered?.(answer);
+      this.summary = answer.kind === 'text' ? { text: answer.text } : { problem: 'Couldn’t sum up this chat. Try again.' };
+    } catch (error) {
+      this.summary = { problem: error instanceof Error ? error.message : 'Couldn’t sum up this chat. Try again.' };
+    }
+    this.changed();
+  }
+
+  /** Where the chat should scroll to, such as a message picked in search. */
+  jumpToID?: string;
+  jumpTo(messageID?: string) { this.jumpToID = messageID; this.changed(); }
+
   async catchUp() {
     const count = Math.min(Math.max(this.missed, 1), 60);
     const lines = this.room.messages.slice(-count - 10).flatMap(({ sender, body }) =>

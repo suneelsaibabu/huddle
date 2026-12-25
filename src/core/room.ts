@@ -166,9 +166,12 @@ export type Stage = 'picking' | 'approving' | 'payment' | 'booked';
 /** How long after sending a message its words can still be changed. */
 export const editableMs = 24 * 3_600_000;
 
-export type Room = { participants: Participant[]; messages: ChatMessage[]; cards: Card[]; applied: string[]; /** Docs and sheets shared in the chat, each at its newest version. */ docs?: SharedDoc[]; polls?: Poll[]; /** Real movies friends plan to see together. */ plans?: LivePlan[]; /** For each person, the time of the newest message they have seen. */ readUpTo?: Record<string, number> };
+export type Room = { participants: Participant[]; messages: ChatMessage[]; cards: Card[]; applied: string[]; /** Docs and sheets shared in the chat, each at its newest version. */ docs?: SharedDoc[]; polls?: Poll[]; /** Real movies friends plan to see together. */ plans?: LivePlan[]; /** For each person, the time of the newest message they have seen. */ readUpTo?: Record<string, number>; /** And when they saw it. */ readAt?: Record<string, number> };
 
 export const emptyRoom: Room = { participants: [], messages: [], cards: [], applied: [], docs: [] };
+
+/** A name cut to 10 letters, such as in Seen by, so a long one doesn't fill the line. */
+export const shortName = (name: string, most = 10) => (name.length > most ? `${name.slice(0, most).trimEnd()}…` : name);
 
 /** Whether someone other than the sender has seen this message. */
 export const isSeen = (room: Room, message: { sender: string; sentAt: number }) =>
@@ -377,7 +380,7 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
   if (event.type === 'read') {
     // Seen only moves forward, and never past the time the receipt was sent.
     const upTo = Math.min(Number(event.upTo), sentAt);
-    if (Number.isFinite(upTo) && upTo > (room.readUpTo?.[sender] ?? 0)) next.readUpTo = { ...room.readUpTo, [sender]: upTo };
+    if (Number.isFinite(upTo) && upTo > (room.readUpTo?.[sender] ?? 0)) { next.readUpTo = { ...room.readUpTo, [sender]: upTo }; next.readAt = { ...room.readAt, [sender]: sentAt }; }
     return next;
   }
 
@@ -760,4 +763,24 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
     }
   }
   return next;
+}
+
+/** Messages whose words have every word searched for, newest first. Voice notes count by their words once known. */
+export function searchMessages(room: Room, query: string, voiceTexts: Record<string, { text?: string } | undefined> = {}): ChatMessage[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  return room.messages.filter((message) => {
+    const text = message.body.kind === 'text' || message.body.kind === 'sharedAnswer' ? message.body.text : message.body.kind === 'voice' ? voiceTexts[message.id]?.text ?? '' : '';
+    const lower = text.toLowerCase();
+    return !!lower && words.every((word) => lower.includes(word));
+  }).reverse();
+}
+
+/** Links shared in the chat's messages, newest first, each once. */
+export function linksIn(room: Room): { url: string; messageID: string; sentAt: number }[] {
+  const seen = new Set<string>();
+  return room.messages.flatMap((message) => {
+    const text = message.body.kind === 'text' || message.body.kind === 'sharedAnswer' ? message.body.text : '';
+    return (text.match(/https?:\/\/[^\s<>)"']+/g) ?? []).map((url) => ({ url: url.replace(/[.,!?]+$/, ''), messageID: message.id, sentAt: message.sentAt }));
+  }).reverse().filter((link) => !seen.has(link.url) && (seen.add(link.url), true));
 }
