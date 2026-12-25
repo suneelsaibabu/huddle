@@ -397,7 +397,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, business
   };
   const isWikiPicture = (source) => /^https:\/\/(upload|thumb)\.wikimedia\.org\/\S+$/.test(source ?? '');
   /** Wikipedia's picture for a page, only when the page is really about it: its title matches, and for a movie, it's a film. */
-  const pictureOf = async (title, name = title, kind, clues = []) => {
+  const pictureOf = async (title, name = title, kind, clues = [], seen) => {
     if (!title) return '';
     // For a movie: the page names its director, star or year, so it's this film and not another with the same name.
     const named = clues.filter((clue) => clue && clue.length > 2);
@@ -418,6 +418,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, business
           if (next?.type !== 'disambiguation' && fits(next)) { page = next; break; }
         }
       }
+      if (page) seen?.(page);
       const source = page?.thumbnail?.source ?? page?.originalimage?.source ?? '';
       // Not tiny: a picture under 200 pixels wide would look blurry on a card. (Wikipedia keeps movie posters at about 260 pixels.)
       if (page?.originalimage?.width && page.originalimage.width < 200) return '';
@@ -445,6 +446,8 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, business
       const url = found.startsWith('//') ? `https:${found}` : found.startsWith('/') ? new URL(found, page).href : found;
       const pageTitle = (html.match(/<meta[^>]+property=["']og:title["'][^>]*>/i)?.[0].match(/content=["']([^"']+)["']/i)?.[1] ?? html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] ?? '').replace(/&amp;/g, '&');
       if (name && !isAbout(pageTitle, name)) return '';
+      // Rotten Tomatoes' posters come small; the same poster is there sharper.
+      if (/^https:\/\/resizing\.flixster\.com\/[^/]+=\/\d+x\d+\//.test(url)) return url.replace(/=\/\d+x\d+\//, '=/412x610/');
       // A brand's logo is not a picture of the product.
       return /^https:\/\/\S+$/.test(url) && !/logo|favicon|icon/i.test(url) ? url : '';
     } catch { return ''; }
@@ -504,7 +507,11 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, business
     if (category === 'Music') return (await coverOf(item.title, item.brand, 'album')) || pictureOf(item.wikipediaTitle || item.title, name, 'album');
     // Movies: the film's own Wikipedia page, its official or ticket page, then Apple's catalog — each checked to be this film.
     const tries = category === 'Movies'
-      ? [async () => { const found = await tmdbMovie(item.title, item.releaseDate, item.language, [item.director, item.star]); if (found?.video && !item.video) item.video = found.video; return found?.image ?? ''; }, () => pictureOf(item.wikipediaTitle || item.title, name, 'film|movie', [item.director, item.star, item.releaseDate.slice(0, 4)]), () => previewPictureOf(item.link, name), () => coverOf(item.title, '', 'movie')]
+      ? [async () => { const found = await tmdbMovie(item.title, item.releaseDate, item.language, [item.director, item.star]); if (found?.video && !item.video) item.video = found.video; return found?.image ?? ''; }, () => pictureOf(item.wikipediaTitle || item.title, name, 'film|movie', [item.director, item.star, item.releaseDate.slice(0, 4)], (page) => {
+        // Wikipedia says what year the film came out, such as "2025 film by Sujeeth".
+        const year = /\b((?:19|20)\d\d)\b[^.]{0,40}\bfilm/i.exec(page.description ?? '')?.[1];
+        if (year) item.filmYear = Number(year);
+      }), () => previewPictureOf(item.link, name), () => coverOf(item.title, '', 'movie')]
       : category === 'Deals'
         ? [() => previewPictureOf(item.buyLink, name), () => previewPictureOf(item.link, name), () => pictureOf(item.wikipediaTitle || item.title, name)]
         // Cars, phones, gadgets and products: the page is that kind of thing and names its brand.
@@ -576,6 +583,9 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, business
     // One item at a time, so picture libraries aren't flooded.
     const pictures = [];
     for (const item of items) pictures.push(await pictureFor(category, item));
+    // A film Wikipedia dates to an earlier year isn't new, whatever date the search gave: it's left out.
+    const isOld = (item) => category === 'Movies' && item.filmYear && item.filmYear < Number(item.releaseDate.slice(0, 4));
+    for (let i = items.length - 1; i >= 0; i--) if (isOld(items[i])) { log(`Left out ${items[i].title}: a ${items[i].filmYear} film`); items.splice(i, 1); pictures.splice(i, 1); }
     const result = { items: items.map((item, i) => ({ title: text(item.title, 80), brand: text(item.brand, 40) || brand || undefined, releaseDate: item.releaseDate, about: text(item.about, 200), update: text(item.update, 200) || undefined, price: text(item.price, 20) || undefined, wasPrice: text(item.wasPrice, 20) || undefined, store: text(item.store, 40) || undefined, language: category === 'Movies' ? (brand || text(item.language, 20) || undefined) : undefined, director: category === 'Movies' ? text(item.director, 60) || undefined : undefined, star: category === 'Movies' ? text(item.star, 60) || undefined : undefined, buyLink: isPublicPage(item.buyLink) ? item.buyLink : category === 'Deals' && isPublicPage(item.link) ? item.link : undefined, video: /^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//.test(item.video ?? '') ? item.video : undefined, image: pictures[i] || undefined, wikipediaTitle: text(item.wikipediaTitle, 100) || undefined, link: /^https:\/\//.test(item.link ?? '') ? item.link : undefined })) };
     if (result.items.length) {
       // Only recent look-ups are kept, so memory stays small.

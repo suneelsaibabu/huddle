@@ -223,3 +223,15 @@ test('items without a picture are looked up again, and found pictures fill only 
   data = withPictures(data, { [missing[0]!.id]: 'https://upload.wikimedia.org/dada.jpg', nope: 'javascript:alert(1)' });
   assert.deepEqual(missingPictures(data), []);
 });
+
+test('a fresh movie search replaces what was in theaters; reviewed movies stay', async () => {
+  const { withWebItems, itemsIn, addReview } = await import('../src/core/reviews.ts');
+  let data = withWebItems({ items: [], reviews: [], replies: [], polls: [] }, 'Movies', [
+    { title: 'They Call Him OG', releaseDate: '2026-12-10' }, { title: 'Old Hit', releaseDate: '2026-12-12' }, { title: 'Dune: Part Three', releaseDate: '2026-12-18' },
+  ], now);
+  const oldHit = itemsIn(data, 'Movies', now).trending.find((item) => item.title === 'Old Hit')!;
+  data = addReview(data, { id: 'r1', itemId: oldHit.id, userId: 'me', userName: 'Me', stars: 4, text: 'Fun to watch with friends on a Friday.', verified: false, createdAt: now });
+  data = withWebItems(data, 'Movies', [{ title: 'Dune: Part Three', releaseDate: '2026-12-18' }, { title: 'Dada', releaseDate: '2026-12-24' }, { title: 'Jumanji: Open World', releaseDate: '2026-12-25' }], now);
+  const titles = itemsIn(data, 'Movies', now).trending.map((item) => item.title).sort();
+  assert.deepEqual(titles, ['Dada', 'Dune: Part Three', 'Jumanji: Open World', 'Old Hit']);
+});

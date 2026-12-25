@@ -279,6 +279,15 @@ export function withWebItems(data: ReviewData, category: ReviewCategory, found: 
     if (at >= 0) items[at] = { ...items[at]!, ...fresh };
     else items.push({ id, category, title, releaseDate: web.releaseDate, avgRating: 0, ratingCount: 0, ratingBreakdown: [0, 0, 0, 0, 0], reviewCount: 0, ...windowsFor(category, web.releaseDate), ...fresh });
   }
+  // A full movie or deal search is the list of what's on now: movies no longer in theaters and deals that ended go, unless someone reviewed them.
+  if ((category === 'Movies' || category === 'Deals') && !language && !chip && found.length >= 3) {
+    const current = new Set(found.map((web) => `web-${category}-${slug(tidy(web.title, reviewLimits.title))}`));
+    const reviewed = new Set(data.reviews.map((review) => review.itemId));
+    for (let i = items.length - 1; i >= 0; i--) {
+      const item = items[i]!;
+      if (item.category === category && item.id.startsWith(`web-${category}-`) && !current.has(item.id) && !reviewed.has(item.id) && !(item.chips?.length) && !isUpcoming(item, now)) items.splice(i, 1);
+    }
+  }
   const real = itemsIn({ ...data, items }, category, now, language).trending.slice(0, 3);
   const pollID = `poll-web-${category}${language ? `-${slug(language)}` : ''}`;
   const question = language ? `Which new ${language} movie are you seeing first?` : pollQuestions[category];
@@ -332,7 +341,7 @@ export const videoLinkOf = (item: ReviewItem) => item.video
     : undefined);
 
 /** Picture libraries that name exactly what a picture is of. */
-export const isTrustedPicture = (link?: string) => !!link && /^https:\/\/((upload|thumb)\.wikimedia\.org|image\.tmdb\.org|[a-z0-9-]+\.mzstatic\.com)\//.test(link);
+export const isTrustedPicture = (link?: string) => !!link && /^https:\/\/((upload|thumb)\.wikimedia\.org|image\.tmdb\.org|resizing\.flixster\.com|[a-z0-9-]+\.mzstatic\.com)\//.test(link);
 
 /** Items still with no picture, newest first, to look up again. */
 export const missingPictures = (data: ReviewData, most = 8) => data.items.filter((item) => !item.image && !item.isSample && !item.isArchived && !item.suggestedBy)

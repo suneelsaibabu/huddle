@@ -2,7 +2,7 @@
 // rating, AI summary, reviews as cards (friends first, then most Helpful), and replies one level deep.
 import { useEffect, useState } from 'react';
 import { recall, remember } from '../ui/remember.ts';
-import { ActivityIndicator, Image, Linking, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Image, RefreshControl, Linking, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { localeOf, t } from '../core/language.ts';
@@ -68,7 +68,7 @@ export function Reviews() {
   useApp();
   const insets = useSafeAreaInsets();
   const [category, setShown] = useState<ReviewCategory>(app.reviewCategory);
-  const setCategory = (next: ReviewCategory) => { setShown(next); app.reviewCategory = next; };
+  const setCategory = (next: ReviewCategory) => { setShown(next); app.reviewCategory = next; app.reviewChip = undefined; };
   const item = app.reviews.items.find((entry) => entry.id === app.reviewItemID);
   const back = (label: string) => (
     <Pressable role="button" accessibilityLabel={t('Back')} hitSlop={10} onPress={() => app.closeReviews()} style={[styles.row, { gap: 2, alignSelf: 'flex-start', paddingVertical: 6 }]}>
@@ -77,10 +77,17 @@ export function Reviews() {
     </Pressable>
   );
   const page = { paddingHorizontal: 16, paddingTop: 4, paddingBottom: insets.bottom + 28, gap: 16 };
+  // Pull down to search this category (or chip) again now, and look for missing pictures.
+  const [isRefreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    setRefreshing(true);
+    try { await Promise.all([app.loadReviewItems(category, app.reviewChip, true), app.findMissingPictures()]); } finally { setRefreshing(false); }
+  };
   return (
     <View style={{ flex: 1, backgroundColor: color.black }}>
       {/* The list stays underneath an open item, so going back lands on the same category, brand and spot. */}
       <ScrollView keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={page}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => void refresh()} tintColor={tintOf[category]} title={t('Finding the newest…')} titleColor={ui.second} />}
         contentOffset={{ x: 0, y: recall(`reviews:${category}`) }} scrollEventThrottle={64} onScroll={(event) => remember(`reviews:${category}`, event.nativeEvent.contentOffset.y)}
         importantForAccessibility={item ? 'no-hide-descendants' : 'auto'} accessibilityElementsHidden={!!item}>
         {back('Status')}
@@ -99,7 +106,8 @@ export function Reviews() {
 
 function List({ category, setCategory }: { category: ReviewCategory; setCategory: (category: ReviewCategory) => void }) {
   const now = useNow(false);
-  const [brand, setBrand] = useState<string>();
+  const [brand, setShownBrand] = useState<string>();
+  const setBrand = (next?: string) => { setShownBrand(next); app.showChip(next); };
   const found = itemsIn(app.reviews, category, now, brand);
   // With nothing brand new, the newest releases take the top spot rather than an empty one.
   const isNewest = !found.trending.length && found.older.length > 0;

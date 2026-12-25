@@ -130,6 +130,9 @@ class AppModel {
     this.pickedLanguages = [...this.pickedLanguages, name].slice(-4);
     void save('pickedLanguages', this.pickedLanguages);
   }
+  /** The chip open in the Reviews list, such as Telugu or Sephora. */
+  reviewChip?: string;
+  showChip(chip?: string) { this.reviewChip = chip; }
   /** The category Reviews opens on. */
   reviewCategory: ReviewCategory = 'Movies';
   reviews: ReviewData = { items: [], reviews: [], replies: [], polls: [] };
