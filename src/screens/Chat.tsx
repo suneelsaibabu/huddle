@@ -220,7 +220,7 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
     <View style={{
       alignSelf: onRight ? 'flex-end' : 'flex-start', maxWidth: wide ? '92%' : '78%', width: wide ? '92%' : ride || body.kind === 'place' || body.kind === 'event' || body.kind === 'doc' ? 270 : undefined, paddingHorizontal: body.kind === 'photo' ? 4 : 12, paddingVertical: body.kind === 'photo' ? 4 : 8, borderRadius: 16, borderWidth: 1,
       borderBottomRightRadius: onRight ? 4 : 16, borderBottomLeftRadius: onRight ? 16 : 4, overflow: 'hidden',
-      borderColor: isMine ? color.mineLine : color.raised, backgroundColor: isMine ? color.mine : color.raised, gap: 2,
+      borderColor: isMine ? color.mineLine : color.theirsLine, backgroundColor: isMine ? color.mine : color.theirs, gap: 2,
     }}>
       {isMine && <Metal finish="bubble" />}
       {message.forwarded && <T size={12} tone={color.muted} style={{ fontStyle: 'italic' }}>{`↪ ${t('Forwarded')}`}</T>}
