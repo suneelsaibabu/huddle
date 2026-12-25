@@ -404,9 +404,11 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
   /** Whether a page is about the item: most of the item's name words are in the page's own title, so a picture is never of something else. */
   const words = (value) => (value ?? '').toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N} ]+/gu, ' ').split(/\s+/).filter((word) => (word.length > 1 || /^\d$/.test(word)) && !/^(the|and|of|a|an|with|for|in|on|new|by)$/.test(word));
   // A sequel's number counts: "OG 2" is not "They Call Him OG".
+  const versionWords = new Set(['next', 'generation', 'gen', 'first', 'second', 'third', 'fourth', 'fifth', 'new', 'all', 'upcoming', 'latest', 'refreshed', 'redesigned']);
   const isAbout = (pageTitle, name) => {
     // A model year, such as 2028, isn't in the page's name ("Honda CR-V"), so it's left out here; the brand is checked instead.
-    const want = words(name.split(/[(:–—|]/)[0]).filter((word) => !/^(19|20)\d\d$/.test(word));
+    // Words that say which version, such as "Second-generation" or "All-new", aren't in a page's name either.
+    const want = words(name.split(/[(:–—|]/)[0]).filter((word) => !/^(19|20)\d\d$/.test(word) && !versionWords.has(word));
     const have = new Set(words(pageTitle));
     if (!want.length) return false;
     return want.filter((word) => have.has(word)).length / want.length >= 0.6;
@@ -491,22 +493,30 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
   /** With `name`, only when the page's own title is about it: a store page full of ads won't give a sweets picture for a laptop. */
   const previewPictureOf = async (page, name) => {
     if (!isPublicPage(page)) return '';
+    // While testing, the log says why a page's picture wasn't used.
+    const why = (reason) => { if (noLimits) log(`  page ${reason} · ${String(page).slice(0, 110)}`); return ''; };
     try {
       const response = await get(page, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; HuddleApp/1.0)', accept: 'text/html' }, redirect: 'follow', signal: AbortSignal.timeout(6000) });
-      if (!response.ok || (response.url && !isPublicPage(response.url))) return '';
+      if (!response.ok || (response.url && !isPublicPage(response.url))) return why(`answered ${response.status}`);
       const html = (await response.text()).slice(0, 400_000);
-      const tag = html.match(/<meta[^>]+(?:property|name)=["'](?:og:image|og:image:url|twitter:image)["'][^>]*>/i)?.[0] ?? '';
-      const found = tag.match(/content=["']([^"']+)["']/i)?.[1]?.replace(/&amp;/g, '&') ?? '';
+      const tag = html.match(/<meta[^>]+(?:property|name|itemprop)=["'](?:og:image|og:image:url|og:image:secure_url|twitter:image|twitter:image:src|image)["'][^>]*>/i)?.[0] ?? '';
+      // A store page may give its photo only in its product data, or as the page's image link.
+      const listed = html.match(/"@type"\s*:\s*"Product"[\s\S]{0,4000}?"image"\s*:\s*(?:\[\s*)?(?:\{[^}]*?"url"\s*:\s*)?"(https:[^"]+)"/i)?.[1]
+        ?? html.match(/<link[^>]+rel=["']image_src["'][^>]*>/i)?.[0].match(/href=["']([^"']+)["']/i)?.[1];
+      const found = (tag.match(/content=["']([^"']+)["']/i)?.[1] ?? listed ?? '').replace(/&amp;/g, '&').replace(/\\\//g, '/');
       const url = found.startsWith('//') ? `https:${found}` : found.startsWith('/') ? new URL(found, page).href : found;
       const pageTitle = (html.match(/<meta[^>]+property=["']og:title["'][^>]*>/i)?.[0].match(/content=["']([^"']+)["']/i)?.[1] ?? html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] ?? '')
         // Quote marks and the like come written as codes, such as &#039;Spirit&#039;.
         .replace(/&#0*39;|&apos;|&#8217;|&rsquo;/g, "'").replace(/&quot;|&#0*34;/g, '"').replace(/&amp;/g, '&');
-      if (name && !isAbout(pageTitle, name)) return '';
+      // The page's own address often names the thing too, such as /2028-bmw-x7-g67-design.
+      const slug = decodeURIComponent(new URL(response.url || page).pathname).replace(/[-_/.]+/g, ' ');
+      if (name && !isAbout(`${pageTitle} ${slug}`, name)) return why(`title "${pageTitle.slice(0, 60)}" isn't about it`);
+      if (!url) return why('has no preview picture');
       // Rotten Tomatoes' posters come small; the same poster is there sharper.
       if (/^https:\/\/resizing\.flixster\.com\/[^/]+=\/\d+x\d+\//.test(url)) return url.replace(/=\/\d+x\d+\//, '=/412x610/');
       // A brand's logo is not a picture of the product.
       return /^https:\/\/\S+$/.test(url) && !/logo|favicon|icon/i.test(url) ? url : '';
-    } catch { return ''; }
+    } catch (error) { return why(`failed: ${error?.name ?? 'error'}`); }
   };
   /**
    * A movie's exact poster and official trailer from TMDB, The Movie Database, when the server has its key.
@@ -623,6 +633,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
         { type: 'object', properties: { pages: { type: 'array', items: { type: 'string' } } }, required: ['pages'], additionalProperties: false }, undefined, 1, 1200);
       // Each should be a bare link, but a title may come with it: the link is taken out of whatever is given.
       const pages = (Array.isArray(found?.pages) ? found.pages : []).map((page) => String(page).match(/https:\/\/[^\s"'<>)]+/)?.[0]).filter(Boolean);
+      if (noLimits) log(`  AI gave ${pages.length} pages for ${item.title}`);
       for (const page of pages.slice(0, 5)) {
         const picture = await previewPictureOf(page, item.title);
         if (picture) {
