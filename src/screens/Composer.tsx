@@ -33,7 +33,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
   const [isMakingPoll, setMakingPoll] = useState(false);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   // Change it… puts the cursor in this box, the one place to type above the keyboard.
-  useEffect(() => { if (session.isChangingAnswer) input.current?.focus(); }, [session.isChangingAnswer]);
+  useEffect(() => { if (session.isChangingAnswer || session.editingID) input.current?.focus(); }, [session.isChangingAnswer, session.editingID]);
   const hasFriend = !!session.friend;
   // The timer and bars move while recording.
   useEffect(() => {
@@ -86,6 +86,13 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
         </View>
       )}
       {noteProblem && <T size={12} tone={color.dangerText} aria-live="polite">{t(noteProblem)}</T>}
+      {session.editingID && (
+        <View style={[styles.row, { gap: 8, paddingHorizontal: 4 }]}>
+          <Icon name="compose" size={13} color={color.soft} />
+          <T bold size={12} tone={color.soft} style={{ flex: 1 }}>{t('Editing your message')}</T>
+          <Pressable role="button" accessibilityLabel={t('Stop editing')} hitSlop={10} onPress={() => session.stopEditing()}><Icon name="close" size={16} color={color.soft} /></Pressable>
+        </View>
+      )}
       {showsAdd && !isAsking && (
         <View style={[styles.box, { padding: 6, gap: 2, borderRadius: 18 }]}>
           <AddRow icon="image" label="Photo" onPress={() => void addPhoto()} />
@@ -124,7 +131,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
           }} />
         </NeonFrame>
         {!isEmpty && !isListening
-          ? <RoundButton icon="send" label={isAsking ? 'Ask AI' : 'Send'} finish="silver" onPress={() => void session.submitDraft()} />
+          ? <RoundButton icon="send" label={session.editingID ? 'Save edit' : isAsking ? 'Ask AI' : 'Send'} finish="silver" onPress={() => void session.submitDraft()} />
           : isAsking || !hasFriend || isListening
             ? <RoundButton icon="aiVoice" label={isListening ? 'Stop listening' : 'Speak to type'} hint="Turns what you say into text to check before sending." finish="silver" selected={isListening} onPress={isListening ? stop : start} />
             : <RoundButton icon="mic" label="Record a voice note" hint="Sends to your friend when you tap send." finish="silver" onPress={() => void startNote()} />}

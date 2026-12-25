@@ -65,3 +65,17 @@ test('catch-up and translation asks say exactly what to give back', async () => 
   assert.match(catchUpAsk(5), /three short lines/);
   assert.match(translateAsk('ela unnav?', 'English'), /only the translation[\s\S]*ela unnav\?/);
 });
+
+test('only the sender edits their own words, and everyone sees it marked edited', async () => {
+  const { applyEvent, emptyRoom, envelope, editableMs } = await import('../src/core/room.ts');
+  const at = Date.UTC(2026, 11, 25, 12);
+  let room = applyEvent(applyEvent(emptyRoom, envelope('ana', { type: 'joined', name: 'Ana' }, at)), envelope('ben', { type: 'joined', name: 'Ben' }, at));
+  room = applyEvent(room, envelope('ana', { type: 'message', text: 'See you at 7' }, at));
+  const id = room.messages.at(-1)!.id;
+  room = applyEvent(room, envelope('ben', { type: 'editMessage', messageID: id, text: 'hacked' }, at + 1));
+  assert.equal((room.messages.at(-1)!.body as { text: string }).text, 'See you at 7');
+  room = applyEvent(room, envelope('ana', { type: 'editMessage', messageID: id, text: 'See you at 8' }, at + 2));
+  assert.deepEqual([(room.messages.at(-1)!.body as { text: string }).text, room.messages.at(-1)!.editedAt], ['See you at 8', at + 2]);
+  room = applyEvent(room, envelope('ana', { type: 'editMessage', messageID: id, text: 'too late' }, at + editableMs + 1));
+  assert.equal((room.messages.at(-1)!.body as { text: string }).text, 'See you at 8');
+});

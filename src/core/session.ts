@@ -209,11 +209,30 @@ export class ChatSession {
   // Shared actions
 
   /** Sends the message box to whoever it's set to: private AI or the friend. */
+  /** The person's own message being changed in the message box. */
+  editingID?: string;
+  startEditing(messageID: string) {
+    const message = this.room.messages.find((item) => item.id === messageID);
+    if (!message || message.sender !== this.me || (message.body.kind !== 'text' && message.body.kind !== 'sharedAnswer')) return;
+    this.editingID = messageID;
+    this.isAsking = false;
+    this.draft = message.body.text;
+    this.changed();
+  }
+  stopEditing() { this.editingID = undefined; this.draft = ''; this.changed(); }
+
   /** The message box is saying how to change AI's answer, rather than asking something new. */
   isChangingAnswer = false;
   setChangingAnswer(isOn: boolean) { this.isChangingAnswer = isOn && !!this.panel.answer; if (this.isChangingAnswer) this.isAsking = true; this.changed(); }
 
   submitDraft() {
+    if (this.editingID) {
+      const [messageID, text] = [this.editingID, this.draft.trim()];
+      this.editingID = undefined;
+      this.draft = '';
+      this.changed();
+      return text ? this.perform({ type: 'editMessage', messageID, text }) : undefined;
+    }
     if (this.isChangingAnswer && this.panel.answer) {
       const change = this.draft;
       this.draft = '';

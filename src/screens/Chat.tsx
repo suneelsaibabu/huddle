@@ -1,7 +1,8 @@
 import { localeOf, nameOf, t, translate, type Values } from '../core/language.ts';
 import { languageOf } from '../core/understand.ts';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Keyboard, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MessageText, RichText } from '../ui/RichText.tsx';
 import { PollCard } from './Polls.tsx';
@@ -13,7 +14,7 @@ import { spellingFix } from '../core/assistant.ts';
 import { dayLabel, findMovie, findShow, timeLabel } from '../core/catalog.ts';
 import { findRestaurant } from '../core/food.ts';
 import { pickupLabel, priceLabel, ridesFor } from '../core/rides.ts';
-import { cardSummary, findDoc, type Booking, type ChatMessage } from '../core/room.ts';
+import { cardSummary, editableMs, findDoc, type Booking, type ChatMessage } from '../core/room.ts';
 import { sizeLabel } from '../core/docs.ts';
 import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
@@ -156,6 +157,7 @@ const catchUpAfter = 3;
 
 function Bubble({ session, message, isMine, openTogether }: { session: ChatSession; message: ChatMessage; isMine: boolean; openTogether: () => void }) {
   const { body } = message;
+  const [showsMenu, setMenu] = useState(false);
   if (body.kind === 'notice') {
     return <T size={12} tone={color.muted} style={{ alignSelf: 'center', maxWidth: '90%', textAlign: 'center', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, overflow: 'hidden', backgroundColor: color.surface }}>{noticeText(body.text)}</T>;
   }
@@ -175,7 +177,7 @@ function Bubble({ session, message, isMine, openTogether }: { session: ChatSessi
   const shaped = isText && hasShape(body.text);
   const wide = isText && isWide(body.text);
   // The time sits at the end of a message's words, with two ticks on the person's own.
-  const time = <T size={11} tone={isMine ? color.soft : color.faint}>{`  ${timeLabel(message.sentAt)}${isMine ? ' ✓✓' : ''}`}</T>;
+  const time = <T size={11} tone={isMine ? color.soft : color.faint}>{`  ${message.editedAt ? `${t('Edited')} · ` : ''}${timeLabel(message.sentAt)}${isMine ? ' ✓✓' : ''}`}</T>;
   const content = (
     <View style={{
       alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: wide ? '92%' : '78%', width: wide ? '92%' : ride || body.kind === 'place' || body.kind === 'event' || body.kind === 'doc' ? 270 : undefined, paddingHorizontal: body.kind === 'photo' ? 4 : 12, paddingVertical: body.kind === 'photo' ? 4 : 8, borderRadius: 16, borderWidth: 1,
@@ -183,9 +185,8 @@ function Bubble({ session, message, isMine, openTogether }: { session: ChatSessi
       borderColor: isMine ? color.lineStrong : color.line, backgroundColor: isMine ? '#32353B' : color.surface, gap: 2,
     }}>
       {isMine && <Metal finish="bubble" />}
-      {body.kind === 'sharedAnswer' && (body.question
-        ? <T bold size={12} tone={color.soft}>✦ {t('@AI · {question}', { question: body.question })}</T>
-        : <T bold size={12} tone={color.soft}>{isMine ? 'AI answer you shared' : 'Shared AI answer'}</T>)}
+      {/* Something AI wrote and the person sent reads as their own message. Only an @AI answer, asked in the chat, says so. */}
+      {body.kind === 'sharedAnswer' && body.question && <T bold size={12} tone={color.soft}>✦ {t('@AI · {question}', { question: body.question })}</T>}
       {/* Lists, tables and code keep their shape, whether shared from AI or pasted in. Long ones fold. */}
       {isText && (shaped || isLong(body.text) ? <><MessageText text={body.text} /><T>{time}</T></> : <T style={{ lineHeight: 20 }}>{body.text}{time}</T>)}
       {body.kind === 'voice' && <VoiceNoteBubble id={message.id} audio={body.audio} seconds={body.seconds} bars={body.bars} isMine={isMine} />}
@@ -216,9 +217,41 @@ function Bubble({ session, message, isMine, openTogether }: { session: ChatSessi
     </View>
   );
   if (body.kind === 'doc') return <Pressable role="button" accessibilityHint={t('Opens it')} onPress={() => session.showDoc(body.docID)}>{content}</Pressable>;
-  return body.kind === 'card' || body.kind === 'ticket' || request
-    ? <Pressable role="button" onPress={() => { if (request) session.showCard(request.id); openTogether(); }}>{content}</Pressable> : content;
+  if (body.kind === 'card' || body.kind === 'ticket' || request) return <Pressable role="button" onPress={() => { if (request) session.showCard(request.id); openTogether(); }}>{content}</Pressable>;
+  // Hold a message to copy it, or to change one's own words.
+  const words = isText ? body.text : body.kind === 'voice' ? session.voiceTexts[message.id]?.text : undefined;
+  if (!words) return content;
+  const canEdit = isMine && isText && Date.now() - message.sentAt < editableMs;
+  return (
+    <>
+      <Pressable onLongPress={() => setMenu(true)} delayLongPress={350} accessibilityHint={t('Hold to copy or edit')}>{content}</Pressable>
+      {showsMenu && <MessageMenu words={words} canEdit={canEdit} close={() => setMenu(false)} edit={() => { setMenu(false); session.startEditing(message.id); }} />}
+    </>
+  );
 }
+
+/** Copy, and Edit for one's own words, from holding a message. */
+function MessageMenu({ words, canEdit, close, edit }: { words: string; canEdit: boolean; close: () => void; edit: () => void }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Modal transparent animationType="fade" onRequestClose={close}>
+      <Pressable aria-hidden onPress={close} style={{ flex: 1, backgroundColor: '#000000AA', justifyContent: 'center', padding: 32 }}>
+        <View style={[styles.box, { padding: 8, gap: 2 }]}>
+          <T size={13} tone={color.muted} numberOfLines={3} style={{ padding: 10 }}>{words}</T>
+          <MenuRow icon="doc" label={copied ? 'Copied' : 'Copy'} onPress={() => { void Clipboard.setStringAsync(words).then(() => { setCopied(true); setTimeout(close, 600); }); }} />
+          {canEdit && <MenuRow icon="compose" label="Edit" onPress={edit} />}
+          <MenuRow icon="close" label="Cancel" onPress={close} />
+        </View>
+      </Pressable>
+    </Modal>
+  );
+}
+
+const MenuRow = ({ icon, label, onPress }: { icon: 'doc' | 'compose' | 'close'; label: string; onPress: () => void }) => (
+  <Pressable role="button" onPress={onPress} style={({ pressed }) => [styles.row, { gap: 12, minHeight: 48, paddingHorizontal: 10, borderRadius: 12, backgroundColor: pressed ? color.line : undefined }]}>
+    <Icon name={icon} size={18} /><T bold size={15}>{t(label)}</T>
+  </Pressable>
+);
 
 /** A shared doc in the chat. It always shows the newest version. */
 function DocDetails({ session, docID }: { session: ChatSession; docID: string }) {

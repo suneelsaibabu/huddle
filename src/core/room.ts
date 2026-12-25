@@ -46,6 +46,8 @@ export type RoomEvent =
   | { type: 'photo'; image: string; width: number; height: number }
   | { type: 'openPoll'; poll: { id: string; question: string; options: string[]; closesAt: number } }
   | { type: 'vote'; pollID: string; option: number }
+  /** The sender changes the words of their own message. Everyone sees it marked Edited. */
+  | { type: 'editMessage'; messageID: string; text: string }
   | { type: 'sharedAnswer'; text: string; /** Asked with @AI in the chat: the answer is a card everyone in it sees, with the question. */ question?: string }
   | { type: 'openCard'; cardID: string; movieID: string; day: string }
   | { type: 'chooseMovie'; cardID: string; movieID: string }
@@ -112,7 +114,7 @@ export type MessageBody =
   | { kind: 'doc'; docID: string }
   /** A doc was changed. Edits one after another by the same person show as one line. */
   | { kind: 'docUpdate'; docID: string; edits: number; summary?: string; byAI?: boolean };
-export type ChatMessage = { id: string; sender: string; sentAt: number; body: MessageBody };
+export type ChatMessage = { id: string; sender: string; sentAt: number; body: MessageBody; /** When the sender last changed its words. */ editedAt?: number };
 
 export type MovieCard = {
   kind: 'movie';
@@ -152,6 +154,9 @@ export type FoodCard = {
 };
 export type Card = MovieCard | RideCard | FoodCard;
 export type Stage = 'picking' | 'approving' | 'payment' | 'booked';
+
+/** How long after sending a message its words can still be changed. */
+export const editableMs = 24 * 3_600_000;
 
 export type Room = { participants: Participant[]; messages: ChatMessage[]; cards: Card[]; applied: string[]; /** Docs and sheets shared in the chat, each at its newest version. */ docs?: SharedDoc[]; polls?: Poll[] };
 
@@ -403,6 +408,15 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
       if (!poll || room.polls?.some((item) => item.id === poll.id)) break;
       next.polls = [...(room.polls ?? []), poll];
       post({ kind: 'poll', pollID: poll.id });
+      break;
+    }
+    case 'editMessage': {
+      // Only the person who sent it, only words, and only within a day.
+      const text = typeof event.text === 'string' ? event.text.trim() : '';
+      if (!text) break;
+      next.messages = next.messages.map((message) => (message.id === event.messageID && message.sender === sender && sentAt - message.sentAt < editableMs
+        && (message.body.kind === 'text' || message.body.kind === 'sharedAnswer') && message.body.text !== text
+        ? { ...message, body: { ...message.body, text }, editedAt: sentAt } : message));
       break;
     }
     case 'vote':
