@@ -386,10 +386,11 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     Products: 'popular new consumer products, such as home, kitchen and personal care gadgets from well-known brands, released in the last 6 months',
     Deals: 'deals on right now at big stores (such as Amazon, Best Buy, Walmart, Target, Costco) on popular products such as phones, laptops, TVs, headphones, home gadgets, makeup, skincare, perfume, women\'s fashion, handbags and jewelry, with a real discount; include at least 2 beauty, fashion or jewelry deals (such as at Sephora, Ulta, Nordstrom or Macy\'s); use the deal\'s start date as its release date',
     Music: 'music albums released in the last 4 weeks or coming soon by well-known artists',
+    Beauty: 'makeup, skincare, fragrance and hair care from the most famous, most followed beauty brands, mostly ones such as Kylie Cosmetics, Fenty Beauty, Rare Beauty, Charlotte Tilbury, Huda Beauty, Dior Beauty, MAC, NARS, Glossier, Sol de Janeiro, Laneige and Drunk Elephant (at least 6 of the items from brands like these): their launches from the last 3 months and their viral, best-selling products people are talking about now, with their price and a link to buy them (such as at Sephora, Ulta or the brand\'s own site); use the launch date as the release date',
     Gifts: 'the best gift ideas this year, as picked by gift guides from well-known sites (such as Wirecutter, The Verge, Good Housekeeping); use the guide\'s date as the release date',
   };
   // How a brand chip narrows the search in each category.
-  const brandAsks = { Movies: (name) => `only ${name}-language movies${/telugu|hindi|tamil|malayalam|kannada/i.test(name) ? ' (Indian films, in theaters in India and abroad)' : ''}`, Deals: (name) => (/^(beauty|skincare|fashion|handbags|jewelry)/i.test(name) ? `only deals on ${name.toLowerCase()}${/fashion/i.test(name) ? ' for women' : ''}, at stores such as Sephora, Ulta, Nordstrom, Macy\'s, Amazon and Target` : `only deals at ${name}`), Music: (name) => `only ${name} music`, Gifts: (name) => `only gifts ${/^(for|under)\b/i.test(name) ? name.toLowerCase() : `for a ${name.toLowerCase()}`}` };
+  const brandAsks = { Movies: (name) => `only ${name}-language movies${/telugu|hindi|tamil|malayalam|kannada/i.test(name) ? ' (Indian films, in theaters in India and abroad)' : ''}`, Deals: (name) => (/^(beauty|skincare|fashion|handbags|jewelry)/i.test(name) ? `only deals on ${name.toLowerCase()}${/fashion/i.test(name) ? ' for women' : ''}, at stores such as Sephora, Ulta, Nordstrom, Macy\'s, Amazon and Target` : `only deals at ${name}`), Music: (name) => `only ${name} music`, Beauty: (name) => (/^(makeup|skincare|fragrance|hair care)$/i.test(name) ? `only ${name.toLowerCase()} products, from famous brands` : /^(sephora|ulta)$/i.test(name) ? `only products sold at ${name}, from famous brands` : `only ${name} products: at least 6, both its newest launches and its best sellers`), Gifts: (name) => `only gifts ${/^(for|under)\b/i.test(name) ? name.toLowerCase() : `for a ${name.toLowerCase()}`}` };
   const reviewItemsKept = new Map();
   // A new time limit for each request: one made once would have run out for every request after the first few seconds.
   // Wikimedia asks for a clear client name and one request at a time.
@@ -632,29 +633,36 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
   };
   // Each item is looked up again at most once in 4 minutes, however many phones ask.
   const pictureTries = new Map();
+  /** Every picture found, by category and title, so one found after the phone stopped waiting is given next time. */
+  const foundPictures = new Map();
   /** Pictures for items that have none yet, from the phone every few minutes: picture libraries and the items' own pages, free, then one small AI search for a title that still has none. */
   const reviewPictures = async (account, body) => {
     const asked = (Array.isArray(body.items) ? body.items : []).slice(0, 8);
     const pictures = {};
-    // The phone waits 75 seconds: the items are looked up side by side, and the AI search is skipped once 45 seconds have gone.
+    // The phone waits 75 seconds: the items are looked up side by side, the AI search is skipped once 45 seconds have gone,
+    // and the answer goes at 55 seconds with what's found. What comes later is kept, and given on the next ask.
     const started = now();
-    await Promise.all(asked.map(async (raw) => {
+    const lookups = Promise.all(asked.map(async (raw) => {
       const category = Object.keys(reviewAsks).find((name) => name === raw?.category);
       const itemID = text(raw?.id, 120);
       const title = text(raw?.title, 80);
       if (!category || !itemID || !title) return;
+      const known = foundPictures.get(`${category}:${title}`);
+      if (known) { pictures[itemID] = known; return; }
       const tried = pictureTries.get(`${category}:${title}`);
       if (tried && now() - tried < 4 * 60_000) return;
       if (pictureTries.size > 2000) pictureTries.clear();
       pictureTries.set(`${category}:${title}`, now());
       const item = { title, brand: text(raw.brand, 40), releaseDate: /^\d{4}-\d\d-\d\d$/.test(raw.releaseDate ?? '') ? raw.releaseDate : '', language: text(raw.language, 20), director: text(raw.director, 60), star: text(raw.star, 60),
         wikipediaTitle: text(raw.wikipediaTitle, 100), link: isPublicPage(raw.link) ? raw.link : '', buyLink: isPublicPage(raw.buyLink) ? raw.buyLink : '' };
+      const key = `${category}:${title}`;
       const found = (await pictureFor(category, item)) || (now() - started < 45_000 ? await newsPictureOf(account, category, item) : '');
-      if (found) pictures[itemID] = found;
+      if (found) { pictures[itemID] = found; if (foundPictures.size > 3000) foundPictures.clear(); foundPictures.set(key, found); }
       // While testing, the log shows which titles still have no picture.
       if (noLimits) console.log(`picture ${found ? 'found' : 'NONE '} · ${category} · ${title}${item.brand ? ` · ${item.brand}` : ''}${item.releaseDate ? ` · ${item.releaseDate}` : ''} · ${Math.round((now() - started) / 1000)}s`);
     }));
-    return { pictures };
+    await Promise.race([lookups, new Promise((done) => { setTimeout(done, 55_000).unref?.(); })]);
+    return { pictures: { ...pictures } };
   };
   const reviewItems = async (id, body) => {
     const category = Object.keys(reviewAsks).find((name) => name === body.category);
@@ -665,7 +673,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     const tastes = (Array.isArray(body.languages) ? body.languages : []).map((name) => text(name, 20)).filter((name) => /^[A-Za-z]{3,20}$/.test(name)).slice(0, 5);
     const isIndian = tastes.some((name) => /^(telugu|hindi|tamil|malayalam|kannada)$/i.test(name));
     // Kept for a while, then looked up fresh: deals every 6 hours, movies and music every 12, the rest once a day.
-    const hours = { Deals: 6, Movies: 12, Music: 12 }[category] ?? 24;
+    const hours = { Deals: 6, Beauty: 12, Movies: 12, Music: 12 }[category] ?? 24;
     const key = `${category}:${brand}:${place?.country || 'US'}:${category === 'Movies' && !brand ? tastes.join('+') : ''}:${Math.floor(now() / (hours * 3_600_000))}`;
     if (reviewItemsKept.has(key)) return reviewItemsKept.get(key);
     // A kind of deal, such as Beauty & makeup, gets a search of its own rather than the general one.

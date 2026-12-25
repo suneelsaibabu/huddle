@@ -3,14 +3,14 @@
 // After their keep time, an item's reviews and replies are deleted and only its final rating, count and AI summary stay.
 // Everything here is plain data and rules, so a real backend can hold the same data behind ReviewSource.
 
-export const reviewCategories = ['Deals', 'Movies', 'Music', 'Cars', 'Phones', 'Tech', 'Products', 'Gifts'] as const;
+export const reviewCategories = ['Deals', 'Beauty', 'Movies', 'Music', 'Cars', 'Phones', 'Tech', 'Products', 'Gifts'] as const;
 export type ReviewCategory = (typeof reviewCategories)[number];
 
 const day = 86_400_000;
 /** How long after release an item trends: movies for two weeks, everything else about a month. */
-export const trendingDays: Record<ReviewCategory, number> = { Deals: 7, Movies: 30, Music: 21, Cars: 30, Phones: 30, Tech: 30, Products: 30, Gifts: 60 };
+export const trendingDays: Record<ReviewCategory, number> = { Deals: 7, Beauty: 45, Movies: 30, Music: 21, Cars: 30, Phones: 30, Tech: 30, Products: 30, Gifts: 60 };
 /** How long reviews and replies are kept: a year for movies, two for cars, phones and other products. */
-export const keepDays: Record<ReviewCategory, number> = { Deals: 365, Movies: 365, Music: 365, Cars: 730, Phones: 730, Tech: 730, Products: 730, Gifts: 730 };
+export const keepDays: Record<ReviewCategory, number> = { Deals: 365, Beauty: 730, Movies: 365, Music: 365, Cars: 730, Phones: 730, Tech: 730, Products: 730, Gifts: 730 };
 export const reviewLimits = { text: 280, reply: 200, shownReplies: 2, title: 80, summaryLines: 3 };
 
 export type ReviewItem = {
@@ -284,6 +284,8 @@ export type WebItem = { title: string; releaseDate: string; about?: string; imag
 /** Brands to pick from in each category. */
 export const brandsOf: Record<ReviewCategory, string[]> = {
   Deals: ['Beauty & makeup', 'Skincare', 'Fashion', 'Handbags', 'Jewelry', 'Sephora', 'Ulta', 'Amazon', 'Best Buy', 'Walmart', 'Target', 'Costco', 'Apple'],
+  // Famous makeup, skincare and fragrance brands people follow, then kinds and stores.
+  Beauty: ['Kylie Cosmetics', 'Fenty Beauty', 'Rare Beauty', 'Charlotte Tilbury', 'Huda Beauty', 'Dior', 'MAC', 'NARS', 'Glossier', 'Sol de Janeiro', 'The Ordinary', 'Drunk Elephant', 'Laneige', 'Makeup', 'Skincare', 'Fragrance', 'Hair care', 'Sephora', 'Ulta'],
   Movies: ['English', 'Telugu', 'Hindi', 'Tamil', 'Malayalam', 'Kannada', 'Korean', 'Spanish', 'Japanese'],
   Music: ['Pop', 'Hip-hop', 'R&B', 'Rock', 'Country', 'K-pop', 'Latin', 'Bollywood'],
   Gifts: ['Birthday', 'For her', 'For him', 'For kids', 'For teens', 'Under $50', 'Tech gifts'],
@@ -300,7 +302,7 @@ const slug = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, 
 const pollQuestions: Record<ReviewCategory, string> = {
   Movies: 'Which new movie are you seeing first?', Cars: 'Best new car this month?', Phones: 'Which new phone would you buy?',
   Tech: 'Best new gadget this month?', Products: 'Which would you get first?',
-  Deals: 'Which deal would you grab?', Music: 'Best new album this month?', Gifts: 'Best gift of the year?',
+  Deals: 'Which deal would you grab?', Beauty: 'Which beauty launch are you trying first?', Music: 'Best new album this month?', Gifts: 'Best gift of the year?',
 };
 /**
  * Adds real items found on the web. They start with no ratings: only people on Huddle rate them. An item already here keeps
@@ -375,7 +377,7 @@ export const buyLinkOf = (item: ReviewItem) => item.buyLink
 export const buyWhere = (item: ReviewItem) => (item.buyLink ? item.store : undefined);
 
 /** How often each category is looked up again: deals change fastest. */
-export const refreshHours: Record<ReviewCategory, number> = { Deals: 6, Movies: 12, Music: 12, Cars: 24, Phones: 24, Tech: 24, Products: 24, Gifts: 24 };
+export const refreshHours: Record<ReviewCategory, number> = { Deals: 6, Beauty: 12, Movies: 12, Music: 12, Cars: 24, Phones: 24, Tech: 24, Products: 24, Gifts: 24 };
 /** Which look-up window a time is in, so a category loads once per window. */
 export const refreshSlot = (category: ReviewCategory, now: number) => Math.floor(now / (refreshHours[category] * 3_600_000));
 /** A shopping search for its pictures, for something with no photo yet. */
@@ -383,8 +385,8 @@ export const photosLinkOf = (item: ReviewItem) => `https://www.google.com/search
 
 /** Its video: the one AI found, or else a YouTube search for it, for things people like to watch first. */
 export const videoLinkOf = (item: ReviewItem) => item.video
-  ?? (['Cars', 'Movies', 'Phones', 'Tech', 'Music'].includes(item.category)
-    ? `https://www.youtube.com/results?search_query=${encodeURIComponent([item.brand && !item.title.toLowerCase().includes(item.brand.toLowerCase()) ? item.brand : '', item.title, ({ Cars: 'review', Movies: 'trailer', Music: 'official video' } as Partial<Record<ReviewCategory, string>>)[item.category] ?? 'review'].filter(Boolean).join(' '))}`
+  ?? (['Cars', 'Movies', 'Phones', 'Tech', 'Music', 'Beauty'].includes(item.category)
+    ? `https://www.youtube.com/results?search_query=${encodeURIComponent([item.brand && !item.title.toLowerCase().includes(item.brand.toLowerCase()) ? item.brand : '', item.title, ({ Cars: 'review', Movies: 'trailer', Music: 'official video', Beauty: 'review swatches' } as Partial<Record<ReviewCategory, string>>)[item.category] ?? 'review'].filter(Boolean).join(' '))}`
     : undefined);
 
 /** Picture libraries that name exactly what a picture is of. */

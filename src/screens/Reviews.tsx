@@ -16,7 +16,7 @@ import { useNow } from './useNow.ts';
 import { SendTo } from './SendTo.tsx';
 import { Sheet } from './Sheet.tsx';
 
-export const categoryIcons: Record<ReviewCategory, IconName> = { Deals: 'tag', Movies: 'film', Music: 'music', Cars: 'car', Phones: 'phone', Tech: 'globe', Products: 'store', Gifts: 'gift' };
+export const categoryIcons: Record<ReviewCategory, IconName> = { Deals: 'tag', Beauty: 'beauty', Movies: 'film', Music: 'music', Cars: 'car', Phones: 'phone', Tech: 'globe', Products: 'store', Gifts: 'gift' };
 /** Gold stars, filled to the rating, with a half star for ratings such as 4.5. */
 /** A deal's price now, the usual price crossed out, and the store. */
 export function DealPrice({ item, size = 14 }: { item: ReviewItem; size?: number }) {
@@ -51,7 +51,7 @@ const dateText = (value: string | number) => new Date(typeof value === 'string' 
 // A modern iOS look for this screen: flat rounded cards on black, a pill-shaped category switcher, big picture cards to swipe,
 // and the system blue for actions, rather than the metal buttons used elsewhere.
 const ui = { card: '#1C1C1E', raised: '#2C2C2E', line: '#38383A', label: '#FFFFFF', second: '#8E8E93', blue: '#0A84FF', red: '#FF453A' };
-export const tintOf: Record<ReviewCategory, string> = { Deals: '#FF453A', Movies: '#5E5CE6', Music: '#BF5AF2', Cars: '#30B0C7', Phones: '#FF9F0A', Tech: '#32D74B', Products: '#FF375F', Gifts: '#FF6482' };
+export const tintOf: Record<ReviewCategory, string> = { Deals: '#FF453A', Beauty: '#FF2D92', Movies: '#5E5CE6', Music: '#BF5AF2', Cars: '#30B0C7', Phones: '#FF9F0A', Tech: '#32D74B', Products: '#FF375F', Gifts: '#FF6482' };
 
 /** The bright white of the words on buttons. */
 const pearl = '#F5F5F7';
