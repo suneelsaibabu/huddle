@@ -1,6 +1,6 @@
 import type { LiveMovies } from './core/liveMovies.ts';
 import { planBooking } from './core/livePlans.ts';
-import { cleanUpEveryMs, needsSummary, summaryAsk, summaryFrom, type ReviewCategory, type ReviewData, type ReviewItem } from './core/reviews.ts';
+import { cleanUpEveryMs, needsSummary, reviewCategories, summaryAsk, summaryFrom, type ReviewCategory, type ReviewData, type ReviewItem } from './core/reviews.ts';
 import { LocalReviewSource, sampleReviewData, type ReviewSource } from './core/reviewSource.ts';
 import { dayKey, roomsFor, roomsLeft, type RoomCounts } from './core/hotels.ts';
 import { dateIn, dateLimits, dueToday, tidyDate, wishAsk, type PendingWish, type SavedDate } from './core/savedDates.ts';
@@ -1020,6 +1020,10 @@ class AppModel {
 
   /** People the person chats with, whose reviews come first. */
   get reviewFriends(): Set<string> { return new Set(this.sessions.flatMap((session) => (session.friend ? [session.friend.id] : []))); }
+  /** Every category starts loading when Reviews opens, one after another, so each tab has real items when it's tapped. */
+  async loadAllReviewItems(first: ReviewCategory) {
+    for (const category of [first, ...reviewCategories.filter((name) => name !== first)]) await this.loadReviewItems(category);
+  }
   leaveReviews() { this.showsReviews = false; this.reviewItemID = undefined; this.changed(); }
   openReviews(itemID?: string) { this.showsReviews = true; this.reviewItemID = itemID; this.changed(); }
   closeReviews() { if (this.reviewItemID) this.reviewItemID = undefined; else this.showsReviews = false; this.changed(); }
@@ -1040,8 +1044,9 @@ class AppModel {
   }
   private loadedReviewItems = new Set<string>();
   /** Real items for a category, found on the web once a day. Without a server, the samples stay. */
-  async loadReviewItems(category: ReviewCategory, brand?: string) {
+  async loadReviewItems(category: ReviewCategory, brand?: string, again = false) {
     const key = `${category}:${brand ?? ''}:${new Date().toDateString()}`;
+    if (again) this.loadedReviewItems.delete(key);
     if (!this.aiServer || this.loadedReviewItems.has(key)) return;
     this.loadedReviewItems.add(key);
     this.loadingReviews.add(`${category}:${brand ?? ''}`);
@@ -1049,6 +1054,8 @@ class AppModel {
     try {
       const found = await this.aiServer.reviewItems(category, await roughPlace(), brand);
       if (found.length) this.keepReviews(await this.reviewSource.addWebItems(category, found, Date.now()));
+      // Found nothing: try again next time rather than waiting a day.
+      else this.loadedReviewItems.delete(key);
     } catch { this.loadedReviewItems.delete(key); } finally { this.loadingReviews.delete(`${category}:${brand ?? ''}`); this.changed(); }
   }
   /** Whether real items for a category or brand are still being looked up. */

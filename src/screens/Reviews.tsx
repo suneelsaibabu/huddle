@@ -72,12 +72,18 @@ export function Reviews() {
 function List({ category, setCategory }: { category: ReviewCategory; setCategory: (category: ReviewCategory) => void }) {
   const now = useNow(false);
   const [brand, setBrand] = useState<string>();
-  const { trending, older, upcoming } = itemsIn(app.reviews, category, now, brand);
+  const found = itemsIn(app.reviews, category, now, brand);
+  // With nothing brand new, the newest releases take the top spot rather than an empty one.
+  const isNewest = !found.trending.length && found.older.length > 0;
+  const trending = isNewest ? [...found.older].sort((a, b) => b.releaseDate.localeCompare(a.releaseDate)).slice(0, 6) : found.trending;
+  const older = isNewest ? found.older.filter((item) => !trending.includes(item)) : found.older;
+  const { upcoming } = found;
   const hot = hotToday(app.reviews, now);
   const poll = brand ? undefined : pollIn(app.reviews, category, now);
   const isSample = [...trending, ...older].every((item) => item.isSample);
   const isLoading = app.isLoadingReviews(category, brand);
-  useEffect(() => { void app.loadReviewItems(category, brand); }, [category, brand]);
+  useEffect(() => { void (brand ? app.loadReviewItems(category, brand) : app.loadReviewItems(category)); }, [category, brand]);
+  useEffect(() => { void app.loadAllReviewItems(category); }, []);
   useEffect(() => { setBrand(undefined); }, [category]);
   const brands = brandsOf[category];
   // Swiping sideways goes to the next or previous category, as in other apps. Rows that scroll sideways keep their own swipes.
@@ -124,12 +130,14 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
           <T size={13} tone={ui.second}>{brand ? t('AI is finding the newest from {brand}…', { brand }) : t('AI is finding the newest releases…')}</T>
         </View>
       )}
-      <Section title="Trending now" />
+      <Section title={isNewest ? 'Latest releases' : 'Trending now'} />
       {trending.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 16 }}>
           {trending.map((item) => <BigCard key={item.id} item={item} isHot={hot.has(item.id)} />)}
         </ScrollView>
-      ) : <T size={15} tone={ui.second}>{isLoading ? ' ' : t('Nothing new right now.')}</T>}
+      ) : !isLoading && (
+        <Pressable role="button" onPress={() => void app.loadReviewItems(category, brand, true)}><T size={15} tone={ui.blue}>{t('Search again')}</T></Pressable>
+      )}
       {poll && <PollBox poll={poll} />}
       {upcoming.length > 0 && <Section title="Coming soon" />}
       {upcoming.map((item) => <ComingSoon key={item.id} item={item} />)}

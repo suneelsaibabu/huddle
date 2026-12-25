@@ -418,11 +418,14 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
     const key = `${category}:${brand}:${place?.country || 'US'}:${dayOf(now())}`;
     if (reviewItemsKept.has(key)) return reviewItemsKept.get(key);
     const what = brand ? `${reviewAsks[category].replace(/ from well-known brands \([^)]*\)/, '')}, only from ${brand}` : reviewAsks[category];
-    const found = await searchWeb(id, `Today is ${dayOf(now())}. Find up to 6 real ${what}${place?.country ? `, sold in country ${place.country}` : ''}, newest first.`
+    const search = (wider) => searchWeb(id, `Today is ${dayOf(now())}. Find up to 6 real ${what}${wider ? ' (or, if few are that new, the newest from the last 12 months)' : ''}${place?.country ? `, sold in country ${place.country}` : ''}, newest first.`
       + ` Also find up to 3 that are revealed, announced or shown as concepts but not out yet (due as late as ${Number(dayOf(now()).slice(0, 4)) + 2}), with their expected date.`
       + ' For each give its exact name, its brand, its release date or expected date as YYYY-MM-DD (the first day of the month if only the month is known, January 1 if only the year),'
       + ' one short sentence about it, its latest news in one short sentence (such as price, on-sale date, a recall or an update; else empty),'
       + ` the exact title of its English Wikipedia article if one exists (else empty), and the address of its official page${category === 'Movies' ? ' or its page on a big movie site' : ''}.`, reviewItemsSchema, place, 5);
+    // Nothing found is never the answer: a second, wider search follows.
+    let found = await search(false);
+    if (!(Array.isArray(found.items) && found.items.length >= 2)) found = await search(true);
     // A month alone, such as 2026-12, counts as that month's first day.
     const dayIn = (value) => { const [, year, month, date = '01'] = /^(\d{4})-(\d\d)(?:-(\d\d))?/.exec(value ?? '') ?? []; return year ? `${year}-${month}-${date}` : ''; };
     const items = (Array.isArray(found.items) ? found.items : []).map((item) => ({ ...item, releaseDate: dayIn(item?.releaseDate) }))

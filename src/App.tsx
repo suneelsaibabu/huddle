@@ -96,8 +96,8 @@ function goBack(): boolean {
 // Business setup, such as drawing a seat map, uses sideways drags, so there only the back arrow goes back: nothing is lost to a stray swipe.
 const isBusinessSetup = () => !!(app.createsAd || app.connectsBusinessData || app.showsBusinessAccount);
 const hasOpen = () => !isBusinessSetup() && !!(app.call || app.showsSettings || app.bookingCode || app.showsBookings
-  || app.showsBusinessPage || app.showsGroups || (app.showsReviews && !!app.reviewItemID) || app.findsBusinesses || (app.showsArchived && app.tab === 'chats'));
-// The Reviews list is left out too: sideways swipes there change the category. Chats are left out: a sideways drag there, such as picking seats or a date while booking, must never close the chat. The back arrow does that.
+  || app.showsBusinessPage || app.showsGroups || app.findsBusinesses || (app.showsArchived && app.tab === 'chats'));
+// Reviews is left out too: sideways swipes there change the category, and only its back button leaves. Chats are left out: a sideways drag there, such as picking seats or a date while booking, must never close the chat. The back arrow does that.
 
 /** Swiping right from the left edge of the screen goes back, the same as the back button. Swipes that start elsewhere are left to the page. */
 function EdgeBack({ children }: { children: ReactNode }) {
