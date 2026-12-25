@@ -116,6 +116,11 @@ test('nobody can spend more than the day\'s dollars', () => withAI({ dailyDollar
   time.now += 86_400_000;
   await ben.ask();
 }));
+test('testing with no limits keeps answering past the free answers, within the day\'s dollars', () => withAI({ noLimits: true, dailyDollars: 10 }, async ({ asked, phone }) => {
+  const ana = phone();
+  for (let i = 0; i < freePlan.firstWeek + 5; i++) await ana.ask();
+  assert.equal(asked.length, freePlan.firstWeek + 5);
+}));
 test('a spending limit that isn\'t a number is refused, not ignored', () => assert.throws(() => makeAI({ dailyDollars: NaN })));
 
 test('an answer that failed isn\'t counted', () => withAI({}, async ({ phone, reply }) => {
