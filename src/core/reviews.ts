@@ -380,9 +380,46 @@ export function suggestGift(data: ReviewData, gift: { title: string; link?: stri
 
 /** Things people buy, rather than watch, hear or drive off a lot. */
 export const isBuyable = (item: ReviewItem) => !['Movies', 'Music', 'Cars'].includes(item.category);
-/** Where to buy it: the store page AI found, or else a shopping search for exactly this product. */
-export const buyLinkOf = (item: ReviewItem) => item.buyLink
-  ?? `https://www.google.com/search?tbm=shop&q=${encodeURIComponent([item.brand && !item.title.toLowerCase().includes(item.brand.toLowerCase()) ? item.brand : '', item.title].filter(Boolean).join(' '))}`;
+/** The words to search a store for: the brand, unless the name already has it, and the name. */
+export const productSearchOf = (item: ReviewItem) =>
+  [item.brand && !item.title.toLowerCase().includes(item.brand.toLowerCase()) ? item.brand : '', item.title].filter(Boolean).join(' ');
+/** Each big store's own search, so a link that only reaches the store's front page still lands on this product. */
+const storeSearches: [RegExp, (query: string) => string][] = [
+  [/(^|\.)sephora\./, (q) => `https://www.sephora.com/search?keyword=${q}`],
+  [/(^|\.)ulta\.com$/, (q) => `https://www.ulta.com/search?search=${q}`],
+  [/(^|\.)amazon\./, (q) => `https://www.amazon.com/s?k=${q}`],
+  [/(^|\.)target\.com$/, (q) => `https://www.target.com/s?searchTerm=${q}`],
+  [/(^|\.)walmart\.com$/, (q) => `https://www.walmart.com/search?q=${q}`],
+  [/(^|\.)bestbuy\.com$/, (q) => `https://www.bestbuy.com/site/searchpage.jsp?st=${q}`],
+  [/(^|\.)macys\.com$/, (q) => `https://www.macys.com/shop/featured/${q}`],
+  [/(^|\.)nordstrom\.com$/, (q) => `https://www.nordstrom.com/sr?keyword=${q}`],
+  [/(^|\.)costco\.com$/, (q) => `https://www.costco.com/CatalogSearch?keyword=${q}`],
+  [/(^|\.)homedepot\.com$/, (q) => `https://www.homedepot.com/s/${q}`],
+  [/(^|\.)lowes\.com$/, (q) => `https://www.lowes.com/search?searchTerm=${q}`],
+  [/(^|\.)kohls\.com$/, (q) => `https://www.kohls.com/search.jsp?search=${q}`],
+  [/(^|\.)apple\.com$/, (q) => `https://www.apple.com/us/search/${q}?src=globalnav`],
+];
+/**
+ * Whether a store link goes to this very product, rather than the store's front page, a sale page or a list:
+ * a product path such as /dp/ or /p/, or most of the product's name in the address.
+ */
+export function isProductPage(link: string, item: ReviewItem) {
+  let url: URL;
+  try { url = new URL(link); } catch { return false; }
+  const path = decodeURIComponent(url.pathname + url.search).toLowerCase();
+  if (/\/(dp|gp\/product|ip|p|pd|product|products|prod)\/[^/]+/.test(path)) return true;
+  const want = item.title.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 2);
+  return want.length > 0 && want.filter((word) => path.includes(word)).length / want.length >= 0.6;
+}
+/** Where to buy it: the store's page for this product; else the same store's search for it; else a shopping search for it. */
+export function buyLinkOf(item: ReviewItem) {
+  const query = encodeURIComponent(productSearchOf(item));
+  if (item.buyLink && isProductPage(item.buyLink, item)) return item.buyLink;
+  let host = '';
+  try { host = item.buyLink ? new URL(item.buyLink).hostname.toLowerCase() : ''; } catch { /* Not a link: a shopping search. */ }
+  const store = storeSearches.find(([pattern]) => pattern.test(host));
+  return store ? store[1](query) : `https://www.google.com/search?tbm=shop&q=${query}`;
+}
 /** Where a store page leads, in words, such as "Best Buy". */
 export const buyWhere = (item: ReviewItem) => (item.buyLink ? item.store : undefined);
 

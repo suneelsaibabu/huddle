@@ -594,6 +594,9 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
       }), () => previewPictureOf(item.link, name), () => coverOf(item.title, '', 'movie')]
       : category === 'Deals'
         ? [google, () => previewPictureOf(item.buyLink, name), () => previewPictureOf(item.link, name), () => pictureOf(item.wikipediaTitle || item.title, name)]
+      // Makeup and skincare are seldom on Wikipedia: the brand's own page and the store's come first, so Wikipedia is kept for films.
+      : category === 'Beauty'
+        ? [google, () => previewPictureOf(item.link, name), () => previewPictureOf(item.buyLink, name), () => pictureOf(item.wikipediaTitle || item.title, name)]
         // Cars, phones, gadgets and products: the page is that kind of thing and names its brand.
         : [google, () => pictureOf(item.wikipediaTitle || item.title, name, { Cars: 'car|vehicle|automobile|suv|truck|sedan|crossover|hatchback|minivan|pickup', Phones: 'phone|smartphone' }[category], [item.brand]), () => previewPictureOf(item.link, name), () => previewPictureOf(item.buyLink, name)];
     for (const tryOne of tries) { const found = await tryOne(); if (found) return found; }

@@ -1,13 +1,14 @@
 // Reviews: new movies, cars, phones, tech and products. A category's poll, what's trending and what's older; then an item's
 // rating, AI summary, reviews as cards (friends first, then most Helpful), and replies one level deep.
 import { memo, useEffect, useState } from 'react';
+import * as Clipboard from 'expo-clipboard';
 import { Image as WebImage } from 'expo-image';
 import { recall, remember } from '../ui/remember.ts';
 import { ActivityIndicator, RefreshControl, TextInput, Linking, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { localeOf, t } from '../core/language.ts';
-import { brandsOf, chipsMatching, forYou, likedChipsIn, searchItems, buyLinkOf, videoLinkOf, buyWhere, isBuyable, photosLinkOf, designPollOf, hotToday, isUpcoming, itemsIn, pollIn, looksFake, pollPercents, repliesOf, reviewCategories, reviewLimits, sortReviews, type Review, type ReviewCategory, type ReviewItem, type ReviewPoll } from '../core/reviews.ts';
+import { brandsOf, productSearchOf, chipsMatching, forYou, likedChipsIn, searchItems, buyLinkOf, videoLinkOf, buyWhere, isBuyable, photosLinkOf, designPollOf, hotToday, isUpcoming, itemsIn, pollIn, looksFake, pollPercents, repliesOf, reviewCategories, reviewLimits, sortReviews, type Review, type ReviewCategory, type ReviewItem, type ReviewPoll } from '../core/reviews.ts';
 import { makeID } from '../core/room.ts';
 import type { ChatSession } from '../core/session.ts';
 import { Icon, type IconName } from '../ui/icons.tsx';
@@ -380,6 +381,22 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
 }
 
 /** A small Buy button under a card: the store page, or a shopping search for it. */
+/** An item's name: hold it to select and copy, or tap the copy button, so it can be searched for in a store. */
+function ItemName({ item }: { item: ReviewItem }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () => void Clipboard.setStringAsync(productSearchOf(item)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
+  return (
+    <View style={[styles.row, { gap: 8, alignItems: 'flex-start' }]}>
+      <Text role="heading" selectable style={{ flex: 1, fontSize: 26, lineHeight: 31, fontWeight: '700', color: ui.label }}>{item.title}</Text>
+      <Pressable role="button" accessibilityLabel={copied ? t('Copied') : t('Copy the name')} hitSlop={8} onPress={copy}
+        style={({ pressed }) => [styles.row, { gap: 4, marginTop: 4, height: 28, paddingHorizontal: 10, borderRadius: 14, backgroundColor: pressed ? '#48484A' : '#2C2C2E' }]}>
+        <Icon name={copied ? 'check' : 'doc'} size={12} color={pearl} />
+        <T bold size={12} tone={pearl}>{copied ? t('Copied') : t('Copy')}</T>
+      </Pressable>
+    </View>
+  );
+}
+
 export function BuyChip({ item }: { item: ReviewItem }) {
   return (
     <Pressable role="link" accessibilityLabel={t('Buy {item}', { item: item.title })} hitSlop={6} onPress={() => void Linking.openURL(buyLinkOf(item))}
@@ -554,9 +571,9 @@ function ItemView({ item }: { item: ReviewItem }) {
     return (
       <>
         <Picture item={item} width={screenWidth - 32} height={220} radius={20} />
-        <Text role="heading" style={{ fontSize: 26, lineHeight: 31, fontWeight: '700', color: ui.label }}>{item.title}</Text>
+        <ItemName item={item} />
         <T bold size={14} tone={tintOf[item.category]}>{t('Coming {date}', { date: monthText(item.releaseDate) })}{item.brand ? ` · ${item.brand}` : ''}</T>
-        {!!item.about && <T size={15} style={{ lineHeight: 21 }}>{item.about}</T>}
+        {!!item.about && <T selectable size={15} style={{ lineHeight: 21 }}>{item.about}</T>}
         {!!item.update && <T size={14} tone={ui.second} style={{ lineHeight: 20 }}><Text style={{ fontWeight: '700', color: ui.label }}>{t('Latest')}: </Text>{item.update}</T>}
         {!!videoLinkOf(item) && <Pill label="Watch video" icon="play" filled onPress={() => void Linking.openURL(videoLinkOf(item)!)} />}
         {!!item.link && <Pill label="Official page" icon="globe" onPress={() => void Linking.openURL(item.link!)} />}
@@ -570,9 +587,9 @@ function ItemView({ item }: { item: ReviewItem }) {
       <View style={[styles.row, { gap: 16, alignItems: 'flex-start' }]}>
         <Picture item={item} width={110} height={140} radius={16} />
         <View style={{ flex: 1, gap: 4 }}>
-          <Text role="heading" style={{ fontSize: 26, lineHeight: 31, fontWeight: '700', color: ui.label }}>{item.title}</Text>
+          <ItemName item={item} />
           <T size={13} tone={ui.second}>{t(item.category)} · {t('Released {date}', { date: dateText(item.releaseDate) })}</T>
-          {!!item.about && <T size={14} tone={ui.label} style={{ lineHeight: 20 }}>{item.about}</T>}
+          {!!item.about && <T selectable size={14} tone={ui.label} style={{ lineHeight: 20 }}>{item.about}</T>}
           {!!item.update && (
             <View style={[styles.row, { gap: 6, alignItems: 'flex-start' }]}>
               <View style={{ width: 8, height: 8, borderRadius: 4, marginTop: 6, backgroundColor: tintOf[item.category] }} />

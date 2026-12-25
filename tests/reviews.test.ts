@@ -276,3 +276,17 @@ test('a language search clears that language\'s films no longer playing, and old
   assert.deepEqual(data.items.map((item) => item.title).sort(), ['Dada', 'King 100', 'Werwulf']);
   assert.ok(!itemsIn(data, 'Movies', now, 'Telugu').trending.some((item) => item.title === 'OG'));
 });
+
+test('buy links land on the product: its own page, else the same store searched for it, else a shopping search', async () => {
+  const { buyLinkOf, isProductPage } = await import('../src/core/reviews.ts');
+  const item = (buyLink?: string) => ({ id: 'x', category: 'Beauty', title: 'Hella Thicc Waterproof Mascara', brand: 'Fenty Beauty', releaseDate: '2026-12-01', buyLink }) as never;
+  // A product page stays as it is.
+  assert.equal(buyLinkOf(item('https://www.sephora.com/product/fenty-beauty-hella-thicc-volumizing-mascara-P123')), 'https://www.sephora.com/product/fenty-beauty-hella-thicc-volumizing-mascara-P123');
+  assert.ok(isProductPage('https://www.amazon.com/dp/B0ABC', item()));
+  // A store's front page or sale page becomes that store's search for the product.
+  assert.equal(buyLinkOf(item('https://www.sephora.com/sale')), 'https://www.sephora.com/search?keyword=Fenty%20Beauty%20Hella%20Thicc%20Waterproof%20Mascara');
+  assert.equal(buyLinkOf(item('https://www.ulta.com/')), 'https://www.ulta.com/search?search=Fenty%20Beauty%20Hella%20Thicc%20Waterproof%20Mascara');
+  // A store it doesn't know, or none, becomes a shopping search.
+  assert.equal(buyLinkOf(item('https://shop.example.com/holiday')), 'https://www.google.com/search?tbm=shop&q=Fenty%20Beauty%20Hella%20Thicc%20Waterproof%20Mascara');
+  assert.equal(buyLinkOf(item()), 'https://www.google.com/search?tbm=shop&q=Fenty%20Beauty%20Hella%20Thicc%20Waterproof%20Mascara');
+});
