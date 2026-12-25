@@ -11,3 +11,17 @@ export async function roughLocation(): Promise<{ latitude: number; longitude: nu
     return undefined;
   }
 }
+
+export type RoughPlace = { city: string; region?: string; country?: string; postalCode?: string };
+/** The city the phone is in, for searches like "movies near me". Nothing finer than the city and postal code leaves the phone. */
+export async function roughPlace(): Promise<RoughPlace | undefined> {
+  const at = await roughLocation();
+  if (!at) return undefined;
+  try {
+    const [found] = await Location.reverseGeocodeAsync(at);
+    if (!found?.city) return undefined;
+    return { city: found.city, region: found.region ?? undefined, country: found.isoCountryCode ?? undefined, postalCode: found.postalCode ?? undefined };
+  } catch {
+    return undefined;
+  }
+}

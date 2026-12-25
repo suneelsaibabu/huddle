@@ -1,3 +1,4 @@
+import type { LiveMovies } from './liveMovies.ts';
 import type { ChatCommand } from './chatCommands.ts';
 import { translate, type Language } from './language.ts';
 import { requestIn } from './understand.ts';
@@ -13,6 +14,8 @@ export type ChatLine = { isMe: boolean; /** An earlier answer from AI, not a fri
 export type Answer = { kind: 'movies'; result: MovieSearchResult } | { kind: 'ride'; trip: Trip } | { kind: 'food'; restaurantID?: string; to?: DeliverTo } | { kind: 'places'; ask: PlaceAsk; /** Filled in once found. */ places?: Place[]; /** The month's place searches are used up. */ isOver?: boolean } | { kind: 'events'; ask: EventAsk; /** Filled in once found. */ events?: LiveEvent[] } | { kind: 'command'; command: ChatCommand } | { kind: 'text'; text: string }
   /** Answered from businesses' own listed data on the phone, with no AI. */
   | { kind: 'listings'; reply: ListingReply }
+  /** Real movies and showtimes near the person, found on the web. */
+  | { kind: 'liveMovies'; found: LiveMovies }
   /** A change or cancel to one of the person's bookings, waiting for their tap, or why it can't be done. Worked out on the phone. */
   | { kind: 'booking'; proposalID?: string; text?: string; values?: Values; showsList?: boolean };
 
@@ -55,6 +58,7 @@ export const huddleAssistant: Assistant = {
 export type Finders = {
   /** Nothing if the month's searches are used up. */ places(ask: PlaceAsk, language: Language): Promise<Place[] | undefined>; events(ask: EventAsk): Promise<LiveEvent[]>;
   /** An answer from what businesses listed, if the question is about them. */ listings?(question: string, language: Language): Promise<ListingReply | undefined>;
+  /** Real movies and showtimes near the person. Nothing when there's no server to ask. */ movies?(question: string): Promise<LiveMovies | undefined>;
 };
 
 /** Looks places and events up once an assistant has understood that the person wants some. */
@@ -69,6 +73,11 @@ export const withFinders = (assistant: Assistant, find: Finders): Assistant => (
       return { ...answer, places: places ?? [], ...(!places && { isOver: true }) };
     }
     if (answer.kind === 'events' && !answer.events) return { ...answer, events: await find.events(answer.ask) };
+    // Real showtimes, when Huddle's server can find them. The sample movies are only for the phone on its own.
+    if (answer.kind === 'movies' && find.movies) {
+      const found = await find.movies(question);
+      if (found) return found.movies.length ? { kind: 'liveMovies', found } : { kind: 'text', text: `I couldn’t find showtimes near ${found.where || 'you'} for ${found.day}. Try naming the city or the movie.` };
+    }
     return answer;
   },
   replies: (history) => assistant.replies(history),

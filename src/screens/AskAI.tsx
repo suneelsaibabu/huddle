@@ -1,6 +1,8 @@
 import { useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { RichText } from '../ui/RichText.tsx';
+import { LiveMoviesCard } from './LiveMoviesCard.tsx';
+import { liveMoviesText } from '../core/liveMovies.ts';
 import { ChangeAnswer } from '../ui/ChangeAnswer.tsx';
 import { app } from '../appModel.ts';
 import type { AITurn } from '../core/aiChat.ts';
@@ -125,7 +127,7 @@ function Turn({ turn }: { turn: AITurn }) {
     <>
       <Pressable onLongPress={() => app.aiChat.startEdit(id)} accessibilityHint={t('Hold to edit your question')}
         style={{ ...bubble, alignSelf: 'flex-end', borderBottomRightRadius: 4, borderColor: color.lineStrong, backgroundColor: aiChat.editingID === id ? '#45484F' : '#32353B' }}><T>{question}</T></Pressable>
-      <View aria-live="polite" style={[answerBox, answer && answer.kind !== 'text' && { width: '86%' }, order && { width: '100%', maxWidth: '100%' }]}>
+      <View aria-live="polite" style={[answerBox, answer && answer.kind !== 'text' && { width: '86%' }, answer?.kind === 'liveMovies' && { width: '100%', maxWidth: '100%' }, order && { width: '100%', maxWidth: '100%' }]}>
         {!answer && <T tone={color.soft}>{say(problem ?? 'Looking…')}</T>}
         {answer?.kind === 'text' && <RichText text={answer.text} />}
         {answer?.kind === 'text' && (
@@ -140,6 +142,11 @@ function Turn({ turn }: { turn: AITurn }) {
             message={() => t('Want to see {movie}? {day}', { movie: movie.title, day: dayLabel(answer.result.day) })}
             share={(session) => session.openCard(movie, answer.result.day)} />
         ))}
+        {answer?.kind === 'liveMovies' && <LiveMoviesCard found={answer.found} />}
+        {answer?.kind === 'liveMovies' && (
+          <SendTo label="Send to a friend" icon="share" message={() => liveMoviesText(answer.found)} isQuiet
+            pick={(session) => { void session.perform({ type: 'sharedAnswer', text: liveMoviesText(answer.found) }); app.openChat(session, true); }} />
+        )}
         {answer?.kind === 'places' && <Places answer={answer} say={say} />}
         {answer?.kind === 'events' && <Events answer={answer} say={say} />}
         {answer?.kind === 'listings' && <Listings reply={answer.reply} say={say} />}

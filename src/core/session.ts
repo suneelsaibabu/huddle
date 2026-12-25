@@ -12,13 +12,14 @@ import { activeCard, applyEvent, emptyRoom, envelope, findDoc, makeID, type Food
 import { phoneEdit, phoneEditHelp, preview, type DocChange, type DocContent, type DocEdit } from './docs.ts';
 import type { Transport, TransportUpdate } from './transport.ts';
 import { listingText } from './listing.ts';
+import { liveMoviesText, type LiveMovies } from './liveMovies.ts';
 import { localOptions, optionsAsk, optionsFrom } from './polls.ts';
 import { catchUpAsk, changeAsk, translateAsk } from './aiChat.ts';
 
 /** Everything in the "Only you see this" box. */
 export type PrivatePanel = {
   replies: string[]; question: string; isThinking: boolean;
-  movies?: MovieSearchResult; /** The language of the question. */ language?: Language; trip?: Trip; food?: { restaurantID?: string }; places?: Place[]; /** Google Maps' own search, once the month's place searches are used up. */ placesLink?: string; events?: LiveEvent[]; answer?: string; problem?: string;
+  movies?: MovieSearchResult; /** The language of the question. */ language?: Language; trip?: Trip; food?: { restaurantID?: string }; places?: Place[]; /** Google Maps' own search, once the month's place searches are used up. */ placesLink?: string; events?: LiveEvent[]; /** Real showtimes near the person. */ liveMovies?: LiveMovies; answer?: string; problem?: string;
   /** What the person asked to change about the answer, while it's rewritten. */ changing?: string;
 };
 const emptyPanel: PrivatePanel = { replies: [], question: '', isThinking: false };
@@ -463,6 +464,11 @@ export class ChatSession {
         if (!askedInChat || !events.length) return show({ events });
         this.clearPanel();
         this.shareEvent(events[0]);
+      } else if (answer.kind === 'liveMovies') {
+        // Real showtimes: privately, or with @AI as a card both friends see.
+        if (!askedInChat) return show({ liveMovies: answer.found });
+        this.clearPanel();
+        void this.perform({ type: 'sharedAnswer', text: liveMoviesText(answer.found), question });
       } else if (!askedInChat) show({ movies: answer.result });
       else {
         // Asked out loud with @AI, so the result is for both friends.

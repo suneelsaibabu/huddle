@@ -5,6 +5,7 @@ import { Keyboard, Pressable, ScrollView, View, useWindowDimensions } from 'reac
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MessageText, RichText } from '../ui/RichText.tsx';
 import { PollCard } from './Polls.tsx';
+import { LiveMoviesCard } from './LiveMoviesCard.tsx';
 import { hasShape, isLong, isWide } from '../core/richText.ts';
 import { ChangeAnswer } from '../ui/ChangeAnswer.tsx';
 import { app } from '../appModel.ts';
@@ -341,6 +342,11 @@ function AIPanel({ session }: { session: ChatSession }) {
             </View>
             <Button small label="Share" icon="share" hint="Share Uber Eats order to the Together Tab" onPress={() => session.shareFood()} />
           </View>
+        )}
+        {panel.liveMovies && (
+          <ScrollView keyboardDismissMode={dismissMode} style={{ maxHeight: tall + 60, flexGrow: 0 }}>
+            <LiveMoviesCard found={panel.liveMovies} share={(text) => { void session.perform({ type: 'sharedAnswer', text }); session.clearPanel(); }} />
+          </ScrollView>
         )}
         {panel.movies && movies.map((movie) => (
           <View key={movie.id} style={[styles.box, styles.row, { padding: 10 }]}>

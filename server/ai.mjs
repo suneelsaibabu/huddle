@@ -30,6 +30,16 @@ const newPhonesPerAddress = 20;
 const webSearchPrice = 0.01;
 /** Searches one answer may use, and about how many tokens of results each brings. */
 const [maxAskSearches, searchTokens] = [2, 8000];
+const string = { type: 'string' };
+const strictObject = (properties) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+const liveMoviesSchema = strictObject({ movies: { type: 'array', items: strictObject({
+  title: string, rating: string, runtime: string, about: string,
+  theaters: { type: 'array', items: strictObject({ name: string, address: string, times: { type: 'array', items: string }, tickets: string }) },
+}) } });
+const webPlacesSchema = strictObject({ places: { type: 'array', items: strictObject({
+  name: string, address: string, phone: string, rating: { type: 'number' }, ratings: { type: 'integer' }, isOpen: { type: 'boolean' },
+  kind: string, about: string, website: string, hours: { type: 'array', items: string },
+}) } });
 /** Questions that need today's facts. Everything else is answered without searching, which is faster and cheaper. */
 const needsLiveFacts = (question) => /\b(weather|forecast|temperature|rain|snow|today|tonight|tomorrow|now|current|latest|news|score|scores|match|price|prices|cost|rate|rates|stock|traffic|open now|hours|election|results?)\b|వాతావరణం|మౌసమ్|मौसम|आज|వార్తలు|खबर/i.test(question);
 const newsLastsMs = 6 * 3_600_000;
@@ -263,7 +273,8 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
   };
 
   const places = (id, body) => {
-    if (!placesKey) throw new Problem(501, 'places');
+    // Without Google's key, Claude finds real places on the web instead.
+    if (!placesKey) return webPlaces(id, body);
     const [what, near] = [text(body.what, 60), text(body.near, 80)];
     const { latitude, longitude } = body.at ?? {};
     const isAt = Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
@@ -301,6 +312,60 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
         throw new Problem(502, 'places-failed');
       }
     });
+  };
+
+  /**
+   * Real, current facts found on the web by Claude, as JSON in a given shape. Used when Huddle has no key for a better source,
+   * such as showtimes, or places without Google's key. Each search is $0.01; the answer is checked against the shape.
+   */
+  const searchWeb = (id, prompt, schema, place) => {
+    const use = useOf(id);
+    if (!noLimits && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
+    const counts = countsFor(use, now());
+    return paid(id, price(haiku, maxPromptTokens + 3 * searchTokens, maxTokens) + 3 * webSearchPrice, counts, async (costs) => {
+      const message = await callClaude(haiku, {
+        system: `${rules}\nFind real, current facts with web search. Only give names, addresses, phone numbers, times and links that the search results show. Leave a field empty rather than guess.`,
+        metadata: { user_id: id },
+        output_config: { effort: 'low', format: { type: 'json_schema', schema } },
+        tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 3, allowed_callers: ['direct'],
+          ...(place?.city && { user_location: { type: 'approximate', city: place.city, ...(place.region && { region: place.region }), ...(place.country && { country: place.country }) } }) }],
+        messages: [{ role: 'user', content: prompt }],
+      }, costs);
+      try {
+        if (message.stop_reason !== 'end_turn') throw new Error(message.stop_reason);
+        return JSON.parse(message.content.filter((block) => block.type === 'text').pop().text);
+      } catch {
+        log(`Web search stopped: ${message.stop_reason}`);
+        throw new Problem(502, 'claude');
+      }
+    });
+  };
+  const placeOf = (body) => {
+    const place = body.place ?? {};
+    const city = text(place.city, 60);
+    return city ? { city, region: text(place.region, 60), country: /^[A-Z]{2}$/.test(place.country ?? '') ? place.country : '', postalCode: text(place.postalCode, 12) } : undefined;
+  };
+  const whereOf = (near, place) => near || (place ? [place.city, place.region, place.postalCode].filter(Boolean).join(', ') : '');
+
+  /** Movies playing near the person on a day, with real theaters, showtimes and ticket links, from the web. */
+  const liveMovies = async (id, body) => {
+    const place = placeOf(body);
+    const where = whereOf(text(body.near, 80), place);
+    const day = /^\d{4}-\d\d-\d\d$/.test(body.day ?? '') ? body.day : dayOf(now());
+    const movie = text(body.movie, 80);
+    if (!where) throw new Problem(400, 'request');
+    const found = await searchWeb(id, `Find ${movie ? `showtimes for "${movie}"` : 'movies playing'} at movie theaters near ${where} on ${day}. Give up to 6 movies, and for each up to 3 nearby theaters with their address, that day's showtimes as times like 7:30 PM, and the page to buy tickets. Use theater or ticket sites' listings for that day.`, liveMoviesSchema, place);
+    return { movies: (Array.isArray(found.movies) ? found.movies : []).slice(0, 6), where, day };
+  };
+
+  /** Places from the web when Huddle has no Google key, in the same shape as Google's. */
+  const webPlaces = async (id, body) => {
+    const place = placeOf(body);
+    const [what, where] = [text(body.what, 60), whereOf(text(body.near, 80), place)];
+    if (!what || !where) throw new Problem(400, 'request');
+    const found = await searchWeb(id, `Find up to 5 real ${what} near ${where}, best rated first. For each give its name, full street address, phone, rating out of 5 and number of ratings if shown, whether it's open now if shown, its kind, one line about it, its website, and its opening hours by weekday.`, webPlacesSchema, place);
+    // A place with no address can't be found on a map, so it's left out.
+    return { places: (Array.isArray(found.places) ? found.places : []).filter((item) => item?.name && item.address).slice(0, 5).map((item, i) => ({ ...item, id: `web-${i}-${item.name}`, website: /^https?:\/\//.test(item.website ?? '') ? item.website : undefined, rating: item.rating || undefined, ratings: item.ratings || undefined })), isFromWeb: true };
   };
 
   /** Concerts, games and shows from Ticketmaster. The search is free, so it isn't one of the person's answers. */
@@ -512,7 +577,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
     try {
       if (method === 'POST' && path === 'accounts') return { status: 200, body: join(address) };
       if (!isKnown) throw new Problem(401, 'phone');
-      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST bookings': () => keepBookings(id, body) }[`${method} ${path}`];
+      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST movies': () => liveMovies(id, body), 'POST bookings': () => keepBookings(id, body) }[`${method} ${path}`];
       const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];
       // A question counts as one of the customer's answers, so the phone is told what's left.
       if (action && method === 'POST') return { status: 200, body: { ...(await askDesk(id, name, action, body)), ...(action === 'answer' && { use: useOf(id) }) } };

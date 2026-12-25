@@ -1,3 +1,4 @@
+import { liveMoviesText } from './liveMovies.ts';
 import type { Answer, Assistant, ChatLine } from './assistant.ts';
 import type { ChatCommand } from './chatCommands.ts';
 import type { Language } from './language.ts';
@@ -44,6 +45,7 @@ const lineFor = (answer: AIAnswer): string => {
   switch (answer.kind) {
     case 'text': return answer.text;
     case 'movies': return `Showed movies: ${answer.result.movies.map((movie) => movie.title).join(', ')}`;
+    case 'liveMovies': return liveMoviesText(answer.found);
     case 'ride': return `Showed an Uber ride from ${answer.trip.pickup || 'here'} to ${answer.trip.dropoff || 'a place not chosen yet'}`;
     case 'food': return 'Showed an Uber Eats order';
     case 'places': return `Showed places for ${answer.ask.what}: ${(answer.places ?? []).map((place) => place.name).join(', ') || 'none found'}`;

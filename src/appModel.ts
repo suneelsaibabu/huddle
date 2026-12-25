@@ -1,3 +1,4 @@
+import type { LiveMovies } from './core/liveMovies.ts';
 import { dayKey, roomsFor, roomsLeft, type RoomCounts } from './core/hotels.ts';
 import { dateIn, dateLimits, dueToday, tidyDate, wishAsk, type PendingWish, type SavedDate } from './core/savedDates.ts';
 import { inviteCodeOf, rewardFirstBooking, startReferral, useCode, type Referral } from './core/referral.ts';
@@ -32,7 +33,8 @@ import { ChatSession } from './core/session.ts';
 import { liveTransport, localTransport } from './core/transport.ts';
 import { deleteVideo, keepVideo, wasKept } from './adVideos.ts';
 import { stopTrackingIn } from './rideTracker.ts';
-import { roughLocation } from './roughLocation.ts';
+import { roughLocation, roughPlace } from './roughLocation.ts';
+import { searchMovies } from './core/catalog.ts';
 import { sampleEvents, type EventAsk, type LiveEvent } from './core/events.ts';
 import { samplePlaces, type Place, type PlaceAsk } from './core/places.ts';
 import type { News } from './core/news.ts';
@@ -747,13 +749,24 @@ class AppModel {
     if (!this.aiServer) return samplePlaces(ask);
     const at = ask.near ? undefined : await roughLocation();
     if (!ask.near && !at) throw new Error('Name the area too, such as “dentist in Irving”, or allow location in your phone settings.');
+    // The city goes too, so places can be found on the web when Huddle has no Google key.
+    const place = ask.near ? undefined : await roughPlace();
     try {
-      return await this.aiServer.places(ask, at, language);
+      return await this.aiServer.places(ask, at, language, place);
     } catch (error) {
       if (error instanceof ServerProblem && error.code === 'places') return samplePlaces(ask);
       if (error instanceof ServerProblem && error.code === 'places-limit') return undefined;
       throw error;
     }
+  }
+
+  /** Real movies near the phone, or in the city named. Nothing without Huddle's server, so the phone shows its samples. */
+  private async findMovies(question: string): Promise<LiveMovies | undefined> {
+    if (!this.aiServer) return undefined;
+    const place = await roughPlace();
+    const near = question.match(/\b(?:in|near|at)\s+([A-Z][\w .'-]+?)(?:\s+(?:today|tonight|tomorrow|this|on|for)\b|[?.!]|$)/)?.[1] ?? '';
+    if (!place && !near) throw new Error('Name the city too, such as “movies in Plano tonight”, or allow location in your phone settings.');
+    return this.aiServer.liveMovies(question, searchMovies(question).day, place, near);
   }
 
   private async findEvents(ask: EventAsk): Promise<LiveEvent[]> {
@@ -778,7 +791,7 @@ class AppModel {
     const app = this;
     return {
       assistant: () => withFinders(app.aiServer?.assistant ?? huddleAssistant, {
-        places: (ask, language) => app.findPlaces(ask, language), events: (ask) => app.findEvents(ask),
+        places: (ask, language) => app.findPlaces(ask, language), events: (ask) => app.findEvents(ask), movies: (question) => app.findMovies(question),
         listings: async (question) => {
           if (!app.listingReply(question)) return undefined;
           if (!app.here) await app.findHere();

@@ -1,3 +1,5 @@
+import { tidyLiveMovies, type LiveMovies } from './liveMovies.ts';
+import type { RoughPlace } from '../roughLocation.ts';
 import type { Language } from './language.ts';
 // Huddle's own server, which asks Claude and finds places with Huddle's keys. It counts each phone's answers.
 import type { AIUse, Period } from './aiLimit.ts';
@@ -98,8 +100,12 @@ export class AIServer {
 
   refresh() { return this.call('use', 'GET'); }
   buy(purchase: Period | 'topUp' | 'end', country?: string) { return this.call('plan', 'POST', { purchase, country }); }
-  async places(ask: PlaceAsk, at: { latitude: number; longitude: number } | undefined, language: string): Promise<Place[]> {
-    return (await this.call('places', 'POST', { ...ask, at, language })).places;
+  async places(ask: PlaceAsk, at: { latitude: number; longitude: number } | undefined, language: string, place?: RoughPlace): Promise<Place[]> {
+    return (await this.call('places', 'POST', { ...ask, at, language, place })).places;
+  }
+  /** Real movies, theaters and showtimes near the person, from the web. */
+  async liveMovies(question: string, day: string, place?: RoughPlace, near = ''): Promise<LiveMovies> {
+    return tidyLiveMovies(await this.call('movies', 'POST', { movie: question, day, place, near }) as LiveMovies);
   }
 
   async events(ask: EventAsk, at: { latitude: number; longitude: number } | undefined): Promise<LiveEvent[]> {
