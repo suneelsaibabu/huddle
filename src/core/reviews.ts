@@ -354,6 +354,13 @@ export function withPictures(data: ReviewData, pictures: Record<string, string>)
   return { ...data, items: data.items.map((item) => (byId.has(item.id) && !item.image ? { ...item, image: byId.get(item.id)! } : item)) };
 }
 
+/** Deals and gift ideas are for things on sale today: one that's only rumored or not out yet is dropped, unless someone reviewed it. */
+export const withoutUnreleasedBuys = (data: ReviewData, now: number): ReviewData => {
+  const today = new Date(now).toISOString().slice(0, 10);
+  return { ...data, items: data.items.filter((item) => (item.category !== 'Deals' && item.category !== 'Gifts') || item.releaseDate <= today
+    || data.reviews.some((review) => review.itemId === item.id)) };
+};
+
 /** Keeps only pictures from libraries that name exactly what they show; the rest are looked up again with checks. */
 export const withoutUncheckedPictures = (data: ReviewData): ReviewData => ({
   ...data, items: data.items.map((item) => (item.image && !isTrustedPicture(item.image) ? { ...item, image: undefined } : item)),

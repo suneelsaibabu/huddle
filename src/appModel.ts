@@ -1,6 +1,6 @@
 import type { LiveMovies } from './core/liveMovies.ts';
 import { planBooking } from './core/livePlans.ts';
-import { buyLinkOf, cleanUpEveryMs, missingPictures, withoutUncheckedPictures, needsSummary, refreshSlot, reviewCategories, summaryAsk, summaryFrom, type ReviewCategory, type ReviewData, type ReviewItem } from './core/reviews.ts';
+import { buyLinkOf, cleanUpEveryMs, missingPictures, withoutUncheckedPictures, withoutUnreleasedBuys, needsSummary, refreshSlot, reviewCategories, summaryAsk, summaryFrom, type ReviewCategory, type ReviewData, type ReviewItem } from './core/reviews.ts';
 import { LocalReviewSource, withoutSamples, type ReviewSource } from './core/reviewSource.ts';
 import { dayKey, roomsFor, roomsLeft, type RoomCounts } from './core/hotels.ts';
 import { dateIn, dateLimits, dueToday, tidyDate, wishAsk, type PendingWish, type SavedDate } from './core/savedDates.ts';
@@ -225,7 +225,7 @@ class AppModel {
     if (keptEvents) { this.nearbyEventsAt = keptEvents.at; this.nearbyEvents = keptEvents.events.filter((event) => event.day >= new Date().toISOString().slice(0, 10)); }
     // Once: pictures saved before they were checked are dropped. The picture refresh finds checked ones within minutes.
     const isChecked = await load<boolean>('reviewPictures.checked');
-    const kept = isChecked ? withoutSamples(keptReviews) : withoutUncheckedPictures(withoutSamples(keptReviews));
+    const kept = withoutUnreleasedBuys(isChecked ? withoutSamples(keptReviews) : withoutUncheckedPictures(withoutSamples(keptReviews)), Date.now());
     this.reviewSource = new LocalReviewSource(kept, (data) => save('reviews', data));
     if (!isChecked) { void save('reviews', kept); void save('reviewPictures.checked', true); }
     this.reviews = await this.reviewSource.load();

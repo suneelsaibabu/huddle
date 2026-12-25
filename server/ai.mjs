@@ -497,7 +497,9 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
       const tag = html.match(/<meta[^>]+(?:property|name)=["'](?:og:image|og:image:url|twitter:image)["'][^>]*>/i)?.[0] ?? '';
       const found = tag.match(/content=["']([^"']+)["']/i)?.[1]?.replace(/&amp;/g, '&') ?? '';
       const url = found.startsWith('//') ? `https:${found}` : found.startsWith('/') ? new URL(found, page).href : found;
-      const pageTitle = (html.match(/<meta[^>]+property=["']og:title["'][^>]*>/i)?.[0].match(/content=["']([^"']+)["']/i)?.[1] ?? html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] ?? '').replace(/&amp;/g, '&');
+      const pageTitle = (html.match(/<meta[^>]+property=["']og:title["'][^>]*>/i)?.[0].match(/content=["']([^"']+)["']/i)?.[1] ?? html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] ?? '')
+        // Quote marks and the like come written as codes, such as &#039;Spirit&#039;.
+        .replace(/&#0*39;|&apos;|&#8217;|&rsquo;/g, "'").replace(/&quot;|&#0*34;/g, '"').replace(/&amp;/g, '&');
       if (name && !isAbout(pageTitle, name)) return '';
       // Rotten Tomatoes' posters come small; the same poster is there sharper.
       if (/^https:\/\/resizing\.flixster\.com\/[^/]+=\/\d+x\d+\//.test(url)) return url.replace(/=\/\d+x\d+\//, '=/412x610/');
@@ -596,25 +598,59 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     for (const tryOne of tries) { const found = await tryOne(); if (found) return found; }
     return '';
   };
+  /**
+   * The last try, for new and coming things the picture libraries don't have yet, such as a film's first look or a car
+   * shown as a concept: AI finds news and official pages about it, and a page's own preview picture is used if its title
+   * names the thing. Costs one small search, so each title is tried at most once in 12 hours.
+   */
+  const newsPictureTries = new Map();
+  // What was found is kept, so a phone that asks again gets it at once, with no new search.
+  const newsPictures = new Map();
+  const newsPictureOf = async (id, category, item) => {
+    const key = `${category}:${item.title}`;
+    if (newsPictures.has(key)) return newsPictures.get(key);
+    if (now() - (newsPictureTries.get(key) ?? 0) < 12 * 3_600_000) return '';
+    if (newsPictureTries.size > 2000) newsPictureTries.clear();
+    newsPictureTries.set(key, now());
+    const what = category === 'Movies' ? `the ${item.language && item.language !== 'English' ? `${item.language} ` : ''}film "${item.title}"${item.star ? ` starring ${item.star}` : ''}${item.director ? ` directed by ${item.director}` : ''}${item.releaseDate ? ` (${item.releaseDate.slice(0, 4)})` : ''}`
+      : `"${item.brand && !item.title.toLowerCase().includes(item.brand.toLowerCase()) ? `${item.brand} ` : ''}${item.title}"${category === 'Music' ? ' (album)' : ''}`;
+    try {
+      const found = await searchWeb(id, `Find up to 5 web pages about ${what}: news articles, the official page, or a store or review page, whose page title names it and that show a picture of it, such as a poster, first look or product photo. Give only each page's link, starting with https://, with no title or other words.`,
+        { type: 'object', properties: { pages: { type: 'array', items: { type: 'string' } } }, required: ['pages'], additionalProperties: false }, undefined, 1, 1200);
+      // Each should be a bare link, but a title may come with it: the link is taken out of whatever is given.
+      const pages = (Array.isArray(found?.pages) ? found.pages : []).map((page) => String(page).match(/https:\/\/[^\s"'<>)]+/)?.[0]).filter(Boolean);
+      for (const page of pages.slice(0, 5)) {
+        const picture = await previewPictureOf(page, item.title);
+        if (picture) {
+          if (newsPictures.size > 2000) newsPictures.clear();
+          newsPictures.set(key, picture);
+          return picture;
+        }
+      }
+    } catch { /* Tried again in 12 hours. */ }
+    return '';
+  };
   // Each item is looked up again at most once in 4 minutes, however many phones ask.
   const pictureTries = new Map();
-  /** Pictures for items that have none yet, from the phone every few minutes. Free: only picture libraries and the items' own pages. */
-  const reviewPictures = async (body) => {
+  /** Pictures for items that have none yet, from the phone every few minutes: picture libraries and the items' own pages, free, then one small AI search for a title that still has none. */
+  const reviewPictures = async (account, body) => {
     const asked = (Array.isArray(body.items) ? body.items : []).slice(0, 8);
     const pictures = {};
     for (const raw of asked) {
       const category = Object.keys(reviewAsks).find((name) => name === raw?.category);
-      const id = text(raw?.id, 120);
+      const itemID = text(raw?.id, 120);
       const title = text(raw?.title, 80);
-      if (!category || !id || !title) continue;
+      if (!category || !itemID || !title) continue;
       const tried = pictureTries.get(`${category}:${title}`);
       if (tried && now() - tried < 4 * 60_000) continue;
       if (pictureTries.size > 2000) pictureTries.clear();
       pictureTries.set(`${category}:${title}`, now());
       const item = { title, brand: text(raw.brand, 40), releaseDate: /^\d{4}-\d\d-\d\d$/.test(raw.releaseDate ?? '') ? raw.releaseDate : '', language: text(raw.language, 20), director: text(raw.director, 60), star: text(raw.star, 60),
         wikipediaTitle: text(raw.wikipediaTitle, 100), link: isPublicPage(raw.link) ? raw.link : '', buyLink: isPublicPage(raw.buyLink) ? raw.buyLink : '' };
-      const found = await pictureFor(category, item);
-      if (found) pictures[id] = found;
+      const found = (await pictureFor(category, item)) || (await newsPictureOf(account, category, item));
+      if (found) pictures[itemID] = found;
+      // While testing, the log shows which titles still have no picture.
+      if (noLimits) console.log(`picture ${found ? 'found' : 'NONE '} · ${category} · ${title}${item.brand ? ` · ${item.brand}` : ''}${item.releaseDate ? ` · ${item.releaseDate}` : ''}`);
     }
     return { pictures };
   };
@@ -662,6 +698,8 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
       .filter((item) => item.title && item.releaseDate && item.releaseDate <= dayOf(now() + 3 * 366 * 86_400_000))
       // A deal without a price isn't a deal.
       .filter((item) => category !== 'Deals' || text(item.price, 20))
+      // Deals and gifts are things to buy today: nothing that's only rumored or coming out later.
+      .filter((item) => (category !== 'Deals' && category !== 'Gifts') || item.releaseDate <= dayOf(now()))
       // The same thing found twice, such as by the language search too, shows once.
       .filter((item, i, all) => all.findIndex((other) => other.title.trim().toLowerCase() === item.title.trim().toLowerCase()) === i)
       .slice(0, category === 'Movies' ? 14 : 9);
@@ -918,7 +956,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     try {
       if (method === 'POST' && path === 'accounts') return { status: 200, body: join(address) };
       if (!isKnown) throw new Problem(401, 'phone');
-      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST movies': () => liveMovies(id, body), 'POST reviews/items': () => reviewItems(id, body), 'POST reviews/pictures': () => reviewPictures(body), 'POST bookings': () => keepBookings(id, body) }[`${method} ${path}`];
+      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST movies': () => liveMovies(id, body), 'POST reviews/items': () => reviewItems(id, body), 'POST reviews/pictures': () => reviewPictures(id, body), 'POST bookings': () => keepBookings(id, body) }[`${method} ${path}`];
       const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];
       // A question counts as one of the customer's answers, so the phone is told what's left.
       if (action && method === 'POST') return { status: 200, body: { ...(await askDesk(id, name, action, body)), ...(action === 'answer' && { use: useOf(id) }) } };

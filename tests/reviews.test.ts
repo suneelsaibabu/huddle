@@ -235,3 +235,11 @@ test('a fresh movie search replaces what was in theaters; reviewed movies stay',
   const titles = itemsIn(data, 'Movies', now).trending.map((item) => item.title).sort();
   assert.deepEqual(titles, ['Dada', 'Dune: Part Three', 'Jumanji: Open World', 'Old Hit']);
 });
+
+test('deals and gift ideas only for things on sale today; coming products stay in their own lists', async () => {
+  const { withoutUnreleasedBuys } = await import('../src/core/reviews.ts');
+  const now = Date.parse('2026-12-25T12:00:00Z');
+  const item = (id: string, category: string, releaseDate: string) => ({ id, category, title: id, releaseDate }) as never;
+  const data = { items: [item('a', 'Deals', '2027-09-01'), item('b', 'Gifts', '2027-09-01'), item('c', 'Deals', '2026-12-20'), item('d', 'Products', '2027-12-01')], reviews: [], replies: [], polls: [] };
+  assert.deepEqual(withoutUnreleasedBuys(data, now).items.map((one: { id: string }) => one.id), ['c', 'd']);
+});
