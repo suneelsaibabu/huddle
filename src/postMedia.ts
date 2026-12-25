@@ -45,3 +45,28 @@ export function deleteMedia(media: Media) {
     // A file that's already gone needs nothing more.
   }
 }
+
+/**
+ * The person's own profile picture: picked, cropped square, and kept in the app's folder so it shows after a restart.
+ * Returns the saved file's name, or nothing if they change their mind.
+ */
+export async function pickProfilePhoto(): Promise<{ file: string } | { problem: string } | undefined> {
+  try {
+    const { assets } = await launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.8 });
+    if (!assets?.length) return undefined;
+    const [{ uri }] = assets;
+    if (isWeb) return { file: uri };
+    const name = `profile-${makeID()}.jpg`;
+    await new File(uri).copy(fileFor(name));
+    return { file: name };
+  } catch {
+    return { problem: 'Couldn’t open that picture. Try another one.' };
+  }
+}
+
+/** Where a saved profile picture is now. */
+export const photoURI = (file: string) => (isWeb || file.includes(':') ? file : fileFor(file).uri);
+export function deletePhoto(file: string) {
+  if (isWeb || file.includes(':')) return;
+  try { fileFor(file).delete(); } catch { /* already gone */ }
+}

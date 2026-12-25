@@ -42,6 +42,8 @@ export const iconPaths = {
   car: `M3 16v-4l2-6h14l2 6v4zM3 12h18${circle(7, 17.5, 1.8)}${circle(17, 17.5, 1.8)}`,
   store: 'M4 10v10h16V10M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0M10 20v-5h4v5',
   mic: 'M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM5 11a7 7 0 0014 0M12 18v3',
+  /** Talking with AI: a small spark with sound waves, so it's never mistaken for a voice note. */
+  aiVoice: 'M8 4l1.4 4.1L13.5 9.5l-4.1 1.4L8 15l-1.4-4.1L2.5 9.5l4.1-1.4zM16 8.5v7M19 6.5v11M22 10v3',
   micOff: 'M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM5 11a7 7 0 0014 0M12 18v3M4 3l16 18',
   speaker: 'M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 010 6M19 6a8 8 0 010 12',
   speakerOff: 'M4 9v6h4l5 4V5L8 9zM16 9l5 6M21 9l-5 6',

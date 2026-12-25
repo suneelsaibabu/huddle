@@ -64,7 +64,7 @@ export function TalkView({ talk }: { talk: Talk }) {
         <View style={[styles.row, { gap: 8, paddingHorizontal: 12, paddingBottom: 8 }]}>
           <TextInput accessibilityLabel={t('Type to AI. It answers out loud.')} placeholder={t('Type to AI. It answers out loud.')} placeholderTextColor={color.faint}
             value={text} onChangeText={setText} onSubmitEditing={send} submitBehavior="submit" returnKeyType="send" keyboardAppearance="dark" autoFocus={isTyping}
-            style={{ flex: 1, minWidth: 0, height: 48, borderRadius: 24, borderWidth: 1, borderStyle: 'dashed', borderColor: color.bright, backgroundColor: color.field, paddingHorizontal: 16, fontSize: 16, color: color.white }} />
+            style={{ flex: 1, minWidth: 0, height: 48, borderRadius: 24, borderWidth: 1, borderColor: '#4A4D55', backgroundColor: color.field, paddingHorizontal: 16, fontSize: 16, color: color.white }} />
           <RoundButton icon="send" label="Ask AI" finish="silver" disabled={!text.trim()} onPress={send} />
         </View>
       )}

@@ -6,7 +6,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { dollars } from '../core/bookings.ts';
 import { t } from '../core/language.ts';
 import {
-  addColumn, addRow, cellOf, planFrom, planKindNames, planProblem, removeColumn, removeRow, seatKindNames, seatsOf, setCell, templates, toggleUpperDeck,
+  addColumn, addRow, cellOf, planFrom, planKindNames, planProblem, removeRowAt, removeColumnAt, seatKindNames, seatsOf, setCell, templates, toggleUpperDeck,
   type Cell, type SeatKind, type SeatPlan,
 } from '../core/seatPlans.ts';
 import { Button, Field, RoundButton, T, Title, KeyboardScreen, styles, dismissMode } from '../ui/kit.tsx';
@@ -68,13 +68,13 @@ function Editor({ plan: start, save, close }: { plan?: SeatPlan; save: (plan: Se
 
   return (
     <KeyboardScreen style={{ backgroundColor: color.black, paddingTop: insets.top + 6 }}>
-      <Header title={start ? 'Edit seat map' : 'New seat map'} close={close} />
+      <Header title={start ? 'Edit seat map' : 'New seat map'} close={close} save={() => { save(plan); close(); }} canSave={!problem} />
       <ScrollView keyboardDismissMode={dismissMode} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: insets.bottom + 24 }}>
         <Field label="Name, such as Screen 1 or Bus 12" value={plan.name} onChangeText={(name) => setPlan({ ...plan, name: name.slice(0, 40) })} maxLength={40} />
         <T size={13} tone={color.muted}>{t('{kind} · {count} seats', { kind: t(planKindNames[plan.kind]), count })}</T>
 
         <View style={{ gap: 8 }}>
-          <T bold size={13} tone={color.muted}>{t('Tap a tool, then tap the grid. Tap again to clear.')}</T>
+          <T bold size={13} tone={color.muted}>{t('Tap a tool, then tap the grid. Tap again to clear. Tap ✕ to remove a whole row or column.')}</T>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {tools.map((item) => (
               <Pressable key={item.cell} role="button" aria-selected={tool === item.cell} onPress={() => setTool(item.cell)}
@@ -89,15 +89,14 @@ function Editor({ plan: start, save, close }: { plan?: SeatPlan; save: (plan: Se
         <View style={[styles.box, { paddingVertical: 16 }]}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
             <PlanGrid plan={plan} deck={deck} size={28} lookOf={(_seat, kind) => toolLook[kind]} onTap={(row, column) => tap(row, column)}
-              labelOf={(seat, kind) => `${seat}, ${t(seatKindNames[kind])}`} />
+              labelOf={(seat, kind) => `${seat}, ${t(seatKindNames[kind])}`}
+              edit={{ removeRow: (row) => setPlan(removeRowAt(plan, deck, row)), removeColumn: (column) => setPlan(removeColumnAt(plan, deck, column)) }} />
           </ScrollView>
         </View>
 
         <View style={[styles.row, { flexWrap: 'wrap', gap: 8 }]}>
-          <Button small label="Add a row" finish="graphite" onPress={() => setPlan(addRow(plan, deck))} />
-          <Button small label="Remove last row" finish="graphite" onPress={() => setPlan(removeRow(plan, deck))} />
-          <Button small label="Add a column" finish="graphite" onPress={() => setPlan(addColumn(plan, deck))} />
-          <Button small label="Remove last column" finish="graphite" onPress={() => setPlan(removeColumn(plan, deck))} />
+          <Button small label="Add a row" icon="plus" finish="graphite" onPress={() => setPlan(addRow(plan, deck))} />
+          <Button small label="Add a column" icon="plus" finish="graphite" onPress={() => setPlan(addColumn(plan, deck))} />
           {plan.kind === 'bus' && <Button small label={plan.decks.length > 1 ? 'Remove upper deck' : 'Add an upper deck'} finish="graphite" onPress={() => { setDeck(0); setPlan(toggleUpperDeck(plan)); }} />}
         </View>
 
@@ -126,9 +125,11 @@ function Editor({ plan: start, save, close }: { plan?: SeatPlan; save: (plan: Se
   );
 }
 
-const Header = ({ title, close }: { title: string; close: () => void }) => (
+/** Back without saving on the left, and Save always in reach on the right, so a long map never hides it. */
+const Header = ({ title, close, save, canSave }: { title: string; close: () => void; save?: () => void; canSave?: boolean }) => (
   <View style={[styles.row, { gap: 10, paddingHorizontal: 12, paddingBottom: 10, borderBottomWidth: 1, borderColor: '#1F2024' }]}>
-    <RoundButton icon="close" label="Close" onPress={close} />
-    <Title size={20}>{t(title)}</Title>
+    <RoundButton icon="back" label="Back without saving" onPress={close} />
+    <View style={{ flex: 1 }}><Title size={20}>{t(title)}</Title></View>
+    {save && <Button small label="Save" disabled={!canSave} onPress={save} />}
   </View>
 );

@@ -35,11 +35,13 @@ import { samplePlaces, type Place, type PlaceAsk } from './core/places.ts';
 import type { News } from './core/news.ts';
 import { AIServer, ServerProblem } from './core/aiServer.ts';
 import { forgetClaudeKey, load, save, serverPassStore, serverURL } from './storage.ts';
+import { deletePhoto, photoURI } from './postMedia.ts';
+import { showMyPhoto } from './ui/myPhoto.ts';
 import { deleteMedia, type Media } from './postMedia.ts';
 
 export type Tab = 'chats' | 'status' | 'calls' | 'ai' | 'together' | 'you';
 /** `country` is where the person said they're from. It sets the prices they see. */
-export type Profile = { id: string; name: string; phone: string; country?: string };
+export type Profile = { id: string; name: string; phone: string; country?: string; /** The person's own picture, a file in the app's folder. */ photo?: string };
 export type LiveRoom = { server: string; code: string };
 export type Post = { id: string; text: string; at: number; source?: string; /** A photo or video, kept in the app's folder. */ media?: Media; /** The article a posted story came from. */ url?: string };
 /** Kept on this phone. The friend isn't told. `mutedUntil: null` means always. */
@@ -49,6 +51,10 @@ type AIChoices = { /** Missing until the person chooses. */ readsChats?: boolean
 const isGroupAsk = (text: string) => /\b(groups?|grupos?|grupp[oi]|community|communities|comunidad|comunità)\b/i.test(text) || /గ్రూప్|ग्रुप|समूह/.test(text);
 
 type SavedPlace = { home: string; dropoff?: string; region?: Region };
+
+/** How long a status update stays up. */
+export const statusMs = 24 * 3_600_000;
+export const isLivePost = (post: Pick<Post, 'at'>, now: number) => now - post.at < statusMs;
 
 /** How many businesses one person can run from one phone. */
 export const mostBusinesses = 10;
@@ -138,6 +144,7 @@ class AppModel {
     this.bookings.restore(myBookings ?? [], bookingInbox ?? []);
     this.ai = { ...this.ai, ...ai };
     this.posts = posts ?? [];
+    this.dropOldPosts();
     this.topics = topics ?? defaultTopics;
     this.chatChoices = chatChoices ?? {};
     const added = language && !isBuiltIn(language) ? await load<Record<string, string>>(`words.${language}`) : undefined;
@@ -169,6 +176,17 @@ class AppModel {
     if (!this.profile) return;
     this.profile = { ...this.profile, country };
     save('profile', this.profile);
+    this.changed();
+  }
+
+  /** Sets or removes the person's profile picture. The old file is deleted. */
+  setProfilePhoto(photo?: string) {
+    if (!this.profile) return;
+    if (this.profile.photo && this.profile.photo !== photo) deletePhoto(this.profile.photo);
+    const { photo: _old, ...rest } = this.profile;
+    this.profile = { ...rest, ...(photo && { photo }) };
+    save('profile', this.profile);
+    showMyPhoto(photo && photoURI(photo));
     this.changed();
   }
 
@@ -619,6 +637,13 @@ class AppModel {
     if (media) deleteMedia(media);
     this.keepPosts(this.posts.filter((item) => item.id !== id));
   }
+  /** Status updates last 24 hours, as in other chat apps. Older ones, and their photos and videos, are deleted. */
+  dropOldPosts(now = Date.now()) {
+    const old = this.posts.filter((item) => !isLivePost(item, now));
+    if (!old.length) return;
+    old.forEach((item) => { if (item.media) deleteMedia(item.media); });
+    this.keepPosts(this.posts.filter((item) => isLivePost(item, now)));
+  }
   private keepPosts(posts: Post[]) {
     this.posts = posts;
     save('posts', posts);
@@ -889,6 +914,7 @@ class AppModel {
 
   private begin(profile: Profile) {
     this.profile = profile;
+    showMyPhoto(profile.photo && photoURI(profile.photo));
     this.businesses = businessChats({ language: this.language, changed: this.changed, phone: profile.phone, booked: (booking) => this.bookings.add(booking) }, this.aiServer?.deskFor);
     // The sample businesses' own bookings for this customer show in My bookings too.
     const now = Date.now();

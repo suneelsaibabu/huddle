@@ -8,6 +8,7 @@ import { t } from '../core/language.ts';
 import { seatSource, type SeatAnswer } from '../core/seatClient.ts';
 import { maxSeatsAtOnce, type SeatView } from '../core/seatHolds.ts';
 import { cellOf, frontOf, seatKindNames, seatsOf, totalOf, width, type SeatKind, type SeatPlan } from '../core/seatPlans.ts';
+import { Icon } from '../ui/icons.tsx';
 import { Button, RoundButton, T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { Key, ScreenArc, seatLook } from './BookingParts.tsx';
@@ -19,9 +20,21 @@ const sizes = [22, 28, 34, 42];
 const markOf: Record<SeatKind, string> = { regular: '', premium: '★', wheelchair: '♿', couple: '♥', sleeper: '' };
 
 /** One deck of a map. `lookOf` colors each seat; `onTap` gets the row, column and seat, if it is one. */
-export function PlanGrid({ plan, deck, size, lookOf, onTap, labelOf }: {
+/** A small ✕ that removes a whole row or column of the map. */
+function Remove({ size, label, onPress }: { size: number; label: string; onPress: () => void }) {
+  return (
+    <Pressable role="button" accessibilityLabel={label} hitSlop={4} onPress={onPress}
+      style={[styles.center, { width: size, height: Math.round(size * 0.8), borderRadius: 6, borderWidth: 1, borderColor: '#4A2A2C', backgroundColor: '#1A1112' }]}>
+      <Icon name="close" size={Math.round(size * 0.45)} color={color.dangerText} />
+    </Pressable>
+  );
+}
+
+export function PlanGrid({ plan, deck, size, lookOf, onTap, labelOf, edit }: {
   plan: SeatPlan; deck: number; size: number; lookOf: (seat: string, kind: SeatKind) => Look;
   onTap?: (row: number, column: number, seat?: string) => void; labelOf?: (seat: string, kind: SeatKind) => string;
+  /** While a business edits its map: a ✕ on each row and column removes it. */
+  edit?: { removeRow: (row: number) => void; removeColumn: (column: number) => void };
 }) {
   const shown = plan.decks[deck];
   const seats = seatsOf(plan).filter((seat) => seat.deck === deck);
@@ -36,6 +49,12 @@ export function PlanGrid({ plan, deck, size, lookOf, onTap, labelOf }: {
           <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: color.fieldLine }}>
             <T size={10} bold tone={color.muted} style={{ letterSpacing: 2 }}>{t(frontOf[plan.kind])}</T>
           </View>
+        </View>
+      )}
+      {edit && columns > 1 && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap }}>
+          <View style={{ width: 18 }} />
+          {Array.from({ length: columns }, (_, c) => <Remove key={c} size={size} label={t('Remove column {count}', { count: c + 1 })} onPress={() => edit.removeColumn(c)} />)}
         </View>
       )}
       {shown.rows.map((row, r) => (
@@ -62,6 +81,7 @@ export function PlanGrid({ plan, deck, size, lookOf, onTap, labelOf }: {
             );
           })}
           <T size={11} tone={color.faint} style={{ width: 18, textAlign: 'center' }}>{row.label}</T>
+          {edit && shown.rows.length > 1 && <Remove size={size} label={t('Remove row {row}', { row: row.label })} onPress={() => edit.removeRow(r)} />}
         </View>
       ))}
     </View>

@@ -183,7 +183,7 @@ function DocScreen({ session, doc }: { session: ChatSession; doc: SharedDoc }) {
               <View style={[styles.row, { alignItems: 'flex-end' }]}>
                 <TextInput value={ask} onChangeText={setAsk} placeholder={t(isSheet ? 'Try “add a row: Friday, lunch, 40”' : 'Try “add a line for Friday’s budget”')}
                   placeholderTextColor={color.faint} accessibilityLabel={t('Ask AI to change this')} keyboardAppearance="dark" multiline
-                  style={{ flex: 1, minHeight: 44, maxHeight: 100, borderRadius: 22, borderWidth: 1, borderStyle: 'dashed', borderColor: color.bright, backgroundColor: color.field, paddingHorizontal: 14, paddingVertical: 10, fontSize: 15, color: color.white }} />
+                  style={{ flex: 1, minHeight: 44, maxHeight: 100, borderRadius: 22, borderWidth: 1, borderColor: '#4A4D55', backgroundColor: color.field, paddingHorizontal: 14, paddingVertical: 10, fontSize: 15, color: color.white }} />
                 <RoundButton icon="sparkle" label="Ask AI" finish="silver" disabled={!ask.trim() || !!docAsk?.isThinking} onPress={askAI} />
               </View>
             )}

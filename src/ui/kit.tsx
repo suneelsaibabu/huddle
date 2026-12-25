@@ -1,9 +1,10 @@
 import { t } from '../core/language.ts';
 import { createContext, useContext, useEffect, useId, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Dimensions, Keyboard, LayoutAnimation, PanResponder, type KeyboardEvent, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
+import { Dimensions, Image, Keyboard, LayoutAnimation, PanResponder, type KeyboardEvent, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Icon, iconPaths, type IconName } from './icons.tsx';
+import { myPhoto } from './myPhoto.ts';
 import { color, titleFont } from './theme.ts';
 
 /** `bubble` is the darker sheen on the person's own messages. */
@@ -108,12 +109,13 @@ export function Thumb({ icon, size = 64 }: { icon: IconName; size?: number }) {
   );
 }
 
-/** The dashed edge for anything only this person sees, and for talking to AI. `style` sets the size and background. */
+/** The edge for anything only this person sees, and for talking to AI. `style` sets the size and background. */
 export function NeonFrame({ radius, on = true, style, children }: { radius: number; on?: boolean; style?: StyleProp<ViewStyle>; children?: ReactNode }) {
   return <View style={[{ borderRadius: radius }, on && privateEdge, style]}>{children}</View>;
 }
 
-const privateEdge: ViewStyle = { borderWidth: 1.5, borderStyle: 'dashed', borderColor: color.dashed };
+/** A clean, solid edge for AI and anything only this person sees, as other chat apps do: no dots or dashes. */
+const privateEdge: ViewStyle = { borderWidth: 1, borderColor: '#4A4D55' };
 
 export function T({ size = 15, tone = color.white, bold, style, ...props }: TextProps & { size?: number; tone?: string; bold?: boolean }) {
   return <Text {...props} style={[{ fontSize: size, lineHeight: Math.round(size * 1.38), color: tone, fontWeight: bold ? '600' : '400' }, style]} />;
@@ -169,10 +171,30 @@ export function PlainButton({ icon, label, text, onPress, tone = color.white, st
   );
 }
 
-export function Avatar({ name, isMe, size = 52, ring }: { name: string; isMe?: boolean; size?: number; ring?: boolean }) {
-  const face = (
-    <View aria-hidden style={[styles.center, { width: size, height: size, borderRadius: size / 2, backgroundColor: isMe ? color.me : color.friend }]}>
-      <Text style={{ fontSize: size * 0.4, fontWeight: '700', color: isMe ? color.white : color.ink }}>{name.slice(0, 1).toUpperCase()}</Text>
+/** Soft two-tone looks for people without a picture, picked by name, so everyone looks the same on every phone. */
+const faces: [string, string][] = [
+  ['#E8C9A0', '#B98A5E'], ['#D9B8C4', '#A07A8C'], ['#BFD3C1', '#7FA08A'], ['#E3D5A8', '#B3A06A'], ['#C9C3E0', '#8F87B3'],
+  ['#E6B8A6', '#B47D6A'], ['#C2D6D2', '#83A39D'], ['#D8D0C4', '#A39886'], ['#E4E6EA', '#A7ABB2'],
+];
+const faceOf = (name: string) => faces[[...name].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % faces.length]!;
+
+/**
+ * A person's picture. Their own photo when they've added one, or a soft two-tone circle with their first letter.
+ * `photo` shows a friend's picture; your own comes from your profile.
+ */
+export function Avatar({ name, isMe, size = 52, ring, photo }: { name: string; isMe?: boolean; size?: number; ring?: boolean; photo?: string }) {
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const uri = photo ?? (isMe ? myPhoto() : undefined);
+  const [top, bottom] = faceOf(name || '?');
+  const face = uri ? (
+    <Image aria-hidden source={{ uri }} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color.surface }} />
+  ) : (
+    <View aria-hidden style={[styles.center, { width: size, height: size, borderRadius: size / 2, overflow: 'hidden' }]}>
+      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+        <Defs><LinearGradient id={id} x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor={top} /><Stop offset="1" stopColor={bottom} /></LinearGradient></Defs>
+        <Rect width={size} height={size} fill={`url(#${id})`} />
+      </Svg>
+      <Text style={{ fontSize: size * 0.42, fontWeight: '700', color: '#1B1C1F' }}>{name.slice(0, 1).toUpperCase()}</Text>
     </View>
   );
   return ring ? <View style={{ borderWidth: 2.5, borderColor: color.bright, borderRadius: size, padding: 3 }}>{face}</View> : face;
@@ -254,7 +276,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 16, fontSize: 17, color: color.white,
   },
   box: { padding: 12, borderRadius: 16, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card },
-  privateBox: { padding: 12, gap: 10, borderRadius: 18, borderWidth: 1.5, borderStyle: 'dashed', borderColor: color.dashed, backgroundColor: color.panel },
+  privateBox: { padding: 14, gap: 10, borderRadius: 18, borderWidth: 1, borderColor: '#3A3C42', backgroundColor: '#16171A' },
   /** The thin gray line between rows in a list, such as chats and calls. */
   divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#2A2C31' },
   chip: { minHeight: 36, paddingHorizontal: 13, borderRadius: 18, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.surface, justifyContent: 'center', overflow: 'hidden' },

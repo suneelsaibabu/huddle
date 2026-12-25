@@ -320,6 +320,7 @@ function BookingInbox({ rules }: { rules: BookingRules }) {
 /** Each screen, bus or hall the business sells seats in, drawn once. Customers book from these exact maps. */
 function SeatMaps({ plans, keep }: { plans: SeatPlan[]; keep: (plans: SeatPlan[]) => void }) {
   const [editing, setEditing] = useState<SeatPlan | 'new'>();
+  const [saved, setSaved] = useState<string>();
   return (
     <Section title={t('Seat maps')}>
       <T size={13} tone={color.muted}>{t('Draw each theater screen, bus or hall once, with its real seats and prices. Customers pick their seats on it.')}</T>
@@ -330,9 +331,10 @@ function SeatMaps({ plans, keep }: { plans: SeatPlan[]; keep: (plans: SeatPlan[]
           <Button small label="Remove" finish="graphite" onPress={() => keep(plans.filter((other) => other.id !== plan.id))} />
         </View>
       ))}
-      <Button small label="Add a seat map" finish="graphite" onPress={() => setEditing('new')} />
+      {saved && <T size={13} tone={color.soft} aria-live="polite">{t('Saved {name}. Tap Edit to change it any time.', { name: saved })}</T>}
+      <Button small label="Add a seat map" finish="graphite" onPress={() => { setSaved(undefined); setEditing('new'); }} />
       {editing && <SeatPlanEditor plan={editing === 'new' ? undefined : editing} close={() => setEditing(undefined)}
-        save={(plan) => keep(plans.some((other) => other.id === plan.id) ? plans.map((other) => (other.id === plan.id ? plan : other)) : [...plans, plan])} />}
+        save={(plan) => { keep(plans.some((other) => other.id === plan.id) ? plans.map((other) => (other.id === plan.id ? plan : other)) : [...plans, plan]); setSaved(plan.name); }} />}
     </Section>
   );
 }

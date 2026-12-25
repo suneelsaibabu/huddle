@@ -1,6 +1,7 @@
 import { t } from '../core/language.ts';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { pickProfilePhoto } from '../postMedia.ts';
 import { app } from '../appModel.ts';
 import { answersLeft, leftText } from '../core/aiLimit.ts';
 import { isWebPreview } from '../storage.ts';
@@ -13,16 +14,34 @@ export function You() {
   const [code, setCode] = useState('');
   const [problem, setProblem] = useState<string>();
   const [isLeaving, setLeaving] = useState(false);
+  const [photoProblem, setPhotoProblem] = useState<string>();
+  const changePhoto = async () => {
+    setPhotoProblem(undefined);
+    const picked = await pickProfilePhoto();
+    if (!picked) return;
+    if ('problem' in picked) setPhotoProblem(picked.problem);
+    else app.setProfilePhoto(picked.file);
+  };
 
   return (
     <Page title="You">
       <View style={[styles.row, { gap: 12 }]}>
-        <Avatar name={app.profile?.name ?? ''} isMe size={56} />
-        <View>
+        <Pressable role="button" accessibilityLabel={t(app.profile?.photo ? 'Change your profile picture' : 'Add a profile picture')} onPress={() => void changePhoto()}>
+          <Avatar name={app.profile?.name ?? ''} isMe size={64} />
+          <View style={[styles.center, { position: 'absolute', right: -2, bottom: -2, width: 24, height: 24, borderRadius: 12, backgroundColor: color.white, borderWidth: 2, borderColor: color.black }]}>
+            <Icon name={app.profile?.photo ? 'image' : 'plus'} size={12} color={color.ink} />
+          </View>
+        </Pressable>
+        <View style={{ flex: 1 }}>
           <T bold size={17}>{app.profile?.name}</T>
           <T size={13} tone={color.muted}>{app.profile?.phone}</T>
+          <View style={[styles.row, { gap: 14, marginTop: 4 }]}>
+            <PlainButton text={app.profile?.photo ? 'Change picture' : 'Add a picture'} label={app.profile?.photo ? 'Change picture' : 'Add a picture'} tone={color.bright} onPress={() => void changePhoto()} />
+            {app.profile?.photo && <PlainButton text="Remove" label="Remove picture" tone={color.muted} onPress={() => app.setProfilePhoto(undefined)} />}
+          </View>
         </View>
       </View>
+      {photoProblem && <T size={13} tone={color.dangerText}>{t(photoProblem)}</T>}
       <Pressable role="button" onPress={() => app.set({ showsPlans: true })} style={[styles.box, styles.row, { padding: 14 }]}>
         <Icon name="sparkle" size={18} />
         <T bold size={16} style={{ flex: 1 }}>Huddle AI</T>

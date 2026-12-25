@@ -2,25 +2,37 @@
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useState } from 'react';
 import { Image, Modal, StyleSheet, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '../core/language.ts';
 import { mediaURI, deleteMedia, type Media } from '../postMedia.ts';
 import { KeyboardScreen, PlainButton, RoundButton, T } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
-export function NewStatus({ media, cancel, share }: { media: Media; cancel: () => void; share: (caption: string) => void }) {
+type Props = { media: Media; cancel: () => void; share: (caption: string) => void };
+
+/** A modal covers the whole phone, notch included, so it measures the phone's own edges rather than the app's. */
+export function NewStatus(props: Props) {
+  const drop = () => { deleteMedia(props.media); props.cancel(); };
+  return (
+    <Modal visible animationType="slide" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={drop}>
+      <SafeAreaProvider><Composer {...props} /></SafeAreaProvider>
+    </Modal>
+  );
+}
+
+function Composer({ media, cancel, share }: Props) {
   const insets = useSafeAreaInsets();
   const [caption, setCaption] = useState('');
   const uri = mediaURI(media);
   // Cancelling throws the copied file away, so nothing is left behind.
   const drop = () => { deleteMedia(media); cancel(); };
   return (
-    <Modal visible animationType="slide" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={drop}>
       <KeyboardScreen style={{ backgroundColor: color.black }}>
         <View style={{ flex: 1 }}>
           {media.kind === 'video' ? <Preview uri={uri} /> : <Image source={{ uri }} accessibilityLabel={t('Photo')} resizeMode="contain" style={StyleSheet.absoluteFill} />}
-          <View style={{ position: 'absolute', top: insets.top + 8, left: 10, right: 10, flexDirection: 'row', alignItems: 'center' }}>
-            <PlainButton icon="close" label="Cancel" tone={color.white} onPress={drop} />
+          <View style={{ position: 'absolute', top: 0, left: 0, right: 0, paddingTop: insets.top + 8, paddingHorizontal: 10, paddingBottom: 10, flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(0, 0, 0, 0.35)' }}>
+            <PlainButton icon="close" label="Cancel" tone={color.white} onPress={drop}
+              style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(0, 0, 0, 0.55)', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.25)' }} />
             <T bold size={16} style={{ flex: 1, textAlign: 'center' }}>{t(media.kind === 'video' ? 'Video' : 'Photo')}</T>
             <View style={{ width: 44 }} />
           </View>
@@ -32,7 +44,6 @@ export function NewStatus({ media, cancel, share }: { media: Media; cancel: () =
           <RoundButton icon="send" label="Share to Status" finish="silver" size={46} onPress={() => share(caption.trim())} />
         </View>
       </KeyboardScreen>
-    </Modal>
   );
 }
 

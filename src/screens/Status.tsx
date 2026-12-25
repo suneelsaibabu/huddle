@@ -38,6 +38,9 @@ export function Status() {
   const [mediaProblem, setMediaProblem] = useState<string>();
 
   useEffect(() => { if (app.statusStart) app.set({ statusStart: undefined }); }, []);
+  // Updates over 24 hours old go away, even while the page stays open.
+  useRefresh(60_000);
+  useEffect(() => { app.dropOldPosts(); });
 
   const post = (value: string, source?: string, url?: string) => app.post(value, source, undefined, url);
   const postText = () => {

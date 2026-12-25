@@ -71,14 +71,11 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
     <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: insets.bottom + 14, gap: 8, backgroundColor: color.black }}>
       {isAsking && (
         <View style={styles.row} aria-live="polite">
-          <Icon name={isListening ? 'mic' : 'lock'} size={13} color={color.soft} />
+          <Icon name={isListening ? 'aiVoice' : 'lock'} size={13} color={color.soft} />
           <T bold size={12} tone={color.soft} style={{ flex: 1 }}>
             {isListening ? `${t('Listening…')}${isSampleVoice ? ` (${t('sample voice in this preview')})` : ''}`
               : problem ? t(problem) : t("Chatting with AI. {who} can't see this.", { who: session.friend ? session.friendName : t('Your friend') })}
           </T>
-          {!isListening && !app.talk && (
-            <Pressable role="button" onPress={() => app.startTalk()} style={[styles.chip, { minHeight: 32 }]}><T bold size={12}>{t('Talk out loud')}</T></Pressable>
-          )}
           <T size={12} tone={color.muted}>{t(leftText(app.aiUse), { count: answersLeft(app.aiUse) })}</T>
         </View>
       )}
@@ -122,7 +119,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
         {!isEmpty && !isListening
           ? <RoundButton icon="send" label={isAsking ? 'Ask AI' : 'Send'} finish="silver" onPress={() => void session.submitDraft()} />
           : isAsking || !hasFriend || isListening
-            ? <RoundButton icon="mic" label={isListening ? 'Stop listening' : 'Talk to AI'} hint="Only you hear AI." finish="silver" selected={isListening} onPress={isListening ? stop : start} />
+            ? <RoundButton icon="aiVoice" label={isListening ? 'Stop listening' : 'Talk to AI'} hint="Only you hear AI." finish="silver" selected={isListening} onPress={isListening ? stop : start} />
             : <RoundButton icon="mic" label="Record a voice note" hint="Sends to your friend when you tap send." finish="silver" onPress={() => void startNote()} />}
       </View>
       )}

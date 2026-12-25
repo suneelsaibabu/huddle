@@ -91,8 +91,11 @@ function goBack(): boolean {
 }
 
 /** Whether something is open over a tab, so a swipe from the left edge can close it, as in other iPhone apps. */
-const hasOpen = () => !!(app.call || app.showsSettings || app.createsAd || app.connectsBusinessData || app.showsBusinessAccount || app.bookingCode || app.showsBookings
-  || app.showsBusinessPage || app.businessID || app.showsGroups || app.findsBusinesses || app.openChatID || (app.showsArchived && app.tab === 'chats'));
+// Business setup, such as drawing a seat map, uses sideways drags, so there only the back arrow goes back: nothing is lost to a stray swipe.
+const isBusinessSetup = () => !!(app.createsAd || app.connectsBusinessData || app.showsBusinessAccount);
+const hasOpen = () => !isBusinessSetup() && !!(app.call || app.showsSettings || app.bookingCode || app.showsBookings
+  || app.showsBusinessPage || app.showsGroups || app.findsBusinesses || (app.showsArchived && app.tab === 'chats'));
+// Chats are left out: a sideways drag there, such as picking seats or a date while booking, must never close the chat. The back arrow does that.
 
 /** Swiping right from the left edge of the screen goes back, the same as the back button. Swipes that start elsewhere are left to the page. */
 function EdgeBack({ children }: { children: ReactNode }) {

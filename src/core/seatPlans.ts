@@ -79,6 +79,23 @@ export function addRow(plan: SeatPlan, d: number): SeatPlan {
   });
 }
 export const removeRow = (plan: SeatPlan, d: number): SeatPlan => editDeck(plan, d, (deck) => (deck.rows.length > 1 ? { ...deck, rows: deck.rows.slice(0, -1) } : deck));
+/** Removes one row. Rows still named A, B, C… in order are renamed to close the gap; names the business chose stay. */
+export function removeRowAt(plan: SeatPlan, d: number, r: number): SeatPlan {
+  return editDeck(plan, d, (deck) => {
+    if (deck.rows.length <= 1 || r < 0 || r >= deck.rows.length) return deck;
+    const isInOrder = deck.rows.every((row, i) => row.label === rowLabel(plan.kind, i));
+    const rows = deck.rows.filter((_, i) => i !== r);
+    return { ...deck, rows: isInOrder ? rows.map((row, i) => ({ ...row, label: rowLabel(plan.kind, i) })) : rows };
+  });
+}
+/** Removes one column, such as a whole aisle, from every row. */
+export function removeColumnAt(plan: SeatPlan, d: number, c: number): SeatPlan {
+  return editDeck(plan, d, (deck) => {
+    const columns = width(deck);
+    if (columns <= 1 || c < 0 || c >= columns) return deck;
+    return { ...deck, rows: deck.rows.map((row) => { const cells = padded(row.cells, columns); return { ...row, cells: cells.slice(0, c) + cells.slice(c + 1) }; }) };
+  });
+}
 export function addColumn(plan: SeatPlan, d: number): SeatPlan {
   return editDeck(plan, d, (deck) => (width(deck) >= limits.columns ? deck : { ...deck, rows: deck.rows.map((row) => ({ ...row, cells: padded(row.cells, width(deck)) + 's' })) }));
 }

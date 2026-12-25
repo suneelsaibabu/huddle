@@ -5,7 +5,7 @@ import { useEventListener } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, Linking, Modal, PanResponder, Pressable, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '../core/language.ts';
 import { maxVideoSeconds } from '../core/ads.ts';
 import { Icon } from '../ui/icons.tsx';
@@ -18,9 +18,18 @@ export type StoryPerson = { id: string; name: string; isMe?: boolean; items: Sto
 /** Photos and words stay this long. Videos play to their end, at most 30 seconds. */
 const stillMs = 5000;
 
-export function StatusViewer({ people, start, close, remove }: {
-  people: StoryPerson[]; start: number; close: () => void; /** Deletes one of the person's own updates. */ remove: (id: string) => void;
-}) {
+type ViewerProps = { people: StoryPerson[]; start: number; close: () => void; /** Deletes one of the person's own updates. */ remove: (id: string) => void };
+
+/** A modal covers the whole phone, notch included, so it measures the phone's own edges rather than the app's. */
+export function StatusViewer(props: ViewerProps) {
+  return (
+    <Modal visible animationType="fade" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={props.close}>
+      <SafeAreaProvider><Viewer {...props} /></SafeAreaProvider>
+    </Modal>
+  );
+}
+
+function Viewer({ people, start, close, remove }: ViewerProps) {
   const insets = useSafeAreaInsets();
   const [who, setWho] = useState(start);
   const [index, setIndex] = useState(0);
@@ -59,7 +68,6 @@ export function StatusViewer({ people, start, close, remove }: {
   const paused = isPaused || showsMenu;
 
   return (
-    <Modal visible animationType="fade" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={close}>
       <View style={{ flex: 1, backgroundColor: color.black }} {...swipe.panHandlers}>
         <Content key={`${person.id}-${item.id}`} item={item} paused={paused} finished={next} />
 
@@ -70,7 +78,7 @@ export function StatusViewer({ people, start, close, remove }: {
         </View>
 
         {/* Top: a bar for each update, then who posted it, with close and, for your own, more options. */}
-        <View style={{ position: 'absolute', top: insets.top + 8, left: 10, right: 10, gap: 10 }}>
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, paddingTop: insets.top + 8, paddingHorizontal: 10, paddingBottom: 12, gap: 10, backgroundColor: 'rgba(0, 0, 0, 0.35)' }}>
           <View style={{ flexDirection: 'row', gap: 4 }}>
             {person.items.map((each, i) => <Bar key={each.id} state={i < index ? 'done' : i > index ? 'waiting' : 'playing'} itemKey={`${person.id}-${each.id}`} />)}
           </View>
@@ -80,8 +88,8 @@ export function StatusViewer({ people, start, close, remove }: {
               <T bold size={15} style={shade}>{person.isMe ? t('My status') : person.name}</T>
               <T size={12} tone={color.soft} style={shade}>{item.time}</T>
             </View>
-            {person.isMe && <PlainButton icon="moreVertical" label="More options" tone={color.white} onPress={() => setShowsMenu(true)} />}
-            <PlainButton icon="close" label="Close" tone={color.white} onPress={close} />
+            {person.isMe && <PlainButton icon="moreVertical" label="More options" tone={color.white} onPress={() => setShowsMenu(true)} style={backdrop} />}
+            <PlainButton icon="close" label="Close" tone={color.white} onPress={close} style={backdrop} />
           </View>
         </View>
 
@@ -110,9 +118,11 @@ export function StatusViewer({ people, start, close, remove }: {
           </Pressable>
         )}
       </View>
-    </Modal>
   );
 }
+
+/** A dark circle behind a button, so it stays clear over a bright photo. */
+const backdrop = { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(0, 0, 0, 0.55)', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.25)' };
 
 /** Keeps the words readable over a bright photo. */
 const shade = { textShadowColor: 'rgba(0, 0, 0, 0.6)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } };

@@ -94,3 +94,17 @@ test('only held seats can be booked, and booked seats stay taken for everyone el
   assert.deepEqual(viewFor(book, 'ana', holdMs * 10).booked, ['B5']);
   assert.equal(hold(book, ['B5'], 'ben', holdMs * 10).ok, false);
 });
+
+test('any row or column can be removed with its ✕, and rows named in order close the gap', async () => {
+  const { removeRowAt, removeColumnAt } = await import('../src/core/seatPlans.ts');
+  const plan: SeatPlan = { id: 'p', name: 'Screen 1', kind: 'cinema', prices: { regular: 1000 }, decks: [{ name: 'Seats', prefix: '', rows: [{ label: 'A', cells: 'sss' }, { label: 'B', cells: 's.s' }, { label: 'C', cells: 'sss' }] }] };
+  const noB = removeRowAt(plan, 0, 1);
+  assert.deepEqual(noB.decks[0]!.rows.map((row) => row.label), ['A', 'B']);
+  assert.equal(noB.decks[0]!.rows[1]!.cells, 'sss');
+  const custom = { ...plan, decks: [{ ...plan.decks[0]!, rows: plan.decks[0]!.rows.map((row, i) => ({ ...row, label: ['VIP', 'A', 'B'][i]! })) }] };
+  assert.deepEqual(removeRowAt(custom, 0, 0).decks[0]!.rows.map((row) => row.label), ['A', 'B']);
+  assert.deepEqual(removeColumnAt(plan, 0, 1).decks[0]!.rows.map((row) => row.cells), ['ss', 'ss', 'ss']);
+  const one: SeatPlan = { ...plan, decks: [{ ...plan.decks[0]!, rows: [{ label: 'A', cells: 's' }] }] };
+  assert.equal(removeRowAt(one, 0, 0).decks[0]!.rows.length, 1);
+  assert.equal(removeColumnAt(one, 0, 0).decks[0]!.rows[0]!.cells, 's');
+});
