@@ -10,12 +10,13 @@ export type LoopHandle = { go: (index: number) => void };
  * Pages side by side that swipe left and right without an end: past the last page comes the first again, and before the
  * first comes the last. A copy of each end sits beyond the other, and once a swipe settles on a copy it jumps to the real page.
  */
-export const Loop = forwardRef<LoopHandle, { pages: { id: string; content: ReactNode }[]; width: number; onPage: (index: number) => void; pageStyle?: object }>(
-  function Loop({ pages, width, onPage, pageStyle }, handle) {
+export const Loop = forwardRef<LoopHandle, { pages: { id: string; content: ReactNode }[]; width: number; onPage: (index: number) => void; pageStyle?: object; /** The page it opens on. */ start?: number }>(
+  function Loop({ pages, width, onPage, pageStyle, start = 0 }, handle) {
     const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
     const count = pages.length;
     const loops = count > 1;
-    const shown = useRef(0);
+    const first = start < pages.length ? start : 0;
+    const shown = useRef(first);
     const placed = useRef(false);
     const real = (slot: number) => (loops ? (slot - 1 + count) % count : 0);
     const tell = (slot: number) => {
@@ -34,7 +35,7 @@ export const Loop = forwardRef<LoopHandle, { pages: { id: string; content: React
     const slots = loops ? [{ ...pages[count - 1]!, id: `${pages[count - 1]!.id}-before` }, ...pages, { ...pages[0]!, id: `${pages[0]!.id}-after` }] : pages;
     return (
       <ScrollView ref={scroll} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
-        contentOffset={{ x: loops ? width : 0, y: 0 }}
+        contentOffset={{ x: (loops ? first + 1 : first) * width, y: 0 }}
         onContentSizeChange={() => { if (!placed.current && loops) { placed.current = true; scroll.current?.scrollTo({ x: (shown.current + 1) * width, animated: false }); } }}
         onScroll={(event) => tell(Math.round(event.nativeEvent.contentOffset.x / width))}
         onMomentumScrollEnd={(event) => settle(event.nativeEvent.contentOffset.x)}

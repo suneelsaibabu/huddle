@@ -23,6 +23,7 @@ import { useRefresh } from './useRefresh.ts';
 import { Dots, Loop, Pager, type LoopHandle } from './Pager.tsx';
 import { color } from '../ui/theme.ts';
 import { useNow } from './useNow.ts';
+import { recall, remember } from '../ui/remember.ts';
 
 const friends = [
   { name: 'Maya', time: '12 min ago', text: 'First snow of the year on my walk home' },
@@ -163,12 +164,14 @@ function Swiper({ names, edit, moved: shows, children, tapFirst }: { names: stri
   const chips = useRef<ComponentRef<typeof ScrollView>>(null);
   const chipLeft = useRef<Record<number, number>>({});
   const [width, setWidth] = useState(0);
-  const [index, setIndex] = useState(0);
+  // Back on Status, the same card is showing.
+  const [index, setIndex] = useState(() => (recall('status:card') < names.length ? recall('status:card') : 0));
   // Each card fills the screen down to the tab bar, so it reads as a page to swipe, not a small box.
   const tall = Math.round(useWindowDimensions().height * 0.62);
 
   const moved = (next: number) => {
     setIndex(next);
+    remember('status:card', next);
     shows(next);
     chips.current?.scrollTo({ x: Math.max(0, (chipLeft.current[next] ?? 0) - 40), animated: true });
   };
@@ -188,7 +191,7 @@ function Swiper({ names, edit, moved: shows, children, tapFirst }: { names: stri
         <PlainButton icon="moreVertical" label="Edit cards" tone={color.soft} onPress={edit} />
       </View>
       {/* Round and round: past the last card comes Reviews again. */}
-      {width > 0 && <Loop ref={loop} width={width} onPage={moved} pageStyle={{ minHeight: tall, paddingHorizontal: 1 }}
+      {width > 0 && <Loop ref={loop} width={width} onPage={moved} start={index} pageStyle={{ minHeight: tall, paddingHorizontal: 1 }}
         pages={children.map((child, i) => ({ id: names[i]!, content: child }))} />}
       <Dots count={names.length} shown={index} names={names.map((name) => t(name))} go={(i) => loop.current?.go(i)} />
     </View>

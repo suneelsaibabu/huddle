@@ -1,4 +1,5 @@
 import { t } from '../core/language.ts';
+import { recall, remember } from './remember.ts';
 import { createContext, useContext, useEffect, useId, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Dimensions, Image, Keyboard, LayoutAnimation, PanResponder, type KeyboardEvent, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -287,7 +288,9 @@ export function Page({ title, children }: { title: string; children: ReactNode }
   const barSpace = useContext(TabBarSpace);
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView keyboardDismissMode={dismissMode} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: insets.top + 16, paddingBottom: barSpace + 20, gap: 16 }}>
+      {/* Back on this page, it opens where it was scrolled to. */}
+      <ScrollView keyboardDismissMode={dismissMode} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: insets.top + 16, paddingBottom: barSpace + 20, gap: 16 }}
+        contentOffset={{ x: 0, y: recall(`page:${title}`) }} scrollEventThrottle={64} onScroll={(event) => remember(`page:${title}`, event.nativeEvent.contentOffset.y)}>
         <Title>{t(title)}</Title>
         {children}
       </ScrollView>

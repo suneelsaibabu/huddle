@@ -1,11 +1,12 @@
 // Reviews: new movies, cars, phones, tech and products. A category's poll, what's trending and what's older; then an item's
 // rating, AI summary, reviews as cards (friends first, then most Helpful), and replies one level deep.
 import { useEffect, useState } from 'react';
+import { recall, remember } from '../ui/remember.ts';
 import { ActivityIndicator, Image, Linking, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { localeOf, t } from '../core/language.ts';
-import { brandsOf, buyLinkOf, buyWhere, isBuyable, photosLinkOf, designPollOf, hotToday, isUpcoming, itemsIn, pollIn, looksFake, pollPercents, repliesOf, reviewCategories, reviewLimits, sortReviews, type Review, type ReviewCategory, type ReviewItem, type ReviewPoll } from '../core/reviews.ts';
+import { brandsOf, buyLinkOf, videoLinkOf, buyWhere, isBuyable, photosLinkOf, designPollOf, hotToday, isUpcoming, itemsIn, pollIn, looksFake, pollPercents, repliesOf, reviewCategories, reviewLimits, sortReviews, type Review, type ReviewCategory, type ReviewItem, type ReviewPoll } from '../core/reviews.ts';
 import { makeID } from '../core/room.ts';
 import type { ChatSession } from '../core/session.ts';
 import { Icon, type IconName } from '../ui/icons.tsx';
@@ -66,18 +67,33 @@ function Pill({ label, icon, onPress, filled, disabled, style }: { label: string
 export function Reviews() {
   useApp();
   const insets = useSafeAreaInsets();
-  const [category, setCategory] = useState<ReviewCategory>(app.reviewCategory);
+  const [category, setShown] = useState<ReviewCategory>(app.reviewCategory);
+  const setCategory = (next: ReviewCategory) => { setShown(next); app.reviewCategory = next; };
   const item = app.reviews.items.find((entry) => entry.id === app.reviewItemID);
+  const back = (label: string) => (
+    <Pressable role="button" accessibilityLabel={t('Back')} hitSlop={10} onPress={() => app.closeReviews()} style={[styles.row, { gap: 2, alignSelf: 'flex-start', paddingVertical: 6 }]}>
+      <Icon name="back" size={22} color={ui.blue} />
+      <T size={17} tone={ui.blue}>{t(label)}</T>
+    </Pressable>
+  );
+  const page = { paddingHorizontal: 16, paddingTop: 4, paddingBottom: insets.bottom + 28, gap: 16 };
   return (
-    <ScrollView keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" style={{ backgroundColor: color.black }}
-      contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: insets.bottom + 28, gap: 16 }}>
-      <Pressable role="button" accessibilityLabel={t('Back')} hitSlop={10} onPress={() => app.closeReviews()} style={[styles.row, { gap: 2, alignSelf: 'flex-start', paddingVertical: 6 }]}>
-        <Icon name="back" size={22} color={ui.blue} />
-        <T size={17} tone={ui.blue}>{item ? t('Reviews') : t('Status')}</T>
-      </Pressable>
-      {!item && <Text role="heading" style={{ fontSize: 34, lineHeight: 41, fontWeight: '700', color: ui.label, letterSpacing: 0.3 }}>{t('Reviews')}</Text>}
-      {item ? <ItemView item={item} /> : <List key={category} category={category} setCategory={setCategory} />}
-    </ScrollView>
+    <View style={{ flex: 1, backgroundColor: color.black }}>
+      {/* The list stays underneath an open item, so going back lands on the same category, brand and spot. */}
+      <ScrollView keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={page}
+        contentOffset={{ x: 0, y: recall(`reviews:${category}`) }} scrollEventThrottle={64} onScroll={(event) => remember(`reviews:${category}`, event.nativeEvent.contentOffset.y)}
+        importantForAccessibility={item ? 'no-hide-descendants' : 'auto'} accessibilityElementsHidden={!!item}>
+        {back('Status')}
+        <Text role="heading" style={{ fontSize: 34, lineHeight: 41, fontWeight: '700', color: ui.label, letterSpacing: 0.3 }}>{t('Reviews')}</Text>
+        <List key={category} category={category} setCategory={setCategory} />
+      </ScrollView>
+      {item && (
+        <ScrollView key={item.id} keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" style={[StyleSheet.absoluteFill, { backgroundColor: color.black }]} contentContainerStyle={page}>
+          {back('Reviews')}
+          <ItemView item={item} />
+        </ScrollView>
+      )}
+    </View>
   );
 }
 
@@ -332,7 +348,7 @@ function ItemView({ item }: { item: ReviewItem }) {
         <T bold size={14} tone={tintOf[item.category]}>{t('Coming {date}', { date: monthText(item.releaseDate) })}{item.brand ? ` · ${item.brand}` : ''}</T>
         {!!item.about && <T size={15} style={{ lineHeight: 21 }}>{item.about}</T>}
         {!!item.update && <T size={14} tone={ui.second} style={{ lineHeight: 20 }}><Text style={{ fontWeight: '700', color: ui.label }}>{t('Latest')}: </Text>{item.update}</T>}
-        {!!item.video && <Pill label="Watch video" icon="play" filled onPress={() => void Linking.openURL(item.video!)} />}
+        {!!videoLinkOf(item) && <Pill label="Watch video" icon="play" filled onPress={() => void Linking.openURL(videoLinkOf(item)!)} />}
         {!!item.link && <Pill label="Official page" icon="globe" onPress={() => void Linking.openURL(item.link!)} />}
         {design && <PollBox poll={design} />}
         <T size={12} tone={ui.second}>{t('Reviews open once it’s out.')}</T>
@@ -383,10 +399,10 @@ function ItemView({ item }: { item: ReviewItem }) {
         }) : <T size={15} tone={ui.second}>{all.length ? t('Summing up the reviews…') : t('No reviews yet, so there’s nothing to sum up.')}</T>}
         {item.isArchived && <T size={12} tone={ui.second}>{t('Reviews for this were deleted after their keep time. The final rating and summary stay.')}</T>}
       </View>
-      {(item.video || isBuyable(item) || !item.image) && (
+      {(videoLinkOf(item) || isBuyable(item) || !item.image) && (
         <View style={[styles.row, { gap: 10, flexWrap: 'wrap' }]}>
           {isBuyable(item) && <Pill label={item.price ? 'Get this deal' : buyWhere(item) ? t('Buy at {store}', { store: buyWhere(item)! }) : 'Find where to buy'} icon="tag" filled onPress={() => void Linking.openURL(buyLinkOf(item))} style={{ flexGrow: 1 }} />}
-          {item.video && <Pill label="Watch video" icon="play" onPress={() => void Linking.openURL(item.video!)} style={{ flexGrow: 1 }} />}
+          {!!videoLinkOf(item) && <Pill label="Watch video" icon="play" onPress={() => void Linking.openURL(videoLinkOf(item)!)} style={{ flexGrow: 1 }} />}
           {!item.image && <Pill label="See photos" icon="image" onPress={() => void Linking.openURL(photosLinkOf(item))} style={{ flexGrow: 1 }} />}
         </View>
       )}

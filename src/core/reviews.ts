@@ -303,3 +303,9 @@ export const refreshHours: Record<ReviewCategory, number> = { Deals: 6, Movies: 
 export const refreshSlot = (category: ReviewCategory, now: number) => Math.floor(now / (refreshHours[category] * 3_600_000));
 /** A shopping search for its pictures, for something with no photo yet. */
 export const photosLinkOf = (item: ReviewItem) => `https://www.google.com/search?tbm=isch&q=${encodeURIComponent([item.brand && !item.title.toLowerCase().includes(item.brand.toLowerCase()) ? item.brand : '', item.title].filter(Boolean).join(' '))}`;
+
+/** Its video: the one AI found, or else a YouTube search for it, for things people like to watch first. */
+export const videoLinkOf = (item: ReviewItem) => item.video
+  ?? (['Cars', 'Movies', 'Phones', 'Tech', 'Music'].includes(item.category)
+    ? `https://www.youtube.com/results?search_query=${encodeURIComponent([item.brand && !item.title.toLowerCase().includes(item.brand.toLowerCase()) ? item.brand : '', item.title, ({ Cars: 'review', Movies: 'trailer', Music: 'official video' } as Partial<Record<ReviewCategory, string>>)[item.category] ?? 'review'].filter(Boolean).join(' '))}`
+    : undefined);

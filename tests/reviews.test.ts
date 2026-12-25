@@ -167,3 +167,15 @@ test('no test reviews: saved samples are dropped, real items and reviews stay', 
   assert.ok(clean.polls.every((poll) => !poll.isSample));
   assert.deepEqual(withoutSamples(undefined).items, []);
 });
+
+test('cars, movies and phones always have a video to watch', async () => {
+  const { videoLinkOf, withWebItems, itemsIn } = await import('../src/core/reviews.ts');
+  const data = withWebItems(sampleReviewData(now), 'Cars', [
+    { title: '2027 CR-V', brand: 'Honda', releaseDate: '2026-12-01' },
+    { title: 'Kia EV3', brand: 'Kia', releaseDate: '2026-12-02', video: 'https://www.youtube.com/watch?v=abcdef12' },
+  ], now);
+  const cars = itemsIn(data, 'Cars', now).trending;
+  const crv = cars.find((car) => car.title === '2027 CR-V')!;
+  assert.equal(videoLinkOf(crv), 'https://www.youtube.com/results?search_query=Honda%202027%20CR-V%20review');
+  assert.equal(videoLinkOf(cars.find((car) => car.title === 'Kia EV3')!), 'https://www.youtube.com/watch?v=abcdef12');
+});
