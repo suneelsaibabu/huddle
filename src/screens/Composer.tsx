@@ -8,7 +8,7 @@ import type { ChatSession } from '../core/session.ts';
 import { isSampleVoice } from '../voice';
 import { useVoice } from './useVoice.ts';
 import { Icon } from '../ui/icons.tsx';
-import { useQuickText, NeonFrame, RoundButton, T, styles } from '../ui/kit.tsx';
+import { GrowingInput, useQuickText, NeonFrame, RoundButton, T, styles } from '../ui/kit.tsx';
 import { SendDoc } from './SendDoc.tsx';
 import { NewPoll } from './Polls.tsx';
 import { recordVoiceNote, type NoteRecording } from '../recorder';
@@ -119,15 +119,11 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
         <NeonFrame on={isAsking} radius={22} style={{
           flex: 1, minWidth: 0, backgroundColor: color.surface, ...(!isAsking && { borderWidth: 1, borderColor: color.edge }),
         }}>
-        <TextInput ref={input} accessibilityLabel={t('Message')} placeholder={session.isChangingAnswer ? t('How should AI change it? Such as add my education') : isAsking ? t('Ask Huddle AI · only you see this') : t('Message {who}', { who: session.friendName })} placeholderTextColor={color.faint} multiline
+        <GrowingInput ref={input} shortest={44} tallest={tallest} accessibilityLabel={t('Message')} placeholder={session.isChangingAnswer ? t('How should AI change it? Such as add my education') : isAsking ? t('Ask Huddle AI · only you see this') : t('Message {who}', { who: session.friendName })} placeholderTextColor={color.faint}
           value={text} onChangeText={(next) => { clearProblem(); type(next); }} editable={!isListening}
-          onFocus={() => { setShowsAdd(false); setTyping(true); }} onBlur={() => setTyping(false)} keyboardAppearance="dark" rows={1}
-          style={{
-            // No lineHeight: on iPhone it pushes a growing box's words up out of sight.
-            // Normal-size words in a box that grows taller a line at a time, to a third of the screen, so long messages are easy to read and edit.
-            minHeight: 44, maxHeight: tallest, borderRadius: 22,
-            paddingHorizontal: 16, paddingRight: canPolish ? 46 : 16, paddingTop: 12, paddingBottom: 12, fontSize: 16, color: color.white,
-          }} />
+          onFocus={() => { setShowsAdd(false); setTyping(true); }} onBlur={() => setTyping(false)} keyboardAppearance="dark"
+          // Normal-size words in a box that grows taller a line at a time, to a third of the screen, so long messages are easy to read and edit.
+          style={{ borderRadius: 22, paddingHorizontal: 16, paddingRight: canPolish ? 46 : 16, paddingVertical: 12, fontSize: 16, color: color.white }} />
         {/* A small ✦ in the box fixes the spelling and grammar in place, as in other 2026 apps. Nothing is sent. */}
         {canPolish && (
           <Pressable role="button" accessibilityLabel={t(session.isPolishing ? 'AI is fixing your message' : 'Fix my message with AI')} hitSlop={8}

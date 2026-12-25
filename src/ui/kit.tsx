@@ -57,6 +57,30 @@ export function useQuickText(outside: string, push: (text: string) => void): [st
   return [text, (next) => { setText(next); setTyped(next); push(next); }];
 }
 
+/**
+ * A text box that grows a line at a time as the words get longer, up to `tallest`, then scrolls inside, as in WhatsApp.
+ * A hidden copy of the words, laid out the same way, is measured, and the box takes its height; the phone's own growing
+ * isn't relied on, since it can leave the box one line tall.
+ */
+export function GrowingInput({ value, shortest, tallest, style, ref, ...props }: Omit<TextInputProps, 'style'> & {
+  value: string; shortest: number; tallest: number; style: { paddingHorizontal: number; paddingVertical: number; paddingRight?: number; fontSize: number; color: string; borderRadius?: number };
+  ref?: React.Ref<ComponentRef<typeof TextInput>>;
+}) {
+  const [measured, setMeasured] = useState(shortest);
+  const height = Math.min(tallest, Math.max(shortest, Math.ceil(measured)));
+  const { color: ink, ...layout } = style;
+  // A new last line counts at once, before anything is typed on it.
+  const copy = value.endsWith('\n') || !value ? `${value} ` : value;
+  return (
+    <View style={{ height }}>
+      <Text aria-hidden onLayout={(event) => setMeasured(event.nativeEvent.layout.height)}
+        style={[layout, { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0, fontSize: style.fontSize, lineHeight: Math.round(style.fontSize * 1.3) }]}>{copy}</Text>
+      <TextInput ref={ref} {...props} value={value} multiline scrollEnabled={measured > tallest}
+        style={[layout, { height, color: ink, textAlignVertical: 'top' }]} />
+    </View>
+  );
+}
+
 /** While something is being edited, such as a message in place, a swipe doesn't put the keyboard away. */
 export const keyboardHold = { count: 0 };
 

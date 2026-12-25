@@ -1,6 +1,6 @@
-import { TextInput, View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { t } from '../core/language.ts';
-import { NeonFrame, RoundButton, useQuickText } from '../ui/kit.tsx';
+import { GrowingInput, NeonFrame, RoundButton, useQuickText } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import type { useVoice } from './useVoice.ts';
 
@@ -12,11 +12,11 @@ export function AskBox({ text: outside, setText: push, submit, voice }: { text: 
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
       <NeonFrame radius={24} style={{ flex: 1, minWidth: 0, backgroundColor: color.field }}>
-      <TextInput accessibilityLabel={t('Ask AI anything')} placeholder={t('Ask AI anything')} placeholderTextColor={color.faint}
-        multiline value={text} onChangeText={(value) => { voice.clearProblem(); setText(value); }} editable={!voice.isListening}
+      <GrowingInput shortest={48} tallest={tallest} accessibilityLabel={t('Ask AI anything')} placeholder={t('Ask AI anything')} placeholderTextColor={color.faint}
+        value={text} onChangeText={(value) => { voice.clearProblem(); setText(value); }} editable={!voice.isListening}
         onSubmitEditing={() => submit(text)} submitBehavior="submit" returnKeyType="send" keyboardAppearance="dark"
         // Grows taller with a long question, to a third of the screen, then scrolls inside.
-        style={{ minHeight: 48, maxHeight: tallest, borderRadius: 24, paddingHorizontal: 16, paddingTop: 13, paddingBottom: 13, fontSize: 16, color: color.white }} />
+        style={{ borderRadius: 24, paddingHorizontal: 16, paddingVertical: 14, fontSize: 16, color: color.white }} />
       </NeonFrame>
       {voice.isListening || !text.trim()
         ? <RoundButton icon="mic" label={voice.isListening ? 'Stop listening' : 'Speak to type'} finish="silver" onPress={voice.isListening ? voice.stop : voice.start} />
