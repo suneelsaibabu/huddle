@@ -4,6 +4,7 @@ import type { BusinessKind } from './business.ts';
 import type { Picture } from './pictures.ts';
 import type { BookingRules } from './bookings.ts';
 import type { SeatPlan } from './seatPlans.ts';
+import { formFor, type BookingForm } from './bookingForm.ts';
 import { translate, type Language, type Values } from './language.ts';
 import { fold, matcher, tokensOf } from './understand.ts';
 
@@ -41,6 +42,7 @@ export type Listing = {
   /** The logo the business uploaded. Every location shows it unless its owner sets its own. */ logo?: Picture;
   /** How customers may change or cancel bookings, set by the business. */ bookingRules?: BookingRules;
   /** The business's own seat maps: one for each screen, bus or hall. */ seatPlans?: SeatPlan[];
+  /** What customers fill in when they book: how many people, then the business's own questions. */ bookingForm?: BookingForm;
   /** The brand's story for its page: how it started and what it stands for. */ history?: string;
   /** The business's own website, shown on its page. */ website?: string;
   /** Closed for now by the business: customers and their AI don't find it until it reopens. */ isClosed?: boolean;
@@ -472,6 +474,7 @@ export const sampleListings = (now = Date.now()): Listing[] => [
     id: 'restaurant', chatID: 'restaurant', name: 'Thistle & Tamarind', kind: 'Restaurant', about: 'Dinner every day', sync: 'daily', syncedAt: now,
     items: [{ id: 'noodles', name: 'Tamarind noodles', price: 14 }, { id: 'squash', name: 'Roast squash', price: 16 }, { id: 'stew', name: 'Lamb stew', price: 21 }],
     deals: [{ id: 'early', title: 'Dinner before 6 PM is 15% off' }],
+    bookingForm: formFor('Restaurant'),
     news: [{ id: 'news-early', at: now - 5 * 3_600_000, kind: 'Offer', text: 'Dinner before 6 PM is 15% off, every day this month.' }],
     locations: [{ id: 'main', name: 'Main Street', address: '12 Sample Lane', at: near(0.004, -0.003), hours: [12, 23] }],
   },
@@ -488,6 +491,8 @@ export const sampleListings = (now = Date.now()): Listing[] => [
     id: 'hotel', chatID: 'hotel', name: 'Quillbrook Hotel', kind: 'Hotel', about: 'Rooms in the center of Austin', sync: 'hourly', syncedAt: now,
     items: [{ id: 'queen', name: 'Queen room', detail: 'Sleeps 2', price: 129, category: 'Rooms' }, { id: 'king', name: 'King room', detail: 'Sleeps 2', price: 159, category: 'Rooms' }, { id: 'suite', name: 'Family suite', detail: 'Sleeps 4', price: 219, category: 'Rooms' }],
     deals: [{ id: 'third-night', title: 'Third night 20% off' }],
+    // Also books on its own site, to show customers both ways.
+    bookingForm: { ...formFor('Hotel'), siteLink: 'https://quillbrook.example/book' },
     locations: [{ id: 'downtown', name: 'Downtown', address: '500 Sample Boulevard', at: near(0.001, 0.001), hours: [0, 24] }],
   },
   {

@@ -17,6 +17,9 @@ import { rulesText, sampleInbox, usualRules, type BookingRules } from '../core/b
 import { InboxRow } from './MyBookings.tsx';
 import { planKindNames, seatsOf, type SeatPlan } from '../core/seatPlans.ts';
 import { SeatPlanEditor } from './SeatPlanEditor.tsx';
+import { BookingFormEditor } from './BookingFormEditor.tsx';
+import type { BookingForm } from '../core/bookingForm.ts';
+import type { BusinessKind } from '../core/business.ts';
 import { say } from './BookingParts.tsx';
 import { Chips, Section, syncText } from './BusinessAccount.tsx';
 
@@ -146,6 +149,7 @@ export function BusinessData() {
         {!canAddPlace && <T size={13} tone={color.muted}>{t('To list more locations, choose a bigger plan on your account page.')}</T>}
       </Section>
 
+      <BookingFormSection form={listing.bookingForm} kind={account.kind} businessName={account.name} keep={(bookingForm) => keep({ ...listing, bookingForm })} />
       <SeatMaps plans={listing.seatPlans ?? []} keep={(seatPlans) => keep({ ...listing, seatPlans })} />
 
       <TryIt listing={listing} />
@@ -318,6 +322,23 @@ function BookingInbox({ rules }: { rules: BookingRules }) {
 }
 
 /** Each screen, bus or hall the business sells seats in, drawn once. Customers book from these exact maps. */
+/** What customers fill in when they book. The business edits it on its own screen, with a back arrow and Save at the top. */
+function BookingFormSection({ form, kind, businessName, keep }: { form?: BookingForm; kind: BusinessKind; businessName: string; keep: (form: BookingForm | undefined) => void }) {
+  const [isEditing, setEditing] = useState(false);
+  const [saved, setSaved] = useState(false);
+  return (
+    <Section title={t('Booking form')}>
+      <T size={13} tone={color.muted}>{form
+        ? t('{people}, then {count} questions. {site}', { people: form.people.label, count: form.fields.length, site: form.siteOnly ? t('Customers book on your site.') : form.siteLink ? t('Your site is offered too.') : '' })
+        : t('Ask how many people, then anything you need, such as a time, seating, food to add or travel insurance. Or send customers to your own booking page.')}</T>
+      {form?.fields.map((item) => <T key={item.id} size={13} tone={color.soft}>{`· ${item.label}${item.options.length ? ` (${item.options.map((choice) => choice.name).join(', ')})` : ''}`}</T>)}
+      {saved && <T size={13} tone={color.soft} aria-live="polite">{t('Saved. Customers see it next time they book.')}</T>}
+      <Button small label={form ? 'Edit booking form' : 'Set up booking form'} finish={form ? 'graphite' : 'silver'} onPress={() => { setSaved(false); setEditing(true); }} />
+      {isEditing && <BookingFormEditor form={form} kind={kind} businessName={businessName} close={() => setEditing(false)} save={(next) => { keep(next); setSaved(!!next); }} />}
+    </Section>
+  );
+}
+
 function SeatMaps({ plans, keep }: { plans: SeatPlan[]; keep: (plans: SeatPlan[]) => void }) {
   const [editing, setEditing] = useState<SeatPlan | 'new'>();
   const [saved, setSaved] = useState<string>();

@@ -18,6 +18,9 @@ import { localeOf, t } from '../core/language.ts';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { Button, Field, Metal, PlainButton, RoundButton, T, Title, styles, KeyboardScreen, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
+import { BookingFormSheet } from './BookingFormSheet.tsx';
+import { bookingCodeOf, bookingFrom } from '../core/bookingForm.ts';
+import { usualRules } from '../core/bookings.ts';
 import { dealsAt, itemsAt, locationsByDistance, openState, samplePoint, type ListingMatch, type OpenState } from '../core/listing.ts';
 
 const call = (info: Pick<BusinessInfo, 'name'>) => app.set({ call: { name: info.name, isVideo: false } });
@@ -70,6 +73,7 @@ export function BusinessPage({ chat }: { chat: AnyBusinessChat }) {
         <Button label="Chat" icon="chats" onPress={() => app.set({ showsBusinessPage: false })} style={{ flex: 1 }} />
         <Button label="Call" icon="phone" finish="graphite" onPress={() => call(info)} style={{ flex: 1 }} />
       </View>
+      <BookButton chatID={info.id} name={info.name} />
       <View style={styles.row}><FollowButton id={info.id} name={info.name} /></View>
       <T size={13} tone={color.muted}>{t('Follow to see their posts on your Status.')}</T>
       <PageUpdates chatID={info.id} />
@@ -136,6 +140,23 @@ function BrandNewsCards({ chatID }: { chatID: string }) {
       <T size={11} tone={color.faint} style={{ alignSelf: 'flex-end' }}>{new Date(item.at).toLocaleString(localeOf(app.language), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</T>
     </View>
   ));
+}
+
+/** Books with the business using its own form: how many people, then its questions. Or its own site, when it uses one. */
+function BookButton({ chatID, name }: { chatID: string; name: string }) {
+  const [isOpen, setOpen] = useState(false);
+  const listing = app.listings.find((item) => item.chatID === chatID);
+  const form = listing?.bookingForm;
+  if (!listing || !form || listing.isClosed) return null;
+  return (
+    <>
+      <Button label={form.siteOnly ? 'Book on their site' : 'Book'} icon="ticket" onPress={() => setOpen(true)} />
+      {isOpen && <BookingFormSheet form={form} businessName={name} close={() => setOpen(false)} book={(answers) => {
+        app.bookings.add(bookingFrom(form, answers, { id: chatID, name, kind: listing.kind, rules: listing.bookingRules ?? usualRules, picture: listing.logo }, new Date(), bookingCodeOf()));
+        return undefined;
+      }} />}
+    </>
+  );
 }
 
 /** The business's updates on its page, newest first: new items, offers and news. Only to read. */
