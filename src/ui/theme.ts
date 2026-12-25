@@ -16,8 +16,8 @@ export const color = {
   /** Your own messages: a matte gray a shade lighter than your friend's, as in other apps' dark mode. */
   /** Your own messages: matte black, with a thin line so they stand out on the wallpaper. */
   mine: '#0E0E0F', mineLine: '#3A3A3C',
-  /** A friend's messages: the same matte black, with a soft teal line, so the two sides tell apart at a glance. */
-  theirs: '#0E0E0F', theirsLine: 'rgba(94, 200, 190, 0.55)', hairline: '#38383A', label2: '#8E8E93',
+  /** A friend's messages: the same matte black, with a light silver gray line, so the two sides tell apart at a glance. */
+  theirs: '#0E0E0F', theirsLine: '#8E8E93', hairline: '#38383A', label2: '#8E8E93',
   me: '#5A5D64', friend: '#D9DBDF', danger: '#E5484D', dangerText: '#FF7A7E',
 };
 
