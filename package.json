@@ -43,6 +43,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
+    "postinstall": "node scripts/tap-while-scrolling.mjs",
     "test": "node --test tests/*.ts server/*.test.mjs",
     "typecheck": "tsc --noEmit",
     "server": "node --env-file-if-exists=server/.env server/server.mjs",
