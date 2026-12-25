@@ -18,7 +18,7 @@ import { memberText } from './Groups.tsx';
 import { isBusinessMatch } from './FindBusinesses.tsx';
 import { AINote, ChatOptions } from './ChatOptions.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
-import { Avatar, Button, Metal, PlainButton, PrivateBox, RoundButton, SwipeSides, T, TabBarSpace, Title, Wallpaper, styles, dismissMode } from '../ui/kit.tsx';
+import { Avatar, Button, Metal, PlainButton, PrivateBox, RoundButton, SwipePages, T, TabBarSpace, Title, Wallpaper, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
 const filters = {
@@ -96,8 +96,8 @@ export function Chats() {
           </ScrollView>
         )}
         {!app.showsArchived && <View style={{ marginHorizontal: -16 }}><WishesToSend /></View>}
-        <SwipeSides style={{ flexGrow: 1, gap: 14 }} onSwipe={(by) => {
-          if (app.showsArchived || query) return;
+        {/* Swiping sideways anywhere below the filters, edge to edge, slides to the next or previous filter. */}
+        <SwipePages enabled={!app.showsArchived && !query} style={{ flexGrow: 1, gap: 14, marginHorizontal: -20, paddingHorizontal: 20 }} onSwipe={(by) => {
           // Right to left goes on to the next filter; after the last it comes back round to All, and left to right goes back.
           const count = filterNames.length;
           setFilter(filterNames[(filterNames.indexOf(filter) + by + count) % count]!);
@@ -160,7 +160,7 @@ export function Chats() {
             {communityGroups}
           </View>
         )}
-        </SwipeSides>
+        </SwipePages>
       </ScrollView>
       {optionsFor && <ChatOptions session={optionsFor} close={() => setOptionsFor(undefined)} />}
     </View>

@@ -1,8 +1,10 @@
 import { t } from '../core/language.ts';
 import { recall, remember } from './remember.ts';
 import { createContext, useContext, useEffect, useId, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Dimensions, Image, Keyboard, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
-import Animated, { useAnimatedKeyboard, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import { Dimensions, Image, Keyboard, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions, type StyleProp, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import { scheduleOnRN } from 'react-native-worklets';
+import Animated, { useAnimatedKeyboard, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, G, LinearGradient, Path, Pattern, Rect, Stop } from 'react-native-svg';
 import { Icon, iconPaths, type IconName } from './icons.tsx';
@@ -109,6 +111,42 @@ export function KeyboardScreen({ children, style }: { children: ReactNode; style
   });
   // Padding doesn't change the screen's own frame, so measuring on layout stays correct while the keyboard is open.
   return <Animated.View ref={frame} onLayout={measure} {...swipe.panHandlers} style={[{ flex: 1 }, room, style]}>{children}</Animated.View>;
+}
+
+/**
+ * Swiping left or right slides to the next or previous page, such as the next chat filter, the page following the finger.
+ * It runs on the UI thread and listens across its whole width, edges included; a drag up or down is left to the list.
+ */
+export function SwipePages({ onSwipe, enabled = true, children, style }: { onSwipe: (by: 1 | -1) => void; enabled?: boolean; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const { width } = useWindowDimensions();
+  const shift = useSharedValue(0);
+  const latest = useRef(onSwipe);
+  useEffect(() => { latest.current = onSwipe; });
+  // The new page comes in from the side the finger moved away from.
+  const turn = (by: 1 | -1) => {
+    latest.current(by);
+    shift.value = by * width * 0.35;
+    shift.value = withTiming(0, { duration: 170 });
+  };
+  const swipe = usePanGesture({
+    enabled,
+    activeOffsetX: [-12, 12],
+    failOffsetY: [-12, 12],
+    onUpdate: (event) => { 'worklet'; shift.value = event.translationX * 0.9; },
+    onDeactivate: (event) => {
+      'worklet';
+      const goes = !event.canceled && (Math.abs(event.translationX) > width * 0.22 || Math.abs(event.velocityX) > 450);
+      const by = event.translationX < 0 ? 1 : -1;
+      if (!goes) { shift.value = withTiming(0, { duration: 160 }); return; }
+      shift.value = withTiming(-by * width * 0.35, { duration: 90 }, (done) => { if (done) scheduleOnRN(turn, by); });
+    },
+  });
+  const moved = useAnimatedStyle(() => ({ transform: [{ translateX: shift.value }], opacity: 1 - Math.min(0.5, Math.abs(shift.value) / width) }));
+  return (
+    <GestureDetector gesture={swipe}>
+      <Animated.View style={[style, moved]}>{children}</Animated.View>
+    </GestureDetector>
+  );
 }
 
 /**
