@@ -94,15 +94,29 @@ function goBack(): boolean {
   return true;
 }
 
+/** The page open over a tab, if any, with a key that changes when another page opens. */
+function openPage(): { key: string; view: ReactNode } | undefined {
+  if (app.showsSettings) return { key: 'settings', view: <Settings /> };
+  if (app.createsAd && app.businessAccount) return { key: 'ad', view: <CreateAd /> };
+  if (app.connectsBusinessData && app.businessAccount) return { key: 'data', view: <BusinessData /> };
+  if (app.showsBusinessAccount) return { key: 'account', view: <BusinessAccount /> };
+  if (app.showsBookings) return { key: 'bookings', view: <MyBookings /> };
+  if (app.openBusiness) return app.showsBusinessPage ? { key: `page-${app.businessID}`, view: <BusinessPage chat={app.openBusiness} /> }
+    : { key: `business-${app.businessID}`, view: <BusinessChat key={app.businessID} chat={app.openBusiness} /> };
+  if (app.showsGroups) return { key: 'groups', view: <Groups /> };
+  if (app.showsReviews) return { key: 'reviews', view: <Reviews /> };
+  if (app.findsBusinesses) return { key: 'find', view: <FindBusinesses /> };
+  if (app.openSession && app.tab === 'chats') return { key: `chat-${app.openSession.id}`, view: <Chat session={app.openSession} /> };
+  return undefined;
+}
+
 /** Only a swipe that starts this close to the left edge of the screen goes back, as on iPhone. */
 const edge = 24;
 
 /** Whether something is open over a tab, so a swipe from the left edge can close it, as in other iPhone apps. */
 // Business setup, such as drawing a seat map, uses sideways drags, so there only the back arrow goes back: nothing is lost to a stray swipe.
-const isBusinessSetup = () => !!(app.createsAd || app.connectsBusinessData || app.showsBusinessAccount);
-const hasOpen = () => !isBusinessSetup() && !!(app.call || app.showsSettings || app.bookingCode || app.showsBookings
-  || app.showsBusinessPage || app.showsGroups || app.findsBusinesses || (app.showsArchived && app.tab === 'chats'));
-// Reviews is left out too: sideways swipes there change the category, and only its back button leaves. Chats are left out: a sideways drag there, such as picking seats or a date while booking, must never close the chat. The back arrow does that.
+// Pages opened over a tab slide away with SwipeBack. This is for what's left: a booking code, and the Archived list. A call never closes by a swipe.
+const hasOpen = () => !app.call && !openPage() && (!!app.bookingCode || (app.showsArchived && app.tab === 'chats'));
 
 /** Swiping right from the left edge of the screen goes back, the same as the back button. Swipes that start elsewhere are left to the page. */
 function EdgeBack({ children }: { children: ReactNode }) {
@@ -127,20 +141,10 @@ function Screens() {
 
   if (!app.profile) return <SignIn />;
   if (app.call) return <Call {...app.call} />;
-  if (app.showsSettings) return <Settings />;
-  if (app.createsAd && app.businessAccount) return <CreateAd />;
-  if (app.connectsBusinessData && app.businessAccount) return <BusinessData />;
-  if (app.showsBusinessAccount) return <BusinessAccount />;
-  if (app.showsBookings) return <MyBookings />;
-  if (app.openBusiness) return app.showsBusinessPage ? <BusinessPage chat={app.openBusiness} /> : <BusinessChat key={app.businessID} chat={app.openBusiness} />;
-  if (app.showsGroups) return <Groups />;
-  if (app.showsReviews) return <Reviews />;
-  if (app.findsBusinesses) return <FindBusinesses />;
+  const page = openPage();
   const { Screen } = tabs.find((tab) => tab.id === app.tab)!;
   // As in other chat apps, lists scroll on under a see-through bar. The AI tab keeps its message box above the bar instead.
   const isOver = app.tab !== 'ai';
-  // An open chat lies over the chat list, which stays drawn underneath, so swiping the chat away shows the list, as in WhatsApp.
-  const chat = app.openSession && app.tab === 'chats' ? app.openSession : undefined;
   return (
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1 }}><TabBarSpace.Provider value={isOver ? barHeight : 0}><Screen key={app.tab} /></TabBarSpace.Provider></View>
@@ -163,7 +167,8 @@ function Screens() {
           })}
         </View>
       </View>
-      {chat && <View style={StyleSheet.absoluteFill}><SwipeBack key={chat.id} close={() => app.set({ openChatID: undefined })}><Chat session={chat} /></SwipeBack></View>}
+      {/* A page opened over a tab, such as a chat or Settings, lies over the tab, which stays drawn underneath: swiping the page away from the left edge shows it, as in WhatsApp. */}
+      {page && <View style={StyleSheet.absoluteFill}><SwipeBack key={page.key} close={goBack}>{page.view}</SwipeBack></View>}
     </View>
   );
 }
@@ -173,18 +178,20 @@ function Screens() {
  * far enough or flicked, as in WhatsApp. It moves on the UI thread, so it keeps up with the finger. A drag that starts
  * elsewhere, such as picking seats, is left to the chat.
  */
-function SwipeBack({ close, children }: { close: () => void; children: ReactNode }) {
+function SwipeBack({ close, children }: { /** Always the same function, such as goBack. */ close: () => unknown; children: ReactNode }) {
   const { width } = useWindowDimensions();
   const shift = useSharedValue(0);
   // Where the finger first touched. The swipe's own start point isn't known until it's taken over, so it's kept here.
   const [start] = useState({ x: Infinity });
+  // If going back only closed something over this page, such as a booking code, the page comes back into place.
+  const finish = () => { close(); shift.value = 0; };
   const [swipe] = useState(() => PanResponder.create({
     onStartShouldSetPanResponderCapture: (event) => { start.x = event.nativeEvent.pageX; return false; },
     onMoveShouldSetPanResponderCapture: (_event, { dx, dy }) => start.x < edge && dx > 10 && Math.abs(dx) > Math.abs(dy) * 2,
     onPanResponderGrant: () => Keyboard.dismiss(),
     onPanResponderMove: (_event, { dx }) => { shift.value = Math.max(0, dx); },
     onPanResponderRelease: (_event, { dx, vx }) => {
-      if (dx > width * 0.3 || vx > 0.45) shift.value = withTiming(width, { duration: 160 }, (done) => { if (done) scheduleOnRN(close); });
+      if (dx > width * 0.3 || vx > 0.45) shift.value = withTiming(width, { duration: 160 }, (done) => { if (done) scheduleOnRN(finish); });
       else shift.value = withTiming(0, { duration: 160 });
     },
     onPanResponderTerminate: () => { shift.value = withTiming(0, { duration: 160 }); },

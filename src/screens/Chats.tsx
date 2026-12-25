@@ -98,8 +98,9 @@ export function Chats() {
         {!app.showsArchived && <View style={{ marginHorizontal: -16 }}><WishesToSend /></View>}
         <SwipeSides style={{ flexGrow: 1, gap: 14 }} onSwipe={(by) => {
           if (app.showsArchived || query) return;
-          const next = filterNames[filterNames.indexOf(filter) + by];
-          if (next) setFilter(next);
+          // Right to left goes on to the next filter; after the last it comes back round to All, and left to right goes back.
+          const count = filterNames.length;
+          setFilter(filterNames[(filterNames.indexOf(filter) + by + count) % count]!);
         }}>
         {!showsBox && <View style={[box, tallBox]}>
           {archived.length > 0 && !app.showsArchived && !query && (
