@@ -40,6 +40,17 @@ export function useKeyboardShown() {
   return isShown;
 }
 
+/**
+ * Text for a box that changes on every key. It redraws only the box; `push` hands each key to the model, which tells the
+ * rest of the app later. A change from outside, such as a suggestion or Send clearing the box, still shows at once.
+ */
+export function useQuickText(outside: string, push: (text: string) => void): [string, (text: string) => void] {
+  const [text, setText] = useState(outside);
+  const [known, setKnown] = useState(outside);
+  if (outside !== known) { setKnown(outside); setText(outside); }
+  return [text, (next) => { setText(next); setKnown(next); push(next); }];
+}
+
 /** While something is being edited, such as a message in place, a swipe doesn't put the keyboard away. */
 export const keyboardHold = { count: 0 };
 

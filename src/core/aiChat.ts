@@ -72,6 +72,18 @@ export class AIChat {
 
   stop() { this.isStopped = true; }
   setDraft(text: string) { this.draft = text; this.changed(); }
+  /**
+   * A key typed in the box. The words are kept at once, but the rest of the app is told only when the box turns empty or
+   * not, or once typing pauses, so each key doesn't redraw every screen.
+   */
+  typeDraft(text: string) {
+    const flips = !this.draft.trim() !== !text.trim();
+    this.draft = text;
+    clearTimeout(this.typingTimer);
+    if (flips) this.changed();
+    else this.typingTimer = setTimeout(() => this.changed(), 250);
+  }
+  private typingTimer?: ReturnType<typeof setTimeout>;
   /** Puts a question back in the message box to edit, so the keyboard never covers it. */
   startEdit(id: string) { const turn = this.turns.find((item) => item.id === id); if (!turn) return; this.editingID = id; this.draft = turn.question; this.changed(); }
   cancelEdit() { this.editingID = undefined; this.draft = ''; this.changed(); }

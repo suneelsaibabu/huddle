@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { t } from '../core/language.ts';
 import { T } from '../ui/kit.tsx';
@@ -15,7 +15,8 @@ export const Loop = forwardRef<LoopHandle, { pages: { id: string; content: React
     const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
     const count = pages.length;
     const loops = count > 1;
-    const first = start < pages.length ? start : 0;
+    // Where it opens is fixed at first. Were it to follow `start`, every new card would move the list mid-swipe and leave it stuck between two.
+    const [first] = useState(() => (start < pages.length ? start : 0));
     const shown = useRef(first);
     const placed = useRef(false);
     const real = (slot: number) => (loops ? (slot - 1 + count) % count : 0);
@@ -25,6 +26,8 @@ export const Loop = forwardRef<LoopHandle, { pages: { id: string; content: React
       shown.current = index;
       onPage(index);
     };
+    // If the width changes, as when the screen rotates or settles, it lines the card up again instead of showing part of the next.
+    useEffect(() => { scroll.current?.scrollTo({ x: (loops ? shown.current + 1 : shown.current) * width, animated: false }); }, [width, loops]);
     useImperativeHandle(handle, () => ({ go: (index: number) => scroll.current?.scrollTo({ x: (loops ? index + 1 : index) * width, animated: true }) }), [width, loops]);
     const settle = (x: number) => {
       if (!loops) return;
@@ -34,13 +37,13 @@ export const Loop = forwardRef<LoopHandle, { pages: { id: string; content: React
     };
     const slots = loops ? [{ ...pages[count - 1]!, id: `${pages[count - 1]!.id}-before` }, ...pages, { ...pages[0]!, id: `${pages[0]!.id}-after` }] : pages;
     return (
-      <ScrollView ref={scroll} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
+      <ScrollView ref={scroll} horizontal pagingEnabled snapToInterval={width} snapToAlignment="start" decelerationRate="fast" disableIntervalMomentum showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
         contentOffset={{ x: (loops ? first + 1 : first) * width, y: 0 }}
         onContentSizeChange={() => { if (!placed.current && loops) { placed.current = true; scroll.current?.scrollTo({ x: (shown.current + 1) * width, animated: false }); } }}
         onScroll={(event) => tell(Math.round(event.nativeEvent.contentOffset.x / width))}
         onMomentumScrollEnd={(event) => settle(event.nativeEvent.contentOffset.x)}
         onScrollEndDrag={(event) => { if (!event.nativeEvent.velocity?.x) settle(event.nativeEvent.contentOffset.x); }}>
-        {slots.map(({ id, content }) => <View key={id} style={[{ width }, pageStyle]}>{content}</View>)}
+        {slots.map(({ id, content }) => <View key={id} style={[{ width, overflow: 'hidden' }, pageStyle]}>{content}</View>)}
       </ScrollView>
     );
   },

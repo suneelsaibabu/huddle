@@ -1,11 +1,13 @@
 import { TextInput, View } from 'react-native';
 import { t } from '../core/language.ts';
-import { NeonFrame, RoundButton } from '../ui/kit.tsx';
+import { NeonFrame, RoundButton, useQuickText } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import type { useVoice } from './useVoice.ts';
 
 /** Where a question to AI is typed or spoken. */
-export function AskBox({ text, setText, submit, voice }: { text: string; setText: (text: string) => void; submit: (text: string) => void; voice: ReturnType<typeof useVoice> }) {
+export function AskBox({ text: outside, setText: push, submit, voice }: { text: string; setText: (text: string) => void; submit: (text: string) => void; voice: ReturnType<typeof useVoice> }) {
+  // Typing redraws only this box.
+  const [text, setText] = useQuickText(outside, push);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
       <NeonFrame radius={24} style={{ flex: 1, minWidth: 0, backgroundColor: color.field }}>

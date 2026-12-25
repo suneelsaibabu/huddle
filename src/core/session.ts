@@ -136,6 +136,18 @@ export class ChatSession {
 
   setAsking(isAsking: boolean) { this.isAsking = isAsking; this.changed(); }
   setDraft(text: string) { this.draft = text; this.changed(); }
+  /**
+   * A key typed in the box. The words are kept at once, but the rest of the app is told only when the box turns empty or
+   * not, or once typing pauses, so each key doesn't redraw every screen.
+   */
+  typeDraft(text: string) {
+    const flips = !this.draft.trim() !== !text.trim();
+    this.draft = text;
+    clearTimeout(this.typingTimer);
+    if (flips) this.changed();
+    else this.typingTimer = setTimeout(() => this.changed(), 250);
+  }
+  private typingTimer?: ReturnType<typeof setTimeout>;
   setTogether(isShown: boolean) {
     this.showTogether = isShown;
     this.isTogetherMinimized = false;

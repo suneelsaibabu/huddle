@@ -8,7 +8,7 @@ import type { ChatSession } from '../core/session.ts';
 import { isSampleVoice } from '../voice';
 import { useVoice } from './useVoice.ts';
 import { Icon } from '../ui/icons.tsx';
-import { NeonFrame, RoundButton, T, styles } from '../ui/kit.tsx';
+import { useQuickText, NeonFrame, RoundButton, T, styles } from '../ui/kit.tsx';
 import { SendDoc } from './SendDoc.tsx';
 import { NewPoll } from './Polls.tsx';
 import { recordVoiceNote, type NoteRecording } from '../recorder';
@@ -23,7 +23,8 @@ import { color } from '../ui/theme.ts';
 export function Composer({ session, setTyping }: { session: ChatSession; setTyping: (isTyping: boolean) => void }) {
   const insets = useSafeAreaInsets();
   const { isAsking } = session;
-  const isEmpty = !session.draft.trim();
+  const [text, type] = useQuickText(session.draft, (next) => session.typeDraft(next));
+  const isEmpty = !text.trim();
   const [isSendingDoc, setSendingDoc] = useState(false);
   const [showsAdd, setShowsAdd] = useState(false);
   const [note, setNote] = useState<NoteRecording>();
@@ -116,7 +117,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
           flex: 1, minWidth: 0, backgroundColor: color.surface, ...(!isAsking && { borderWidth: 1, borderColor: color.edge }),
         }}>
         <TextInput ref={input} accessibilityLabel={t('Message')} placeholder={session.isChangingAnswer ? t('How should AI change it? Such as add my education') : isAsking ? t('Ask Huddle AI · only you see this') : t('Message {who}', { who: session.friendName })} placeholderTextColor={color.faint} multiline
-          value={session.draft} onChangeText={(text) => { clearProblem(); session.setDraft(text); }} editable={!isListening}
+          value={text} onChangeText={(next) => { clearProblem(); type(next); }} editable={!isListening}
           onFocus={() => { setShowsAdd(false); setTyping(true); }} onBlur={() => setTyping(false)} keyboardAppearance="dark" rows={1}
           style={{
             minHeight: 44, maxHeight: 110, borderRadius: 22,

@@ -105,7 +105,7 @@ export function AskAI() {
             <PlainButton label="Cancel" onPress={() => aiChat.cancelEdit()} />
           </View>
         )}
-        <AskBox text={aiChat.draft} setText={(text) => aiChat.setDraft(text)} submit={submit} voice={voice} />
+        <AskBox text={aiChat.draft} setText={(text) => aiChat.typeDraft(text)} submit={submit} voice={voice} />
       </View>
       {forSomeone && <ForSomeone kind={forSomeone} close={() => setForSomeone(undefined)} />}
     </KeyboardScreen>
