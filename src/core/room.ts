@@ -43,7 +43,7 @@ export type RoomEvent =
   | { type: 'voiceNote'; audio: string; seconds: number; bars: number[] }
   /** A photo to the friend, as base64 jpeg in the event, for the test server. */
   | { type: 'photo'; image: string; width: number; height: number }
-  | { type: 'sharedAnswer'; text: string }
+  | { type: 'sharedAnswer'; text: string; /** Asked with @AI in the chat: the answer is a card everyone in it sees, with the question. */ question?: string }
   | { type: 'openCard'; cardID: string; movieID: string; day: string }
   | { type: 'chooseMovie'; cardID: string; movieID: string }
   | { type: 'pickShow'; cardID: string; showID: string }
@@ -95,7 +95,8 @@ export type TicketChange = { at: number; seats?: string[]; snacks?: ExtraLine[];
 export type Booking = { quote: Quote; paidBy: string; reference: string; bookedAt?: number; /** What was paid when booked. */ paidCents?: number; changes?: TicketChange[]; cancelled?: { at: number; feeCents: number; refundCents: number } };
 
 export type MessageBody =
-  | { kind: 'text' | 'sharedAnswer' | 'notice'; text: string }
+  | { kind: 'text' | 'notice'; text: string }
+  | { kind: 'sharedAnswer'; text: string; question?: string }
   | { kind: 'voice'; audio: string; seconds: number; bars: number[] }
   | { kind: 'photo'; image: string; width: number; height: number }
   | { kind: 'card'; title: string; detail: string }
@@ -404,7 +405,7 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
       break;
     }
     case 'sharedAnswer':
-      post({ kind: 'sharedAnswer', text: event.text });
+      post({ kind: 'sharedAnswer', text: event.text, ...(typeof event.question === 'string' && event.question.trim() && { question: event.question.trim().slice(0, 300) }) });
       break;
     case 'openCard':
       if (!findMovie(event.movieID) || room.cards.some((card) => card.id === event.cardID)) break;

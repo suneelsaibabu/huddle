@@ -52,3 +52,16 @@ test('an invite gives credit once, after the first booking, and never for one\'s
   assert.equal(rewarded.creditCents, referralCreditCents);
   assert.equal(rewardFirstBooking(rewarded, 2).creditCents, referralCreditCents);
 });
+
+test('an @AI answer is a card everyone in the chat sees, with its question', async () => {
+  const { applyEvent, emptyRoom, envelope } = await import('../src/core/room.ts');
+  let room = applyEvent(emptyRoom, envelope('ana', { type: 'joined', name: 'Ana' }));
+  room = applyEvent(room, envelope('ana', { type: 'sharedAnswer', text: '- Biryani\n- Dosa', question: ' dinner ideas ' }));
+  assert.deepEqual(room.messages.at(-1)!.body, { kind: 'sharedAnswer', text: '- Biryani\n- Dosa', question: 'dinner ideas' });
+});
+
+test('catch-up and translation asks say exactly what to give back', async () => {
+  const { catchUpAsk, translateAsk } = await import('../src/core/aiChat.ts');
+  assert.match(catchUpAsk(5), /three short lines/);
+  assert.match(translateAsk('ela unnav?', 'English'), /only the translation[\s\S]*ela unnav\?/);
+});

@@ -12,7 +12,7 @@ import { activeCard, applyEvent, emptyRoom, envelope, findDoc, makeID, type Food
 import { phoneEdit, phoneEditHelp, preview, type DocChange, type DocContent, type DocEdit } from './docs.ts';
 import type { Transport, TransportUpdate } from './transport.ts';
 import { listingText } from './listing.ts';
-import { changeAsk } from './aiChat.ts';
+import { catchUpAsk, changeAsk, translateAsk } from './aiChat.ts';
 
 /** Everything in the "Only you see this" box. */
 export type PrivatePanel = {
@@ -25,7 +25,7 @@ const emptyPanel: PrivatePanel = { replies: [], question: '', isThinking: false 
 /** AI's suggested change to a shared doc. It stays on this phone until the person taps Save. */
 export type DocAsk = { docID: string; ask: string; isThinking: boolean; edit?: DocEdit; problem?: string };
 
-export type SessionSettings = { assistant(): Assistant; readsChats: boolean; privateIdeas: boolean;
+export type SessionSettings = { assistant(): Assistant; /** Writes out speech in any language, from base64 audio. */ transcribe?: (audio: string, format: string) => Promise<string>; readsChats: boolean; privateIdeas: boolean;
   /** Mutes, archives or finds a chat if that's what the text asks. Returns whether it did. */
   runChatCommand?(text: string, chatID: string): boolean;
   /** Asks Huddle's server for doc changes, for requests too hard for the phone. Missing without a server. */
@@ -113,7 +113,10 @@ export class ChatSession {
     return id === this.me ? 'You' : this.room.participants.find((person) => person.id === id)?.name ?? 'Friend';
   }
 
+  /** Messages from others that came in while this person was away, counted when they opened the chat. */
+  missed = 0;
   setOpen(isOpen: boolean) {
+    if (isOpen && !this.isOpen) this.missed = this.unread;
     this.isOpen = isOpen;
     // A question left in the box stays addressed to AI, so it can't go to the friend by mistake.
     this.isAsking = this.isAsking && !!this.draft.trim();
@@ -317,6 +320,71 @@ export class ChatSession {
     this.changed();
   }
 
+  /** Sums up what was missed in three lines: what was decided, and anything asked of this person. Only they see it. */
+  async catchUp() {
+    const count = Math.min(Math.max(this.missed, 1), 60);
+    const lines = this.room.messages.slice(-count - 10).flatMap(({ sender, body }) =>
+      body.kind === 'text' || body.kind === 'sharedAnswer' ? [{ isMe: sender === this.me, text: `${this.nameOf(sender)}: ${body.text.slice(0, 400)}` }] : []);
+    this.missed = 0;
+    if (!lines.length) return;
+    const language = this.settings.language ?? 'en';
+    const question = catchUpAsk(count);
+    const number = ++this.askNumber;
+    this.panel = { ...emptyPanel, question: 'Catch me up', language, isThinking: true };
+    this.changed();
+    try {
+      const answer = await this.settings.assistant().ask(question, lines, language);
+      this.settings.answered?.(answer);
+      if (number !== this.askNumber) return;
+      this.panel = { ...emptyPanel, question: 'Catch me up', language, answer: answer.kind === 'text' ? answer.text : 'Nothing much to catch up on.' };
+    } catch (error) {
+      if (number !== this.askNumber) return;
+      this.panel = { ...emptyPanel, question: 'Catch me up', language, problem: error instanceof Error ? error.message : 'Something went wrong. Try again.' };
+    }
+    this.changed();
+  }
+
+  /** What was said in voice messages, written out on this phone, by message id. Any language is heard. */
+  voiceTexts: Record<string, { text?: string; isLoading?: boolean; problem?: string }> = {};
+  async hearVoice(messageID: string) {
+    const message = this.room.messages.find((item) => item.id === messageID);
+    const transcribe = this.settings.transcribe;
+    if (message?.body.kind !== 'voice' || this.voiceTexts[messageID]?.text || this.voiceTexts[messageID]?.isLoading) return;
+    if (!transcribe) {
+      this.voiceTexts = { ...this.voiceTexts, [messageID]: { problem: 'Writing out voice messages needs Huddle’s AI server.' } };
+      return this.changed();
+    }
+    this.voiceTexts = { ...this.voiceTexts, [messageID]: { isLoading: true } };
+    this.changed();
+    try {
+      const text = (await transcribe(message.body.audio, 'm4a')).trim();
+      this.voiceTexts = { ...this.voiceTexts, [messageID]: text ? { text } : { problem: 'No words were heard in this one.' } };
+    } catch (error) {
+      this.voiceTexts = { ...this.voiceTexts, [messageID]: { problem: error instanceof Error ? error.message : 'Couldn’t write this one out.' } };
+    }
+    this.changed();
+  }
+
+  /** Translations of friends' messages into this person's language, by message id. */
+  translations: Record<string, { text?: string; isLoading?: boolean; problem?: string }> = {};
+  /** Shows a message in this person's language. */
+  async translate(messageID: string, to: string) {
+    const message = this.room.messages.find((item) => item.id === messageID);
+    const text = message && (message.body.kind === 'text' || message.body.kind === 'sharedAnswer') ? message.body.text
+      : message?.body.kind === 'voice' ? this.voiceTexts[messageID]?.text : undefined;
+    if (!text || this.translations[messageID]?.text || this.translations[messageID]?.isLoading) return;
+    this.translations = { ...this.translations, [messageID]: { isLoading: true } };
+    this.changed();
+    try {
+      const answer = await this.settings.assistant().ask(translateAsk(text, to), [], (this.settings.language ?? 'en'));
+      this.settings.answered?.(answer);
+      this.translations = { ...this.translations, [messageID]: answer.kind === 'text' ? { text: answer.text } : { problem: 'Couldn’t translate this one.' } };
+    } catch (error) {
+      this.translations = { ...this.translations, [messageID]: { problem: error instanceof Error ? error.message : 'Couldn’t translate this one.' } };
+    }
+    this.changed();
+  }
+
   /** Rewrites the private answer the way the person asks, such as as a list, without asking the question again. */
   async refineAnswer(instruction: string) {
     const { question, answer, language } = this.panel;
@@ -352,7 +420,12 @@ export class ChatSession {
       if (answer.kind === 'command') {
         this.clearPanel();
         this.settings.doChatCommand?.(answer.command, this.id, language);
-      } else if (answer.kind === 'text') show({ answer: answer.text });
+      } else if (answer.kind === 'text') {
+        // @AI in the chat: everyone in it sees the answer, as a card under the question.
+        if (!askedInChat) return show({ answer: answer.text });
+        this.clearPanel();
+        void this.perform({ type: 'sharedAnswer', text: answer.text, question });
+      }
       else if (answer.kind === 'listings') show({ answer: listingText(answer.reply, language) });
       // Bookings are changed from the AI tab or My bookings, never from a chat with a friend.
       else if (answer.kind === 'booking') show({ answer: answer.text ?? '' });

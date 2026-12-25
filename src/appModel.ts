@@ -92,6 +92,8 @@ class AppModel {
   private keepReferral(referral: Referral) { this.savedReferral = referral; save('referral', referral); this.changed(); }
   /** Faint drawings behind messages, as in other chat apps. On unless the person turns them off. */
   chatDoodles = true;
+  /** Friends' messages and voice messages in another language show in this person's language by themselves. */
+  translatesChats = false;
   /** A call with a friend, or with a business, which has only a name. */
   call?: { session?: ChatSession; name: string; isVideo: boolean };
   /** The business that's open, and whether its page is over the chat. */
@@ -174,6 +176,7 @@ class AppModel {
     showLanguage(this.language);
     this.hidesPreviews = hidesPreviews ?? false;
     this.chatDoodles = (await load<boolean>('chatDoodles')) ?? true;
+    this.translatesChats = (await load<boolean>('translatesChats')) ?? false;
     this.savedReferral = await load<Referral>('referral');
     this.savedUse = aiUse;
     this.businessAccount = businessAccount;
@@ -306,6 +309,7 @@ class AppModel {
     this.changed();
   }
 
+  setTranslatesChats(translatesChats: boolean) { this.translatesChats = translatesChats; save('translatesChats', translatesChats); this.changed(); }
   setChatDoodles(chatDoodles: boolean) {
     this.chatDoodles = chatDoodles;
     save('chatDoodles', chatDoodles);
@@ -777,6 +781,8 @@ class AppModel {
           return app.listingReply(question);
         },
       }),
+      // A friend's voice message may be in any language, so none is assumed.
+      get transcribe() { return app.aiServer ? (audio: string, format: string) => app.aiServer!.hear(audio, format) : undefined; },
       canAsk: (question: string) => {
         // Rides, food, movies, businesses' listed data and other simple requests don't use up answers. Huddle's server keeps its own count of the rest.
         const canAsk = !!app.aiServer || answersLeft(app.aiUse) > 0 || localAnswer(question, languageOf(question, app.language)).kind !== 'text' || !!app.listingReply(question);

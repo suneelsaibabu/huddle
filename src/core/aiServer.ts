@@ -122,7 +122,8 @@ export class AIServer {
   }
 
   /** What was said in a recording, for phones without their own speech recognizer. */
-  async hear(audio: string, format: string, language: Language): Promise<string> { return (await this.call('hear', 'POST', { audio, format, language })).text ?? ''; }
+  /** With no language, any language is detected, such as a friend's voice message in Telugu. */
+  async hear(audio: string, format: string, language?: Language): Promise<string> { return (await this.call('hear', 'POST', { audio, format, ...(language && { language }) })).text ?? ''; }
 
   /** Answers a question about past chats from only the messages found for it. */
   async recall(question: string, lines: { chat: string; isMe: boolean; day: string; text: string }[], language: Language): Promise<string> { return (await this.call('recall', 'POST', { question, lines, language })).text; }

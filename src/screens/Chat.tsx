@@ -1,4 +1,4 @@
-import { localeOf, t, translate, type Values } from '../core/language.ts';
+import { localeOf, nameOf, t, translate, type Values } from '../core/language.ts';
 import { languageOf } from '../core/understand.ts';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
@@ -85,6 +85,12 @@ export function Chat({ session }: { session: ChatSession }) {
       {session.sendProblem && <Banner text={`Not sent: ${session.sendProblem}`} onClose={() => session.clearProblem()} />}
 
       {showsTogether && <TogetherPanel session={session} />}
+      {session.missed >= catchUpAfter && !session.hasPanel && (
+        <Pressable role="button" onPress={() => void session.catchUp()} style={[styles.chip, { alignSelf: 'center', marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
+          <Icon name="sparkle" size={14} color={color.bright} />
+          <T bold size={13}>{t('Catch me up · {count} new', { count: session.missed })}</T>
+        </Pressable>
+      )}
 
       <ScrollView keyboardDismissMode={dismissMode} ref={scroll} style={{ flex: 1, minHeight: 76 }} contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1, justifyContent: 'flex-end' }}
         keyboardShouldPersistTaps="handled" onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
@@ -113,6 +119,38 @@ function Banner({ text, onClose }: { text: string; onClose?: () => void }) {
     </View>
   );
 }
+
+/** A friend's message in another language, shown in this person's own language too: by itself when they turned that on, or on a tap. */
+function Translation({ session, id, text }: { session: ChatSession; id: string; text: string }) {
+  const isOther = languageOf(text, app.language) !== app.language;
+  const found = session.translations[id];
+  useEffect(() => { if (isOther && app.translatesChats && !found) void session.translate(id, nameOf(app.language)); }, [id, isOther, found, session]);
+  if (!isOther) return null;
+  if (!found) return <PlainButton text={t('Translate')} label={t('Translate this message')} tone={color.muted} onPress={() => void session.translate(id, nameOf(app.language))} />;
+  return (
+    <View style={{ gap: 2, borderTopWidth: 1, borderColor: color.line, paddingTop: 4, marginTop: 2 }}>
+      <T size={11} tone={color.muted}>{t(found.isLoading ? 'Translating…' : found.problem ?? 'Translated')}</T>
+      {found.text && <T selectable size={14} tone={color.soft}>{found.text}</T>}
+    </View>
+  );
+}
+
+/** What was said in a voice message, in any language, with a translation into this person's language when it's another. */
+function VoiceText({ session, id, isMine }: { session: ChatSession; id: string; isMine: boolean }) {
+  const heard = session.voiceTexts[id];
+  useEffect(() => { if (!isMine && app.translatesChats && !heard) void session.hearVoice(id); }, [id, isMine, heard, session]);
+  if (!heard) return <PlainButton text={t('Show text')} label={t('Write out this voice message')} tone={color.muted} onPress={() => void session.hearVoice(id)} />;
+  if (!heard.text) return <T size={12} tone={color.muted}>{t(heard.isLoading ? 'Writing it out…' : heard.problem ?? '')}</T>;
+  return (
+    <View style={{ gap: 2 }}>
+      <T selectable size={14}>{heard.text}</T>
+      {!isMine && <Translation session={session} id={id} text={heard.text} />}
+    </View>
+  );
+}
+
+/** Catch me up shows once this many messages were missed. */
+const catchUpAfter = 3;
 
 function Bubble({ session, message, isMine, openTogether }: { session: ChatSession; message: ChatMessage; isMine: boolean; openTogether: () => void }) {
   const { body } = message;
@@ -143,10 +181,14 @@ function Bubble({ session, message, isMine, openTogether }: { session: ChatSessi
       borderColor: isMine ? color.lineStrong : color.line, backgroundColor: isMine ? '#32353B' : color.surface, gap: 2,
     }}>
       {isMine && <Metal finish="bubble" />}
-      {body.kind === 'sharedAnswer' && <T bold size={12} tone={color.soft}>{isMine ? 'AI answer you shared' : 'Shared AI answer'}</T>}
+      {body.kind === 'sharedAnswer' && (body.question
+        ? <T bold size={12} tone={color.soft}>✦ {t('@AI · {question}', { question: body.question })}</T>
+        : <T bold size={12} tone={color.soft}>{isMine ? 'AI answer you shared' : 'Shared AI answer'}</T>)}
       {/* Lists, tables and code keep their shape, whether shared from AI or pasted in. Long ones fold. */}
       {isText && (shaped || isLong(body.text) ? <><MessageText text={body.text} /><T>{time}</T></> : <T style={{ lineHeight: 20 }}>{body.text}{time}</T>)}
       {body.kind === 'voice' && <VoiceNoteBubble id={message.id} audio={body.audio} seconds={body.seconds} bars={body.bars} isMine={isMine} />}
+      {body.kind === 'voice' && <VoiceText session={session} id={message.id} isMine={isMine} />}
+      {!isMine && body.kind === 'text' && <Translation session={session} id={message.id} text={body.text} />}
       {body.kind === 'photo' && <PhotoBubble image={body.image} width={body.width} height={body.height} />}
       {body.kind === 'place' && <PlaceDetails place={body.place} />}
       {body.kind === 'doc' && <DocDetails session={session} docID={body.docID} />}

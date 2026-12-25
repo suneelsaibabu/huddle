@@ -13,6 +13,12 @@ export type AITurn = { id: string; question: string; language: Language; answer?
 
 /** The ask sent to change an answer: the question again, and what to change about the last answer. */
 export const changeAsk = (question: string, change: string) => `${question}\n\nChange your last answer: ${change}`;
+/** Asks for a three-line catch-up of the chat lines sent with it. */
+export const catchUpAsk = (count: number) =>
+  `Catch me up on the last ${count} messages in this chat, which I missed. Answer in exactly three short lines starting with "- ": what happened, what was decided, and anything someone asked me or wants from me (say "Nothing asked of you" if none). Use names. Don't add anything else.`;
+/** Asks for a translation only, with nothing added. */
+export const translateAsk = (text: string, to: string) =>
+  `Translate this message into ${to}. Reply with only the translation, keeping names, emoji and the tone. If it's already in ${to}, reply with it unchanged.\n\n<message>\n${text.slice(0, 2000)}\n</message>`;
 /** Quick changes, one tap each, for an answer that isn't in the shape wanted. */
 export const quickChanges = ['As a list', 'As a table', 'Shorter', 'More detail', 'As code', 'As a form to fill in'] as const;
 
