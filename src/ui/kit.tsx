@@ -1,7 +1,8 @@
 import { t } from '../core/language.ts';
 import { recall, remember } from './remember.ts';
 import { createContext, useContext, useEffect, useId, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Dimensions, Image, Keyboard, LayoutAnimation, PanResponder, type KeyboardEvent, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
+import { Dimensions, Image, Keyboard, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
+import Animated, { useAnimatedKeyboard, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, G, LinearGradient, Path, Pattern, Rect, Stop } from 'react-native-svg';
 import { Icon, iconPaths, type IconName } from './icons.tsx';
@@ -61,11 +62,12 @@ export const keyboardHold = { count: 0 };
 
 export function KeyboardScreen({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const frame = useRef<ComponentRef<typeof View>>(null);
-  // Where the screen is on the phone, measured ahead of time, so the screen moves together with the keyboard.
-  const place = useRef({ y: 0, height: 0 });
-  const [space, setSpace] = useState(0);
+  // How far the screen's bottom sits above the phone's bottom, such as over the tab bar, measured ahead of time.
+  const below = useSharedValue(0);
   // The keyboard covers the home bar, so the room kept for it below the message box isn't needed while it's open.
   const homeBar = useSafeAreaInsets().bottom;
+  // The keyboard's height on every frame, read on the UI thread, so the message box moves with it as in other 2026 apps.
+  const keyboard = useAnimatedKeyboard();
   // A clear swipe down anywhere on the screen puts the keyboard away. It only watches, so taps and scrolling still work.
   const swipe = useRef(PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_event, { dy, dx }) => {
@@ -73,29 +75,14 @@ export function KeyboardScreen({ children, style }: { children: ReactNode; style
       return false;
     },
   })).current;
-  const measure = () => frame.current?.measureInWindow((_x, y, _width, height) => { place.current = { y, height }; });
-
-  useEffect(() => {
-    if (Platform.OS === 'web') return;
-    const animate = (event: KeyboardEvent) => {
-      if (event.duration) LayoutAnimation.configureNext({ duration: event.duration, update: { duration: event.duration, type: LayoutAnimation.Types.keyboard } });
-    };
-    const moved = (event: KeyboardEvent) => {
-      const { y, height } = place.current;
-      const covered = y + height - event.endCoordinates.screenY;
-      // Only a screen that reaches the bottom of the phone keeps room for the home bar.
-      const reachesBottom = y + height >= Dimensions.get('window').height - 1;
-      animate(event);
-      setSpace(covered > 0 ? Math.max(0, covered - (reachesBottom ? homeBar : 0)) : 0);
-    };
-    const hidden = (event: KeyboardEvent) => { animate(event); setSpace(0); };
-    const subscriptions = Platform.OS === 'ios'
-      ? [Keyboard.addListener('keyboardWillChangeFrame', moved), Keyboard.addListener('keyboardWillHide', hidden)]
-      : [Keyboard.addListener('keyboardDidShow', moved), Keyboard.addListener('keyboardDidHide', hidden)];
-    return () => subscriptions.forEach((subscription) => subscription.remove());
-  }, [homeBar]);
+  const measure = () => frame.current?.measureInWindow((_x, y, _width, height) => { below.value = Math.max(0, Dimensions.get('window').height - (y + height)); });
+  const room = useAnimatedStyle(() => {
+    const covered = keyboard.height.value - below.value;
+    // Only a screen that reaches the bottom of the phone keeps room for the home bar.
+    return { paddingBottom: covered > 0 ? Math.max(0, covered - (below.value < 1 ? homeBar : 0)) : 0 };
+  });
   // Padding doesn't change the screen's own frame, so measuring on layout stays correct while the keyboard is open.
-  return <View ref={frame} onLayout={measure} {...swipe.panHandlers} style={[{ flex: 1, paddingBottom: space }, style]}>{children}</View>;
+  return <Animated.View ref={frame} onLayout={measure} {...swipe.panHandlers} style={[{ flex: 1 }, room, style]}>{children}</Animated.View>;
 }
 
 /**
