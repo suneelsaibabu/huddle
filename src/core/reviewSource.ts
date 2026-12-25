@@ -12,7 +12,7 @@ export interface ReviewSource {
   /** A gift idea from someone on Huddle. */
   suggestGift(gift: { title: string; link?: string; about?: string; by: string; byName: string }, now: number): Promise<ReviewData>;
   /** Real items found on the web for a category. */
-  addWebItems(category: ReviewCategory, found: WebItem[], now: number, language?: string): Promise<ReviewData>;
+  addWebItems(category: ReviewCategory, found: WebItem[], now: number, language?: string, chip?: string): Promise<ReviewData>;
   /** The scheduled cleanup: deletes reviews and replies past their keep time. */
   cleanUp(now: number): Promise<ReviewData>;
 }
@@ -36,7 +36,7 @@ export class LocalReviewSource implements ReviewSource {
   }
   cleanUp(now: number) { return this.set(cleanUp(this.data, now)); }
   suggestGift(gift: { title: string; link?: string; about?: string; by: string; byName: string }, now: number) { return this.set(suggestGift(this.data, gift, now)); }
-  addWebItems(category: ReviewCategory, found: WebItem[], now: number, language?: string) { return this.set(withWebItems(this.data, category, found, now, language)); }
+  addWebItems(category: ReviewCategory, found: WebItem[], now: number, language?: string, chip?: string) { return this.set(withWebItems(this.data, category, found, now, language, chip)); }
 }
 
 // Sample data, dated from today so some items trend and some are older.

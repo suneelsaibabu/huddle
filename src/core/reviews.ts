@@ -29,6 +29,7 @@ export type ReviewItem = {
   /** For a deal: the price now, the usual price, and the store. */ price?: string; wasPrice?: string; store?: string;
   /** Its official video, such as a trailer, on YouTube. */ video?: string;
   /** A movie's language, such as Telugu. */ language?: string;
+  /** The chips it was found under, such as Beauty & makeup or Sephora. */ chips?: string[];
   /** Suggested by someone on Huddle, such as a gift idea. */ suggestedBy?: string;
 };
 export type Review = {
@@ -62,9 +63,15 @@ export const isTrending = (item: ReviewItem, now: number) => !item.isArchived &&
 /** Revealed or announced, but not out yet. */
 export const isUpcoming = (item: ReviewItem, now: number) => !item.isArchived && releaseTime(item.releaseDate) > now + day;
 
+/** Whether an item belongs under a chip: a movie by its language, anything else by its brand, store or the chip it was found under. */
+export const isUnder = (item: ReviewItem, chip: string) => {
+  const name = chip.toLowerCase();
+  if (item.category === 'Movies') return item.language?.toLowerCase() === name;
+  return [item.brand, item.store, ...(item.chips ?? [])].some((value) => value?.toLowerCase() === name);
+};
 export function itemsIn(data: ReviewData, category: ReviewCategory, now: number, brand?: string): { trending: ReviewItem[]; older: ReviewItem[]; upcoming: ReviewItem[] } {
   // For movies the chips are languages; elsewhere, brands.
-  const all = data.items.filter((item) => item.category === category && (!brand || (category === 'Movies' ? item.language : item.brand)?.toLowerCase() === brand.toLowerCase()));
+  const all = data.items.filter((item) => item.category === category && (!brand || isUnder(item, brand)));
   // Once real items are in, the made-up samples step aside.
   const items = all.some((item) => !item.isSample) ? all.filter((item) => !item.isSample) : all;
   return {
@@ -250,7 +257,7 @@ const pollQuestions: Record<ReviewCategory, string> = {
  * its ratings and reviews, and gets the newer picture and words. The first real items also get the category's poll.
  */
 /** `language` is the movie language chip the search was for, so its poll is for that language. */
-export function withWebItems(data: ReviewData, category: ReviewCategory, found: WebItem[], now: number, language?: string): ReviewData {
+export function withWebItems(data: ReviewData, category: ReviewCategory, found: WebItem[], now: number, language?: string, chip?: string): ReviewData {
   const items = [...data.items];
   for (const web of found) {
     const title = tidy(web.title, reviewLimits.title);
@@ -261,6 +268,8 @@ export function withWebItems(data: ReviewData, category: ReviewCategory, found: 
       ...(web.brand && { brand: tidy(web.brand, 40) }), ...(web.update && { update: tidy(web.update, 200) }),
       ...(web.price && { price: tidy(web.price, 20) }), ...(web.wasPrice && { wasPrice: tidy(web.wasPrice, 20) }), ...(web.store && { store: tidy(web.store, 40) }),
       ...(isVideo(web.video) && { video: web.video }), ...(web.buyLink && /^https:\/\/\S+$/.test(web.buyLink) && { buyLink: web.buyLink }), ...(web.language && { language: tidy(web.language, 20) }) };
+    const chips = [...new Set([...(at >= 0 ? items[at]!.chips ?? [] : []), ...(chip ? [chip] : [])])];
+    if (chips.length) Object.assign(fresh, { chips });
     if (at >= 0) items[at] = { ...items[at]!, ...fresh };
     else items.push({ id, category, title, releaseDate: web.releaseDate, avgRating: 0, ratingCount: 0, ratingBreakdown: [0, 0, 0, 0, 0], reviewCount: 0, ...windowsFor(category, web.releaseDate), ...fresh });
   }

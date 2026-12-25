@@ -66,6 +66,8 @@ export function makeServer({ waitMs = 25_000, ai, isBehindProxy = false, now = D
           method: req.method, path: url.pathname.slice(4), body: body.json ?? {},
           token: req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1], address: forwarded || req.socket.remoteAddress,
         });
+        // Refusals are logged while testing, to see why something didn't load.
+        if (process.env.HUDDLE_NO_LIMITS === '1') console.log(`AI ${req.method} ${req.url} → ${answer.status} ${answer.body?.code ?? ''}`);
         return reply(res, answer.status, answer.body);
       }
       const seats = url.pathname.match(/^\/seats\/(.+?)(?:\/(hold|release|book))?$/);

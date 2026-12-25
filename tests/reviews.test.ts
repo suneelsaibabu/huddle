@@ -191,3 +191,13 @@ test('movie language chips show that language, with its own poll', async () => {
   assert.equal(pollIn(data, 'Movies', now, 'Telugu')?.question, 'Which new Telugu movie are you seeing first?');
   assert.equal(pollIn(data, 'Movies', now)?.question, 'Which new movie are you seeing first?');
 });
+
+test('a deal found under a chip shows under that chip, whatever its brand', async () => {
+  const { withWebItems, itemsIn } = await import('../src/core/reviews.ts');
+  const data = withWebItems({ items: [], reviews: [], replies: [], polls: [] }, 'Deals', [
+    { title: 'Gloss Bomb', brand: 'Fenty Beauty', store: 'Sephora', price: '$12', releaseDate: '2026-12-25' },
+  ], now, undefined, 'Beauty & makeup');
+  assert.equal(itemsIn(data, 'Deals', now, 'Beauty & makeup').trending.length, 1);
+  assert.equal(itemsIn(data, 'Deals', now, 'Sephora').trending.length, 1, 'by its store too');
+  assert.equal(itemsIn(data, 'Deals', now, 'Jewelry').trending.length, 0);
+});

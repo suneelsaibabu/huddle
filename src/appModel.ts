@@ -1109,7 +1109,7 @@ class AppModel {
     try {
       const found = await this.aiServer.reviewItems(category, await roughPlace(), brand);
       if (found.length) {
-        this.keepReviews(await this.reviewSource.addWebItems(category, found, Date.now(), category === 'Movies' ? brand : undefined));
+        this.keepReviews(await this.reviewSource.addWebItems(category, found, Date.now(), category === 'Movies' ? brand : undefined, brand));
         this.reviewLookups[name] = Date.now();
       // Found nothing: try again in an hour, not on every visit.
       } else this.reviewLookups[name] = -(Date.now() + 3_600_000);
