@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Image, Linking, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated, Image, Linking, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import type { LiveEvent } from '../core/events.ts';
 import { hotToday, itemsIn, reviewCategories, type ReviewCategory, type ReviewItem } from '../core/reviews.ts';
 import { BuyChip, DealPrice, Picture, tintOf } from './Reviews.tsx';
@@ -261,8 +261,10 @@ function ReviewsCard() {
     return (trending.length ? trending : [...older].sort((a, b) => b.releaseDate.localeCompare(a.releaseDate))).slice(0, 4);
   });
   const mixed = [0, 1, 2, 3].flatMap((i) => lists.flatMap((list) => (list[i] ? [list[i]!] : [])));
-  const featured = mixed.find((item) => item.image) ?? mixed[0];
-  const rest = mixed.filter((item) => item !== featured).slice(0, 10);
+  // The top picture plays the newest movies one by one; with no movies yet, the newest of anything.
+  const movies = [...latestOf('Movies')].sort((a, b) => b.releaseDate.localeCompare(a.releaseDate));
+  const heroes = (movies.length ? [...movies.filter((item) => item.image), ...movies.filter((item) => !item.image)] : mixed).slice(0, 6);
+  const rest = mixed.filter((item) => !heroes.includes(item)).slice(0, 10);
   const soon = reviewCategories.flatMap((category) => itemsIn(app.reviews, category, now).upcoming).sort((a, b) => a.releaseDate.localeCompare(b.releaseDate)).slice(0, 3);
   const heroWidth = width - 40 - 2;
   const rating = (item: ReviewItem) => item.ratingCount ? `★ ${item.avgRating.toFixed(1)}` : t('New');
@@ -275,20 +277,7 @@ function ReviewsCard() {
           <Icon name="next" size={14} color={color.accent} />
         </Pressable>
       </View>
-      {featured && (
-        <Pressable role="button" accessibilityLabel={featured.title} onPress={() => app.openReviews(featured.id)} style={({ pressed }) => ({ borderRadius: 20, overflow: 'hidden', opacity: pressed ? 0.85 : 1 })}>
-          <Picture item={featured} width={heroWidth} height={200} radius={20} />
-          {/* Words over the picture, on a dark fade so they read on any photo. */}
-          <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 14, gap: 2, backgroundColor: 'rgba(0,0,0,0.55)' }}>
-            <View style={[styles.row, { gap: 6 }]}>
-              <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 7, backgroundColor: tintOf[featured.category] }}><T bold size={11} tone={color.white}>{t(featured.category)}</T></View>
-              {hot.has(featured.id) && <T bold size={12} tone="#FF9F0A">🔥 {t('Hot today')}</T>}
-            </View>
-            <T bold size={19} numberOfLines={1}>{featured.title}</T>
-            <T size={13} tone="#D1D1D6" numberOfLines={1}>{featured.update || featured.about || rating(featured)}</T>
-          </View>
-        </Pressable>
-      )}
+      {heroes.length > 0 && <HeroShow items={heroes} width={heroWidth} hot={hot} />}
       {rest.length > 0 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 10 }}>
           {rest.map((item) => (
@@ -344,7 +333,7 @@ function ReviewsCard() {
           ))}
         </View>
       )}
-      {!featured && <T size={14} tone={color.label2}>{t('AI is finding the newest releases…')}</T>}
+      {!heroes.length && <T size={14} tone={color.label2}>{t('AI is finding the newest releases…')}</T>}
     </View>
   );
 }
@@ -446,5 +435,50 @@ function EventRow({ event, isFirst }: { event: LiveEvent; isFirst: boolean }) {
       </View>
       {!!event.url && <View style={{ paddingHorizontal: 12, height: 30, borderRadius: 15, justifyContent: 'center', backgroundColor: color.accent }}><T bold size={13}>{t('Tickets')}</T></View>}
     </Pressable>
+  );
+}
+
+/** The big picture on the Reviews card: one item at a time, fading to the next every few seconds, with dots to show where it is. */
+function HeroShow({ items, width, hot }: { items: ReviewItem[]; width: number; hot: Set<string> }) {
+  const [at, setAt] = useState(0);
+  const [fade] = useState(() => new Animated.Value(1));
+  const shown = items[at % items.length]!;
+  const key = items.map((item) => item.id).join(',');
+  useEffect(() => {
+    if (items.length < 2) return;
+    const timer = setInterval(() => {
+      Animated.timing(fade, { toValue: 0, duration: 250, useNativeDriver: true }).start(() => {
+        setAt((now) => (now + 1) % items.length);
+        Animated.timing(fade, { toValue: 1, duration: 350, useNativeDriver: true }).start();
+      });
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [key, fade, items.length]);
+  const rating = shown.ratingCount ? `★ ${shown.avgRating.toFixed(1)}` : t('New');
+  return (
+    <View style={{ gap: 8 }}>
+      <Pressable role="button" accessibilityLabel={shown.title} onPress={() => app.openReviews(shown.id)} style={({ pressed }) => ({ borderRadius: 20, overflow: 'hidden', opacity: pressed ? 0.85 : 1 })}>
+        <Animated.View style={{ opacity: fade }}>
+          <Picture key={shown.id} item={shown} width={width} height={200} radius={20} />
+          {/* Words over the picture, on a dark fade so they read on any photo. */}
+          <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 14, gap: 2, backgroundColor: 'rgba(0,0,0,0.55)' }}>
+            <View style={[styles.row, { gap: 6 }]}>
+              <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 7, backgroundColor: tintOf[shown.category] }}><T bold size={11} tone={color.white}>{t(shown.category)}</T></View>
+              {hot.has(shown.id) && <T bold size={12} tone="#FF9F0A">🔥 {t('Hot today')}</T>}
+            </View>
+            <T bold size={19} numberOfLines={1}>{shown.title}</T>
+            <T size={13} tone="#D1D1D6" numberOfLines={1}>{shown.update || shown.about || rating}</T>
+          </View>
+        </Animated.View>
+      </Pressable>
+      {items.length > 1 && (
+        <View style={[styles.row, { justifyContent: 'center', gap: 5 }]}>
+          {items.map((item, i) => (
+            <Pressable key={item.id} role="button" accessibilityLabel={item.title} hitSlop={6} onPress={() => setAt(i)}
+              style={{ width: i === at % items.length ? 16 : 6, height: 6, borderRadius: 3, backgroundColor: i === at % items.length ? color.accent : color.hairline }} />
+          ))}
+        </View>
+      )}
+    </View>
   );
 }
