@@ -26,6 +26,9 @@ export const translateAsk = (text: string, to: string) =>
 /** Fixes a message before it's sent. Spelling and grammar only: the person's own words, tone and language stay. */
 export const polishAsk = (text: string) =>
   `Correct the grammar and punctuation of this chat message and its misspelled words, so it reads naturally. Keep its meaning, tone, language, slang, emoji and length, and add nothing. Reply with only the corrected message.\n\n<message>\n${text.slice(0, 1500)}\n</message>`;
+/** Changes a sent message the way the person asks, such as "shorter" or "say sorry too". */
+export const rewriteAsk = (text: string, how: string) =>
+  `Rewrite this chat message the way asked: ${how.slice(0, 300)}. Keep its language, and keep any table, list or code in the same shape unless asked otherwise. Reply with only the new message.\n\n<message>\n${text.slice(0, 3000)}\n</message>`;
 /** Quick changes, one tap each, for an answer that isn't in the shape wanted. */
 export const quickChanges = ['As a list', 'As a table', 'Shorter', 'More detail', 'As code', 'As a form to fill in'] as const;
 

@@ -15,7 +15,7 @@ import { listingText } from './listing.ts';
 import { liveMoviesText, type LiveMovies, type LiveTheater } from './liveMovies.ts';
 import type { PlanKind } from './livePlans.ts';
 import { localOptions, optionsAsk, optionsFrom } from './polls.ts';
-import { catchUpAsk, chatSummaryAsk, changeAsk, polishAsk, translateAsk } from './aiChat.ts';
+import { catchUpAsk, chatSummaryAsk, changeAsk, polishAsk, rewriteAsk, translateAsk } from './aiChat.ts';
 
 /** Everything in the "Only you see this" box. */
 export type PrivatePanel = {
@@ -355,6 +355,20 @@ export class ChatSession {
   /** The words before AI's fix, so one tap puts them back. */
   polishedFrom?: string;
   /** AI fixes the spelling and grammar of what's in the box, in place. Nothing is sent. */
+  /** AI's fixed or changed version of some words, or nothing if it couldn't. With no `how`, it fixes spelling and grammar. */
+  async rewriteText(text: string, how?: string): Promise<string | undefined> {
+    try {
+      const answer = await this.settings.assistant().ask(how?.trim() ? rewriteAsk(text, how.trim()) : polishAsk(text), [], this.settings.language ?? 'en');
+      this.settings.answered?.(answer);
+      const fixed = answer.kind === 'text' ? answer.text.trim().replace(/^<message>\s*|\s*<\/message>$/g, '') : '';
+      return fixed || undefined;
+    } catch (error) {
+      this.sendProblem = error instanceof Error ? error.message : 'AI couldn’t change it this time.';
+      this.changed();
+      return undefined;
+    }
+  }
+
   async polishDraft() {
     const text = this.draft.trim();
     if (!text || this.isPolishing) return;

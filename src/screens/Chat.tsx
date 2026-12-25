@@ -191,6 +191,7 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
   const { body } = message;
   const [showsMenu, setMenu] = useState(false);
   const [isForwarding, setForwarding] = useState(false);
+  const [editsWithAI, setEditsWithAI] = useState(false);
   if (body.kind === 'notice') {
     return <T size={12} tone={color.muted} style={{ alignSelf: 'center', maxWidth: '90%', textAlign: 'center', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, overflow: 'hidden', backgroundColor: color.surface }}>{noticeText(body.text)}</T>;
   }
@@ -260,14 +261,16 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
   if (body.kind === 'doc') return <Pressable role="button" accessibilityHint={t('Opens it')} onPress={() => session.showDoc(body.docID)}>{content}</Pressable>;
   if (body.kind === 'card' || body.kind === 'ticket' || request) return <Pressable role="button" onPress={() => { if (request) session.showCard(request.id); openTogether(); }}>{content}</Pressable>;
   // Hold a message to copy it, or to change one's own words.
-  if (isText && session.editingID === message.id) return <EditInPlace text={body.text} scrollTo={scrollTo} save={(text) => void session.saveEdit(text)} cancel={() => session.stopEditing()} />;
+  if (isText && session.editingID === message.id) return <EditInPlace text={body.text} scrollTo={scrollTo} save={(text) => void session.saveEdit(text)} cancel={() => session.stopEditing()}
+    rewrite={(text, how) => session.rewriteText(text, how)} startsWithAI={editsWithAI} />;
   const words = isText ? body.text : body.kind === 'voice' ? session.voiceTexts[message.id]?.text : undefined;
   if (!words) return content;
   const canEdit = isMine && isText && Date.now() - message.sentAt < editableMs;
   return (
     <>
       <Pressable onLongPress={() => setMenu(true)} delayLongPress={350} accessibilityHint={t('Hold to reply, forward, copy or edit')}>{content}</Pressable>
-      {showsMenu && <MessageMenu words={words} canEdit={canEdit} close={() => setMenu(false)} edit={() => { setMenu(false); session.startEditing(message.id); }}
+      {showsMenu && <MessageMenu words={words} canEdit={canEdit} close={() => setMenu(false)} edit={() => { setMenu(false); setEditsWithAI(false); session.startEditing(message.id); }}
+        editWithAI={() => { setMenu(false); setEditsWithAI(true); session.startEditing(message.id); }}
         reply={() => { setMenu(false); session.startReply(message.id); }} forward={() => { setMenu(false); setForwarding(true); }} />}
       {isForwarding && <ForwardTo session={session} words={words} close={() => setForwarding(false)} />}
     </>
@@ -331,8 +334,21 @@ function SeenLine({ session, message }: { session: ChatSession; message: ChatMes
 const seenBlue = '#53BDFF';
 
 /** One's own message edited right in the chat: its words in a big box, and each table cell in its own box. */
-function EditInPlace({ text, save, cancel, scrollTo }: { text: string; save: (text: string) => void; cancel: () => void; scrollTo: (y: number) => void }) {
+function EditInPlace({ text, save, cancel, scrollTo, rewrite, startsWithAI }: { text: string; save: (text: string) => void; cancel: () => void; scrollTo: (y: number) => void;
+  rewrite: (text: string, how?: string) => Promise<string | undefined>; startsWithAI?: boolean }) {
   const [parts, setParts] = useState(() => segmentsOf(text));
+  // AI can fix the words, or change them as asked; Undo puts back what was there.
+  const [how, setHow] = useState('');
+  const [isRewriting, setRewriting] = useState(false);
+  const [before, setBefore] = useState<Segment[]>();
+  const askAI = async (asked?: string) => {
+    if (isRewriting) return;
+    setRewriting(true);
+    const now = parts;
+    const changed = await rewrite(textOf(now), asked);
+    setRewriting(false);
+    if (changed && changed !== textOf(now)) { setBefore(now); setParts(segmentsOf(changed)); setHow(''); }
+  };
   const top = useRef(0);
   // The chat moves to the message once, when editing starts; tapping a cell or the words later leaves it where it is.
   const placed = useRef(false);
@@ -348,7 +364,7 @@ function EditInPlace({ text, save, cancel, scrollTo }: { text: string; save: (te
       style={{ alignSelf: 'stretch', gap: 10, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: color.bright, backgroundColor: '#2A2C31' }}>
       <View style={[styles.row, { gap: 6 }]}><Icon name="compose" size={14} color={color.soft} /><T bold size={13} tone={color.soft}>{t('Editing your message')}</T></View>
       {parts.map((part, index) => part.kind === 'words' ? (
-        <TextInput key={index} multiline value={part.text} autoFocus={index === 0} accessibilityLabel={t('Message')}
+        <TextInput key={index} multiline value={part.text} autoFocus={index === 0 && !startsWithAI} accessibilityLabel={t('Message')}
           onChangeText={(value) => change(index, { kind: 'words', text: value })} style={[box, { minHeight: 120, textAlignVertical: 'top', fontSize: 16 }]} />
       ) : (
         <View key={index} style={{ gap: 6 }}>
@@ -371,6 +387,32 @@ function EditInPlace({ text, save, cancel, scrollTo }: { text: string; save: (te
           </View>
         </View>
       ))}
+      {/* Change it with AI: a quick fix, a one-tap change, or the person's own words. */}
+      <View style={{ gap: 8, paddingTop: 4, borderTopWidth: 1, borderColor: '#3A3A3C' }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, paddingTop: 6 }}>
+          {([['✦ Fix', undefined], ['Shorter', 'make it shorter'], ['Friendlier', 'make it friendlier and warmer'], ['More formal', 'make it more formal and polite'], ['Add emoji', 'add a fitting emoji or two']] as const).map(([label, asked]) => (
+            <Pressable key={label} role="button" disabled={isRewriting} onPress={() => void askAI(asked)}
+              style={({ pressed }) => ({ height: 32, paddingHorizontal: 12, borderRadius: 16, justifyContent: 'center', backgroundColor: pressed ? '#48484C' : '#3A3A3C', opacity: isRewriting ? 0.5 : 1 })}>
+              <T bold size={13} tone="#F5F5F7">{t(label)}</T>
+            </Pressable>
+          ))}
+        </ScrollView>
+        <View style={[styles.row, { gap: 8 }]}>
+          <TextInput value={how} onChangeText={setHow} autoFocus={startsWithAI} placeholder={t('Tell Huddle AI how to change it…')} placeholderTextColor={color.faint}
+            accessibilityLabel={t('Tell Huddle AI how to change it')} returnKeyType="send" onSubmitEditing={() => { if (how.trim()) void askAI(how); }}
+            style={[box, { flex: 1, fontSize: 15, paddingVertical: 8 }]} />
+          <Pressable role="button" accessibilityLabel={t('Change it with AI')} disabled={!how.trim() || isRewriting} onPress={() => void askAI(how)}
+            style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: how.trim() ? '#F5F5F7' : '#3A3A3C' }}>
+            <Icon name="sparkle" size={16} color={how.trim() ? '#000000' : color.muted} />
+          </Pressable>
+        </View>
+        {(isRewriting || before) && (
+          <View style={[styles.row, { gap: 10 }]} aria-live="polite">
+            <T size={13} tone={color.muted} style={{ flex: 1 }}>{isRewriting ? t('Huddle AI is rewriting…') : t('Changed by AI. Save to send the new words.')}</T>
+            {!isRewriting && before && <PlainButton icon="back" label="Undo" text="Undo" tone={color.soft} onPress={() => { setParts(before); setBefore(undefined); }} />}
+          </View>
+        )}
+      </View>
       <View style={[styles.row, { gap: 8, justifyContent: 'flex-end' }]}>
         <Button small label="Cancel" icon="close" finish="graphite" onPress={cancel} />
         <Button small label="Save" icon="send" finish="silver" onPress={() => save(textOf(parts))} />
@@ -380,7 +422,7 @@ function EditInPlace({ text, save, cancel, scrollTo }: { text: string; save: (te
 }
 
 /** Copy, and Edit for one's own words, from holding a message. */
-function MessageMenu({ words, canEdit, close, edit, reply, forward }: { words: string; canEdit: boolean; close: () => void; edit: () => void; reply: () => void; forward: () => void }) {
+function MessageMenu({ words, canEdit, close, edit, editWithAI, reply, forward }: { words: string; canEdit: boolean; close: () => void; edit: () => void; editWithAI: () => void; reply: () => void; forward: () => void }) {
   const [copied, setCopied] = useState(false);
   return (
     <Modal transparent animationType="fade" onRequestClose={close}>
@@ -391,6 +433,7 @@ function MessageMenu({ words, canEdit, close, edit, reply, forward }: { words: s
           <MenuRow icon="forward" label="Forward" onPress={forward} />
           <MenuRow icon="doc" label={copied ? 'Copied' : 'Copy'} onPress={() => { void Clipboard.setStringAsync(words).then(() => { setCopied(true); setTimeout(close, 600); }); }} />
           {canEdit && <MenuRow icon="compose" label="Edit" onPress={edit} />}
+          {canEdit && <MenuRow icon="sparkle" label="Edit with AI" onPress={editWithAI} />}
           <MenuRow icon="close" label="Cancel" onPress={close} />
         </View>
       </Pressable>
@@ -398,7 +441,7 @@ function MessageMenu({ words, canEdit, close, edit, reply, forward }: { words: s
   );
 }
 
-const MenuRow = ({ icon, label, onPress }: { icon: 'doc' | 'compose' | 'close' | 'reply' | 'forward'; label: string; onPress: () => void }) => (
+const MenuRow = ({ icon, label, onPress }: { icon: 'doc' | 'compose' | 'close' | 'reply' | 'forward' | 'sparkle'; label: string; onPress: () => void }) => (
   <Pressable role="button" onPress={onPress} style={({ pressed }) => [styles.row, { gap: 12, minHeight: 48, paddingHorizontal: 10, borderRadius: 12, backgroundColor: pressed ? color.line : undefined }]}>
     <Icon name={icon} size={18} /><T bold size={15}>{t(label)}</T>
   </Pressable>

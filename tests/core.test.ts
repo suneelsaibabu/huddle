@@ -1231,3 +1231,16 @@ test('replying from the box sends which message it answers, then clears; forward
   assert.equal(other.room.messages.at(-1)!.forwarded, true);
   session.stop(); other.stop();
 });
+
+test('editing with AI: no request fixes the words, a request changes them as asked, and a failure changes nothing', async () => {
+  const asked: string[] = [];
+  const fake = { ...huddleAssistant, ask: async (prompt: string) => { asked.push(prompt); if (prompt.includes('fail')) throw new Error('No connection'); return { kind: 'text', text: '<message>Hi there!</message>' }; } } as Assistant;
+  const session = demo(fake);
+  assert.equal(await session.rewriteText('hi ther'), 'Hi there!');
+  assert.match(asked[0]!, /Correct the grammar/);
+  assert.equal(await session.rewriteText('hi', 'make it shorter'), 'Hi there!');
+  assert.match(asked[1]!, /way asked: make it shorter/);
+  assert.equal(await session.rewriteText('hi', 'fail'), undefined);
+  assert.equal(session.sendProblem, 'No connection');
+  session.stop();
+});
