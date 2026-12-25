@@ -5,7 +5,7 @@ import { Keyboard, Modal, Pressable, ScrollView, TextInput, View, useWindowDimen
 import { columnWidths, segmentsOf, textOf, type Segment } from '../core/richText.ts';
 import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MessageText, RichText } from '../ui/RichText.tsx';
+import { linked, MessageText, RichText } from '../ui/RichText.tsx';
 import { LivePlanCard } from './LivePlanCard.tsx';
 import { usualSlots } from '../core/livePlans.ts';
 
@@ -228,7 +228,7 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
       {/* Something AI wrote and the person sent reads as their own message. Only an @AI answer, asked in the chat, says so. */}
       {body.kind === 'sharedAnswer' && body.question && <T bold size={12} tone={color.soft}>✦ {t('@AI · {question}', { question: body.question })}</T>}
       {/* Lists, tables and code keep their shape, whether shared from AI or pasted in. Long ones fold. */}
-      {isText && (shaped || isLong(body.text) ? <><MessageText text={body.text} /><T>{time}</T></> : <T style={{ lineHeight: 20 }}>{body.text}{time}</T>)}
+      {isText && (shaped || isLong(body.text) ? <><MessageText text={body.text} /><T>{time}</T></> : <T style={{ lineHeight: 20 }}>{linked(body.text)}{time}</T>)}
       {body.kind === 'voice' && <VoiceNoteBubble id={message.id} audio={body.audio} seconds={body.seconds} bars={body.bars} isMine={isMine} />}
       {body.kind === 'voice' && <VoiceText session={session} id={message.id} isMine={isMine} />}
       {!isMine && body.kind === 'text' && <Translation session={session} id={message.id} text={body.text} />}

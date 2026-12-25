@@ -1,12 +1,33 @@
 // AI answers in the shape they were asked for: bullet lists, numbered steps, "Label: value" forms, tables and code.
 // It reads the small part of markdown AI is asked to use, and shows anything else as plain words.
-import { useState } from 'react';
-import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { t } from '../core/language.ts';
 import { T } from './kit.tsx';
 import { color } from './theme.ts';
 
 import { blocksOf, columnWidths, isLong } from '../core/richText.ts';
+
+/** Links in words: a web address, www. address or [label](address), each tappable, in the link blue. */
+const linkPattern = /\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]+)\)|((?:https?:\/\/|www\.)[^\s<>"]+[^\s<>".,;:!?)\]}'’”])/gi;
+export function linked(text: string, key = 'l'): ReactNode[] {
+  const out: ReactNode[] = [];
+  let at = 0;
+  for (const match of text.matchAll(linkPattern)) {
+    const start = match.index;
+    if (start > at) out.push(text.slice(at, start));
+    const label = match[1] ?? match[3]!;
+    const address = match[2] ?? (match[3]!.startsWith('www.') ? `https://${match[3]}` : match[3]!);
+    out.push(
+      <Text key={`${key}${start}`} role="link" suppressHighlighting={false} onPress={() => void Linking.openURL(address)}
+        style={{ color: linkBlue, textDecorationLine: 'underline' }}>{label}</Text>,
+    );
+    at = start + match[0].length;
+  }
+  if (at < text.length) out.push(text.slice(at));
+  return out;
+}
+const linkBlue = '#64B5FF';
 
 /** **Bold** and `code` inside a line. */
 function Inline({ text, size, tone, bold }: { text: string; size: number; tone?: string; bold?: boolean }) {
@@ -17,7 +38,7 @@ function Inline({ text, size, tone, bold }: { text: string; size: number; tone?:
         ? <Text key={i} style={{ fontWeight: '700', color: color.white }}>{part.slice(2, -2)}</Text>
         : part.startsWith('`') && part.endsWith('`')
           ? <Text key={i} style={{ fontFamily: mono, backgroundColor: '#3A3A3C', color: color.white }}>{part.slice(1, -1)}</Text>
-          : part)}
+          : linked(part, `${i}-`))}
     </T>
   );
 }
