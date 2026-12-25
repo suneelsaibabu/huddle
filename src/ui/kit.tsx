@@ -93,7 +93,9 @@ export function KeyboardScreen({ children, style }: { children: ReactNode; style
   // The keyboard's height on every frame, read on the UI thread, so the message box moves with it as in other 2026 apps.
   const keyboard = useAnimatedKeyboard();
   // A clear swipe down anywhere on the screen puts the keyboard away. It only watches, so taps and scrolling still work.
+  // A tap anywhere that isn't a button or a text box puts it away too, as in WhatsApp. Buttons and boxes take their own taps first.
   const swipe = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: () => { if (Keyboard.isVisible()) Keyboard.dismiss(); return false; },
     onMoveShouldSetPanResponderCapture: (_event, { dy, dx }) => {
       if (!keyboardHold.count && dy > 14 && Math.abs(dy) > Math.abs(dx) * 1.5 && Keyboard.isVisible()) Keyboard.dismiss();
       return false;

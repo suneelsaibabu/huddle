@@ -267,7 +267,7 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
   const canEdit = isMine && isText && Date.now() - message.sentAt < editableMs;
   return (
     <>
-      <Pressable onLongPress={() => setMenu(true)} delayLongPress={350} accessibilityHint={t('Hold to reply, forward, copy or edit')}>{content}</Pressable>
+      <Pressable onPress={() => Keyboard.dismiss()} onLongPress={() => setMenu(true)} delayLongPress={350} accessibilityHint={t('Hold to reply, forward, copy or edit')}>{content}</Pressable>
       {showsMenu && <MessageMenu words={words} canEdit={canEdit} close={() => setMenu(false)} edit={() => { setMenu(false); session.startEditing(message.id); }}
         reply={() => { setMenu(false); session.startReply(message.id); }} forward={() => { setMenu(false); setForwarding(true); }} />}
       {isForwarding && <ForwardTo session={session} words={words} close={() => setForwarding(false)} />}
@@ -359,7 +359,7 @@ function EditInPlace({ text, save, cancel, scrollTo, rewrite }: { text: string; 
   // Matte black, as in the newest apps: a black card, near-black fields, and a thin line around it.
   const box = { borderWidth: 1, borderColor: '#1F1F21', backgroundColor: '#111112', color: color.white, borderRadius: 10, fontSize: 14, padding: 8 } as const;
   return (
-    <View onLayout={(event) => { top.current = event.nativeEvent.layout.y; if (!placed.current) { placed.current = true; scrollTo(Math.max(0, top.current - 8)); } }}
+    <View onStartShouldSetResponder={() => true} onLayout={(event) => { top.current = event.nativeEvent.layout.y; if (!placed.current) { placed.current = true; scrollTo(Math.max(0, top.current - 8)); } }}
       style={{ alignSelf: 'stretch', gap: 10, padding: 12, borderRadius: 18, borderWidth: 1, borderColor: '#2C2C2E', backgroundColor: '#050505' }}>
       <View style={[styles.row, { gap: 6 }]}><Icon name="compose" size={14} color={color.soft} /><T bold size={13} tone={color.soft}>{t('Editing your message')}</T></View>
       {parts.map((part, index) => part.kind === 'words' ? (
