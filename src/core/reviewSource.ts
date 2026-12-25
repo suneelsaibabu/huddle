@@ -1,5 +1,5 @@
 // Where reviews come from. Today a sample source kept on this phone; a real backend implements the same ReviewSource.
-import { addReply, addReview, cleanUp, toggleHelpful, voteIn, windowsFor, type Reply, type Review, type ReviewCategory, type ReviewData, type ReviewItem } from './reviews.ts';
+import { addReply, addReview, cleanUp, toggleHelpful, voteIn, windowsFor, withWebItems, type WebItem, type Reply, type Review, type ReviewCategory, type ReviewData, type ReviewItem } from './reviews.ts';
 
 export interface ReviewSource {
   load(): Promise<ReviewData>;
@@ -9,6 +9,8 @@ export interface ReviewSource {
   toggleHelpful(reviewId: string, person: string): Promise<ReviewData>;
   vote(pollId: string, person: string, option: number): Promise<ReviewData>;
   setSummary(itemId: string, summary: string): Promise<ReviewData>;
+  /** Real items found on the web for a category. */
+  addWebItems(category: ReviewCategory, found: WebItem[], now: number): Promise<ReviewData>;
   /** The scheduled cleanup: deletes reviews and replies past their keep time. */
   cleanUp(now: number): Promise<ReviewData>;
 }
@@ -31,6 +33,7 @@ export class LocalReviewSource implements ReviewSource {
     return this.set({ ...this.data, items: this.data.items.map((item) => (item.id === itemId ? { ...item, aiSummary: summary, summaryOf: item.reviewCount } : item)) });
   }
   cleanUp(now: number) { return this.set(cleanUp(this.data, now)); }
+  addWebItems(category: ReviewCategory, found: WebItem[], now: number) { return this.set(withWebItems(this.data, category, found, now)); }
 }
 
 // Sample data, dated from today so some items trend and some are older.
@@ -87,14 +90,14 @@ export function sampleReviewData(now = Date.now()): ReviewData {
     return {
       id, category, title, releaseDate, ratingBreakdown: breakdown, ratingCount, reviewCount: sampleReviewRows.filter(([itemId]) => itemId === id).length,
       avgRating: Math.round((breakdown.reduce((sum, count, i) => sum + count * (i + 1), 0) / ratingCount) * 10) / 10,
-      ...windowsFor(category, releaseDate), ...(summary && { aiSummary: summary }), ...(buyLink && { buyLink }),
+      ...windowsFor(category, releaseDate), ...(summary && { aiSummary: summary }), ...(buyLink && { buyLink }), isSample: true,
     };
   });
   items.forEach((item) => { if (item.aiSummary) item.summaryOf = item.reviewCount; });
   const reviews: Review[] = sampleReviewRows.map(([itemId, userId, userName, stars, text, helpfulCount, verified, hoursAgo], i) =>
     ({ id: `r${i}`, itemId, userId, userName, stars, text, helpfulCount, helpfulBy: [], verified, createdAt: now - hoursAgo * 3_600_000 }));
   const replies: Reply[] = sampleReplyRows.map(([index, userId, userName, text, hoursAgo], i) => ({ id: `re${i}`, reviewId: `r${index}`, userId, userName, text, createdAt: now - hoursAgo * 3_600_000 }));
-  const poll = (id: string, category: ReviewCategory, question: string, options: string[], votes: number[]) => ({ id, category, question, options, votes, voters: {}, endsAt: now + 14 * dayMs });
+  const poll = (id: string, category: ReviewCategory, question: string, options: string[], votes: number[]) => ({ id, category, question, options, votes, voters: {}, endsAt: now + 14 * dayMs, isSample: true });
   return {
     items, reviews, replies,
     polls: [

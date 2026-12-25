@@ -1,3 +1,4 @@
+import type { WebItem } from './reviews.ts';
 import { tidyLiveMovies, type LiveMovies } from './liveMovies.ts';
 import type { RoughPlace } from '../roughLocation.ts';
 import type { Language } from './language.ts';
@@ -106,6 +107,12 @@ export class AIServer {
   /** Real movies, theaters and showtimes near the person, from the web. */
   async liveMovies(question: string, day: string, place?: RoughPlace, near = ''): Promise<LiveMovies> {
     return tidyLiveMovies(await this.call('movies', 'POST', { movie: question, day, place, near }) as LiveMovies);
+  }
+
+  /** The newest real items in a review category, with photos. */
+  async reviewItems(category: string, place?: RoughPlace): Promise<WebItem[]> {
+    const found = await this.call('reviews/items', 'POST', { category, place }) as { items?: WebItem[] };
+    return Array.isArray(found.items) ? found.items : [];
   }
 
   async events(ask: EventAsk, at: { latitude: number; longitude: number } | undefined, place?: RoughPlace): Promise<LiveEvent[]> {

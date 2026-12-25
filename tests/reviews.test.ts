@@ -85,3 +85,24 @@ test('a review updates the rating, Helpful counts once, and the source keeps cha
   assert.equal(summaryFrom('- Liked: a\n- Disliked: b\n- Overall: c'), 'Liked: a\nDisliked: b\nOverall: c');
   assert.equal(summaryFrom('Just one line'), undefined);
 });
+
+test('real items from the web start unrated, replace the samples, and get a poll', async () => {
+  const { withWebItems, itemsIn, pollIn } = await import('../src/core/reviews.ts');
+  const found = [
+    { title: 'Phone One', releaseDate: '2026-12-10', image: 'https://upload.wikimedia.org/a.jpg', about: 'New phone.' },
+    { title: 'Phone Two', releaseDate: '2026-12-01' },
+    { title: 'No date', releaseDate: 'soon' },
+  ];
+  let data = withWebItems(sampleReviewData(now), 'Phones', found, now);
+  const { trending, older } = itemsIn(data, 'Phones', now);
+  assert.deepEqual(trending.map((item) => item.title), ['Phone One', 'Phone Two']);
+  assert.equal(older.length, 0, 'the made-up phones step aside');
+  assert.deepEqual([trending[0]!.ratingCount, trending[0]!.reviewCount, trending[0]!.image], [0, 0, 'https://upload.wikimedia.org/a.jpg']);
+  assert.equal(data.reviews.some((item) => item.itemId === trending[0]!.id), false, 'no sample reviews on real products');
+  assert.deepEqual(pollIn(data, 'Phones', now)?.options, trending.map((item) => item.id));
+  data = addReview(data, { id: 'mine', itemId: trending[0]!.id, userId: 'me', userName: 'Me', stars: 4, text: 'Nice', verified: false, createdAt: now });
+  data = withWebItems(data, 'Phones', [{ title: 'Phone One', releaseDate: '2026-12-10', image: 'https://upload.wikimedia.org/b.jpg' }], now);
+  const again = data.items.find((item) => item.title === 'Phone One')!;
+  assert.deepEqual([again.ratingCount, again.image], [1, 'https://upload.wikimedia.org/b.jpg'], 'loading again keeps ratings');
+  assert.equal(itemsIn(data, 'Movies', now).trending[0]!.isSample, true, 'other categories keep samples until theirs load');
+});

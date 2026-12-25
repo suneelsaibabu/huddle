@@ -22,6 +22,8 @@ export type ReviewItem = {
   /** How many reviews the summary was made from, so a new review makes it stale. */ summaryOf?: number;
   /** Where to buy it, for products. */ buyLink?: string;
   /** Its reviews were deleted after its keep time. Only the final rating, count and summary stay. */ isArchived?: boolean;
+  /** One sentence about it, and its official page, from the web. */ about?: string; link?: string;
+  /** A made-up sample, shown only until real items load. */ isSample?: boolean;
 };
 export type Review = {
   id: string; itemId: string; userId: string; userName: string; stars: number; text: string;
@@ -32,7 +34,7 @@ export type Review = {
 export type Reply = { id: string; reviewId: string; userId: string; userName: string; text: string; createdAt: number };
 export type ReviewPoll = {
   id: string; category: ReviewCategory; question: string; /** Item ids. */ options: string[];
-  votes: number[]; /** Each person's choice, so a vote can change but never count twice. */ voters: Record<string, number>; endsAt: number;
+  votes: number[]; /** Each person's choice, so a vote can change but never count twice. */ voters: Record<string, number>; endsAt: number; isSample?: boolean;
 };
 export type ReviewData = { items: ReviewItem[]; reviews: Review[]; replies: Reply[]; polls: ReviewPoll[] };
 
@@ -49,7 +51,9 @@ export const isTrending = (item: ReviewItem, now: number) => !item.isArchived &&
 
 /** A category's items: trending ones newest first, then by most reviews; and older ones by rating. */
 export function itemsIn(data: ReviewData, category: ReviewCategory, now: number): { trending: ReviewItem[]; older: ReviewItem[] } {
-  const items = data.items.filter((item) => item.category === category);
+  const all = data.items.filter((item) => item.category === category);
+  // Once real items are in, the made-up samples step aside.
+  const items = all.some((item) => !item.isSample) ? all.filter((item) => !item.isSample) : all;
   return {
     trending: items.filter((item) => isTrending(item, now)).sort((a, b) => b.releaseDate.localeCompare(a.releaseDate) || b.reviewCount - a.reviewCount),
     older: items.filter((item) => !isTrending(item, now)).sort((a, b) => b.avgRating - a.avgRating || b.ratingCount - a.ratingCount),
@@ -196,3 +200,40 @@ export function cleanUp(data: ReviewData, now: number): ReviewData {
 }
 /** How often the cleanup runs. */
 export const cleanUpEveryMs = 6 * 3_600_000;
+
+/** The category's poll: a real one once real items are in. */
+export const pollIn = (data: ReviewData, category: ReviewCategory, now: number) => {
+  const open = data.polls.filter((poll) => poll.category === category && poll.endsAt > now);
+  const hasReal = data.items.some((item) => item.category === category && !item.isSample);
+  // A sample poll asks about made-up items, so it goes once real ones are in.
+  return open.find((poll) => !poll.isSample) ?? (hasReal ? undefined : open[0]);
+};
+
+export type WebItem = { title: string; releaseDate: string; about?: string; image?: string; link?: string };
+const slug = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 60);
+const pollQuestions: Record<ReviewCategory, string> = {
+  Movies: 'Which new movie are you seeing first?', Cars: 'Best new car this month?', Phones: 'Which new phone would you buy?',
+  Tech: 'Best new gadget this month?', Products: 'Which would you get first?',
+};
+/**
+ * Adds real items found on the web. They start with no ratings: only people on Huddle rate them. An item already here keeps
+ * its ratings and reviews, and gets the newer picture and words. The first real items also get the category's poll.
+ */
+export function withWebItems(data: ReviewData, category: ReviewCategory, found: WebItem[], now: number): ReviewData {
+  const items = [...data.items];
+  for (const web of found) {
+    const title = tidy(web.title, reviewLimits.title);
+    if (!title || !/^\d{4}-\d\d-\d\d$/.test(web.releaseDate)) continue;
+    const id = `web-${category}-${slug(title)}`;
+    const at = items.findIndex((item) => item.id === id);
+    const fresh = { ...(web.image && { image: web.image }), ...(web.about && { about: tidy(web.about, 200) }), ...(web.link && { link: web.link }) };
+    if (at >= 0) items[at] = { ...items[at]!, ...fresh };
+    else items.push({ id, category, title, releaseDate: web.releaseDate, avgRating: 0, ratingCount: 0, ratingBreakdown: [0, 0, 0, 0, 0], reviewCount: 0, ...windowsFor(category, web.releaseDate), ...fresh });
+  }
+  const real = itemsIn({ ...data, items }, category, now).trending.slice(0, 3);
+  const pollID = `poll-web-${category}`;
+  const polls = real.length >= 2 && !data.polls.some((poll) => poll.id === pollID)
+    ? [...data.polls, { id: pollID, category, question: pollQuestions[category], options: real.map((item) => item.id), votes: real.map(() => 0), voters: {}, endsAt: now + 30 * 86_400_000 }]
+    : data.polls;
+  return { ...data, items, polls };
+}

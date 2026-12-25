@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Image, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { hotToday, itemsIn, reviewCategories } from '../core/reviews.ts';
 import { app } from '../appModel.ts';
 import { timeLabel } from '../core/catalog.ts';
@@ -20,6 +20,7 @@ import { AppLink } from './HandOff.tsx';
 import { useRefresh } from './useRefresh.ts';
 import { Dots, Loop, Pager, type LoopHandle } from './Pager.tsx';
 import { color } from '../ui/theme.ts';
+import { useNow } from './useNow.ts';
 
 const friends = [
   { name: 'Maya', time: '12 min ago', text: 'First snow of the year on my walk home' },
@@ -242,7 +243,7 @@ function TopicEditor({ close }: { close: () => void }) {
 
 /** What's trending in reviews, swiped to on Status. The Reviews chip opens the full screen. */
 function ReviewsCard() {
-  const now = Date.now();
+  const now = useNow(false);
   const hot = hotToday(app.reviews, now);
   const trending = reviewCategories.flatMap((category) => itemsIn(app.reviews, category, now).trending.slice(0, 1));
   return (
@@ -253,7 +254,7 @@ function ReviewsCard() {
         <Pressable key={item.id} role="button" onPress={() => app.openReviews(item.id)} style={({ pressed }) => [styles.row, styles.divider, { gap: 10, paddingVertical: 8, opacity: pressed ? 0.7 : 1 }]}>
           <View style={{ flex: 1 }}>
             <T bold size={14}>{item.title}{hot.has(item.id) ? `  · ${t('Hot today')}` : ''}</T>
-            <T size={12} tone={color.muted}>{t(item.category)} · {item.avgRating.toFixed(1)}★ · {t('{count} ratings', { count: item.ratingCount })}</T>
+            <T size={12} tone={color.muted}>{t(item.category)} · {item.ratingCount ? <><Text style={{ color: color.star, fontWeight: '700' }}>★ {item.avgRating.toFixed(1)}</Text> · {t('{count} ratings', { count: item.ratingCount })}</> : t('No ratings yet')}</T>
           </View>
           <Icon name="next" size={14} color={color.faint} />
         </Pressable>

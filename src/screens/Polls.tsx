@@ -77,8 +77,8 @@ export function PollCard({ session, poll }: { session: ChatSession; poll: Poll }
         const share = total ? tally[i]! / total : 0;
         return (
           <Pressable key={i} role="radio" aria-checked={mine === i} disabled={closed} onPress={() => void session.perform({ type: 'vote', pollID: poll.id, option: i })}
-            style={{ borderRadius: 12, borderWidth: 1, borderColor: mine === i ? color.bright : color.line, overflow: 'hidden' }}>
-            <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: `${Math.round(share * 100)}%`, backgroundColor: won === i ? '#3A3D44' : '#24262B' }} />
+            style={{ borderRadius: 12, borderWidth: 1, borderColor: mine === i ? color.pollMine : color.lineStrong, overflow: 'hidden' }}>
+            <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: `${Math.round(share * 100)}%`, backgroundColor: mine === i ? color.pollMine : won === i || (total > 0 && tally[i] === Math.max(...tally)) ? color.pollLead : color.pollBar }} />
             <View style={[styles.row, { padding: 10, gap: 8 }]}>
               <T bold={mine === i || won === i} size={14} style={{ flex: 1 }}>{won === i ? `🏆 ${option}` : option}</T>
               <T size={13} tone={color.muted}>{tally[i]}</T>

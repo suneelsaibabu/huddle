@@ -8,6 +8,9 @@ export const color = {
   graphiteTop: '#3B3E45', graphiteLit: '#4A4D55', graphiteMid: '#2E3036', graphiteBottom: '#26282D', graphiteLine: '#50535B',
   // Cards: a shade above black with a thin edge, as in the design.
   card: '#111214', edge: '#2A2C31',
+  // Ratings and polls, in the colors people know from other apps: gold stars, a blue poll bar for the person's choice
+  // and a gold one for the leader.
+  star: '#FFB800', starEmpty: '#4A4D55', pollMine: '#2F6FED', pollLead: '#B8860B', pollBar: '#33363C',
   me: '#5A5D64', friend: '#D9DBDF', danger: '#E5484D', dangerText: '#FF7A7E',
 };
 

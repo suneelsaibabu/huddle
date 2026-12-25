@@ -37,6 +37,7 @@ const liveMoviesSchema = strictObject({ movies: { type: 'array', items: strictOb
   theaters: { type: 'array', items: strictObject({ name: string, address: string, times: { type: 'array', items: string }, tickets: string }) },
 }) } });
 const webEventsSchema = strictObject({ events: { type: 'array', items: strictObject({ name: string, day: string, time: string, venue: string, city: string, price: string, url: string }) } });
+const reviewItemsSchema = strictObject({ items: { type: 'array', items: strictObject({ title: string, releaseDate: string, about: string, wikipediaTitle: string, link: string }) } });
 const webPlacesSchema = strictObject({ places: { type: 'array', items: strictObject({
   name: string, address: string, phone: string, rating: { type: 'number' }, ratings: { type: 'integer' }, isOpen: { type: 'boolean' },
   kind: string, about: string, website: string, hours: { type: 'array', items: string },
@@ -319,16 +320,16 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
    * Real, current facts found on the web by Claude, as JSON in a given shape. Used when Huddle has no key for a better source,
    * such as showtimes, or places without Google's key. Each search is $0.01; the answer is checked against the shape.
    */
-  const searchWeb = (id, prompt, schema, place) => {
+  const searchWeb = (id, prompt, schema, place, searches = 3) => {
     const use = useOf(id);
     if (!noLimits && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
     const counts = countsFor(use, now());
-    return paid(id, price(haiku, maxPromptTokens + 3 * searchTokens, maxTokens) + 3 * webSearchPrice, counts, async (costs) => {
+    return paid(id, price(haiku, maxPromptTokens + searches * searchTokens, maxTokens) + searches * webSearchPrice, counts, async (costs) => {
       const message = await callClaude(haiku, {
         system: `${rules}\nFind real, current facts with web search. Only give names, addresses, phone numbers, times and links that the search results show. Leave a field empty rather than guess.`,
         metadata: { user_id: id },
         output_config: { effort: 'low', format: { type: 'json_schema', schema } },
-        tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 3, allowed_callers: ['direct'],
+        tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: searches, allowed_callers: ['direct'],
           ...(place?.city && { user_location: { type: 'approximate', city: place.city, ...(place.region && { region: place.region }), ...(place.country && { country: place.country }) } }) }],
         messages: [{ role: 'user', content: prompt }],
       }, costs);
@@ -357,6 +358,75 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
     if (!where) throw new Problem(400, 'request');
     const found = await searchWeb(id, `Find ${movie ? `showtimes for "${movie}"` : 'movies playing'} at movie theaters near ${where} on ${day}. Give up to 6 movies, and for each up to 3 nearby theaters with their address, that day's showtimes as times like 7:30 PM, and the page to buy tickets. Use theater or ticket sites' listings for that day.`, liveMoviesSchema, place);
     return { movies: (Array.isArray(found.movies) ? found.movies : []).slice(0, 6), where, day };
+  };
+
+  // The newest real movies, cars, phones, tech and products to review, each with its photo from Wikipedia. Kept for a day per
+  // category and country, so everyone opening Reviews shares one search.
+  const reviewAsks = {
+    Movies: 'movies released in theaters in the last 3 weeks or opening this week',
+    Cars: 'new car models from well-known brands (such as Toyota, Tesla, Ford, Honda, Hyundai, BMW) released or on sale in the last 6 months',
+    Phones: 'new smartphones from well-known brands (such as Apple iPhone, Samsung Galaxy, Google Pixel, OnePlus) released in the last 6 months',
+    Tech: 'new popular gadgets, such as earbuds, laptops, tablets, watches and game consoles from well-known brands, released in the last 6 months',
+    Products: 'popular new consumer products, such as home, kitchen and personal care gadgets from well-known brands, released in the last 6 months',
+  };
+  const reviewItemsKept = new Map();
+  // A new time limit for each request: one made once would have run out for every request after the first few seconds.
+  const wiki = () => ({ headers: { 'user-agent': 'HuddleApp/1.0', accept: 'application/json' }, signal: AbortSignal.timeout(6000) });
+  const isWikiPicture = (source) => /^https:\/\/(upload|thumb)\.wikimedia\.org\/\S+$/.test(source ?? '');
+  /** Wikipedia's picture for a page: by its exact title, or else the closest title Wikipedia finds. */
+  const pictureOf = async (title) => {
+    if (!title) return '';
+    try {
+      const response = await get(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`, wiki());
+      const page = response.ok ? await response.json() : undefined;
+      const source = page?.thumbnail?.source ?? page?.originalimage?.source ?? '';
+      if (isWikiPicture(source)) return source;
+      // "iPhone 18 Pro and iPhone 18 Pro Max" finds the iPhone 18 Pro page.
+      const search = await get(`https://en.wikipedia.org/w/rest.php/v1/search/title?q=${encodeURIComponent(title.split(/ and | & |,/)[0].slice(0, 80))}&limit=1`, wiki());
+      const found = search.ok ? (await search.json())?.pages?.[0]?.thumbnail?.url ?? '' : '';
+      const url = found.startsWith('//') ? `https:${found}` : found;
+      // Search gives a tiny picture; the same file is there larger.
+      return isWikiPicture(url) ? url.replace(/\/(\d+)px-/, '/400px-') : '';
+    } catch { return ''; }
+  };
+  /** The picture a page shows in link previews, such as a product's press photo. */
+  // Only public sites by name: never this computer, its network, or a bare address.
+  const isPublicPage = (page) => {
+    try {
+      const { protocol, hostname } = new URL(page);
+      return protocol === 'https:' && hostname.includes('.') && !/^[\d.]+$|:|^localhost$|\.local$|\.internal$/i.test(hostname);
+    } catch { return false; }
+  };
+  const previewPictureOf = async (page) => {
+    if (!isPublicPage(page)) return '';
+    try {
+      const response = await get(page, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; HuddleApp/1.0)', accept: 'text/html' }, redirect: 'follow', signal: AbortSignal.timeout(6000) });
+      if (!response.ok || (response.url && !isPublicPage(response.url))) return '';
+      const html = (await response.text()).slice(0, 400_000);
+      const tag = html.match(/<meta[^>]+(?:property|name)=["'](?:og:image|og:image:url|twitter:image)["'][^>]*>/i)?.[0] ?? '';
+      const found = tag.match(/content=["']([^"']+)["']/i)?.[1]?.replace(/&amp;/g, '&') ?? '';
+      const url = found.startsWith('//') ? `https:${found}` : found.startsWith('/') ? new URL(found, page).href : found;
+      // A brand's logo is not a picture of the product.
+      return /^https:\/\/\S+$/.test(url) && !/logo|favicon|icon/i.test(url) ? url : '';
+    } catch { return ''; }
+  };
+  const reviewItems = async (id, body) => {
+    const category = Object.keys(reviewAsks).find((name) => name === body.category);
+    if (!category) throw new Problem(400, 'request');
+    const place = placeOf(body);
+    const key = `${category}:${place?.country || 'US'}:${dayOf(now())}`;
+    if (reviewItemsKept.has(key)) return reviewItemsKept.get(key);
+    const found = await searchWeb(id, `Today is ${dayOf(now())}. Find 5 or 6 real ${reviewAsks[category]}${place?.country ? `, sold in country ${place.country}` : ''}, newest first. For each give its exact name, its release date as YYYY-MM-DD (use the first day of the month if only the month is known), one short sentence about it, the exact title of its English Wikipedia article if one exists (else empty), and the address of its official product page${category === 'Movies' ? ' or its page on a big movie site' : ''}.`, reviewItemsSchema, place, 5);
+    // A month alone, such as 2026-12, counts as that month's first day.
+    const dayIn = (value) => { const [, year, month, date = '01'] = /^(\d{4})-(\d\d)(?:-(\d\d))?/.exec(value ?? '') ?? []; return year ? `${year}-${month}-${date}` : ''; };
+    const items = (Array.isArray(found.items) ? found.items : []).map((item) => ({ ...item, releaseDate: dayIn(item?.releaseDate) }))
+      .filter((item) => item.title && item.releaseDate && item.releaseDate <= dayOf(now() + 31 * 86_400_000)).slice(0, 6);
+    if (!items.length) log(`No ${category} found for reviews`);
+    // Wikipedia's photo first, as it shows the thing itself; then the official page's preview photo.
+    const pictures = await Promise.all(items.map(async (item) => (await pictureOf(item.wikipediaTitle || item.title)) || previewPictureOf(item.link)));
+    const result = { items: items.map((item, i) => ({ title: text(item.title, 80), releaseDate: item.releaseDate, about: text(item.about, 200), image: pictures[i] || undefined, link: /^https:\/\//.test(item.link ?? '') ? item.link : undefined })) };
+    if (result.items.length) reviewItemsKept.set(key, result);
+    return result;
   };
 
   /** Places from the web when Huddle has no Google key, in the same shape as Google's. */
@@ -592,7 +662,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
     try {
       if (method === 'POST' && path === 'accounts') return { status: 200, body: join(address) };
       if (!isKnown) throw new Problem(401, 'phone');
-      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST movies': () => liveMovies(id, body), 'POST bookings': () => keepBookings(id, body) }[`${method} ${path}`];
+      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST movies': () => liveMovies(id, body), 'POST reviews/items': () => reviewItems(id, body), 'POST bookings': () => keepBookings(id, body) }[`${method} ${path}`];
       const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];
       // A question counts as one of the customer's answers, so the phone is told what's left.
       if (action && method === 'POST') return { status: 200, body: { ...(await askDesk(id, name, action, body)), ...(action === 'answer' && { use: useOf(id) }) } };
