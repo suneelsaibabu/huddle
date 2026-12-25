@@ -5,7 +5,7 @@ import { ActivityIndicator, Image, Linking, PanResponder, Pressable, ScrollView,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { localeOf, t } from '../core/language.ts';
-import { brandsOf, designPollOf, hotToday, isUpcoming, itemsIn, pollIn, looksFake, pollPercents, repliesOf, reviewCategories, reviewLimits, sortReviews, type Review, type ReviewCategory, type ReviewItem, type ReviewPoll } from '../core/reviews.ts';
+import { brandsOf, buyLinkOf, buyWhere, isBuyable, photosLinkOf, designPollOf, hotToday, isUpcoming, itemsIn, pollIn, looksFake, pollPercents, repliesOf, reviewCategories, reviewLimits, sortReviews, type Review, type ReviewCategory, type ReviewItem, type ReviewPoll } from '../core/reviews.ts';
 import { makeID } from '../core/room.ts';
 import type { ChatSession } from '../core/session.ts';
 import { Icon, type IconName } from '../ui/icons.tsx';
@@ -163,6 +163,27 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
   );
 }
 
+/** A small Buy button under a card: the store page, or a shopping search for it. */
+export function BuyChip({ item }: { item: ReviewItem }) {
+  return (
+    <Pressable role="link" accessibilityLabel={t('Buy {item}', { item: item.title })} hitSlop={6} onPress={() => void Linking.openURL(buyLinkOf(item))}
+      style={({ pressed }) => [styles.row, { alignSelf: 'flex-start', gap: 5, height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: pressed ? '#0060DF' : ui.blue }]}>
+      <Icon name="tag" size={13} color={ui.label} />
+      <T bold size={13}>{buyWhere(item) ? t('Buy at {store}', { store: buyWhere(item)! }) : t('Buy')}</T>
+    </Pressable>
+  );
+}
+
+/** Over a tile with no photo yet: a link to see what it looks like. */
+function SeePhotos({ item }: { item: ReviewItem }) {
+  return (
+    <Pressable role="link" accessibilityLabel={t('See photos of {item}', { item: item.title })} onPress={() => void Linking.openURL(photosLinkOf(item))}
+      style={{ position: 'absolute', bottom: 10, left: 10, right: 10, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.45)' }}>
+      <T bold size={12}>{t('See photos')}</T>
+    </Pressable>
+  );
+}
+
 /** Anyone can suggest a gift idea for everyone to rate. */
 function SuggestGift() {
   const [isOpen, setOpen] = useState(false);
@@ -253,9 +274,11 @@ function BigCard({ item, isHot }: { item: ReviewItem; isHot?: boolean }) {
       <View>
         <Picture item={item} width={168} height={210} radius={16} />
         {isHot && <View style={{ position: 'absolute', top: 10, left: 10, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: ui.red }}><T bold size={11} tone={ui.label}>🔥 {t('Hot today')}</T></View>}
+        {!item.image && <SeePhotos item={item} />}
       </View>
       <T bold size={15} numberOfLines={2}>{item.title}</T>
       <DealPrice item={item} size={13} />
+      {isBuyable(item) && <BuyChip item={item} />}
       {item.ratingCount ? (
         <>
           <View style={[styles.row, { gap: 5 }]}>
@@ -290,6 +313,7 @@ function ItemRow({ item, isLast }: { item: ReviewItem; isLast?: boolean }) {
 function ItemView({ item }: { item: ReviewItem }) {
   const [isWriting, setWriting] = useState(false);
   const [goes, setGoes] = useState(false);
+  const [posted, setPosted] = useState(false);
   const [openReview, setOpenReview] = useState<string>();
   useEffect(() => { void app.summarizeReviews(item.id); }, [item.id, item.reviewCount]);
   const all = app.reviews.reviews.filter((review) => review.itemId === item.id);
@@ -359,10 +383,11 @@ function ItemView({ item }: { item: ReviewItem }) {
         }) : <T size={15} tone={ui.second}>{all.length ? t('Summing up the reviews…') : t('No reviews yet, so there’s nothing to sum up.')}</T>}
         {item.isArchived && <T size={12} tone={ui.second}>{t('Reviews for this were deleted after their keep time. The final rating and summary stay.')}</T>}
       </View>
-      {(item.video || (item.price && item.link)) && (
-        <View style={[styles.row, { gap: 10 }]}>
-          {item.price && item.link && <Pill label="Get this deal" icon="tag" filled onPress={() => void Linking.openURL(item.link!)} style={{ flex: 1 }} />}
-          {item.video && <Pill label="Watch video" icon="play" onPress={() => void Linking.openURL(item.video!)} style={{ flex: 1 }} />}
+      {(item.video || isBuyable(item) || !item.image) && (
+        <View style={[styles.row, { gap: 10, flexWrap: 'wrap' }]}>
+          {isBuyable(item) && <Pill label={item.price ? 'Get this deal' : buyWhere(item) ? t('Buy at {store}', { store: buyWhere(item)! }) : 'Find where to buy'} icon="tag" filled onPress={() => void Linking.openURL(buyLinkOf(item))} style={{ flexGrow: 1 }} />}
+          {item.video && <Pill label="Watch video" icon="play" onPress={() => void Linking.openURL(item.video!)} style={{ flexGrow: 1 }} />}
+          {!item.image && <Pill label="See photos" icon="image" onPress={() => void Linking.openURL(photosLinkOf(item))} style={{ flexGrow: 1 }} />}
         </View>
       )}
       {!item.isArchived && (
@@ -371,6 +396,7 @@ function ItemView({ item }: { item: ReviewItem }) {
           <Pill label="Write a review" icon="compose" filled onPress={() => setWriting(true)} style={{ flex: 1 }} />
         </View>
       )}
+      <Pill label={posted ? 'Posted to your Status ✓' : 'Post to Status'} icon="status" disabled={posted} onPress={() => { app.postReviewItem(item.id); setPosted(true); }} />
       {goes && <GoTogether item={item} done={() => setGoes(false)} />}
       <Section title="Reviews" />
       {!sorted.length && <T size={15} tone={ui.second}>{item.isArchived ? t('Only the final rating is kept now.') : t('Be the first to review it.')}</T>}
@@ -398,7 +424,7 @@ function GoTogether({ item, done }: { item: ReviewItem; done: () => void }) {
     <View style={{ gap: 10, padding: 16, borderRadius: 18, backgroundColor: ui.card }}>
       <T size={14} tone={ui.second}>{isMovie ? t('Pick a friend. Huddle asks them in your chat, then AI finds showtimes to book seats together.') : t('Pick a friend to ask in your chat.')}</T>
       <SendTo label="Pick a friend" icon="together" pick={start} message={() => `${item.title} · ${item.avgRating.toFixed(1)}★`} />
-      {!isMovie && (item.buyLink || item.link) && <Pill label="Where to buy" icon="globe" onPress={() => void Linking.openURL((item.buyLink ?? item.link)!)} />}
+      {isBuyable(item) && <Pill label="Where to buy" icon="globe" onPress={() => void Linking.openURL(buyLinkOf(item))} />}
     </View>
   );
 }

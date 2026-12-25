@@ -86,14 +86,15 @@ export class AIServer {
     return this.joining!;
   }
 
-  private async call(path: string, method: string, body?: unknown) {
+  /** `quiet` is for loading in the background: running out never pops up the plans there. */
+  private async call(path: string, method: string, body?: unknown, quiet = false) {
     let answer = await this.send(path, method, body, await this.pass());
     // The server no longer knows this phone, so it starts again.
     if (answer.status === 401) answer = await this.send(path, method, body, await this.pass(true));
     if (answer.body.use) this.settings.counted(answer.body.use);
     if (answer.status !== 200) {
       // Today's own answers, or the server's daily spending, ran out: both offer Huddle Plus.
-      if (answer.body.code === 'limit' || answer.body.code === 'budget') this.settings.ranOut();
+      if (!quiet && (answer.body.code === 'limit' || answer.body.code === 'budget')) this.settings.ranOut();
       throw new ServerProblem(answer.body.code);
     }
     return answer.body;
@@ -111,7 +112,7 @@ export class AIServer {
 
   /** The newest real items in a review category, with photos. */
   async reviewItems(category: string, place?: RoughPlace, brand?: string): Promise<WebItem[]> {
-    const found = await this.call('reviews/items', 'POST', { category, place, brand }) as { items?: WebItem[] };
+    const found = await this.call('reviews/items', 'POST', { category, place, brand }, true) as { items?: WebItem[] };
     return Array.isArray(found.items) ? found.items : [];
   }
 

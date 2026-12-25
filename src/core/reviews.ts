@@ -221,7 +221,7 @@ export const pollIn = (data: ReviewData, category: ReviewCategory, now: number) 
   return open.find((poll) => !poll.isSample && !poll.aboutItem) ?? (hasReal ? undefined : open.find((poll) => !poll.aboutItem));
 };
 
-export type WebItem = { title: string; releaseDate: string; about?: string; image?: string; link?: string; brand?: string; update?: string; price?: string; wasPrice?: string; store?: string; video?: string };
+export type WebItem = { title: string; releaseDate: string; about?: string; image?: string; link?: string; brand?: string; update?: string; price?: string; wasPrice?: string; store?: string; video?: string; buyLink?: string };
 /** Brands to pick from in each category. */
 export const brandsOf: Record<ReviewCategory, string[]> = {
   Deals: ['Amazon', 'Best Buy', 'Walmart', 'Target', 'Costco', 'Apple'],
@@ -255,7 +255,7 @@ export function withWebItems(data: ReviewData, category: ReviewCategory, found: 
     const fresh = { ...(web.image && { image: web.image }), ...(web.about && { about: tidy(web.about, 200) }), ...(web.link && { link: web.link }),
       ...(web.brand && { brand: tidy(web.brand, 40) }), ...(web.update && { update: tidy(web.update, 200) }),
       ...(web.price && { price: tidy(web.price, 20) }), ...(web.wasPrice && { wasPrice: tidy(web.wasPrice, 20) }), ...(web.store && { store: tidy(web.store, 40) }),
-      ...(isVideo(web.video) && { video: web.video }) };
+      ...(isVideo(web.video) && { video: web.video }), ...(web.buyLink && /^https:\/\/\S+$/.test(web.buyLink) && { buyLink: web.buyLink }) };
     if (at >= 0) items[at] = { ...items[at]!, ...fresh };
     else items.push({ id, category, title, releaseDate: web.releaseDate, avgRating: 0, ratingCount: 0, ratingBreakdown: [0, 0, 0, 0, 0], reviewCount: 0, ...windowsFor(category, web.releaseDate), ...fresh });
   }
@@ -288,3 +288,18 @@ export function suggestGift(data: ReviewData, gift: { title: string; link?: stri
   return { ...data, items: [...data.items, { id, category: 'Gifts', title, releaseDate, avgRating: 0, ratingCount: 0, ratingBreakdown: [0, 0, 0, 0, 0], reviewCount: 0,
     ...windowsFor('Gifts', releaseDate), suggestedBy: tidy(gift.byName, 40), ...(link && { link }), ...(gift.about && { about: tidy(gift.about, 200) }) }] };
 }
+
+/** Things people buy, rather than watch, hear or drive off a lot. */
+export const isBuyable = (item: ReviewItem) => !['Movies', 'Music', 'Cars'].includes(item.category);
+/** Where to buy it: the store page AI found, or else a shopping search for exactly this product. */
+export const buyLinkOf = (item: ReviewItem) => item.buyLink
+  ?? `https://www.google.com/search?tbm=shop&q=${encodeURIComponent([item.brand && !item.title.toLowerCase().includes(item.brand.toLowerCase()) ? item.brand : '', item.title].filter(Boolean).join(' '))}`;
+/** Where a store page leads, in words, such as "Best Buy". */
+export const buyWhere = (item: ReviewItem) => (item.buyLink ? item.store : undefined);
+
+/** How often each category is looked up again: deals change fastest. */
+export const refreshHours: Record<ReviewCategory, number> = { Deals: 6, Movies: 12, Music: 12, Cars: 24, Phones: 24, Tech: 24, Products: 24, Gifts: 24 };
+/** Which look-up window a time is in, so a category loads once per window. */
+export const refreshSlot = (category: ReviewCategory, now: number) => Math.floor(now / (refreshHours[category] * 3_600_000));
+/** A shopping search for its pictures, for something with no photo yet. */
+export const photosLinkOf = (item: ReviewItem) => `https://www.google.com/search?tbm=isch&q=${encodeURIComponent([item.brand && !item.title.toLowerCase().includes(item.brand.toLowerCase()) ? item.brand : '', item.title].filter(Boolean).join(' '))}`;

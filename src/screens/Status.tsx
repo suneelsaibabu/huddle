@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { hotToday, itemsIn, reviewCategories, type ReviewCategory, type ReviewItem } from '../core/reviews.ts';
-import { DealPrice, Picture, tintOf } from './Reviews.tsx';
+import { BuyChip, DealPrice, Picture, tintOf } from './Reviews.tsx';
 import { app } from '../appModel.ts';
 import { timeLabel } from '../core/catalog.ts';
 import { cardFor, cautionFor, maxTopics, tidyTopics, topicIdeas, topicNameLength, type Story, type Topic } from '../core/news.ts';
@@ -99,7 +99,7 @@ function People({ shown, show, addMedia }: { shown?: string; show: (id?: string)
   const business = businesses.find((item) => item.id === shown);
   // Oldest first, as in other apps, so updates play in the order they were posted.
   const mine: StoryPerson = { id: me, name: app.profile?.name ?? '', isMe: true, items: [...app.posts].reverse().map((item) => ({
-    id: item.id, kind: item.media?.kind ?? 'text', text: item.text, uri: item.media && mediaURI(item.media), time: timeLabel(item.at), url: item.url, source: item.source,
+    id: item.id, kind: item.media?.kind ?? 'text', text: item.text, uri: item.media && mediaURI(item.media), time: timeLabel(item.at), url: item.url, source: item.source, card: item.card,
   })) };
   const stories: StoryPerson[] = [mine, ...friends.map((friend) => ({ id: friend.name, name: friend.name, items: [{ id: friend.name, kind: 'text' as const, text: friend.text, time: friend.time }] }))]
     .filter((person) => person.items.length);
@@ -313,6 +313,7 @@ function ReviewsCard() {
                 <View style={{ flex: 1, gap: 2 }}>
                   <T bold size={13} numberOfLines={2}>{item.title}</T>
                   <DealPrice item={item} size={12} />
+                  <BuyChip item={item} />
                 </View>
               </Pressable>
             ))}

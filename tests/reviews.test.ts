@@ -138,3 +138,32 @@ test('deals keep their prices, only YouTube links count as videos, and people su
   const gifts = itemsIn(data, 'Gifts', now).trending;
   assert.deepEqual([gifts.length, gifts[0]!.suggestedBy, gifts[0]!.link], [1, 'Ana', undefined]);
 });
+
+test('everything bought has somewhere to buy it, and categories refresh on their own schedule', async () => {
+  const { buyLinkOf, isBuyable, photosLinkOf, refreshSlot, withWebItems, itemsIn } = await import('../src/core/reviews.ts');
+  const data = withWebItems(sampleReviewData(now), 'Gifts', [
+    { title: 'Weighted blanket', releaseDate: '2026-12-20', buyLink: 'https://www.target.com/p/x', store: 'Target' },
+    { title: 'Galaxy Buds', brand: 'Samsung', releaseDate: '2026-12-19' },
+  ], now);
+  const [found, searched] = itemsIn(data, 'Gifts', now).trending;
+  assert.equal(buyLinkOf(found!), 'https://www.target.com/p/x');
+  assert.equal(buyLinkOf(searched!), 'https://www.google.com/search?tbm=shop&q=Samsung%20Galaxy%20Buds');
+  assert.ok(photosLinkOf(searched!).includes('tbm=isch'));
+  assert.ok(isBuyable(found!) && !isBuyable(itemsIn(data, 'Movies', now).trending[0]!));
+  const hour = 3_600_000;
+  assert.equal(refreshSlot('Deals', 0) === refreshSlot('Deals', 7 * hour), false, 'deals load again after 6 hours');
+  assert.equal(refreshSlot('Cars', 0), refreshSlot('Cars', 23 * hour), 'cars once a day');
+});
+
+test('no test reviews: saved samples are dropped, real items and reviews stay', async () => {
+  const { withoutSamples } = await import('../src/core/reviewSource.ts');
+  const { withWebItems, addReview } = await import('../src/core/reviews.ts');
+  let data = withWebItems(sampleReviewData(now), 'Phones', [{ title: 'Pixel 11', releaseDate: '2026-12-01' }], now);
+  const real = data.items.find((item) => !item.isSample)!;
+  data = addReview(data, { id: 'mine-1', itemId: real.id, userId: 'me', userName: 'Me', stars: 4, text: 'Fast and the battery lasts all day.', verified: false, createdAt: now });
+  const clean = withoutSamples(data);
+  assert.ok(clean.items.length === 1 && clean.items[0]!.id === real.id);
+  assert.ok(clean.reviews.every((review) => review.itemId === real.id) && clean.reviews.length === 1);
+  assert.ok(clean.polls.every((poll) => !poll.isSample));
+  assert.deepEqual(withoutSamples(undefined).items, []);
+});

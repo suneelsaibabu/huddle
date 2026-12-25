@@ -4,15 +4,16 @@
 import { useEventListener } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Image, Linking, Modal, PanResponder, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Image, Linking, Modal, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '../core/language.ts';
 import { maxVideoSeconds } from '../core/ads.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, Button, PlainButton, T } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
+import type { PostCard } from '../appModel.ts';
 
-export type StoryItem = { id: string; kind: 'text' | 'image' | 'video'; text?: string; uri?: string; time: string; url?: string; source?: string };
+export type StoryItem = { id: string; kind: 'text' | 'image' | 'video'; text?: string; uri?: string; time: string; url?: string; source?: string; card?: PostCard };
 export type StoryPerson = { id: string; name: string; isMe?: boolean; items: StoryItem[] };
 
 /** Photos and words stay this long. Videos play to their end, at most 30 seconds. */
@@ -182,6 +183,7 @@ function StillContent({ item, paused, finished }: { item: StoryItem; paused: boo
   if (item.kind === 'image' && item.uri) {
     return <Image source={{ uri: item.uri }} accessibilityLabel={item.text || t('Photo')} resizeMode="contain" style={StyleSheet.absoluteFill} />;
   }
+  if (item.card) return <CardContent card={item.card} />;
   return (
     <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', padding: 32, backgroundColor: color.surface }]}>
       <T bold size={26} style={{ textAlign: 'center', lineHeight: 36 }}>{item.text}</T>
@@ -200,4 +202,29 @@ function VideoContent({ item, paused, finished }: { item: StoryItem; paused: boo
   useEffect(() => { if (seconds && !paused) player.play(); else player.pause(); }, [player, seconds, paused]);
   useTimer(item.id, seconds && seconds * 1000, paused, finished);
   return <VideoView player={player} contentFit="contain" nativeControls={false} style={StyleSheet.absoluteFill} />;
+}
+
+/** A deal or review shared from Reviews: a big photo, the price or the stars, and the words. */
+function CardContent({ card }: { card: PostCard }) {
+  const { width } = useWindowDimensions();
+  const side = Math.min(width - 48, 360);
+  const stars = card.stars ?? (card.rating ? Math.round(card.rating) : 0);
+  return (
+    <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', padding: 24, gap: 14, backgroundColor: color.surface }]}>
+      <T bold size={13} tone={color.accent}>{t(card.price ? 'Deal' : card.stars ? 'Review' : card.category).toUpperCase()}</T>
+      {card.image
+        ? <Image source={{ uri: card.image }} accessibilityIgnoresInvertColors resizeMode="cover" style={{ width: side, height: side, borderRadius: 24, backgroundColor: color.raised }} />
+        : <View style={{ width: side, height: side * 0.6, borderRadius: 24, backgroundColor: color.raised }} />}
+      <T bold size={24} style={{ textAlign: 'center' }}>{card.title}</T>
+      {card.price && (
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10 }}>
+          <T bold size={28} tone="#32D74B">{card.price}</T>
+          {card.wasPrice && <Text style={{ fontSize: 18, color: color.label2, textDecorationLine: 'line-through' }}>{card.wasPrice}</Text>}
+          {card.store && <T size={15} tone={color.label2}>{card.store}</T>}
+        </View>
+      )}
+      {stars > 0 && <Text accessibilityLabel={t('{count} stars', { count: stars })} style={{ fontSize: 26, letterSpacing: 3, color: color.star }}>{'★'.repeat(stars)}<Text style={{ color: color.starEmpty }}>{'★'.repeat(5 - stars)}</Text></Text>}
+      {card.review && <T size={17} style={{ textAlign: 'center', lineHeight: 24 }}>“{card.review}”</T>}
+    </View>
+  );
 }

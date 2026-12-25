@@ -37,7 +37,7 @@ const liveMoviesSchema = strictObject({ movies: { type: 'array', items: strictOb
   theaters: { type: 'array', items: strictObject({ name: string, address: string, times: { type: 'array', items: string }, tickets: string }) },
 }) } });
 const webEventsSchema = strictObject({ events: { type: 'array', items: strictObject({ name: string, day: string, time: string, venue: string, city: string, price: string, url: string }) } });
-const reviewItemsSchema = strictObject({ items: { type: 'array', items: strictObject({ title: string, brand: string, releaseDate: string, about: string, update: string, price: string, wasPrice: string, store: string, video: string, wikipediaTitle: string, link: string }) } });
+const reviewItemsSchema = strictObject({ items: { type: 'array', items: strictObject({ title: string, brand: string, releaseDate: string, about: string, update: string, price: string, wasPrice: string, store: string, buyLink: string, video: string, wikipediaTitle: string, link: string }) } });
 const webPlacesSchema = strictObject({ places: { type: 'array', items: strictObject({
   name: string, address: string, phone: string, rating: { type: 'number' }, ratings: { type: 'integer' }, isOpen: { type: 'boolean' },
   kind: string, about: string, website: string, hours: { type: 'array', items: string },
@@ -376,7 +376,8 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
   const brandAsks = { Deals: (name) => `only deals at ${name}`, Music: (name) => `only ${name} music`, Gifts: (name) => `only gifts ${/^(for|under)\b/i.test(name) ? name.toLowerCase() : `for a ${name.toLowerCase()}`}` };
   const reviewItemsKept = new Map();
   // A new time limit for each request: one made once would have run out for every request after the first few seconds.
-  const wiki = () => ({ headers: { 'user-agent': 'HuddleApp/1.0', accept: 'application/json' }, signal: AbortSignal.timeout(6000) });
+  // Wikimedia asks for a clear client name and one request at a time.
+  const wiki = () => ({ headers: { 'user-agent': 'HuddleReviews/1.0 (photo lookup for a chat app)', accept: 'application/json' }, signal: AbortSignal.timeout(6000) });
   // Wikimedia won't make a picture larger than its file, so the larger one is used only if it's there.
   const sharper = async (source) => {
     const large = source.replace(/\/(\d+)px-/, '/800px-');
@@ -422,6 +423,18 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
       return /^https:\/\/\S+$/.test(url) && !/logo|favicon|icon/i.test(url) ? url : '';
     } catch { return ''; }
   };
+  /** A photo of the thing from Wikimedia Commons, the free picture library behind Wikipedia, found by its name. */
+  const commonsPictureOf = async (title) => {
+    if (!title) return '';
+    try {
+      const query = `https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=3&gsrsearch=${encodeURIComponent(`${title.split(/ and | & |,|\(/)[0].trim()} filetype:bitmap`)}&prop=imageinfo&iiprop=url|mime&iiurlwidth=800`;
+      const response = await get(query, wiki());
+      const pages = response.ok ? Object.values((await response.json())?.query?.pages ?? {}) : [];
+      const photo = pages.map((page) => page?.imageinfo?.[0]).find((info) => /^image\/(jpeg|png|webp)$/.test(info?.mime ?? ''));
+      const url = photo?.thumburl ?? photo?.url ?? '';
+      return isWikiPicture(url) ? url : '';
+    } catch { return ''; }
+  };
   /** An album's or movie's cover from Apple's free iTunes catalog, 600 pixels square. */
   const coverOf = async (title, artist, entity) => {
     try {
@@ -435,7 +448,9 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
     if (!category) throw new Problem(400, 'request');
     const place = placeOf(body);
     const brand = text(body.brand, 40);
-    const key = `${category}:${brand}:${place?.country || 'US'}:${dayOf(now())}`;
+    // Kept for a while, then looked up fresh: deals every 6 hours, movies and music every 12, the rest once a day.
+    const hours = { Deals: 6, Movies: 12, Music: 12 }[category] ?? 24;
+    const key = `${category}:${brand}:${place?.country || 'US'}:${Math.floor(now() / (hours * 3_600_000))}`;
     if (reviewItemsKept.has(key)) return reviewItemsKept.get(key);
     const what = brand ? `${reviewAsks[category].replace(/ from well-known brands \([^)]*\)/, '')}, ${brandAsks[category]?.(brand) ?? `only from ${brand}`}` : reviewAsks[category];
     const search = (wider) => searchWeb(id, `Today is ${dayOf(now())}. Find up to 6 real ${what}${wider ? ' (or, if few are that new, the newest from the last 12 months)' : ''}${place?.country ? `, sold in country ${place.country}` : ''}, newest first.`
@@ -443,10 +458,11 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
       + ` For each give its exact name, its ${category === 'Music' ? 'artist' : category === 'Deals' ? 'brand (and give the link to the deal page itself)' : 'brand'}, its release date or expected date as YYYY-MM-DD (the first day of the month if only the month is known, January 1 if only the year),`
       + ' one short sentence about it, its latest news in one short sentence (such as price, on-sale date, a recall or an update; else empty),'
       + ' for a deal its price now, its usual price and the store (else empty), a link to its official video or trailer on YouTube if the search shows one (else empty),'
-      + ` the exact title of its English Wikipedia article if one exists (else empty), and the address of its official page${category === 'Movies' ? ' or its page on a big movie site' : ''}.`, reviewItemsSchema, place, 5);
+      + (['Movies', 'Music', 'Cars'].includes(category) ? '' : ' the store page where it can be bought today, such as on Amazon, Best Buy, Walmart, Target or the maker\'s own store, with the store\'s name in the store field (else empty),')
+      + ` the exact title of its English Wikipedia article if one exists (else empty), and always the address of its official page (the maker's product page, from the search results)${category === 'Movies' ? ' or its page on a big movie site' : ''}.`, reviewItemsSchema, place, 3);
     // Nothing found is never the answer: a second, wider search follows.
     let found = await search(false);
-    if (!(Array.isArray(found.items) && found.items.length >= 2)) found = await search(true);
+    if (!(Array.isArray(found.items) && found.items.length)) found = await search(true);
     // A month alone, such as 2026-12, counts as that month's first day.
     const dayIn = (value) => { const [, year, month, date = '01'] = /^(\d{4})-(\d\d)(?:-(\d\d))?/.exec(value ?? '') ?? []; return year ? `${year}-${month}-${date}` : ''; };
     const items = (Array.isArray(found.items) ? found.items : []).map((item) => ({ ...item, releaseDate: dayIn(item?.releaseDate) }))
@@ -456,14 +472,24 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
     if (!items.length) log(`No ${category} found for reviews (${Array.isArray(found.items) ? found.items.length : 0} before checks; ${JSON.stringify(found.items?.[0] ?? {}).slice(0, 300)})`);
     // Wikipedia's photo first, as it shows the thing itself; then the official page's preview photo.
     // A deal's own page shows the exact product, so it goes first there.
-    const pictures = await Promise.all(items.map(async (item) => {
+    // One item at a time, so picture libraries aren't flooded.
+    const pictures = [];
+    for (const item of items) pictures.push(await (async () => {
       if (category === 'Music') return (await coverOf(item.title, item.brand, 'album')) || pictureOf(item.wikipediaTitle);
       if (category === 'Movies') return (await pictureOf(item.wikipediaTitle || item.title)) || coverOf(item.title, '', 'movie');
-      if (category === 'Deals') return (await previewPictureOf(item.link)) || pictureOf(item.wikipediaTitle || item.title);
-      return (await pictureOf(item.wikipediaTitle || item.title)) || previewPictureOf(item.link);
-    }));
-    const result = { items: items.map((item, i) => ({ title: text(item.title, 80), brand: text(item.brand, 40) || brand || undefined, releaseDate: item.releaseDate, about: text(item.about, 200), update: text(item.update, 200) || undefined, price: text(item.price, 20) || undefined, wasPrice: text(item.wasPrice, 20) || undefined, store: text(item.store, 40) || undefined, video: /^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//.test(item.video ?? '') ? item.video : undefined, image: pictures[i] || undefined, link: /^https:\/\//.test(item.link ?? '') ? item.link : undefined })) };
-    if (result.items.length) reviewItemsKept.set(key, result);
+      // Every way to find a photo, best first, so people can see what it is.
+      const tries = category === 'Deals'
+        ? [() => previewPictureOf(item.link), () => previewPictureOf(item.buyLink), () => pictureOf(item.wikipediaTitle || item.title), () => commonsPictureOf(item.title)]
+        : [() => pictureOf(item.wikipediaTitle || item.title), () => commonsPictureOf(item.title), () => previewPictureOf(item.link), () => previewPictureOf(item.buyLink)];
+      for (const tryOne of tries) { const found = await tryOne(); if (found) return found; }
+      return '';
+    })());
+    const result = { items: items.map((item, i) => ({ title: text(item.title, 80), brand: text(item.brand, 40) || brand || undefined, releaseDate: item.releaseDate, about: text(item.about, 200), update: text(item.update, 200) || undefined, price: text(item.price, 20) || undefined, wasPrice: text(item.wasPrice, 20) || undefined, store: text(item.store, 40) || undefined, buyLink: isPublicPage(item.buyLink) ? item.buyLink : category === 'Deals' && isPublicPage(item.link) ? item.link : undefined, video: /^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//.test(item.video ?? '') ? item.video : undefined, image: pictures[i] || undefined, link: /^https:\/\//.test(item.link ?? '') ? item.link : undefined })) };
+    if (result.items.length) {
+      // Only recent look-ups are kept, so memory stays small.
+      if (reviewItemsKept.size > 300) reviewItemsKept.clear();
+      reviewItemsKept.set(key, result);
+    }
     return result;
   };
 

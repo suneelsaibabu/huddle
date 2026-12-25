@@ -86,6 +86,17 @@ const sampleReplyRows: [reviewIndex: number, userId: string, userName: string, t
   [10, 'u-max', 'Max', 'Same, the night mode is great.', 5],
 ];
 
+/** No test data: only real items and real people's reviews. Anything made up that an older version saved is dropped. */
+export function withoutSamples(data: ReviewData | undefined): ReviewData {
+  if (!data) return { items: [], reviews: [], replies: [], polls: [] };
+  const sampleItems = new Set(data.items.filter((item) => item.isSample).map((item) => item.id));
+  const reviews = data.reviews.filter((review) => !sampleItems.has(review.itemId) && !review.id.startsWith('sample-'));
+  const kept = new Set(reviews.map((review) => review.id));
+  return { ...data, items: data.items.filter((item) => !item.isSample), reviews, replies: data.replies.filter((reply) => kept.has(reply.reviewId)),
+    polls: data.polls.filter((poll) => !poll.isSample && !(poll.aboutItem && sampleItems.has(poll.aboutItem))) };
+}
+
+/** Made up, for tests only. */
 export function sampleReviewData(now = Date.now()): ReviewData {
   const items: ReviewItem[] = sampleItems.map(({ id, category, title, daysAgo, breakdown, summary, buyLink }) => {
     const releaseDate = dateOf(now - daysAgo * dayMs);

@@ -1,7 +1,7 @@
 import type { LiveMovies } from './core/liveMovies.ts';
 import { planBooking } from './core/livePlans.ts';
-import { cleanUpEveryMs, needsSummary, reviewCategories, summaryAsk, summaryFrom, type ReviewCategory, type ReviewData, type ReviewItem } from './core/reviews.ts';
-import { LocalReviewSource, sampleReviewData, type ReviewSource } from './core/reviewSource.ts';
+import { buyLinkOf, cleanUpEveryMs, needsSummary, refreshSlot, reviewCategories, summaryAsk, summaryFrom, type ReviewCategory, type ReviewData, type ReviewItem } from './core/reviews.ts';
+import { LocalReviewSource, withoutSamples, type ReviewSource } from './core/reviewSource.ts';
 import { dayKey, roomsFor, roomsLeft, type RoomCounts } from './core/hotels.ts';
 import { dateIn, dateLimits, dueToday, tidyDate, wishAsk, type PendingWish, type SavedDate } from './core/savedDates.ts';
 import { inviteCodeOf, rewardFirstBooking, startReferral, useCode, type Referral } from './core/referral.ts';
@@ -51,7 +51,9 @@ export type Tab = 'chats' | 'status' | 'calls' | 'ai' | 'together' | 'you';
 /** `country` is where the person said they're from. It sets the prices they see. */
 export type Profile = { id: string; name: string; phone: string; country?: string; /** The person's own picture, a file in the app's folder. */ photo?: string };
 export type LiveRoom = { server: string; code: string };
-export type Post = { id: string; text: string; at: number; source?: string; /** A photo or video, kept in the app's folder. */ media?: Media; /** The article a posted story came from. */ url?: string };
+/** A deal, release or review shared to Status: what it is, its photo, and the price or the stars given. */
+export type PostCard = { itemId: string; title: string; category: string; image?: string; price?: string; wasPrice?: string; store?: string; stars?: number; review?: string; rating?: number };
+export type Post = { id: string; text: string; at: number; source?: string; /** A photo or video, kept in the app's folder. */ media?: Media; /** The article a posted story came from. */ url?: string; card?: PostCard };
 /** Kept on this phone. The friend isn't told. `mutedUntil: null` means always. */
 type ChatChoices = { mutedUntil?: number | null; isArchived?: boolean };
 type AIChoices = { /** Missing until the person chooses. */ readsChats?: boolean; privateIdeas: boolean };
@@ -194,7 +196,8 @@ class AppModel {
     this.savedDates = (await load<SavedDate[]>('savedDates')) ?? [];
     this.pendingWishes = (await load<PendingWish[]>('pendingWishes')) ?? [];
     const keptReviews = await load<ReviewData>('reviews');
-    this.reviewSource = new LocalReviewSource(keptReviews?.items.length ? keptReviews : sampleReviewData(), (data) => save('reviews', data));
+    this.reviewLookups = (await load<Record<string, number>>('reviewLookups')) ?? {};
+    this.reviewSource = new LocalReviewSource(withoutSamples(keptReviews), (data) => save('reviews', data));
     this.reviews = await this.reviewSource.load();
     this.savedUse = aiUse;
     this.businessAccount = businessAccount;
@@ -686,6 +689,17 @@ class AppModel {
   // Status
 
   post(text: string, source?: string, media?: Media, url?: string) { this.keepPosts([{ id: makeID(), text, source, at: Date.now(), ...(media && { media }), ...(url && { url }) }, ...this.posts]); }
+  /** Shares a Reviews item to Status, with your own stars and words if you reviewed it. */
+  postReviewItem(itemId: string) {
+    const item = this.reviews.items.find((one) => one.id === itemId);
+    if (!item) return;
+    const mine = this.profile && this.reviews.reviews.filter((review) => review.itemId === itemId && review.userId === this.profile!.id).sort((a, b) => b.createdAt - a.createdAt)[0];
+    const card: PostCard = { itemId, title: item.title, category: item.category, ...(item.image && { image: item.image }), ...(item.price && { price: item.price }),
+      ...(item.wasPrice && { wasPrice: item.wasPrice }), ...(item.store && { store: item.store }), ...(item.ratingCount && { rating: item.avgRating }),
+      ...(mine && { stars: mine.stars, review: mine.text.slice(0, 200) }) };
+    const text = item.price ? t('Deal: {item}', { item: item.title }) : mine ? t('My review: {item}', { item: item.title }) : item.title;
+    this.keepPosts([{ id: makeID(), text, source: t('From Reviews'), at: Date.now(), card, ...(item.price && { url: buyLinkOf(item) }) }, ...this.posts]);
+  }
   deletePost(id: string) {
     const media = this.posts.find((item) => item.id === id)?.media;
     if (media) deleteMedia(media);
@@ -1013,8 +1027,12 @@ class AppModel {
     void this.cleanUpReviews();
     clearInterval(this.reviewTimer);
     this.reviewTimer = setInterval(() => void this.cleanUpReviews(), cleanUpEveryMs);
+    // Fresh releases and deals on a schedule while Huddle is open: each category loads again once its window passes.
+    clearInterval(this.reviewRefresh);
+    this.reviewRefresh = setInterval(() => { void this.loadAllReviewItems('Deals'); }, 30 * 60_000);
   }
   private reviewTimer?: ReturnType<typeof setInterval>;
+  private reviewRefresh?: ReturnType<typeof setInterval>;
   async cleanUpReviews(now = Date.now()) { this.keepReviews(await this.reviewSource.cleanUp(now)); }
   private keepReviews(data: ReviewData) { if (data !== this.reviews) { this.reviews = data; this.changed(); } }
 
@@ -1042,21 +1060,32 @@ class AppModel {
     const me = this.profile;
     if (me) this.keepReviews(await this.reviewSource.addReply({ id: makeID(), reviewId, userId: me.id, userName: me.name, text, createdAt: Date.now() }));
   }
-  private loadedReviewItems = new Set<string>();
+  /** When each category was last looked up, kept on the phone so opening the app again doesn't search again. */
+  private reviewLookups: Record<string, number> = {};
+  /** After the server's day of spending runs out, nothing more loads until this time. */
+  private reviewsPausedUntil = 0;
   /** Real items for a category, found on the web once a day. Without a server, the samples stay. */
   async loadReviewItems(category: ReviewCategory, brand?: string, again = false) {
-    const key = `${category}:${brand ?? ''}:${new Date().toDateString()}`;
-    if (again) this.loadedReviewItems.delete(key);
-    if (!this.aiServer || this.loadedReviewItems.has(key)) return;
-    this.loadedReviewItems.add(key);
-    this.loadingReviews.add(`${category}:${brand ?? ''}`);
+    const name = `${category}:${brand ?? ''}`;
+    const now = Date.now();
+    const last = this.reviewLookups[name];
+    // Each category is searched once per its window (deals every 6 hours, the rest every 12 or 24); "Search again" skips the wait, but not a spent day.
+    if (!this.aiServer || this.loadingReviews.has(name) || now < this.reviewsPausedUntil) return;
+    if (!again && last !== undefined && (last < 0 ? now < -last : refreshSlot(category, last) === refreshSlot(category, now))) return;
+    this.loadingReviews.add(name);
     this.changed();
     try {
       const found = await this.aiServer.reviewItems(category, await roughPlace(), brand);
-      if (found.length) this.keepReviews(await this.reviewSource.addWebItems(category, found, Date.now()));
-      // Found nothing: try again next time rather than waiting a day.
-      else this.loadedReviewItems.delete(key);
-    } catch { this.loadedReviewItems.delete(key); } finally { this.loadingReviews.delete(`${category}:${brand ?? ''}`); this.changed(); }
+      if (found.length) {
+        this.keepReviews(await this.reviewSource.addWebItems(category, found, Date.now()));
+        this.reviewLookups[name] = Date.now();
+      // Found nothing: try again in an hour, not on every visit.
+      } else this.reviewLookups[name] = -(Date.now() + 3_600_000);
+      void save('reviewLookups', this.reviewLookups);
+    } catch (problem) {
+      // Today's AI spending ran out: wait an hour, quietly.
+      if (problem instanceof ServerProblem && (problem.code === 'budget' || problem.code === 'limit')) this.reviewsPausedUntil = Date.now() + 3_600_000;
+    } finally { this.loadingReviews.delete(name); this.changed(); }
   }
   /** Whether real items for a category or brand are still being looked up. */
   isLoadingReviews(category: ReviewCategory, brand?: string) { return this.loadingReviews.has(`${category}:${brand ?? ''}`); }
