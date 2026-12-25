@@ -368,12 +368,12 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
     Phones: 'new smartphones from well-known brands (such as Apple iPhone, Samsung Galaxy, Google Pixel, OnePlus) released in the last 6 months',
     Tech: 'new popular gadgets, such as earbuds, laptops, tablets, watches and game consoles from well-known brands, released in the last 6 months',
     Products: 'popular new consumer products, such as home, kitchen and personal care gadgets from well-known brands, released in the last 6 months',
-    Deals: 'deals on right now at big stores (such as Amazon, Best Buy, Walmart, Target, Costco) on popular products such as phones, laptops, TVs, headphones and home gadgets, with a real discount; use the deal\'s start date as its release date',
+    Deals: 'deals on right now at big stores (such as Amazon, Best Buy, Walmart, Target, Costco) on popular products such as phones, laptops, TVs, headphones, home gadgets, makeup, skincare, perfume, women\'s fashion, handbags and jewelry (a mix of these), with a real discount; use the deal\'s start date as its release date',
     Music: 'music albums released in the last 4 weeks or coming soon by well-known artists',
     Gifts: 'the best gift ideas this year, as picked by gift guides from well-known sites (such as Wirecutter, The Verge, Good Housekeeping); use the guide\'s date as the release date',
   };
   // How a brand chip narrows the search in each category.
-  const brandAsks = { Deals: (name) => `only deals at ${name}`, Music: (name) => `only ${name} music`, Gifts: (name) => `only gifts ${/^(for|under)\b/i.test(name) ? name.toLowerCase() : `for a ${name.toLowerCase()}`}` };
+  const brandAsks = { Deals: (name) => (/^(beauty|skincare|fashion|handbags|jewelry)/i.test(name) ? `only deals on ${name.toLowerCase()}${/fashion/i.test(name) ? ' for women' : ''}, at stores such as Sephora, Ulta, Nordstrom, Macy\'s, Amazon and Target` : `only deals at ${name}`), Music: (name) => `only ${name} music`, Gifts: (name) => `only gifts ${/^(for|under)\b/i.test(name) ? name.toLowerCase() : `for a ${name.toLowerCase()}`}` };
   const reviewItemsKept = new Map();
   // A new time limit for each request: one made once would have run out for every request after the first few seconds.
   // Wikimedia asks for a clear client name and one request at a time.
