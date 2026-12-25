@@ -1,0 +1,198 @@
+// Reviews of new movies, cars, phones, tech and products. People rate with stars and a few words, mark reviews Helpful,
+// reply to a review (one level only), and vote in each category's poll. New items trend for a while, then move to Older.
+// After their keep time, an item's reviews and replies are deleted and only its final rating, count and AI summary stay.
+// Everything here is plain data and rules, so a real backend can hold the same data behind ReviewSource.
+
+export const reviewCategories = ['Movies', 'Cars', 'Phones', 'Tech', 'Products'] as const;
+export type ReviewCategory = (typeof reviewCategories)[number];
+
+const day = 86_400_000;
+/** How long after release an item trends: movies for two weeks, everything else about a month. */
+export const trendingDays: Record<ReviewCategory, number> = { Movies: 14, Cars: 30, Phones: 30, Tech: 30, Products: 30 };
+/** How long reviews and replies are kept: a year for movies, two for cars, phones and other products. */
+export const keepDays: Record<ReviewCategory, number> = { Movies: 365, Cars: 730, Phones: 730, Tech: 730, Products: 730 };
+export const reviewLimits = { text: 280, reply: 200, shownReplies: 2, title: 80, summaryLines: 3 };
+
+export type ReviewItem = {
+  id: string; category: ReviewCategory; title: string; /** A picture's address. Without one, the category's icon shows. */ image?: string;
+  /** YYYY-MM-DD */ releaseDate: string; avgRating: number; ratingCount: number;
+  /** How many gave 1, 2, 3, 4 and 5 stars. */ ratingBreakdown: [number, number, number, number, number];
+  reviewCount: number; trendingUntil: number; expiresAt: number;
+  /** Up to three lines on what people liked and disliked. */ aiSummary?: string;
+  /** How many reviews the summary was made from, so a new review makes it stale. */ summaryOf?: number;
+  /** Where to buy it, for products. */ buyLink?: string;
+  /** Its reviews were deleted after its keep time. Only the final rating, count and summary stay. */ isArchived?: boolean;
+};
+export type Review = {
+  id: string; itemId: string; userId: string; userName: string; stars: number; text: string;
+  helpfulCount: number; /** Who marked it Helpful, so each person counts once. */ helpfulBy?: string[];
+  /** The reviewer booked or bought the item through Huddle. */ verified: boolean; createdAt: number;
+};
+/** Replies belong to a review, never to another reply. */
+export type Reply = { id: string; reviewId: string; userId: string; userName: string; text: string; createdAt: number };
+export type ReviewPoll = {
+  id: string; category: ReviewCategory; question: string; /** Item ids. */ options: string[];
+  votes: number[]; /** Each person's choice, so a vote can change but never count twice. */ voters: Record<string, number>; endsAt: number;
+};
+export type ReviewData = { items: ReviewItem[]; reviews: Review[]; replies: Reply[]; polls: ReviewPoll[] };
+
+const tidy = (value: unknown, length: number) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ').slice(0, length) : '');
+export const releaseTime = (releaseDate: string) => { const [year, month, date] = releaseDate.split('-').map(Number); return new Date(year!, month! - 1, date!).getTime(); };
+export const windowsFor = (category: ReviewCategory, releaseDate: string) => {
+  const released = releaseTime(releaseDate);
+  return { trendingUntil: released + trendingDays[category] * day, expiresAt: released + keepDays[category] * day };
+};
+
+// Trending and Older
+
+export const isTrending = (item: ReviewItem, now: number) => !item.isArchived && now < item.trendingUntil && releaseTime(item.releaseDate) <= now + day;
+
+/** A category's items: trending ones newest first, then by most reviews; and older ones by rating. */
+export function itemsIn(data: ReviewData, category: ReviewCategory, now: number): { trending: ReviewItem[]; older: ReviewItem[] } {
+  const items = data.items.filter((item) => item.category === category);
+  return {
+    trending: items.filter((item) => isTrending(item, now)).sort((a, b) => b.releaseDate.localeCompare(a.releaseDate) || b.reviewCount - a.reviewCount),
+    older: items.filter((item) => !isTrending(item, now)).sort((a, b) => b.avgRating - a.avgRating || b.ratingCount - a.ratingCount),
+  };
+}
+
+/** "Hot today": the items with the most reviews in the last 24 hours, in each category. */
+export function hotToday(data: ReviewData, now: number): Set<string> {
+  const recent = new Map<string, number>();
+  for (const review of data.reviews) if (now - review.createdAt < day) recent.set(review.itemId, (recent.get(review.itemId) ?? 0) + 1);
+  const hot = new Set<string>();
+  for (const category of reviewCategories) {
+    const counts = data.items.filter((item) => item.category === category).map((item) => recent.get(item.id) ?? 0);
+    const most = Math.max(0, ...counts);
+    if (most) data.items.filter((item) => item.category === category && recent.get(item.id) === most).forEach((item) => hot.add(item.id));
+  }
+  return hot;
+}
+
+// Reviews
+
+const wordsOf = (text: string) => new Set(text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((word) => word.length > 2));
+const alike = (a: string, b: string) => {
+  const [first, second] = [wordsOf(a), wordsOf(b)];
+  if (first.size < 3 || second.size < 3) return a.trim().toLowerCase() === b.trim().toLowerCase();
+  const shared = [...first].filter((word) => second.has(word)).length;
+  return shared / new Set([...first, ...second]).size >= 0.6;
+};
+/** How close together alike reviews must be to look made up. */
+export const fakeWindowMs = 3 * 3_600_000;
+/** Reviews of the same item that read almost alike and were posted within a few hours of each other, by different people. */
+export function looksFake(reviews: Review[]): Set<string> {
+  const flagged = new Set<string>();
+  reviews.forEach((review, i) => reviews.slice(i + 1).forEach((other) => {
+    if (other.itemId === review.itemId && other.userId !== review.userId && Math.abs(other.createdAt - review.createdAt) <= fakeWindowMs && alike(review.text, other.text)) {
+      flagged.add(review.id);
+      flagged.add(other.id);
+    }
+  }));
+  return flagged;
+}
+
+/** Friends' reviews first, then the most Helpful. Reviews that look fake go to the bottom. */
+export function sortReviews(reviews: Review[], friends: Set<string>, flagged = looksFake(reviews)): Review[] {
+  return [...reviews].sort((a, b) => Number(flagged.has(a.id)) - Number(flagged.has(b.id))
+    || Number(friends.has(b.userId)) - Number(friends.has(a.userId))
+    || b.helpfulCount - a.helpfulCount || b.createdAt - a.createdAt);
+}
+
+/** Adds a review, or replaces the person's own earlier one, and updates the item's rating. One review per person per item. */
+export function addReview(data: ReviewData, review: Omit<Review, 'helpfulCount' | 'helpfulBy'>): ReviewData {
+  const item = data.items.find((entry) => entry.id === review.itemId);
+  const stars = Math.round(review.stars);
+  const text = tidy(review.text, reviewLimits.text);
+  if (!item || item.isArchived || !(stars >= 1 && stars <= 5) || !text) return data;
+  const before = data.reviews.find((entry) => entry.itemId === item.id && entry.userId === review.userId);
+  const breakdown = [...item.ratingBreakdown] as ReviewItem['ratingBreakdown'];
+  if (before) breakdown[before.stars - 1] = Math.max(0, breakdown[before.stars - 1]! - 1);
+  breakdown[stars - 1]! += 1;
+  const ratingCount = breakdown.reduce((sum, count) => sum + count, 0);
+  const avgRating = Math.round((breakdown.reduce((sum, count, i) => sum + count * (i + 1), 0) / ratingCount) * 10) / 10;
+  const reviews = [...data.reviews.filter((entry) => entry !== before), { ...review, stars, text, helpfulCount: before?.helpfulCount ?? 0, helpfulBy: before?.helpfulBy ?? [] }];
+  return {
+    ...data, reviews,
+    items: data.items.map((entry) => (entry.id === item.id ? { ...entry, ratingBreakdown: breakdown, ratingCount, avgRating, reviewCount: entry.reviewCount + (before ? 0 : 1) } : entry)),
+  };
+}
+
+/** Marks a review Helpful, or takes the mark back. Nobody marks their own. */
+export function toggleHelpful(data: ReviewData, reviewId: string, person: string): ReviewData {
+  return {
+    ...data,
+    reviews: data.reviews.map((review) => {
+      if (review.id !== reviewId || review.userId === person) return review;
+      const by = review.helpfulBy ?? [];
+      const has = by.includes(person);
+      return { ...review, helpfulBy: has ? by.filter((id) => id !== person) : [...by, person], helpfulCount: Math.max(0, review.helpfulCount + (has ? -1 : 1)) };
+    }),
+  };
+}
+
+// Replies: one level only
+
+/** Adds a reply to a review. An id that isn't a review, such as another reply, is turned away. */
+export function addReply(data: ReviewData, reply: Reply): ReviewData {
+  const text = tidy(reply.text, reviewLimits.reply);
+  if (!text || !data.reviews.some((review) => review.id === reply.reviewId)) return data;
+  return { ...data, replies: [...data.replies, { ...reply, text }] };
+}
+/** A review's replies, oldest first: the first two to show under the card, and how many more there are. */
+export function repliesOf(data: ReviewData, reviewId: string) {
+  const all = data.replies.filter((reply) => reply.reviewId === reviewId).sort((a, b) => a.createdAt - b.createdAt);
+  return { all, shown: all.slice(0, reviewLimits.shownReplies), more: Math.max(0, all.length - reviewLimits.shownReplies) };
+}
+
+// Polls
+
+export function voteIn(poll: ReviewPoll, person: string, option: number, now: number): ReviewPoll {
+  if (now >= poll.endsAt || !(option >= 0 && option < poll.options.length)) return poll;
+  const before = poll.voters[person];
+  if (before === option) return poll;
+  const votes = [...poll.votes];
+  if (before !== undefined) votes[before] = Math.max(0, votes[before]! - 1);
+  votes[option] = (votes[option] ?? 0) + 1;
+  return { ...poll, votes, voters: { ...poll.voters, [person]: option } };
+}
+/** Each option's share, in whole percents. */
+export const pollPercents = (poll: ReviewPoll) => {
+  const total = poll.votes.reduce((sum, count) => sum + count, 0);
+  return poll.votes.map((count) => (total ? Math.round((count / total) * 100) : 0));
+};
+
+// Summary
+
+/** What to ask AI for an item's three-line summary, from its reviews. */
+export function summaryAsk(item: ReviewItem, reviews: Review[]): string {
+  const lines = reviews.slice(0, 40).map((review) => `${review.stars}/5: ${review.text}`).join('\n');
+  return `Summarize these reviews of ${item.title} in exactly 3 short lines, with no title or list marks:\n`
+    + 'line 1 starts "Liked:", line 2 starts "Disliked:", line 3 starts "Overall:". Use only what the reviews say.\n\n' + lines;
+}
+/** The summary's lines from AI's answer, or nothing if it isn't three lines. */
+export function summaryFrom(answer: string): string | undefined {
+  const lines = answer.split('\n').map((line) => line.replace(/^[-*•\d.)\s]+/, '').trim()).filter(Boolean).slice(0, reviewLimits.summaryLines);
+  return lines.length === reviewLimits.summaryLines ? lines.join('\n') : undefined;
+}
+/** Whether new reviews came in since the summary was made. */
+export const needsSummary = (item: ReviewItem) => !item.isArchived && item.reviewCount > 0 && item.summaryOf !== item.reviewCount;
+export const withSummary = (data: ReviewData, itemId: string, summary: string): ReviewData =>
+  ({ ...data, items: data.items.map((item) => (item.id === itemId ? { ...item, aiSummary: summary, summaryOf: item.reviewCount } : item)) });
+
+// Cleanup, run on a schedule
+
+/** Deletes reviews and replies of items past their keep time. The item keeps its final rating, count and summary. */
+export function cleanUp(data: ReviewData, now: number): ReviewData {
+  const expired = new Set(data.items.filter((item) => now >= item.expiresAt).map((item) => item.id));
+  if (!expired.size) return data;
+  const reviews = data.reviews.filter((review) => !expired.has(review.itemId));
+  const kept = new Set(reviews.map((review) => review.id));
+  return {
+    items: data.items.map((item) => (expired.has(item.id) ? { ...item, isArchived: true } : item)),
+    reviews, replies: data.replies.filter((reply) => kept.has(reply.reviewId)),
+    polls: data.polls.filter((poll) => poll.options.some((id) => !expired.has(id))),
+  };
+}
+/** How often the cleanup runs. */
+export const cleanUpEveryMs = 6 * 3_600_000;

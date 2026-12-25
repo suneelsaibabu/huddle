@@ -15,6 +15,7 @@ import { BusinessChat, BusinessPage } from './screens/Business.tsx';
 import { BusinessAccount } from './screens/BusinessAccount.tsx';
 import { BusinessData } from './screens/BusinessData.tsx';
 import { Groups } from './screens/Groups.tsx';
+import { Reviews } from './screens/Reviews.tsx';
 import { FindBusinesses } from './screens/FindBusinesses.tsx';
 import { Call, Calls } from './screens/Calls.tsx';
 import { Chat } from './screens/Chat.tsx';
@@ -82,6 +83,7 @@ function goBack(): boolean {
   else if (app.showsBusinessPage) app.set({ showsBusinessPage: false });
   else if (app.businessID) app.set({ businessID: undefined });
   else if (app.showsGroups) app.set({ showsGroups: false, groupStart: undefined });
+  else if (app.showsReviews) app.closeReviews();
   else if (app.findsBusinesses) app.set({ findsBusinesses: false });
   else if (app.openChatID) app.set({ openChatID: undefined });
   else if (app.showsArchived && app.tab === 'chats') app.set({ showsArchived: false, note: undefined });
@@ -94,7 +96,7 @@ function goBack(): boolean {
 // Business setup, such as drawing a seat map, uses sideways drags, so there only the back arrow goes back: nothing is lost to a stray swipe.
 const isBusinessSetup = () => !!(app.createsAd || app.connectsBusinessData || app.showsBusinessAccount);
 const hasOpen = () => !isBusinessSetup() && !!(app.call || app.showsSettings || app.bookingCode || app.showsBookings
-  || app.showsBusinessPage || app.showsGroups || app.findsBusinesses || (app.showsArchived && app.tab === 'chats'));
+  || app.showsBusinessPage || app.showsGroups || app.showsReviews || app.findsBusinesses || (app.showsArchived && app.tab === 'chats'));
 // Chats are left out: a sideways drag there, such as picking seats or a date while booking, must never close the chat. The back arrow does that.
 
 /** Swiping right from the left edge of the screen goes back, the same as the back button. Swipes that start elsewhere are left to the page. */
@@ -125,6 +127,7 @@ function Screens() {
   if (app.showsBookings) return <MyBookings />;
   if (app.openBusiness) return app.showsBusinessPage ? <BusinessPage chat={app.openBusiness} /> : <BusinessChat key={app.businessID} chat={app.openBusiness} />;
   if (app.showsGroups) return <Groups />;
+  if (app.showsReviews) return <Reviews />;
   if (app.findsBusinesses) return <FindBusinesses />;
   if (app.openSession && app.tab === 'chats') return <Chat session={app.openSession} />;
 

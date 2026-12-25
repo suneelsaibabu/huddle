@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Image, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { hotToday, itemsIn, reviewCategories } from '../core/reviews.ts';
 import { app } from '../appModel.ts';
-import { dayLabel, findMovie, findShow, timeLabel } from '../core/catalog.ts';
+import { timeLabel } from '../core/catalog.ts';
 import { cardFor, cautionFor, maxTopics, tidyTopics, topicIdeas, topicNameLength, type Story, type Topic } from '../core/news.ts';
 import { makeID } from '../core/room.ts';
-import { Avatar, Button, Choice, Field, Metal, Page, PlainButton, PrivateBox, RoundButton, T, Thumb, Title, styles } from '../ui/kit.tsx';
+import { Avatar, Button, Choice, Field, Metal, Page, PlainButton, RoundButton, T, Thumb, Title, styles } from '../ui/kit.tsx';
 import type { IconName } from '../ui/icons.tsx';
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { mediaURI, pickMedia, type Media } from '../postMedia.ts';
@@ -71,9 +72,9 @@ export function Status() {
       {media && <NewStatus media={media} cancel={() => setMedia(undefined)} share={(caption) => { app.post(caption, undefined, media); setMedia(undefined); }} />}
       {sponsored.length > 0 && <Pager pages={sponsored.map((ad) => ({ id: ad.ad.id, content: <SponsoredCard shown={ad} /> }))} names={sponsored.map((ad) => ad.ad.name)} />}
       {isEditing ? <TopicEditor close={() => { setEditing(false); setCard(0); }} /> : (
-        <Swiper names={['Your activity', ...topics.map((topic) => topic.name)]} edit={() => setEditing(true)} moved={setCard}>
+        <Swiper names={['Reviews', ...topics.map((topic) => topic.name)]} edit={() => setEditing(true)} moved={setCard} tapFirst={() => app.openReviews()}>
           {[
-            <Activity key={me} post={post} edit={setText} />,
+            <ReviewsCard key="reviews" />,
             ...topics.map((topic, i) => <News key={topic.id} topic={topic.name} post={post} isNear={Math.abs(i + 1 - card) <= 1} />),
           ]}
         </Swiper>
@@ -154,7 +155,7 @@ function HuddleMark() {
 }
 
 /** Cards side by side: swipe, or tap a name to jump to it. */
-function Swiper({ names, edit, moved: shows, children }: { names: string[]; edit: () => void; /** Tells which card is on screen. */ moved: (index: number) => void; children: ReactNode[] }) {
+function Swiper({ names, edit, moved: shows, children, tapFirst }: { names: string[]; edit: () => void; /** Tells which card is on screen. */ moved: (index: number) => void; children: ReactNode[]; /** The first chip opens its own screen. */ tapFirst?: () => void }) {
   const loop = useRef<LoopHandle>(null);
   const chips = useRef<ComponentRef<typeof ScrollView>>(null);
   const chipLeft = useRef<Record<number, number>>({});
@@ -175,7 +176,7 @@ function Swiper({ names, edit, moved: shows, children }: { names: string[]; edit
         <ScrollView ref={chips} horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ gap: 6 }}>
           {names.map((name, i) => (
             <Pressable key={name} role="button" aria-selected={i === index} onLayout={(event) => { chipLeft.current[i] = event.nativeEvent.layout.x; }}
-              onPress={() => loop.current?.go(i)} style={styles.chip}>
+              onPress={() => (i === 0 && tapFirst ? tapFirst() : loop.current?.go(i))} style={styles.chip}>
               {i === index && <Metal finish="silver" />}
               <T bold size={13} tone={i === index ? color.ink : color.soft}>{t(name)}</T>
             </Pressable>
@@ -183,7 +184,7 @@ function Swiper({ names, edit, moved: shows, children }: { names: string[]; edit
         </ScrollView>
         <PlainButton icon="moreVertical" label="Edit cards" tone={color.soft} onPress={edit} />
       </View>
-      {/* Round and round: past the last card comes Your activity again. */}
+      {/* Round and round: past the last card comes Reviews again. */}
       {width > 0 && <Loop ref={loop} width={width} onPage={moved} pageStyle={{ minHeight: tall, paddingHorizontal: 1 }}
         pages={children.map((child, i) => ({ id: names[i]!, content: child }))} />}
       <Dots count={names.length} shown={index} names={names.map((name) => t(name))} go={(i) => loop.current?.go(i)} />
@@ -239,37 +240,25 @@ function TopicEditor({ close }: { close: () => void }) {
   );
 }
 
-/** Suggests a post about the latest booking. Nothing is posted until the person taps Post it. */
-function Activity({ post, edit }: { post: (text: string) => void; edit: (text: string) => void }) {
-  const booking = app.sessions.flatMap((session) => session.room.cards).flatMap((card) => (card.kind === 'movie' && card.booking ? [card.booking] : [])).pop();
-  const found = booking && findShow(booking.quote.movieID, booking.quote.showID);
-  const idea = booking && found && `Going to see ${findMovie(booking.quote.movieID)?.title}, ${dayLabel(booking.quote.day)} at ${found.show.time}`;
-  const canSuggest = booking && idea && app.ai.privateIdeas && !app.handledIdeas.includes(booking.reference);
-
-  if (!canSuggest) {
-    return (
-      <View style={[styles.box, { flex: 1, gap: 8, padding: 16 }]}>
-        <Title size={20}>{t('Your activity')}</Title>
-        <T tone={color.soft}>
-          {!app.ai.privateIdeas ? 'AI ideas are off. You can turn them on in You › Privacy and settings.'
-            : booking ? 'No new ideas right now. You can post anything you like above.'
-              : 'When you book something with a friend, AI offers to post it here. You always choose.'}
-        </T>
-      </View>
-    );
-  }
+/** What's trending in reviews, swiped to on Status. The Reviews chip opens the full screen. */
+function ReviewsCard() {
+  const now = Date.now();
+  const hot = hotToday(app.reviews, now);
+  const trending = reviewCategories.flatMap((category) => itemsIn(app.reviews, category, now).trending.slice(0, 1));
   return (
-    <View style={{ flex: 1 }}>
-      <PrivateBox>
-        <Title size={20}>{t('Your activity')}</Title>
-        <T tone={color.soft}>Want to post your plans?</T>
-        <T bold size={16}>“{idea}”</T>
-        <Button label="Post it" onPress={() => { post(idea); app.handleIdea(booking.reference); }} />
-        <View style={styles.row}>
-          <Button small label="Edit first" finish="graphite" onPress={() => { edit(idea); app.handleIdea(booking.reference); }} style={{ flex: 1 }} />
-          <Button small label="Not now" finish="graphite" onPress={() => app.handleIdea(booking.reference)} style={{ flex: 1 }} />
-        </View>
-      </PrivateBox>
+    <View style={[styles.box, { flex: 1, gap: 10, padding: 16 }]}>
+      <Title size={20}>{t('Reviews')}</Title>
+      <T size={13} tone={color.muted}>{t('New movies, cars, phones, tech and products, rated by people on Huddle.')}</T>
+      {trending.map((item) => (
+        <Pressable key={item.id} role="button" onPress={() => app.openReviews(item.id)} style={({ pressed }) => [styles.row, styles.divider, { gap: 10, paddingVertical: 8, opacity: pressed ? 0.7 : 1 }]}>
+          <View style={{ flex: 1 }}>
+            <T bold size={14}>{item.title}{hot.has(item.id) ? `  · ${t('Hot today')}` : ''}</T>
+            <T size={12} tone={color.muted}>{t(item.category)} · {item.avgRating.toFixed(1)}★ · {t('{count} ratings', { count: item.ratingCount })}</T>
+          </View>
+          <Icon name="next" size={14} color={color.faint} />
+        </Pressable>
+      ))}
+      <Button small label="Open Reviews" icon="next" finish="graphite" onPress={() => app.openReviews()} />
     </View>
   );
 }

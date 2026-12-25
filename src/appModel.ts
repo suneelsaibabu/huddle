@@ -1,5 +1,7 @@
 import type { LiveMovies } from './core/liveMovies.ts';
 import { planBooking } from './core/livePlans.ts';
+import { cleanUpEveryMs, needsSummary, summaryAsk, summaryFrom, type ReviewData, type ReviewItem } from './core/reviews.ts';
+import { LocalReviewSource, sampleReviewData, type ReviewSource } from './core/reviewSource.ts';
 import { dayKey, roomsFor, roomsLeft, type RoomCounts } from './core/hotels.ts';
 import { dateIn, dateLimits, dueToday, tidyDate, wishAsk, type PendingWish, type SavedDate } from './core/savedDates.ts';
 import { inviteCodeOf, rewardFirstBooking, startReferral, useCode, type Referral } from './core/referral.ts';
@@ -111,6 +113,12 @@ class AppModel {
   /** The booking open in My bookings. */
   bookingCode?: string;
   showsGroups = false;
+  /** The Reviews screen, and the item open on it. */
+  showsReviews = false;
+  reviewItemID?: string;
+  reviews: ReviewData = { items: [], reviews: [], replies: [], polls: [] };
+  /** Sample reviews on this phone. A real backend implements the same ReviewSource. */
+  private reviewSource: ReviewSource = new LocalReviewSource(this.reviews);
   /** Where Community groups opens: a new group with this name, a search, or one group. */
   groupStart?: { create?: string; search?: string; openID?: string };
   myGroups: Group[] = [];
@@ -185,6 +193,9 @@ class AppModel {
     this.savedReferral = await load<Referral>('referral');
     this.savedDates = (await load<SavedDate[]>('savedDates')) ?? [];
     this.pendingWishes = (await load<PendingWish[]>('pendingWishes')) ?? [];
+    const keptReviews = await load<ReviewData>('reviews');
+    this.reviewSource = new LocalReviewSource(keptReviews?.items.length ? keptReviews : sampleReviewData(), (data) => save('reviews', data));
+    this.reviews = await this.reviewSource.load();
     this.savedUse = aiUse;
     this.businessAccount = businessAccount;
     this.otherBusinesses = (await load<BusinessAccount[]>('otherBusinesses')) ?? [];
@@ -250,6 +261,8 @@ class AppModel {
     this.myTrips = {};
     this.tripLinks = {};
     this.groupStart = undefined;
+    this.showsReviews = false;
+    this.reviewItemID = undefined;
     this.createsAd = this.showsGroups = this.showsBusinessPage = this.findsBusinesses = this.showsBusinessAccount = this.connectsBusinessData = false;
     this.chatChoices = {};
     this.showsArchived = this.showsSettings = this.hidesPreviews = false;
@@ -996,6 +1009,50 @@ class AppModel {
     clearInterval(this.wishTimer);
     // Every minute, so a wish goes out right after 12:00 AM where its person lives.
     this.wishTimer = setInterval(() => void this.checkWishes(), 60_000);
+    // The reviews cleanup runs on a schedule, never when a screen opens: now, then every few hours.
+    void this.cleanUpReviews();
+    clearInterval(this.reviewTimer);
+    this.reviewTimer = setInterval(() => void this.cleanUpReviews(), cleanUpEveryMs);
+  }
+  private reviewTimer?: ReturnType<typeof setInterval>;
+  async cleanUpReviews(now = Date.now()) { this.keepReviews(await this.reviewSource.cleanUp(now)); }
+  private keepReviews(data: ReviewData) { if (data !== this.reviews) { this.reviews = data; this.changed(); } }
+
+  /** People the person chats with, whose reviews come first. */
+  get reviewFriends(): Set<string> { return new Set(this.sessions.flatMap((session) => (session.friend ? [session.friend.id] : []))); }
+  leaveReviews() { this.showsReviews = false; this.reviewItemID = undefined; this.changed(); }
+  openReviews(itemID?: string) { this.showsReviews = true; this.reviewItemID = itemID; this.changed(); }
+  closeReviews() { if (this.reviewItemID) this.reviewItemID = undefined; else this.showsReviews = false; this.changed(); }
+  /** Whether the person booked or bought it through Huddle. */
+  bookedThroughHuddle(item: ReviewItem) {
+    const title = item.title.toLowerCase();
+    return this.bookings.list.some((booking) => booking.title.toLowerCase() === title || booking.businessName.toLowerCase() === title);
+  }
+  async writeReview(item: ReviewItem, stars: number, text: string) {
+    const me = this.profile;
+    if (!me) return;
+    this.keepReviews(await this.reviewSource.addReview({ id: makeID(), itemId: item.id, userId: me.id, userName: me.name, stars, text, verified: this.bookedThroughHuddle(item), createdAt: Date.now() }));
+    void this.summarizeReviews(item.id);
+  }
+  async replyToReview(reviewId: string, text: string) {
+    const me = this.profile;
+    if (me) this.keepReviews(await this.reviewSource.addReply({ id: makeID(), reviewId, userId: me.id, userName: me.name, text, createdAt: Date.now() }));
+  }
+  async markHelpful(reviewId: string) { if (this.profile) this.keepReviews(await this.reviewSource.toggleHelpful(reviewId, this.profile.id)); }
+  async voteReviewPoll(pollId: string, option: number) { if (this.profile) this.keepReviews(await this.reviewSource.vote(pollId, this.profile.id, option)); }
+  private summarizing = new Set<string>();
+  /** AI's three lines on what people liked and disliked, made again when new reviews arrive. */
+  async summarizeReviews(itemID: string) {
+    const item = this.reviews.items.find((entry) => entry.id === itemID);
+    if (!item || !needsSummary(item) || this.summarizing.has(itemID)) return;
+    const reviews = this.reviews.reviews.filter((review) => review.itemId === itemID);
+    if (!reviews.length) return;
+    this.summarizing.add(itemID);
+    try {
+      const answer = await this.sessionSettings.assistant().ask(summaryAsk(item, reviews), [], this.language);
+      const summary = answer.kind === 'text' ? summaryFrom(answer.text) : undefined;
+      if (summary) this.keepReviews(await this.reviewSource.setSummary(itemID, summary));
+    } catch { /* The last summary stays until the next try. */ } finally { this.summarizing.delete(itemID); }
   }
   private wishTimer?: ReturnType<typeof setInterval>;
 

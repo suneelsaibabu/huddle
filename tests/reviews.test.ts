@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { addReply, addReview, cleanUp, hotToday, itemsIn, looksFake, pollPercents, repliesOf, sortReviews, summaryFrom, toggleHelpful, voteIn, windowsFor, type Review, type ReviewData } from '../src/core/reviews.ts';
+import { LocalReviewSource, sampleReviewData } from '../src/core/reviewSource.ts';
+
+const now = new Date(2026, 11, 25, 12).getTime();
+const hour = 3_600_000;
+const day = 24 * hour;
+const review = (id: string, values: Partial<Review>): Review => ({ id, itemId: 'm-ember', userId: id, userName: id, stars: 4, text: `Review ${id} words here`, helpfulCount: 0, verified: false, createdAt: now, ...values });
+
+test('friends first, then most Helpful, and look-alike reviews go to the bottom', () => {
+  const reviews = [
+    review('a', { helpfulCount: 9, createdAt: now - 50 * hour }),
+    review('friend', { userId: 'demo-alex', helpfulCount: 1, createdAt: now - 60 * hour }),
+    review('b', { helpfulCount: 20, createdAt: now - 70 * hour }),
+    review('fake1', { helpfulCount: 50, text: 'Best movie ever amazing must watch now', createdAt: now }),
+    review('fake2', { helpfulCount: 40, text: 'Best movie ever, amazing! Must watch now', createdAt: now + hour }),
+  ];
+  assert.deepEqual([...looksFake(reviews)].sort(), ['fake1', 'fake2']);
+  assert.deepEqual(sortReviews(reviews, new Set(['demo-alex'])).map((item) => item.id), ['friend', 'b', 'a', 'fake1', 'fake2']);
+  // The same words a day apart are not flagged.
+  assert.equal(looksFake([reviews[3]!, { ...reviews[4]!, createdAt: now + 2 * day }]).size, 0);
+});
+
+test('replies attach to a review only, one level, with the first two shown', () => {
+  let data = sampleReviewData(now);
+  const target = data.reviews[0]!.id;
+  for (const [i, text] of ['one', 'two', 'three'].entries()) data = addReply(data, { id: `x${i}`, reviewId: target, userId: 'me', userName: 'Me', text, createdAt: now + i });
+  const before = data.replies.length;
+  data = addReply(data, { id: 'nested', reviewId: 'x0', userId: 'me', userName: 'Me', text: 'reply to a reply', createdAt: now });
+  assert.equal(data.replies.length, before, 'a reply to a reply is turned away');
+  const { shown, more, all } = repliesOf(data, target);
+  assert.deepEqual([shown.map((reply) => reply.text), more, all.length], [['one', 'two'], 1, 3]);
+});
+
+test('items trend for their window, then move to Older', () => {
+  const movie = windowsFor('Movies', '2026-12-20');
+  const phone = windowsFor('Phones', '2026-12-20');
+  assert.equal((movie.trendingUntil - new Date(2026, 11, 20).getTime()) / day, 14);
+  assert.equal((phone.trendingUntil - new Date(2026, 11, 20).getTime()) / day, 30);
+  const data = sampleReviewData(now);
+  const movies = itemsIn(data, 'Movies', now);
+  assert.deepEqual(movies.trending.map((item) => item.id), ['m-ember', 'm-quiet']);
+  assert.deepEqual(movies.older.map((item) => item.id), ['m-lanterns']);
+  assert.deepEqual(itemsIn(data, 'Movies', now + 15 * day).trending.map((item) => item.id), [], 'two weeks later nothing trends');
+  assert.ok(hotToday(data, now).has('m-ember'));
+});
+
+test('the cleanup deletes old reviews and replies but keeps the final rating and summary', () => {
+  const data = sampleReviewData(now);
+  const ember = data.items.find((item) => item.id === 'm-ember')!;
+  const nova = data.items.find((item) => item.id === 'p-nova')!;
+  const later = cleanUp({ ...data, items: data.items.map((item) => (item.id === 'm-ember' ? { ...item, aiSummary: 'Liked: x\nDisliked: y\nOverall: z' } : item)) }, now + 366 * day);
+  const after = later.items.find((item) => item.id === 'm-ember')!;
+  assert.equal(later.reviews.some((item) => item.itemId === 'm-ember'), false);
+  assert.equal(later.replies.some((reply) => data.reviews.find((item) => item.id === reply.reviewId)?.itemId === 'm-ember'), false);
+  assert.deepEqual([after.isArchived, after.avgRating, after.ratingCount, after.aiSummary], [true, ember.avgRating, ember.ratingCount, 'Liked: x\nDisliked: y\nOverall: z']);
+  assert.ok(later.reviews.some((item) => item.itemId === nova.id), 'phones keep reviews for two years');
+  assert.equal(addReview(later, { id: 'n', itemId: 'm-ember', userId: 'me', userName: 'Me', stars: 5, text: 'late', verified: false, createdAt: now }), later, 'no new reviews once archived');
+});
+
+test('poll votes count once per person and can change', () => {
+  const [poll] = sampleReviewData(now).polls;
+  let next = voteIn(poll!, 'me', 1, now);
+  next = voteIn(next, 'me', 1, now);
+  assert.deepEqual(next.votes, [64, 32]);
+  next = voteIn(next, 'me', 0, now);
+  assert.deepEqual(next.votes, [65, 31]);
+  assert.deepEqual(pollPercents(next), [68, 32]);
+  assert.equal(voteIn(next, 'you', 0, next.endsAt), next, 'closed polls take no votes');
+});
+
+test('a review updates the rating, Helpful counts once, and the source keeps changes', async () => {
+  let kept: ReviewData | undefined;
+  const source = new LocalReviewSource(sampleReviewData(now), (data) => { kept = data; }, () => now);
+  let data = await source.addReview({ id: 'mine', itemId: 'm-quiet', userId: 'me', userName: 'Me', stars: 5, text: 'Loved it', verified: true, createdAt: now });
+  const item = data.items.find((entry) => entry.id === 'm-quiet')!;
+  assert.deepEqual([item.ratingCount, item.ratingBreakdown[4], item.reviewCount], [121, 26, 3]);
+  data = await source.addReview({ id: 'mine2', itemId: 'm-quiet', userId: 'me', userName: 'Me', stars: 1, text: 'Changed my mind', verified: true, createdAt: now });
+  assert.deepEqual([data.items.find((entry) => entry.id === 'm-quiet')!.ratingBreakdown, data.reviews.filter((entry) => entry.userId === 'me').length], [[11, 14, 30, 41, 25], 1]);
+  data = await source.toggleHelpful('r0', 'me');
+  data = toggleHelpful(data, 'r0', 'demo-alex');
+  assert.equal(data.reviews.find((entry) => entry.id === 'r0')!.helpfulCount, 5, 'nobody marks their own');
+  assert.equal(kept, (await source.load()));
+  assert.equal(summaryFrom('- Liked: a\n- Disliked: b\n- Overall: c'), 'Liked: a\nDisliked: b\nOverall: c');
+  assert.equal(summaryFrom('Just one line'), undefined);
+});
