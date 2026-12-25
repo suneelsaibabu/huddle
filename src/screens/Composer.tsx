@@ -123,9 +123,10 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
           value={text} onChangeText={(next) => { clearProblem(); type(next); }} editable={!isListening}
           onFocus={() => { setShowsAdd(false); setTyping(true); }} onBlur={() => setTyping(false)} keyboardAppearance="dark" rows={1}
           style={{
+            // No lineHeight: on iPhone it pushes a growing box's words up out of sight.
             // Normal-size words in a box that grows taller a line at a time, to a third of the screen, so long messages are easy to read and edit.
             minHeight: 44, maxHeight: tallest, borderRadius: 22,
-            paddingHorizontal: 16, paddingRight: canPolish ? 46 : 16, paddingTop: 11, paddingBottom: 11, fontSize: 16, lineHeight: 21, color: color.white,
+            paddingHorizontal: 16, paddingRight: canPolish ? 46 : 16, paddingTop: 12, paddingBottom: 12, fontSize: 16, color: color.white,
           }} />
         {/* A small ✦ in the box fixes the spelling and grammar in place, as in other 2026 apps. Nothing is sent. */}
         {canPolish && (

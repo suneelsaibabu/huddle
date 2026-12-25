@@ -187,7 +187,7 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
   // Two ticks on the person's own: gray once delivered, blue once the friend has seen it.
   const seen = isMine && isSeen(session.room, message);
   const ticks = isMine ? <T size={11} bold={seen} tone={seen ? seenBlue : '#AEAEB2'} accessibilityLabel={t(seen ? 'Seen' : 'Delivered')}>{' ✓✓'}</T> : null;
-  const time = <T size={11} tone={isMine ? '#C7C7CC' : color.label2}>{`  ${message.editedAt ? `${t('Edited')} · ` : ''}${timeLabel(message.sentAt)}`}{ticks}</T>;
+  const time = <T size={11} tone={isMine ? '#C7C7CC' : color.label2}>{`  ${message.editedAt ? `${t('Edited')} · ` : ''}${timeLabel(message.sentAt).replace(/ /g, '\u00A0')}`}{ticks}</T>;
   const content = (
     <View style={{
       alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: wide ? '92%' : '78%', width: wide ? '92%' : ride || body.kind === 'place' || body.kind === 'event' || body.kind === 'doc' ? 270 : undefined, paddingHorizontal: body.kind === 'photo' ? 4 : 12, paddingVertical: body.kind === 'photo' ? 4 : 8, borderRadius: 16, borderWidth: 1,
@@ -264,7 +264,7 @@ function EditInPlace({ text, save, cancel, scrollTo }: { text: string; save: (te
       <View style={[styles.row, { gap: 6 }]}><Icon name="compose" size={14} color={color.soft} /><T bold size={13} tone={color.soft}>{t('Editing your message')}</T></View>
       {parts.map((part, index) => part.kind === 'words' ? (
         <TextInput key={index} multiline value={part.text} autoFocus={index === 0} accessibilityLabel={t('Message')}
-          onChangeText={(value) => change(index, { kind: 'words', text: value })} style={[box, { minHeight: 120, textAlignVertical: 'top', fontSize: 16, lineHeight: 21 }]} />
+          onChangeText={(value) => change(index, { kind: 'words', text: value })} style={[box, { minHeight: 120, textAlignVertical: 'top', fontSize: 16 }]} />
       ) : (
         <View key={index} style={{ gap: 6 }}>
           <ScrollView horizontal style={{ flexGrow: 0 }} keyboardShouldPersistTaps="always">
