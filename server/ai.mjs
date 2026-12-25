@@ -309,7 +309,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
           },
           body: JSON.stringify({
             textQuery: near ? `${what} near ${near}` : what, pageSize: 5, ...(isBuiltIn(body.language) && { languageCode: body.language }),
-            ...(!near && { locationBias: { circle: { center: { latitude, longitude }, radius: 10_000 } } }),
+            ...(!near && { locationBias: { circle: { center: { latitude, longitude }, radius: 32_187 } } }),
           }),
         });
         if (!response.ok) { costs(0); throw new Error(response.status); }
@@ -366,13 +366,27 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
   const whereOf = (near, place) => near || (place ? [place.city, place.region, place.postalCode].filter(Boolean).join(', ') : '');
 
   /** Movies playing near the person on a day, with real theaters, showtimes and ticket links, from the web. */
+  /**
+   * Showtimes, places and events found on the web are kept for 30 minutes, by exactly what was searched (what, where and
+   * which day), so asking again, or anyone else nearby asking the same, gets the answer at once. A search already running is shared.
+   */
+  const searchesKept = new Map();
+  const kept = (key, find) => {
+    const at = searchesKept.get(key);
+    if (at && (at.pending || now() - at.at < 30 * 60_000)) return at.pending ?? Promise.resolve(at.found);
+    if (searchesKept.size > 500) searchesKept.clear();
+    const pending = find().then((found) => { searchesKept.set(key, { at: now(), found }); return found; }, (error) => { searchesKept.delete(key); throw error; });
+    searchesKept.set(key, { at: now(), pending });
+    return pending;
+  };
+
   const liveMovies = async (id, body) => {
     const place = placeOf(body);
     const where = whereOf(text(body.near, 80), place);
     const day = /^\d{4}-\d\d-\d\d$/.test(body.day ?? '') ? body.day : dayOf(now());
     const movie = text(body.movie, 80);
     if (!where) throw new Problem(400, 'request');
-    const found = await searchWeb(id, `Find ${movie ? `showtimes for "${movie}"` : 'movies playing'} at movie theaters near ${where} on ${day}. Give up to 6 movies, and for each up to 3 nearby theaters with their address, that day's showtimes as times like 7:30 PM, and the page to buy tickets. Use theater or ticket sites' listings for that day.`, liveMoviesSchema, place);
+    const found = await kept(`movies:${movie.toLowerCase()}:${where.toLowerCase()}:${day}`, () => searchWeb(id, `Find ${movie ? `showtimes for "${movie}"` : 'movies playing'} at movie theaters within 20 miles of ${where} on ${day}, the nearest first. Give up to 6 movies, and for each up to 3 nearby theaters with their address, that day's showtimes as times like 7:30 PM, and the page to buy tickets. Use theater or ticket sites' listings for that day.`, liveMoviesSchema, place));
     return { movies: (Array.isArray(found.movies) ? found.movies : []).slice(0, 6), where, day };
   };
 
@@ -749,7 +763,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     const place = placeOf(body);
     const [what, where] = [text(body.what, 60), whereOf(text(body.near, 80), place)];
     if (!what || !where) throw new Problem(400, 'request');
-    const found = await searchWeb(id, `Find up to 5 real ${what} near ${where}, best rated first. For each give its name, full street address, phone, rating out of 5 and number of ratings if shown, whether it's open now if shown, its kind, one line about it, its website, and its opening hours by weekday.`, webPlacesSchema, place);
+    const found = await kept(`places:${what.toLowerCase()}:${where.toLowerCase()}`, () => searchWeb(id, `Find up to 5 real ${what} within 20 miles of ${where}, best rated first. For each give its name, full street address, phone, rating out of 5 and number of ratings if shown, whether it's open now if shown, its kind, one line about it, its website, and its opening hours by weekday.`, webPlacesSchema, place));
     // A place with no address can't be found on a map, so it's left out.
     return { places: (Array.isArray(found.places) ? found.places : []).filter((item) => item?.name && item.address).slice(0, 5).map((item, i) => ({ ...item, id: `web-${i}-${item.name}`, website: /^https?:\/\//.test(item.website ?? '') ? item.website : undefined, rating: item.rating || undefined, ratings: item.ratings || undefined })), isFromWeb: true };
   };
@@ -762,7 +776,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     const isTime = (value) => Number.isFinite(value) && Math.abs(value - now()) < 2 * 366 * 86_400_000;
     const from = dayOf(isTime(body.after) ? body.after : now());
     const to = dayOf(isTime(body.before) ? body.before : now() + 14 * 86_400_000);
-    const found = await searchWeb(id, `Find up to 5 real upcoming ${what} near ${where} between ${from} and ${to}. For each give its name, the day as YYYY-MM-DD, the start time like 7:30 PM, the venue, the city, the lowest price if shown, and the page to buy tickets.`, webEventsSchema, place);
+    const found = await kept(`events:${what.toLowerCase()}:${where.toLowerCase()}:${from}:${to}`, () => searchWeb(id, `Find up to 5 real upcoming ${what} within 20 miles of ${where} between ${from} and ${to}. For each give its name, the day as YYYY-MM-DD, the start time like 7:30 PM, the venue, the city, the lowest price if shown, and the page to buy tickets.`, webEventsSchema, place));
     return { events: (Array.isArray(found.events) ? found.events : []).filter((item) => item?.name && /^\d{4}-\d\d-\d\d$/.test(item.day ?? '')).slice(0, 5)
       .map((item, i) => ({ id: `web-${i}-${item.name}`, name: item.name, day: item.day, time: item.time || undefined, venue: item.venue, city: item.city, price: item.price || undefined, url: /^https:\/\//.test(item.url ?? '') ? item.url : undefined })) };
   };
@@ -799,7 +813,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
       }
     };
     if (near) return { events: await find(cityIn(near)) };
-    const nearby = await find({ geoPoint: geohash(latitude, longitude), radius: '50', unit: 'miles' });
+    const nearby = await find({ geoPoint: geohash(latitude, longitude), radius: '20', unit: 'miles' });
     // An artist may not play nearby, so then it looks everywhere. Each card says the city.
     return { events: nearby.length || !search.keyword ? nearby : await find({}) };
   };

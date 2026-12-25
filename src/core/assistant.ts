@@ -68,6 +68,8 @@ export type Finders = {
   /** An answer from what businesses listed, if the question is about them. */ listings?(question: string, language: Language): Promise<ListingReply | undefined>;
   /** Real movies and showtimes near the person. Nothing when there's no server to ask. */ movies?(question: string): Promise<LiveMovies | undefined>;
   /** Real data is there, so food is found as real restaurants rather than the sample Uber Eats menus. */ isLive?: boolean;
+  /** Starts what a search nearby needs, such as finding the city, while AI is still reading the question. */ warm?(): void;
+  /** Says what's being done while the person waits, such as "Finding showtimes near you…"; nothing when done. */ step?(label?: string): void;
 };
 
 /** Looks places and events up once an assistant has understood that the person wants some. */
@@ -79,7 +81,14 @@ export const withFinders = (assistant: Assistant, find: Finders): Assistant => (
       const reply = await find.listings?.(question, language);
       if (reply) return { kind: 'listings', reply };
     }
+    find.warm?.();
     const first = await assistant.ask(question, history, language);
+    try {
+      return await shaped(first);
+    } finally {
+      find.step?.();
+    }
+  async function shaped(first: Answer): Promise<Answer> {
     if (find.isLive && first.kind === 'places') {
       const reply = await find.listings?.(question, language);
       if (reply) return { kind: 'listings', reply };
@@ -87,16 +96,22 @@ export const withFinders = (assistant: Assistant, find: Finders): Assistant => (
     // Real restaurants near the person, each with its own site, instead of sample menus.
     const answer: Answer = first.kind === 'food' && find.isLive ? { kind: 'places', ask: placeAskIn(question) ?? { what: 'restaurants', near: '' } } : first;
     if (answer.kind === 'places' && !answer.places) {
+      find.step?.(`Finding ${answer.ask.what} near ${answer.ask.near || 'you'}…`);
       const places = await find.places(answer.ask, language);
       return { ...answer, places: places ?? [], ...(!places && { isOver: true }) };
     }
-    if (answer.kind === 'events' && !answer.events) return { ...answer, events: await find.events(answer.ask) };
+    if (answer.kind === 'events' && !answer.events) {
+      find.step?.(`Finding ${answer.ask.what} near ${answer.ask.near || 'you'}…`);
+      return { ...answer, events: await find.events(answer.ask) };
+    }
     // Real showtimes, when Huddle's server can find them. The sample movies are only for the phone on its own.
     if (answer.kind === 'movies' && find.movies) {
+      find.step?.('Finding showtimes near you…');
       const found = await find.movies(question);
       if (found) return found.movies.length ? { kind: 'liveMovies', found } : { kind: 'text', text: `I couldn’t find showtimes near ${found.where || 'you'} for ${found.day}. Try naming the city or the movie.` };
     }
     return answer;
+  }
   },
   replies: (history) => assistant.replies(history),
 });

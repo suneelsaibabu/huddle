@@ -76,6 +76,8 @@ class AppModel {
   sessions: ChatSession[] = [];
   tab: Tab = 'chats';
   openChatID?: string;
+  /** What AI is doing while the person waits, such as "Finding showtimes near you…". */
+  aiStep?: string;
   showsSettings = false;
   showsPlans = false;
   private savedUse?: AIUse;
@@ -906,6 +908,8 @@ class AppModel {
     return {
       assistant: () => withFinders(app.aiServer?.assistant ?? huddleAssistant, {
         places: (ask, language) => app.findPlaces(ask, language), events: (ask) => app.findEvents(ask), movies: (question) => app.findMovies(question), isLive: !!app.aiServer,
+        warm: () => { if (app.aiServer) void roughPlace(); },
+        step: (label) => { if (app.aiStep !== label) { app.aiStep = label; app.changed(); } },
         listings: async (question) => {
           if (!app.listingReply(question)) return undefined;
           if (!app.here) await app.findHere();

@@ -535,7 +535,7 @@ function AIPanel({ session }: { session: ChatSession }) {
           </View>
         )}
         {panel.question !== '' && <T size={12} tone={color.muted} numberOfLines={2}>{say('You asked: {text}', { text: panel.question })}</T>}
-        {panel.isThinking && <T size={14} tone={color.soft}>{say('Looking…')}</T>}
+        {panel.isThinking && <T size={14} tone={color.soft}>{say(app.aiStep ?? 'Looking…')}</T>}
         {panel.problem && <T size={14} tone={color.soft}>{panel.problem}</T>}
         {panel.answer && (
           <>

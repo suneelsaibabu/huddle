@@ -143,7 +143,7 @@ function Turn({ turn }: { turn: AITurn }) {
       <Pressable onLongPress={() => app.aiChat.startEdit(id)} accessibilityHint={t('Hold to edit your question')}
         style={{ ...bubble, alignSelf: 'flex-end', borderBottomRightRadius: 4, borderColor: color.lineStrong, backgroundColor: aiChat.editingID === id ? '#45484F' : '#32353B' }}><T>{question}</T></Pressable>
       <View aria-live="polite" style={[answerBox, answer && answer.kind !== 'text' && { width: '86%' }, answer?.kind === 'text' && hasWideParts(answer.text) && { width: '100%', maxWidth: '100%' }, answer?.kind === 'liveMovies' && { width: '100%', maxWidth: '100%' }, order && { width: '100%', maxWidth: '100%' }]}>
-        {!answer && <T tone={color.soft}>{say(problem ?? 'Looking…')}</T>}
+        {!answer && <T tone={color.soft}>{problem ? say(problem) : app.aiStep ? say(app.aiStep) : say('Looking…')}</T>}
         {/* A long answer folds, with Show all, so it never fills the whole chat. */}
         {answer?.kind === 'text' && <MessageText text={answer.text} fold={380} />}
         {answer?.kind === 'text' && (
