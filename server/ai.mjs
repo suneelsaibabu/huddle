@@ -76,7 +76,7 @@ class Problem extends Error {
 
 /**
  * `claude` is an Anthropic client. `dailyDollars` stops everything for the day once it's spent.
- * `noLimits` is for testing on one's own computer: no answer, search or phone counts run out. The day's dollars still apply.
+ * `noLimits` is for testing on one's own computer: no answer, search or phone counts run out, and the day's dollars don't stop anything.
  */
 export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, noLimits = false, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
   if (!(dailyDollars >= 0)) throw new Error('The daily spending limit must be a number of dollars.');
@@ -120,7 +120,8 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
   const billed = async (most, work) => {
     const day = dayOf(now());
     spend(0);
-    if (saved.spent.dollars + most > dailyDollars) throw new Problem(503, 'budget');
+    // While testing on one's own computer, the day's dollars don't stop anything; spending is still counted.
+    if (!noLimits && saved.spent.dollars + most > dailyDollars) throw new Problem(503, 'budget');
     spend(most, day);
     let cost = most;
     try {
@@ -452,7 +453,10 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
     const hours = { Deals: 6, Movies: 12, Music: 12 }[category] ?? 24;
     const key = `${category}:${brand}:${place?.country || 'US'}:${Math.floor(now() / (hours * 3_600_000))}`;
     if (reviewItemsKept.has(key)) return reviewItemsKept.get(key);
-    const what = brand ? `${reviewAsks[category].replace(/ from well-known brands \([^)]*\)/, '')}, ${brandAsks[category]?.(brand) ?? `only from ${brand}`}` : reviewAsks[category];
+    // A kind of deal, such as Beauty & makeup, gets a search of its own rather than the general one.
+    const dealKind = category === 'Deals' && /^(beauty|skincare|fashion|handbags|jewelry)/i.test(brand)
+      ? `deals on right now on ${brand.toLowerCase()}${/fashion/i.test(brand) ? ' for women' : ''} (such as ${{ beauty: 'makeup, lipstick, foundation and perfume', skincare: 'serums, moisturizers and sunscreen', fashion: 'dresses, tops, shoes and coats', handbags: 'handbags, totes and wallets', jewelry: 'necklaces, earrings, bracelets and rings' }[brand.toLowerCase().split(/\W/)[0]]}) at stores such as Sephora, Ulta, Nordstrom, Macy\'s, Amazon and Target, with a real discount; nothing else; use the deal\'s start date as its release date` : '';
+    const what = dealKind || (brand ? `${reviewAsks[category].replace(/ from well-known brands \([^)]*\)/, '')}, ${brandAsks[category]?.(brand) ?? `only from ${brand}`}` : reviewAsks[category]);
     const search = (wider) => searchWeb(id, `Today is ${dayOf(now())}. Find up to 6 real ${what}${wider ? ' (or, if few are that new, the newest from the last 12 months)' : ''}${place?.country ? `, sold in country ${place.country}` : ''}, newest first.`
       + (category === 'Deals' || category === 'Gifts' ? ' Only things you can buy today.' : ` Also find up to 3 that are revealed, announced or shown as concepts but not out yet (due as late as ${Number(dayOf(now()).slice(0, 4)) + 2}), with their expected date.`)
       + ` For each give its exact name, its ${category === 'Music' ? 'artist' : category === 'Deals' ? 'brand (and give the link to the deal page itself)' : 'brand'}, its release date or expected date as YYYY-MM-DD (the first day of the month if only the month is known, January 1 if only the year),`
@@ -466,7 +470,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
     if (!(Array.isArray(found.items) && found.items.length)) found = await search(true);
     // A month alone, such as 2026-12, counts as that month's first day.
     const dayIn = (value) => { const [, year, month, date = '01'] = /^(\d{4})-(\d\d)(?:-(\d\d))?/.exec(value ?? '') ?? []; return year ? `${year}-${month}-${date}` : ''; };
-    const items = (Array.isArray(found.items) ? found.items : []).map((item) => ({ ...item, releaseDate: dayIn(item?.releaseDate) }))
+    const items = (Array.isArray(found.items) ? found.items : []).map((item) => ({ ...item, releaseDate: dayIn(item?.releaseDate) || (category === 'Deals' || category === 'Gifts' ? dayOf(now()) : '') }))
       .filter((item) => item.title && item.releaseDate && item.releaseDate <= dayOf(now() + 3 * 366 * 86_400_000))
       // A deal without a price isn't a deal.
       .filter((item) => category !== 'Deals' || text(item.price, 20)).slice(0, 9);
@@ -586,7 +590,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
   const writeNews = async (about, key) => {
     spend(0);
     // Half of the day's dollars stay for answers.
-    if ((saved.spent.news ?? 0) + mostForNews > dailyDollars / 2) throw new Problem(503, 'budget');
+    if (!noLimits && (saved.spent.news ?? 0) + mostForNews > dailyDollars / 2) throw new Problem(503, 'budget');
     return billed(mostForNews, async (costs) => {
       const { spent } = saved;
       let cost = mostForNews;

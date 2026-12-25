@@ -150,11 +150,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const [{ default: Anthropic }, { makeAI }, { makeEar }] = await Promise.all([import('@anthropic-ai/sdk'), import('./ai.mjs'), import('./hear.mjs')]);
     ai = makeAI({
       claude: new Anthropic({ timeout: 60_000, maxRetries: 1 }), hear: OPENAI_API_KEY ? makeEar({ key: OPENAI_API_KEY }) : undefined, placesKey: GOOGLE_PLACES_KEY, eventsKey: TICKETMASTER_KEY, businesses, dailyDollars: Number(HUDDLE_AI_DAILY_USD || 2),
-      allowsTestPurchases: HUDDLE_TEST_PURCHASES === '1', noLimits: HUDDLE_NO_LIMITS === '1', file: HUDDLE_AI_FILE || fileURLToPath(new URL('./data/ai.json', import.meta.url)),
+      allowsTestPurchases: HUDDLE_TEST_PURCHASES === '1' || HUDDLE_NO_LIMITS === '1', noLimits: HUDDLE_NO_LIMITS === '1', file: HUDDLE_AI_FILE || fileURLToPath(new URL('./data/ai.json', import.meta.url)),
     });
   }
   makeServer({ ai, isBehindProxy: HUDDLE_BEHIND_PROXY === '1' }).listen(port, host, () => {
     console.log(`Huddle test server on http://${host}:${port}`);
-    console.log(ai ? `Huddle AI is on, up to $${Number(HUDDLE_AI_DAILY_USD || 2)} a day. Real places: ${GOOGLE_PLACES_KEY ? 'on' : 'off, no Google key'}. Real events: ${TICKETMASTER_KEY ? 'on' : 'off, no Ticketmaster key'}. Talking in Expo Go: ${OPENAI_API_KEY ? 'on' : 'off, no OpenAI key'}. Pretend businesses: on.${HUDDLE_NO_LIMITS === '1' ? ' Testing: no answer limits (HUDDLE_NO_LIMITS=1).' : ''}` : 'Huddle AI is off: server/.env has no ANTHROPIC_API_KEY.');
+    console.log(ai ? `Huddle AI is on, up to $${Number(HUDDLE_AI_DAILY_USD || 2)} a day. Real places: ${GOOGLE_PLACES_KEY ? 'on' : 'off, no Google key'}. Real events: ${TICKETMASTER_KEY ? 'on' : 'off, no Ticketmaster key'}. Talking in Expo Go: ${OPENAI_API_KEY ? 'on' : 'off, no OpenAI key'}. Pretend businesses: on.${HUDDLE_NO_LIMITS === '1' ? ' Testing (HUDDLE_NO_LIMITS=1): no answer limits, no daily dollar limit, test purchases on.' : ''}` : 'Huddle AI is off: server/.env has no ANTHROPIC_API_KEY.');
   });
 }
