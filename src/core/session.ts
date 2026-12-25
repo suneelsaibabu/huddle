@@ -45,6 +45,9 @@ export type SessionSettings = { /** Huddle's server is there, so real data is us
 };
 
 /** One conversation. `room` is shared with the friend; `panel` and `draft` never leave this phone. */
+/** The time of the newest message this person sent, or 0. */
+const newestFrom = (room: Room, person?: string) => room.messages.reduce((newest, message) => (message.sender === person && message.sentAt > newest ? message.sentAt : newest), 0);
+
 export class ChatSession {
   room: Room = emptyRoom;
   panel = emptyPanel;
@@ -125,6 +128,7 @@ export class ChatSession {
     this.isAsking = this.isAsking && !!this.draft.trim();
     if (isOpen) {
       this.readCount = this.room.messages.length;
+      this.sendReadReceipt();
       this.refreshSuggestions();
     }
     this.changed();
@@ -594,7 +598,7 @@ export class ChatSession {
         break;
       case 'events':
         this.room = update.events.reduce(applyEvent, this.room);
-        if (this.isOpen) this.readCount = this.room.messages.length;
+        if (this.isOpen) { this.readCount = this.room.messages.length; this.sendReadReceipt(); }
         if (update.events.some((item) => item.sender !== this.me)) void this.refreshSuggestions();
         if (this.isDemo) this.letAlexRespond();
         break;
@@ -602,10 +606,22 @@ export class ChatSession {
     this.changed();
   }
 
+  /** Tells the friend, with blue ticks, that this person has seen their messages. Sent once per new message. */
+  private sentReadUpTo = 0;
+  private sendReadReceipt() {
+    const upTo = newestFrom(this.room, this.friend?.id);
+    if (!upTo || upTo <= Math.max(this.sentReadUpTo, this.room.readUpTo?.[this.me] ?? 0)) return;
+    this.sentReadUpTo = upTo;
+    void this.perform({ type: 'read', upTo });
+  }
+
   private letAlexRespond() {
     clearTimeout(this.alexTimer);
     this.alexTimer = setTimeout(() => {
       const { friend } = this;
+      // The sample friend reads what was sent before answering.
+      const mine = newestFrom(this.room, this.me);
+      if (friend && mine > (this.room.readUpTo?.[friend.id] ?? 0)) void this.transport.send(envelope(friend.id, { type: 'read', upTo: mine }));
       if (friend) for (const event of alexNext(this.room, this.me, friend.id)) void this.transport.send(envelope(friend.id, event));
     }, this.alexDelay);
   }

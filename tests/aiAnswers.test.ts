@@ -99,3 +99,24 @@ test('asking AI to make a table or report never opens a restaurant chat', async 
   for (const ask of ['create a table formate of sales', 'table of sales by month', 'make a sales report table']) assert.equal(businessFor(ask), undefined, ask);
   for (const ask of ['book a table for 4 tonight', 'reserve a table']) assert.equal(businessFor(ask), 'restaurant', ask);
 });
+
+test('read receipts turn the ticks blue only once the friend has seen the message', async () => {
+  const { isSeen, applyEvent, emptyRoom, envelope } = await import('../src/core/room.ts');
+  const at = 1_800_000_000_000;
+  let room = applyEvent(applyEvent(emptyRoom, envelope('ana', { type: 'joined', name: 'Ana' }, at)), envelope('ben', { type: 'joined', name: 'Ben' }, at));
+  room = applyEvent(room, envelope('ana', { type: 'message', text: 'Lunch?' }, at + 10));
+  room = applyEvent(room, envelope('ana', { type: 'message', text: 'At noon' }, at + 20));
+  const [first, second] = room.messages;
+  assert.deepEqual([isSeen(room, first!), isSeen(room, second!)], [false, false]);
+  // Ana reading her own words doesn't count.
+  room = applyEvent(room, envelope('ana', { type: 'read', upTo: at + 20 }, at + 21));
+  assert.equal(isSeen(room, second!), false);
+  room = applyEvent(room, envelope('ben', { type: 'read', upTo: at + 10 }, at + 15));
+  assert.deepEqual([isSeen(room, first!), isSeen(room, second!)], [true, false]);
+  // Seen never goes back, nor past when the receipt was sent, and makes no message.
+  room = applyEvent(room, envelope('ben', { type: 'read', upTo: at + 5 }, at + 30));
+  room = applyEvent(room, envelope('ben', { type: 'read', upTo: at + 99_999 }, at + 25));
+  assert.equal(room.readUpTo?.ben, at + 25);
+  assert.equal(room.messages.length, 2);
+  assert.equal(isSeen(room, second!), true);
+});

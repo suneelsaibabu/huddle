@@ -16,7 +16,7 @@ type Finish = 'silver' | 'graphite' | 'bubble' | 'white';
  * and the person's own message bubbles are the system blue. The parent clips it to its shape.
  */
 export function Metal({ finish }: { finish: Finish }) {
-  const fill = finish === 'silver' ? color.white : finish === 'bubble' ? color.accent : color.raised;
+  const fill = finish === 'silver' ? color.white : finish === 'bubble' ? color.mine : color.raised;
   return <View style={[StyleSheet.absoluteFill, { backgroundColor: fill }]} pointerEvents="none" aria-hidden />;
 }
 

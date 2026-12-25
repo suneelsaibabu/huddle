@@ -20,7 +20,7 @@ import { spellingFix } from '../core/assistant.ts';
 import { dayLabel, findMovie, findShow, timeLabel } from '../core/catalog.ts';
 import { findRestaurant } from '../core/food.ts';
 import { pickupLabel, priceLabel, ridesFor } from '../core/rides.ts';
-import { cardSummary, editableMs, findDoc, type Booking, type ChatMessage } from '../core/room.ts';
+import { cardSummary, editableMs, findDoc, isSeen, type Booking, type ChatMessage } from '../core/room.ts';
 import { sizeLabel } from '../core/docs.ts';
 import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
@@ -184,7 +184,10 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
   const shaped = isText && hasShape(body.text);
   const wide = isText && isWide(body.text);
   // The time sits at the end of a message's words, with two ticks on the person's own.
-  const time = <T size={11} tone={isMine ? '#C7C7CC' : color.label2}>{`  ${message.editedAt ? `${t('Edited')} · ` : ''}${timeLabel(message.sentAt)}${isMine ? ' ✓✓' : ''}`}</T>;
+  // Two ticks on the person's own: gray once delivered, blue once the friend has seen it.
+  const seen = isMine && isSeen(session.room, message);
+  const ticks = isMine ? <T size={11} bold={seen} tone={seen ? seenBlue : '#AEAEB2'} accessibilityLabel={t(seen ? 'Seen' : 'Delivered')}>{' ✓✓'}</T> : null;
+  const time = <T size={11} tone={isMine ? '#C7C7CC' : color.label2}>{`  ${message.editedAt ? `${t('Edited')} · ` : ''}${timeLabel(message.sentAt)}`}{ticks}</T>;
   const content = (
     <View style={{
       alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: wide ? '92%' : '78%', width: wide ? '92%' : ride || body.kind === 'place' || body.kind === 'event' || body.kind === 'doc' ? 270 : undefined, paddingHorizontal: body.kind === 'photo' ? 4 : 12, paddingVertical: body.kind === 'photo' ? 4 : 8, borderRadius: 16, borderWidth: 1,
@@ -221,7 +224,7 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
           <View style={{ flex: 1, gap: 2 }}><Ticket title={`${t('Tickets')} · ${findMovie(body.booking.quote.movieID)?.title}`} detail={ticketDetail(body.booking)} footer={`${t('Sample tickets')} · ${body.booking.reference}`} /></View>
         </View>
       )}
-      {!isText && <T size={11} tone={isMine ? color.soft : color.faint} style={{ alignSelf: 'flex-end', paddingRight: body.kind === 'photo' ? 6 : 0 }}>{`${timeLabel(message.sentAt)}${isMine ? ' ✓✓' : ''}`}</T>}
+      {!isText && <T size={11} tone={isMine ? color.soft : color.faint} style={{ alignSelf: 'flex-end', paddingRight: body.kind === 'photo' ? 6 : 0 }}>{timeLabel(message.sentAt)}{ticks}</T>}
     </View>
   );
   if (body.kind === 'doc') return <Pressable role="button" accessibilityHint={t('Opens it')} onPress={() => session.showDoc(body.docID)}>{content}</Pressable>;
@@ -240,6 +243,9 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
 }
 
 /** One's own message edited right in the chat: its words in a big box, and each table cell in its own box. */
+/** A light blue that reads on the gray bubble, as seen ticks do in other chat apps. */
+const seenBlue = '#53BDFF';
+
 function EditInPlace({ text, save, cancel, scrollTo }: { text: string; save: (text: string) => void; cancel: () => void; scrollTo: (y: number) => void }) {
   const [parts, setParts] = useState(() => segmentsOf(text));
   const top = useRef(0);

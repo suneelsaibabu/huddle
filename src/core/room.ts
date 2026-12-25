@@ -41,6 +41,8 @@ export type Tracking = Progress & { by: string; state: 'live' | 'arrived' | 'sto
 export type RoomEvent =
   | { type: 'joined'; name: string }
   | { type: 'message'; text: string }
+  /** Read receipt: the person has seen every message sent up to this time. */
+  | { type: 'read'; upTo: number }
   /** A voice note to the friend. Test version: the recording travels in the event itself, as base64 m4a. */
   | { type: 'voiceNote'; audio: string; seconds: number; bars: number[] }
   /** A photo to the friend, as base64 jpeg in the event, for the test server. */
@@ -164,9 +166,13 @@ export type Stage = 'picking' | 'approving' | 'payment' | 'booked';
 /** How long after sending a message its words can still be changed. */
 export const editableMs = 24 * 3_600_000;
 
-export type Room = { participants: Participant[]; messages: ChatMessage[]; cards: Card[]; applied: string[]; /** Docs and sheets shared in the chat, each at its newest version. */ docs?: SharedDoc[]; polls?: Poll[]; /** Real movies friends plan to see together. */ plans?: LivePlan[] };
+export type Room = { participants: Participant[]; messages: ChatMessage[]; cards: Card[]; applied: string[]; /** Docs and sheets shared in the chat, each at its newest version. */ docs?: SharedDoc[]; polls?: Poll[]; /** Real movies friends plan to see together. */ plans?: LivePlan[]; /** For each person, the time of the newest message they have seen. */ readUpTo?: Record<string, number> };
 
 export const emptyRoom: Room = { participants: [], messages: [], cards: [], applied: [], docs: [] };
+
+/** Whether someone other than the sender has seen this message. */
+export const isSeen = (room: Room, message: { sender: string; sentAt: number }) =>
+  Object.entries(room.readUpTo ?? {}).some(([person, upTo]) => person !== message.sender && upTo >= message.sentAt);
 
 export const findDoc = (room: Room, id: string) => room.docs?.find((doc) => doc.id === id);
 
@@ -368,6 +374,12 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
     return next;
   }
   if (!room.participants.some((person) => person.id === sender)) return next;
+  if (event.type === 'read') {
+    // Seen only moves forward, and never past the time the receipt was sent.
+    const upTo = Math.min(Number(event.upTo), sentAt);
+    if (Number.isFinite(upTo) && upTo > (room.readUpTo?.[sender] ?? 0)) next.readUpTo = { ...room.readUpTo, [sender]: upTo };
+    return next;
+  }
 
   const post = (body: MessageBody) => { next.messages = [...next.messages, { id, sender, sentAt, body }]; };
   const change = (cardID: string, update: (card: MovieCard) => Partial<MovieCard> | undefined) => {
