@@ -153,8 +153,11 @@ function BookButton({ chatID, name }: { chatID: string; name: string }) {
   return (
     <>
       <Button label={form.siteOnly ? 'Book on their site' : 'Book'} icon="ticket" onPress={() => setOpen(true)} />
-      {isOpen && <BookingFormSheet form={form} businessName={name} offer={listing.huddleOffer} close={() => setOpen(false)} book={(answers) => {
-        app.bookings.add(bookingFrom(form, answers, { id: chatID, name, kind: listing.kind, rules: listing.bookingRules ?? usualRules, picture: listing.logo, offer: listing.huddleOffer }, new Date(), bookingCodeOf()));
+      {isOpen && <BookingFormSheet form={form} businessName={name} offer={listing.huddleOffer} asks={!!listing.rooms} close={() => setOpen(false)} book={(answers) => {
+        const booking = bookingFrom(form, answers, { id: chatID, name, kind: listing.kind, rules: listing.bookingRules ?? usualRules, picture: listing.logo, offer: listing.huddleOffer }, new Date(), bookingCodeOf());
+        // A small hotel that runs its rooms here: check a room is free that day, then ask its owner.
+        if (listing.rooms) return app.requestRoom(listing.rooms, booking);
+        app.bookings.add(booking);
         return undefined;
       }} />}
     </>

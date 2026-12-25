@@ -168,6 +168,7 @@ export type MyBooking = {
   rules: BookingRules;
   /** What's been paid so far, after any refunds. */ paidCents: number;
   status: 'upcoming' | 'cancelled';
+  /** Asked of a small hotel that runs its rooms in Huddle: nothing is paid until its owner confirms. */ isRequest?: boolean;
   history: HistoryLine[];
   /** A movie booked with a friend. It lives in that chat, so both phones see any change. */
   group?: { sessionID: string; cardID: string; paidByMe: boolean; payerName: string };
@@ -509,6 +510,19 @@ export class Bookings {
   add(booking: MyBooking) {
     this.list = [...this.list.filter((item) => item.code !== booking.code), booking];
     this.inbox = [...this.inbox, inboxEntry(booking, 'booked', this.customer(), booking.bookedAt, [...booking.seats.length ? [{ text: 'Seats {seats}', values: { seats: booking.seats.join(', ') } }] : [], ...changeLines({ ...booking, extras: [] }, { extras: booking.extras })])];
+    this.changed();
+  }
+
+  /** The owner said yes to a room request: it's booked, and paid now. */
+  confirmRequest(code: string, cents: number, at = this.now()) {
+    this.list = this.list.map((item) => (item.code === code && item.isRequest
+      ? { ...item, isRequest: undefined, paidCents: cents, history: [...item.history, { text: 'Confirmed by the hotel', at, ...(cents && { chargeCents: cents }) }] } : item));
+    this.changed();
+  }
+  /** The owner said no, or the customer took it back. Nothing was paid, so nothing is refunded. */
+  declineRequest(code: string, text = 'The hotel couldn’t take it', at = this.now()) {
+    this.list = this.list.map((item) => (item.code === code && item.isRequest
+      ? { ...item, isRequest: undefined, status: 'cancelled' as const, history: [...item.history, { text, at }] } : item));
     this.changed();
   }
 

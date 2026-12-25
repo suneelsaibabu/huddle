@@ -1,5 +1,6 @@
 // A business's own data, which each customer's own AI answers from: what it sells, its deals, and every location with its hours.
 // Businesses pay Huddle to keep this listed and current, not for AI answers: the customer's own Huddle AI does the asking.
+import type { RoomCounts } from './hotels.ts';
 import type { BusinessKind } from './business.ts';
 import type { Picture } from './pictures.ts';
 import type { BookingRules } from './bookings.ts';
@@ -45,6 +46,7 @@ export type Listing = {
   /** What customers fill in when they book: how many people, then the business's own questions. */ bookingForm?: BookingForm;
   /** The brand's story for its page: how it started and what it stands for. */ history?: string;
   /** The business's own website, shown on its page. */ website?: string;
+  /** A small hotel's rooms, run in Huddle: bookings come as requests its owner confirms. */ rooms?: RoomCounts;
   /** A discount the business gives Huddle users, from its own pocket, such as a local restaurant partner's 10% off. */ huddleOffer?: HuddleOffer;
   /** Closed for now by the business: customers and their AI don't find it until it reopens. */ isClosed?: boolean;
   /** New items, offers and news sent to followers' chats, newest first. */ news?: BrandNews[];
@@ -504,7 +506,7 @@ export const sampleListings = (now = Date.now()): Listing[] => [
     items: [{ id: 'queen', name: 'Queen room', detail: 'Sleeps 2', price: 129, category: 'Rooms' }, { id: 'king', name: 'King room', detail: 'Sleeps 2', price: 159, category: 'Rooms' }, { id: 'suite', name: 'Family suite', detail: 'Sleeps 4', price: 219, category: 'Rooms' }],
     deals: [{ id: 'third-night', title: 'Third night 20% off' }],
     // Also books on its own site, to show customers both ways.
-    bookingForm: { ...formFor('Hotel'), siteLink: 'https://quillbrook.example/book' },
+    bookingForm: { ...formFor('Hotel'), siteLink: 'https://quillbrook.example/book' }, rooms: { usual: 6, byDay: {} },
     locations: [{ id: 'downtown', name: 'Downtown', address: '500 Sample Boulevard', at: near(0.001, 0.001), hours: [0, 24] }],
   },
   {

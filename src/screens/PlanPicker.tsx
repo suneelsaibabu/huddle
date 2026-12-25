@@ -168,7 +168,7 @@ function Picker({ plan, seatKey, title, subtitle, count = maxSeatsAtOnce, close,
     setBusy(false);
     if (answer.gone?.length) {
       setPicked((mine) => mine.filter((seat) => !answer.gone!.includes(seat)));
-      setProblem(t('Someone just took {seats}. Pick another seat.', { seats: answer.gone.join(', ') }));
+      setProblem(t('This seat was just taken: {seats}. Pick another seat.', { seats: answer.gone.join(', ') }));
     }
   };
   const book = async () => {

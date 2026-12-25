@@ -19,7 +19,8 @@ const dayName = (offset: number) => {
   return day.toLocaleDateString(localeOf(app.language), { weekday: 'short', day: 'numeric' });
 };
 
-export function BookingFormSheet({ form, businessName, close, book, preview, offer }: {
+export function BookingFormSheet({ form, businessName, close, book, preview, offer, asks }: {
+  /** The business confirms each booking first, such as a small hotel. */ asks?: boolean;
   form: BookingForm; businessName: string; close: () => void; /** The business's own discount for Huddle users. */ offer?: HuddleOffer;
   /** Books it. Returns what went wrong, if anything. */ book?: (answers: Answers) => string | undefined;
   /** The business is trying its own form: nothing is booked. */ preview?: boolean;
@@ -46,8 +47,10 @@ export function BookingFormSheet({ form, businessName, close, book, preview, off
 
   if (done) {
     return (
-      <Sheet title={t('Booked')} close={close}>
-        <T size={15} tone={color.soft}>{t('You’re booked with {business}. It’s in My bookings, where you can change or cancel it.', { business: businessName })}</T>
+      <Sheet title={t(asks ? 'Request sent' : 'Booked')} close={close}>
+        <T size={15} tone={color.soft}>{asks
+          ? t('{business} confirms rooms itself. Nothing is paid until it says yes. Follow it in My bookings.', { business: businessName })
+          : t('You’re booked with {business}. It’s in My bookings, where you can change or cancel it.', { business: businessName })}</T>
         <Button label="See my bookings" onPress={() => { close(); app.openBookings(); }} />
       </Sheet>
     );
@@ -87,7 +90,7 @@ export function BookingFormSheet({ form, businessName, close, book, preview, off
           {answerLines(form, answers).map((line) => <T key={line} size={13} tone={color.soft}>{line}</T>)}
           <T size={12} tone={color.muted}>{t('Test version: nothing is charged.')}</T>
           <View style={styles.row}>
-            <Button small label={preview ? 'Close preview' : 'Confirm booking'} style={{ flex: 1 }} onPress={() => {
+            <Button small label={preview ? 'Close preview' : asks ? 'Send request' : 'Confirm booking'} style={{ flex: 1 }} onPress={() => {
               if (preview || !book) return close();
               const failed = book(answers);
               if (failed) setProblem(failed); else setDone(true);

@@ -1,3 +1,4 @@
+import { dayKey, roomsFor, roomsLeft, type RoomCounts } from './core/hotels.ts';
 import { dateLimits, dueToday, tidyDate, wishAsk, type PendingWish, type SavedDate } from './core/savedDates.ts';
 import { inviteCodeOf, rewardFirstBooking, startReferral, useCode, type Referral } from './core/referral.ts';
 import { hearsOverSpeech, listen } from './voice';
@@ -972,6 +973,18 @@ class AppModel {
     this.wishTimer = setInterval(() => void this.checkWishes(), 15 * 60_000);
   }
   private wishTimer?: ReturnType<typeof setInterval>;
+
+  /** Asks a small hotel for a room, once one is free that day. Its owner confirms; the sample hotels say yes after a moment. */
+  requestRoom(rooms: RoomCounts, booking: MyBooking): string | undefined {
+    const day = dayKey(booking.startsAt);
+    const taken = this.bookings.list.filter((item) => item.businessID === booking.businessID && item.status !== 'cancelled' && dayKey(item.startsAt) === day)
+      .reduce((sum, item) => sum + roomsFor(item.people), 0);
+    if (roomsLeft(rooms, day, taken) < roomsFor(booking.people)) return 'No rooms left that day. Try another day.';
+    const cents = booking.paidCents;
+    this.bookings.add({ ...booking, isRequest: true, paidCents: 0, history: [{ text: 'Asked the hotel', at: Date.now() }] });
+    if (booking.businessID !== 'mine') setTimeout(() => this.bookings.confirmRequest(booking.code, cents), 6000);
+    return undefined;
+  }
 
   savedDates: SavedDate[] = [];
   pendingWishes: PendingWish[] = [];

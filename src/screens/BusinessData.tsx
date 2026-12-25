@@ -9,7 +9,8 @@ import {
 } from '../core/listing.ts';
 import { localeOf, t } from '../core/language.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Button, Choice, Field, KeyboardScreen, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
+import { Button, Choice, Field, KeyboardScreen, PlainButton, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
+import { dayKey, mostRooms, roomsOn, setRooms, type RoomCounts } from '../core/hotels.ts';
 import { color } from '../ui/theme.ts';
 import { Picture } from '../ui/Picture.tsx';
 import { pickPicture } from '../pictureFiles.ts';
@@ -154,6 +155,7 @@ export function BusinessData() {
 
       <TryIt listing={listing} />
       <BookingRulesEditor rules={listing.bookingRules ?? usualRules} keep={(bookingRules) => keep({ ...listing, bookingRules })} />
+      {account.kind === 'Hotel' && <RoomsSection rooms={listing.rooms} keep={(rooms) => keep({ ...listing, rooms })} />}
       <BookingInbox rules={listing.bookingRules ?? usualRules} />
       <Records />
     </ScrollView>
@@ -306,6 +308,58 @@ function BookingRulesEditor({ rules, keep }: { rules: BookingRules; keep: (rules
       ))}
       <View style={{ gap: 2 }}>{rulesText(rules).map((line) => <T key={line.text} size={13} tone={color.soft}>{say(line)}</T>)}</View>
     </Section>
+  );
+}
+
+/**
+ * For a hotel without a booking system: how many rooms are free each day. Customers then ask for a room, and the owner
+ * confirms each one. A hotel with its own system connects it in Your data instead.
+ */
+function RoomsSection({ rooms, keep }: { rooms?: RoomCounts; keep: (rooms: RoomCounts | undefined) => void }) {
+  const [showsDays, setShowsDays] = useState(false);
+  const requests = app.bookings.list.filter((booking) => booking.isRequest && booking.businessID === 'mine');
+  if (!rooms) {
+    return (
+      <Section title={t('Rooms in Huddle')}>
+        <T size={13} tone={color.muted}>{t('No booking system? Say how many rooms are free, and customers ask for one. You confirm each request.')}</T>
+        <Button small label="Run my rooms in Huddle" onPress={() => keep({ usual: 4, byDay: {} })} />
+      </Section>
+    );
+  }
+  const today = new Date();
+  const days = Array.from({ length: 14 }, (_, i) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + i));
+  return (
+    <Section title={t('Rooms in Huddle')}>
+      <Counter label={t('Rooms free most days')} value={rooms.usual} change={(count) => keep(setRooms(rooms, count))} />
+      <PlainButton label={showsDays ? 'Hide days' : 'Change a day'} onPress={() => setShowsDays(!showsDays)} />
+      {showsDays && days.map((day) => {
+        const key = dayKey(day);
+        return <Counter key={key} label={day.toLocaleDateString(localeOf(app.language), { weekday: 'short', month: 'short', day: 'numeric' })} value={roomsOn(rooms, key)} change={(count) => keep(setRooms(rooms, count, key))} />;
+      })}
+      <T bold size={13} tone={color.muted}>{t('Requests to confirm')}</T>
+      {requests.length ? requests.map((booking) => (
+        <View key={booking.code} style={[styles.box, { padding: 12, gap: 6 }]}>
+          <T bold size={14}>{t(booking.title, booking.titleValues)}</T>
+          <T size={13} tone={color.soft}>{booking.detail}</T>
+          <View style={styles.row}>
+            <Button small label="Confirm" style={{ flex: 1 }} onPress={() => app.bookings.confirmRequest(booking.code, booking.baseCents)} />
+            <Button small label="Can't take it" finish="graphite" onPress={() => app.bookings.declineRequest(booking.code)} />
+          </View>
+        </View>
+      )) : <T size={13} tone={color.muted}>{t('No requests waiting.')}</T>}
+      <PlainButton label="Stop running rooms in Huddle" onPress={() => keep(undefined)} />
+    </Section>
+  );
+}
+
+function Counter({ label, value, change }: { label: string; value: number; change: (count: number) => void }) {
+  return (
+    <View style={[styles.row, { gap: 10 }]}>
+      <T size={14} style={{ flex: 1 }}>{label}</T>
+      <RoundButton icon="minus" label={t('Fewer rooms')} size={34} disabled={value <= 0} onPress={() => change(value - 1)} />
+      <T bold size={16} style={{ minWidth: 28, textAlign: 'center' }}>{value}</T>
+      <RoundButton icon="plus" label={t('More rooms')} size={34} disabled={value >= mostRooms} onPress={() => change(value + 1)} />
+    </View>
   );
 }
 

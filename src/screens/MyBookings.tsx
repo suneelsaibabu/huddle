@@ -114,6 +114,7 @@ function Detail({ booking }: { booking: MyBooking }) {
           {booking.seats.length > 0 && <T size={14}>{t('Seats {seats}', { seats: booking.seats.join(', ') })}</T>}
           <T bold size={14}>{t('Paid {total}', { total: dollars(booking.paidCents) })}</T>
           {booking.status === 'cancelled' && <T bold size={13} tone={color.dangerText}>{t('Cancelled')}</T>}
+          {booking.isRequest && <T bold size={13} tone={color.soft}>{t('Waiting for {business} to confirm. Nothing is paid yet.', { business: booking.businessName })}</T>}
           {booking.group && <T size={12} tone={color.muted}>{booking.group.paidByMe ? t('You paid. Your friend sees any change in your chat.') : t('{who} paid, so only {who} can change or cancel these.', { who: booking.group.payerName })}</T>}
         </View>
       </View>
