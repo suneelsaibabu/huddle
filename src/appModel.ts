@@ -854,6 +854,14 @@ class AppModel {
     }
   }
 
+  /** Where one movie plays near the phone on a day (YYYY-MM-DD), for its page in Reviews. */
+  async movieShowtimes(title: string, day: string): Promise<LiveMovies> {
+    if (!this.aiServer) throw new Error('Showtimes need Huddle’s server.');
+    const place = await roughPlace();
+    if (!place) throw new Error('Allow location for Huddle in Settings to see showtimes near you.');
+    return this.aiServer.liveMovies(title, day, place);
+  }
+
   /** Real movies near the phone, or in the city named. Nothing without Huddle's server, so the phone shows its samples. */
   private async findMovies(question: string): Promise<LiveMovies | undefined> {
     if (!this.aiServer) return undefined;

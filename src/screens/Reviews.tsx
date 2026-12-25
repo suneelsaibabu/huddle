@@ -2,6 +2,8 @@
 // rating, AI summary, reviews as cards (friends first, then most Helpful), and replies one level deep.
 import { memo, useEffect, useState } from 'react';
 import { Image as WebImage } from 'expo-image';
+import type { LiveMovies } from '../core/liveMovies.ts';
+import { LiveMoviesCard } from './LiveMoviesCard.tsx';
 import { recall, remember } from '../ui/remember.ts';
 import { ActivityIndicator, RefreshControl, TextInput, Linking, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -380,6 +382,48 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
 }
 
 /** A small Buy button under a card: the store page, or a shopping search for it. */
+/** Where a movie plays near the person, today or tomorrow: each theater with its times, which open the ticket page. */
+function Showtimes({ item }: { item: ReviewItem }) {
+  const [isTomorrow, setTomorrow] = useState(false);
+  const [found, setFound] = useState<{ day: string; movies?: LiveMovies; problem?: string }>();
+  const day = localDay(isTomorrow ? 1 : 0);
+  useEffect(() => {
+    let isOpen = true;
+    app.movieShowtimes(item.title, day)
+      .then((movies) => { if (isOpen) setFound({ day, movies }); })
+      .catch((error: unknown) => { if (isOpen) setFound({ day, problem: error instanceof Error ? error.message : 'Couldn’t find showtimes. Try again.' }); });
+    return () => { isOpen = false; };
+  }, [item.title, day]);
+  const isLoading = found?.day !== day;
+  // This movie's own times, not other films the search found playing too.
+  const mine = found?.movies && { ...found.movies, movies: found.movies.movies.filter((movie) => isSameTitle(movie.title, item.title)) };
+  return (
+    <View style={{ gap: 10 }}>
+      <View style={[styles.row, { gap: 8 }]}>
+        <T bold size={17} style={{ flex: 1 }}>{t('Showtimes near you')}</T>
+        {([[false, 'Today'], [true, 'Tomorrow']] as const).map(([tomorrow, label]) => (
+          <Pressable key={label} role="radio" aria-checked={isTomorrow === tomorrow} onPress={() => setTomorrow(tomorrow)}
+            style={{ height: 30, paddingHorizontal: 12, borderRadius: 15, justifyContent: 'center', borderWidth: 1, borderColor: isTomorrow === tomorrow ? pearl : ui.line, backgroundColor: isTomorrow === tomorrow ? '#2C2C2E' : undefined }}>
+            <T bold size={13} tone={isTomorrow === tomorrow ? pearl : ui.second}>{t(label)}</T>
+          </Pressable>
+        ))}
+      </View>
+      {isLoading ? (
+        <View style={[styles.row, { gap: 8 }]}><ActivityIndicator color={pearl} /><T size={13} tone={ui.second}>{t('Finding theaters and times near you…')}</T></View>
+      ) : found?.problem ? <T size={13} tone={ui.second}>{t(found.problem)}</T>
+        : mine?.movies.length ? <LiveMoviesCard found={mine} />
+          : <T size={13} tone={ui.second}>{t('No showtimes found within 20 miles for {day}.', { day: t(isTomorrow ? 'tomorrow' : 'today') })}</T>}
+    </View>
+  );
+}
+/** Today or a day ahead, as YYYY-MM-DD where the person is. */
+const localDay = (ahead: number) => { const date = new Date(Date.now() + ahead * 86_400_000); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; };
+/** "Kalki 2898 AD" and "Kalki 2898 A.D. (Telugu)" are the same film. */
+const isSameTitle = (a: string, b: string) => {
+  const plain = (value: string) => value.toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[^\p{L}\p{N}]+/gu, '');
+  return plain(a).includes(plain(b)) || plain(b).includes(plain(a));
+};
+
 /** An item's name: hold it to copy it, so it can be searched for in a store. */
 function ItemName({ item }: { item: ReviewItem }) {
   return <Text role="heading" selectable style={{ fontSize: 26, lineHeight: 31, fontWeight: '700', color: ui.label }}>{item.title}</Text>;
@@ -622,6 +666,7 @@ function ItemView({ item }: { item: ReviewItem }) {
           {!item.image && <Pill label="See photos" icon="image" onPress={() => void Linking.openURL(photosLinkOf(item))} style={{ flexGrow: 1 }} />}
         </View>
       )}
+      {item.category === 'Movies' && <Showtimes item={item} />}
       {!item.isArchived && (
         <View style={[styles.row, { gap: 10 }]}>
           <Pill label="Go together?" icon="together" onPress={() => setGoes(!goes)} style={{ flex: 1 }} />
