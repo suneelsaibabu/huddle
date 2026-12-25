@@ -4,7 +4,7 @@ import { SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk/700Bold';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { BlurView } from 'expo-blur';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { BackHandler, Keyboard, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -94,6 +94,9 @@ function goBack(): boolean {
   return true;
 }
 
+/** Only a swipe that starts this close to the left edge of the screen goes back, as on iPhone. */
+const edge = 24;
+
 /** Whether something is open over a tab, so a swipe from the left edge can close it, as in other iPhone apps. */
 // Business setup, such as drawing a seat map, uses sideways drags, so there only the back arrow goes back: nothing is lost to a stray swipe.
 const isBusinessSetup = () => !!(app.createsAd || app.connectsBusinessData || app.showsBusinessAccount);
@@ -103,11 +106,13 @@ const hasOpen = () => !isBusinessSetup() && !!(app.call || app.showsSettings || 
 
 /** Swiping right from the left edge of the screen goes back, the same as the back button. Swipes that start elsewhere are left to the page. */
 function EdgeBack({ children }: { children: ReactNode }) {
-  const swipe = useRef(PanResponder.create({
-    onMoveShouldSetPanResponderCapture: (event, { dx, dy, x0 }) => x0 < 32 && dx > 12 && Math.abs(dx) > Math.abs(dy) * 1.5 && hasOpen(),
+  const [start] = useState({ x: Infinity });
+  const [swipe] = useState(() => PanResponder.create({
+    onStartShouldSetPanResponderCapture: (event) => { start.x = event.nativeEvent.pageX; return false; },
+    onMoveShouldSetPanResponderCapture: (_event, { dx, dy }) => start.x < edge && dx > 12 && Math.abs(dx) > Math.abs(dy) * 2 && hasOpen(),
     onPanResponderRelease: (_event, { dx, vx }) => { if (dx > 70 || vx > 0.6) goBack(); },
     onPanResponderTerminationRequest: () => false,
-  })).current;
+  }));
   return <View style={{ flex: 1 }} {...swipe.panHandlers}>{children}</View>;
 }
 
@@ -171,8 +176,11 @@ function Screens() {
 function SwipeBack({ close, children }: { close: () => void; children: ReactNode }) {
   const { width } = useWindowDimensions();
   const shift = useSharedValue(0);
+  // Where the finger first touched. The swipe's own start point isn't known until it's taken over, so it's kept here.
+  const [start] = useState({ x: Infinity });
   const [swipe] = useState(() => PanResponder.create({
-    onMoveShouldSetPanResponderCapture: (_event, { dx, dy, x0 }) => x0 < 36 && dx > 8 && Math.abs(dx) > Math.abs(dy) * 1.5,
+    onStartShouldSetPanResponderCapture: (event) => { start.x = event.nativeEvent.pageX; return false; },
+    onMoveShouldSetPanResponderCapture: (_event, { dx, dy }) => start.x < edge && dx > 10 && Math.abs(dx) > Math.abs(dy) * 2,
     onPanResponderGrant: () => Keyboard.dismiss(),
     onPanResponderMove: (_event, { dx }) => { shift.value = Math.max(0, dx); },
     onPanResponderRelease: (_event, { dx, vx }) => {
