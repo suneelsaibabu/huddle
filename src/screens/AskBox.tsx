@@ -15,7 +15,7 @@ export function AskBox({ text: outside, setText: push, submit, voice }: { text: 
         multiline value={text} onChangeText={(value) => { voice.clearProblem(); setText(value); }} editable={!voice.isListening}
         onSubmitEditing={() => submit(text)} submitBehavior="submit" returnKeyType="send" keyboardAppearance="dark"
         // Grows with a long question, up to about seven lines, then scrolls inside.
-        style={{ minHeight: 48, maxHeight: 26 + 7 * 22, borderRadius: 24, paddingHorizontal: 16, paddingTop: 13, paddingBottom: 13, fontSize: 17, lineHeight: 22, color: color.white }} />
+        style={{ minHeight: 48, maxHeight: 24 + 7 * 25, borderRadius: 24, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, fontSize: 19, lineHeight: 25, color: color.white }} />
       </NeonFrame>
       {voice.isListening || !text.trim()
         ? <RoundButton icon="mic" label={voice.isListening ? 'Stop listening' : 'Speak to type'} finish="silver" onPress={voice.isListening ? voice.stop : voice.start} />

@@ -123,14 +123,14 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
           onFocus={() => { setShowsAdd(false); setTyping(true); }} onBlur={() => setTyping(false)} keyboardAppearance="dark" rows={1}
           style={{
             // Grows a line at a time as the words get longer, up to about seven lines, then scrolls inside, as in WhatsApp.
-            minHeight: 44, maxHeight: 22 + 7 * 22, borderRadius: 22,
-            paddingHorizontal: 16, paddingRight: canPolish ? 44 : 16, paddingTop: 11, paddingBottom: 11, fontSize: 17, lineHeight: 22, color: color.white,
+            minHeight: 46, maxHeight: 24 + 7 * 25, borderRadius: 23,
+            paddingHorizontal: 16, paddingRight: canPolish ? 46 : 16, paddingTop: 11, paddingBottom: 12, fontSize: 19, lineHeight: 25, color: color.white,
           }} />
         {/* A small ✦ in the box fixes the spelling and grammar in place, as in other 2026 apps. Nothing is sent. */}
         {canPolish && (
           <Pressable role="button" accessibilityLabel={t(session.isPolishing ? 'AI is fixing your message' : 'Fix my message with AI')} hitSlop={8}
             disabled={session.isPolishing} onPress={() => void session.polishDraft()}
-            style={({ pressed }) => [styles.center, { position: 'absolute', right: 6, bottom: 6, width: 32, height: 32, borderRadius: 16, backgroundColor: pressed || session.isPolishing ? '#FFFFFF' : '#3A3A3C' }]}>
+            style={({ pressed }) => [styles.center, { position: 'absolute', right: 7, bottom: 7, width: 32, height: 32, borderRadius: 16, backgroundColor: pressed || session.isPolishing ? '#FFFFFF' : '#3A3A3C' }]}>
             {({ pressed }) => session.isPolishing ? <ActivityIndicator size="small" color="#000000" /> : <Icon name="sparkle" size={15} color={pressed ? '#000000' : color.white} />}
           </Pressable>
         )}
