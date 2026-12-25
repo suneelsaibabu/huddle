@@ -1,8 +1,9 @@
 // Reviews: new movies, cars, phones, tech and products. A category's poll, what's trending and what's older; then an item's
 // rating, AI summary, reviews as cards (friends first, then most Helpful), and replies one level deep.
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
+import { Image as WebImage } from 'expo-image';
 import { recall, remember } from '../ui/remember.ts';
-import { ActivityIndicator, Image, RefreshControl, TextInput, Linking, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, RefreshControl, TextInput, Linking, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { localeOf, t } from '../core/language.ts';
@@ -484,12 +485,15 @@ export function PollBox({ poll, compact }: { poll: ReviewPoll; /** Inside anothe
 export function Picture({ item, width, height = width, radius = 12 }: { item: ReviewItem; width: number; height?: number; radius?: number }) {
   // A photo that won't load shows the category's colored tile, never an empty space.
   const [failed, setFailed] = useState<string>();
-  return item.image && failed !== item.image ? <Image source={{ uri: item.image }} onError={() => setFailed(item.image)} style={{ width, height, borderRadius: radius, backgroundColor: '#2C2C2E' }} resizeMode="cover" accessibilityIgnoresInvertColors />
+  // expo-image shrinks each web photo to the size shown and keeps it cached, so big pictures don't stall scrolling.
+  return item.image && failed !== item.image ? <WebImage source={item.image} recyclingKey={item.id} cachePolicy="memory-disk" transition={120} contentFit="cover"
+    onError={() => setFailed(item.image)} style={{ width, height, borderRadius: radius, backgroundColor: '#2C2C2E' }} accessibilityIgnoresInvertColors />
     : <View style={[styles.center, { width, height, borderRadius: radius, backgroundColor: tintOf[item.category] }]}><Icon name={categoryIcons[item.category]} size={Math.min(width, height) * 0.4} color={ui.label} /></View>;
 }
 
 /** A tall card with the picture, for swiping through what's trending. */
-function BigCard({ item, isHot }: { item: ReviewItem; isHot?: boolean }) {
+// Rows and cards redraw only when their own item changes, not each time something loads in the background.
+const BigCard = memo(function BigCard({ item, isHot }: { item: ReviewItem; isHot?: boolean }) {
   return (
     <Pressable role="button" accessibilityLabel={item.title} onPress={() => openItem(item)} style={({ pressed }) => ({ width: 168, gap: 8, opacity: pressed ? 0.75 : 1 })}>
       <View>
@@ -511,9 +515,9 @@ function BigCard({ item, isHot }: { item: ReviewItem; isHot?: boolean }) {
       ) : <T size={12} tone={ui.second}>{t('No ratings yet · be first')}</T>}
     </Pressable>
   );
-}
+});
 
-function ItemRow({ item, isLast, showsCategory }: { item: ReviewItem; isLast?: boolean; /** In search and For you, where categories mix. */ showsCategory?: boolean }) {
+const ItemRow = memo(function ItemRow({ item, isLast, showsCategory }: { item: ReviewItem; isLast?: boolean; /** In search and For you, where categories mix. */ showsCategory?: boolean }) {
   const now = useNow(false);
   return (
     <Pressable role="button" onPress={() => openItem(item)} style={({ pressed }) => [styles.row, { gap: 12, paddingLeft: 12, backgroundColor: pressed ? ui.raised : undefined }]}>
@@ -530,7 +534,7 @@ function ItemRow({ item, isLast, showsCategory }: { item: ReviewItem; isLast?: b
       </View>
     </Pressable>
   );
-}
+});
 
 function ItemView({ item }: { item: ReviewItem }) {
   const [isWriting, setWriting] = useState(false);

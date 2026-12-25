@@ -59,7 +59,8 @@
           "microphonePermission": "Huddle listens only while you talk to AI.",
           "speechRecognitionPermission": "Huddle turns what you say to AI into text."
         }
-      ]
+      ],
+      "expo-image"
     ]
   }
 }
