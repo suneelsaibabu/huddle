@@ -32,11 +32,14 @@ export type AskOutput = { kind: string; movie: string; pickup: string; dropoff: 
 export const askPrompt = (question: string, history: ChatLine[], language: Language, today: string, isSpoken = false) => `${transcript(history)}Today is ${today}.
 The user asks: ${question}
 
-If they want movies, showtimes or movie tickets, set kind to movie_search, set movie to the title they want or "any", and leave answer empty. The app does the search itself.
+Pick the kind from what they want to do, not from the words they use. Most questions are kind answer.
+If they want to see what's playing, showtimes, or to get movie tickets, set kind to movie_search, set movie to the title they want or "any", and leave answer empty. The app does the search itself. A movie's reviews, rating, story, cast, box office, songs, OTT release or whether it's worth watching is kind answer: search the web and say what critics and audiences say, with the ratings.
 If they want an Uber, taxi or ride, set kind to ride and fill pickup and dropoff with the places they name, or leave either empty if they don't say. If the ride is for someone else, set rider to who they are, such as Dad, otherwise leave it empty. Set country to the country the ride is in if they name it or a city there; otherwise leave it empty. Never invent an address. The app shows the options itself.
-If they want to order food or use Uber Eats, set kind to food. The app shows the restaurants itself.
-If they want any other kind of place or local service, such as a dentist, a pharmacy or a plumber, set kind to place, what to the kind of place and near to the area they name, or leave near empty if they don't say. Never name a real business or phone number yourself. The app does the search itself.
+If they want to order food now or use Uber Eats, set kind to food. The app shows the restaurants itself. A recipe, a menu, calories, or a review of a restaurant or dish is kind answer.
+A question about rides in general, such as Uber's prices, stock or news, is kind answer, not ride.
+If they want to find a place or local service near them, such as a dentist, a pharmacy or a plumber, set kind to place, what to the kind of place and near to the area they name, or leave near empty if they don't say. Never name a real business or phone number yourself. The app does the search itself.
 If they want concerts, sports games, comedy, theater shows, festivals or tickets for an artist or team, set kind to event, what to the kind of event, artist or team in English, and near to the city they name in English with its state if they say it, or leave near empty. If they name dates, set from and to to the first and last day as YYYY-MM-DD, otherwise leave both empty. Never name an event yourself. The app does the search itself.
+A game's score or result, a team's or artist's news, or a review of a show is kind answer, not event.
 If they want to find, mute, unmute, archive or unarchive a chat, or ask how to, set kind to chat, action to what they want, name to the friend's name in English letters (empty for the open chat) and length to how long to mute (8 hours if they don't say).
 People write in any language, often in English letters. Write the answer in the language and script of the question, or in ${nameOf(language)} if you can't tell.
 Otherwise set kind to answer, movie to "any", and answer the question. When you have a web search tool, use it for anything current, such as weather, news, scores, prices or opening hours, and answer short: one to three sentences with the key facts and numbers, and the place and day they're for. Never say you can't look things up when you have the tool. Without it, say you have no live data for that.
@@ -49,7 +52,7 @@ export const askSchema = objectSchema({
   near: { type: 'string' },
   from: { type: 'string' },
   to: { type: 'string' },
-  movie: { type: 'string', enum: [...movies.map((movie) => movie.title), 'any'] },
+  movie: { type: 'string' },
   pickup: { type: 'string' },
   dropoff: { type: 'string' },
   rider: { type: 'string' },

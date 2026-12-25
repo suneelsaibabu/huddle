@@ -25,6 +25,13 @@ export interface Assistant {
   replies(history: ChatLine[]): Promise<string[]>;
 }
 
+/**
+ * Whether a question asks about something, such as its reviews, story, price or news, rather than asking to do it.
+ * The phone's word rules only do things: "how is the movie Kalki" is for AI, "movies tonight" is not.
+ */
+export const asksAbout = (question: string) =>
+  /\b(reviews?|rating|ratings|rated|critics?|verdict|how (is|was|are|were|good|bad)|worth|story|plot|cast|actors?|actress|director|hero|heroine|box office|collections?|budget|songs?|music|trailer|ott|netflix|prime|streaming|recipes?|calories|nutrition|ingredients|menu|prices?|cost|costs|fare|stock|shares?|news|score|scores|result|results|won|win|who|why|what is|what's the|when (is|does|did|will)|history|explain|compare|vs|versus|difference|opinion|good or bad|should i)\b/i.test(question);
+
 /** What the phone understands by its own simple rules. It answers with text only when it doesn't. */
 export function localAnswer(question: string, language: Language): Answer {
   const request = language === 'en' ? undefined : requestIn(question, language);
@@ -49,7 +56,8 @@ export const huddleAssistant: Assistant = {
     if (last.text.includes('See you there')) return ['See you there!', 'Dinner after?'];
     if (last.text.includes('UberX works')) return ["Great, I'll check the price", 'Do we need a bigger car?'];
     if (/for me please|sounds good$/.test(last.text)) return ['Great, adding mine now', 'Want to share a side?'];
-    if (isMovieAsk(last.text)) return ["Let's do the 7:15 show", "I'll find the tickets"];
+    // Suggested replies never make up a showtime or a place.
+    if (isMovieAsk(last.text)) return ["I'm in! Which show?", "I'll check the showtimes"];
     if (last.text.endsWith('?')) return ['Yes, works for me', 'Let me check'];
     return ['Sounds good', 'Tell me more'];
   },

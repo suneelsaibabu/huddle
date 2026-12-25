@@ -5,7 +5,7 @@ import type { RoughPlace } from '../roughLocation.ts';
 import type { Language } from './language.ts';
 // Huddle's own server, which asks Claude and finds places with Huddle's keys. It counts each phone's answers.
 import type { AIUse, Period } from './aiLimit.ts';
-import { huddleAssistant, type Answer, type Assistant } from './assistant.ts';
+import { asksAbout, huddleAssistant, type Answer, type Assistant } from './assistant.ts';
 import { answerFrom, type AskOutput } from './claudeTasks.ts';
 import { dayOf, timesOf, type EventAsk, type LiveEvent } from './events.ts';
 import type { Desk } from './business.ts';
@@ -160,11 +160,18 @@ export class AIServer {
   /** Simple requests are handled on the phone, for free. Only the rest goes to Claude. */
   readonly assistant: Assistant = {
     ask: async (question, history, language): Promise<Answer> => {
+      // A plain request, such as "order pizza" or "Uber to the airport", is done on the phone: free and at once.
+      // Anything asked about something, such as "a review of Kalki", goes to AI, so it gets reviews, not showtimes, just for saying "movie".
       const simple = await huddleAssistant.ask(question, history, language);
-      // The phone's own rules don't read the city or dates of an event in other languages.
-      if (simple.kind !== 'text' && !(simple.kind === 'events' && language !== 'en')) return simple;
-      const { output } = await this.call('ask', 'POST', { question, history, language, today: dayOf(new Date()), spoken: !!this.settings.isSpoken?.() }) as { output: AskOutput };
-      return answerFrom(output, question, language);
+      if (simple.kind !== 'text' && !asksAbout(question) && !(simple.kind === 'events' && language !== 'en')) return simple;
+      try {
+        const { output } = await this.call('ask', 'POST', { question, history, language, today: dayOf(new Date()), spoken: !!this.settings.isSpoken?.() }) as { output: AskOutput };
+        return answerFrom(output, question, language);
+      } catch (error) {
+        // With no answer from the server, the phone's own rules still help.
+        if (simple.kind !== 'text') return simple;
+        throw error;
+      }
     },
     replies: (history) => huddleAssistant.replies(history),
   };

@@ -120,3 +120,9 @@ test('read receipts turn the ticks blue only once the friend has seen the messag
   assert.equal(room.messages.length, 2);
   assert.equal(isSeen(room, second!), true);
 });
+
+test('the phone\'s word rules only do things; asking about something is left to AI', async () => {
+  const { asksAbout } = await import('../src/core/assistant.ts');
+  for (const question of ['review of Kalki movie', 'how was the movie', 'is Dhurandhar worth watching', 'pizza recipe', 'uber fare to the airport', 'who won the game']) assert.ok(asksAbout(question), question);
+  for (const question of ['movies tonight', 'order pizza', 'get an Uber to the airport', 'find a dentist near me', 'showtimes for Kalki']) assert.ok(!asksAbout(question), question);
+});

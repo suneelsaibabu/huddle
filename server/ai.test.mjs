@@ -76,6 +76,13 @@ test('simple requests never leave the phone or count', () => withAI({}, async ({
   assert.deepEqual([asked.length, ana.pass], [0, null]);
 }));
 
+test('a question about a movie, food or a ride goes to AI, so a review is never answered with showtimes', () => withAI({}, async ({ asked, phone }) => {
+  const ana = phone();
+  for (const question of ['review of Kalki movie', 'how is the movie Dhurandhar', 'best pizza recipe', 'uber stock price today']) assert.deepEqual(await ana.ask(question), { kind: 'text', text: 'Paris.' });
+  assert.equal(asked.length, 4);
+  assert.match(asked[0].body.messages[0].content, /reviews, rating, story/);
+}));
+
 test('the server keeps the daily limit, also when asked many at once or restarted', () => withAI({}, async ({ asked, phone, restart, time }) => {
   const ana = phone();
   const results = await Promise.allSettled(Array.from({ length: freePlan.firstWeek + 5 }, () => ana.ask()));
