@@ -166,7 +166,7 @@ export type Stage = 'picking' | 'approving' | 'payment' | 'booked';
 /** How long after sending a message its words can still be changed. */
 export const editableMs = 24 * 3_600_000;
 
-export type Room = { participants: Participant[]; messages: ChatMessage[]; cards: Card[]; applied: string[]; /** Docs and sheets shared in the chat, each at its newest version. */ docs?: SharedDoc[]; polls?: Poll[]; /** Real movies friends plan to see together. */ plans?: LivePlan[]; /** For each person, the time of the newest message they have seen. */ readUpTo?: Record<string, number>; /** And when they saw it. */ readAt?: Record<string, number> };
+export type Room = { participants: Participant[]; messages: ChatMessage[]; cards: Card[]; applied: string[]; /** Docs and sheets shared in the chat, each at its newest version. */ docs?: SharedDoc[]; polls?: Poll[]; /** Real movies friends plan to see together. */ plans?: LivePlan[]; /** For each person, the time of the newest message they have seen. */ readUpTo?: Record<string, number> };
 
 export const emptyRoom: Room = { participants: [], messages: [], cards: [], applied: [], docs: [] };
 
@@ -377,7 +377,7 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
   if (event.type === 'read') {
     // Seen only moves forward, and never past the time the receipt was sent.
     const upTo = Math.min(Number(event.upTo), sentAt);
-    if (Number.isFinite(upTo) && upTo > (room.readUpTo?.[sender] ?? 0)) { next.readUpTo = { ...room.readUpTo, [sender]: upTo }; next.readAt = { ...room.readAt, [sender]: sentAt }; }
+    if (Number.isFinite(upTo) && upTo > (room.readUpTo?.[sender] ?? 0)) next.readUpTo = { ...room.readUpTo, [sender]: upTo };
     return next;
   }
 
