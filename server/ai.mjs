@@ -636,22 +636,24 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
   const reviewPictures = async (account, body) => {
     const asked = (Array.isArray(body.items) ? body.items : []).slice(0, 8);
     const pictures = {};
-    for (const raw of asked) {
+    // The phone waits 75 seconds: the items are looked up side by side, and the AI search is skipped once 45 seconds have gone.
+    const started = now();
+    await Promise.all(asked.map(async (raw) => {
       const category = Object.keys(reviewAsks).find((name) => name === raw?.category);
       const itemID = text(raw?.id, 120);
       const title = text(raw?.title, 80);
-      if (!category || !itemID || !title) continue;
+      if (!category || !itemID || !title) return;
       const tried = pictureTries.get(`${category}:${title}`);
-      if (tried && now() - tried < 4 * 60_000) continue;
+      if (tried && now() - tried < 4 * 60_000) return;
       if (pictureTries.size > 2000) pictureTries.clear();
       pictureTries.set(`${category}:${title}`, now());
       const item = { title, brand: text(raw.brand, 40), releaseDate: /^\d{4}-\d\d-\d\d$/.test(raw.releaseDate ?? '') ? raw.releaseDate : '', language: text(raw.language, 20), director: text(raw.director, 60), star: text(raw.star, 60),
         wikipediaTitle: text(raw.wikipediaTitle, 100), link: isPublicPage(raw.link) ? raw.link : '', buyLink: isPublicPage(raw.buyLink) ? raw.buyLink : '' };
-      const found = (await pictureFor(category, item)) || (await newsPictureOf(account, category, item));
+      const found = (await pictureFor(category, item)) || (now() - started < 45_000 ? await newsPictureOf(account, category, item) : '');
       if (found) pictures[itemID] = found;
       // While testing, the log shows which titles still have no picture.
-      if (noLimits) console.log(`picture ${found ? 'found' : 'NONE '} · ${category} · ${title}${item.brand ? ` · ${item.brand}` : ''}${item.releaseDate ? ` · ${item.releaseDate}` : ''}`);
-    }
+      if (noLimits) console.log(`picture ${found ? 'found' : 'NONE '} · ${category} · ${title}${item.brand ? ` · ${item.brand}` : ''}${item.releaseDate ? ` · ${item.releaseDate}` : ''} · ${Math.round((now() - started) / 1000)}s`);
+    }));
     return { pictures };
   };
   const reviewItems = async (id, body) => {

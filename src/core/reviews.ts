@@ -71,6 +71,52 @@ export const isUnder = (item: ReviewItem, chip: string) => {
   if (item.category === 'Movies') return item.language?.toLowerCase() === name;
   return [item.brand, item.store, ...(item.chips ?? [])].some((value) => value?.toLowerCase() === name);
 };
+// Search and the person's own picks
+
+/** Every word typed must be found in the item: its name, brand, store, people, language, what it is or a chip it's under. */
+export function searchItems(data: ReviewData, query: string, most = 40): ReviewItem[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const real = data.items.some((item) => !item.isSample) ? data.items.filter((item) => !item.isSample) : data.items;
+  const found = real.filter((item) => {
+    const text = [item.title, item.brand, item.store, item.director, item.star, item.language, item.about, item.category, ...(item.chips ?? [])].filter(Boolean).join(' ').toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+  // Names that start with what was typed come first, then the newest.
+  const first = query.trim().toLowerCase();
+  return found.sort((a, b) => Number(b.title.toLowerCase().startsWith(first)) - Number(a.title.toLowerCase().startsWith(first)) || b.releaseDate.localeCompare(a.releaseDate)).slice(0, most);
+}
+
+/** Categories and chips whose names match what was typed, such as "tel" → Movies · Telugu, to open straight away. */
+export function chipsMatching(query: string): { category: ReviewCategory; chip?: string }[] {
+  const typed = query.trim().toLowerCase();
+  if (typed.length < 2) return [];
+  return reviewCategories.flatMap((category) => [
+    ...(category.toLowerCase().startsWith(typed) ? [{ category }] : []),
+    ...brandsOf[category].filter((chip) => chip.toLowerCase().includes(typed)).map((chip) => ({ category, chip })),
+  ]).slice(0, 8);
+}
+
+/** What the person wants to see in For you: categories, and within them chips such as Telugu, Sephora or Toyota. */
+export type ReviewLikes = { categories: ReviewCategory[]; /** As "Movies:Telugu". */ chips: string[] };
+export const noLikes: ReviewLikes = { categories: [], chips: [] };
+export const likedChipsIn = (likes: ReviewLikes, category: ReviewCategory) =>
+  likes.chips.filter((key) => key.startsWith(`${category}:`)).map((key) => key.slice(category.length + 1));
+
+/** For you: the liked categories, and where chips were picked, only those. Out now, newest first, then what's coming. */
+export function forYou(data: ReviewData, likes: ReviewLikes, now: number): { out: ReviewItem[]; upcoming: ReviewItem[] } {
+  const real = data.items.filter((item) => !item.isSample && !item.isArchived);
+  const picked = real.filter((item) => {
+    if (!likes.categories.includes(item.category)) return false;
+    const chips = likedChipsIn(likes, item.category);
+    return !chips.length || chips.some((chip) => isUnder(item, chip));
+  });
+  return {
+    out: picked.filter((item) => !isUpcoming(item, now)).sort((a, b) => b.releaseDate.localeCompare(a.releaseDate)).slice(0, 40),
+    upcoming: picked.filter((item) => isUpcoming(item, now)).sort((a, b) => a.releaseDate.localeCompare(b.releaseDate)).slice(0, 12),
+  };
+}
+
 export function itemsIn(data: ReviewData, category: ReviewCategory, now: number, brand?: string): { trending: ReviewItem[]; older: ReviewItem[]; upcoming: ReviewItem[] } {
   // For movies the chips are languages; elsewhere, brands.
   const all = data.items.filter((item) => item.category === category && (!brand || isUnder(item, brand)));
@@ -270,7 +316,8 @@ export function withWebItems(data: ReviewData, category: ReviewCategory, found: 
     const at = items.findIndex((item) => item.id === id);
     // A new photo replaces the old one. With none, a photo from a trusted library (Wikipedia, TMDB, Apple) stays; one from a random page goes, as it may be wrong.
     const before = items[items.findIndex((item) => item.id === `web-${category}-${slug(title)}`)]?.image;
-    const fresh = { image: web.image || (isTrustedPicture(before) ? before : undefined), ...(web.about && { about: tidy(web.about, 200) }), ...(web.link && { link: web.link }),
+    // Every picture the server gives is checked to be this item, so one already found stays until a newer one comes.
+    const fresh = { image: web.image || before, ...(web.about && { about: tidy(web.about, 200) }), ...(web.link && { link: web.link }),
       ...(web.brand && { brand: tidy(web.brand, 40) }), ...(web.update && { update: tidy(web.update, 200) }),
       ...(web.price && { price: tidy(web.price, 20) }), ...(web.wasPrice && { wasPrice: tidy(web.wasPrice, 20) }), ...(web.store && { store: tidy(web.store, 40) }),
       ...(isVideo(web.video) && { video: web.video }), ...(web.buyLink && /^https:\/\/\S+$/.test(web.buyLink) && { buyLink: web.buyLink }), ...(web.language && { language: tidy(web.language, 20) }), ...(web.director && { director: tidy(web.director, 60) }), ...(web.star && { star: tidy(web.star, 60) }), ...(web.wikipediaTitle && { wikipediaTitle: tidy(web.wikipediaTitle, 100) }) };

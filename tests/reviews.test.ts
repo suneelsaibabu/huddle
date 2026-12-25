@@ -202,14 +202,15 @@ test('a deal found under a chip shows under that chip, whatever its brand', asyn
   assert.equal(itemsIn(data, 'Deals', now, 'Jewelry').trending.length, 0);
 });
 
-test('a good poster stays when a later search finds none; a picture from a random page does not', async () => {
+test('a picture stays when a later search finds none, since the server checks every picture it gives', async () => {
   const { withWebItems, itemsIn } = await import('../src/core/reviews.ts');
   const poster = 'https://upload.wikimedia.org/wikipedia/en/1/1d/Jumanji_Open_World.jpg';
   let data = withWebItems({ items: [], reviews: [], replies: [], polls: [] }, 'Movies', [{ title: 'Jumanji: Open World', releaseDate: '2026-12-20', image: poster }, { title: 'Artificial', releaseDate: '2026-12-20', image: 'https://ads.example.com/mints.jpg' }], now);
   data = withWebItems(data, 'Movies', [{ title: 'Jumanji: Open World', releaseDate: '2026-12-20' }, { title: 'Artificial', releaseDate: '2026-12-20' }], now);
   const byTitle = Object.fromEntries(itemsIn(data, 'Movies', now).trending.map((item) => [item.title, item.image]));
   assert.equal(byTitle['Jumanji: Open World'], poster);
-  assert.equal(byTitle['Artificial'], undefined);
+  // A news page's picture, found by the server's check, stays too, rather than vanishing on each refresh.
+  assert.equal(byTitle['Artificial'], 'https://ads.example.com/mints.jpg');
 });
 
 test('items without a picture are looked up again, and found pictures fill only those', async () => {
@@ -242,4 +243,28 @@ test('deals and gift ideas only for things on sale today; coming products stay i
   const item = (id: string, category: string, releaseDate: string) => ({ id, category, title: id, releaseDate }) as never;
   const data = { items: [item('a', 'Deals', '2027-09-01'), item('b', 'Gifts', '2027-09-01'), item('c', 'Deals', '2026-12-20'), item('d', 'Products', '2027-12-01')], reviews: [], replies: [], polls: [] };
   assert.deepEqual(withoutUnreleasedBuys(data, now).items.map((one: { id: string }) => one.id), ['c', 'd']);
+});
+
+test('search finds items in every category by name, brand, people or language, and opens matching chips', async () => {
+  const { withWebItems, searchItems, chipsMatching } = await import('../src/core/reviews.ts');
+  let data = withWebItems({ items: [], reviews: [], replies: [], polls: [] }, 'Movies', [{ title: 'Dada', releaseDate: '2026-12-24', language: 'Telugu', star: 'Nani' }, { title: 'Werwulf', releaseDate: '2026-12-25', director: 'Robert Eggers' }], now);
+  data = withWebItems(data, 'Cars', [{ title: 'RAV4 Hybrid', brand: 'Toyota', releaseDate: '2026-12-01' }], now);
+  assert.deepEqual(searchItems(data, 'nani').map((item) => item.title), ['Dada']);
+  assert.deepEqual(searchItems(data, 'telugu dada').map((item) => item.title), ['Dada']);
+  assert.deepEqual(searchItems(data, 'toyota').map((item) => item.title), ['RAV4 Hybrid']);
+  assert.deepEqual(searchItems(data, 'eggers').map((item) => item.title), ['Werwulf']);
+  assert.deepEqual(searchItems(data, '  '), []);
+  assert.ok(chipsMatching('tel').some((match) => match.category === 'Movies' && match.chip === 'Telugu'));
+  assert.ok(chipsMatching('mov').some((match) => match.category === 'Movies' && !match.chip));
+});
+
+test('For you shows only liked categories, and only the picked chips within them', async () => {
+  const { withWebItems, forYou } = await import('../src/core/reviews.ts');
+  let data = withWebItems({ items: [], reviews: [], replies: [], polls: [] }, 'Movies', [{ title: 'Dada', releaseDate: '2026-12-24', language: 'Telugu' }, { title: 'Werwulf', releaseDate: '2026-12-25', language: 'English' }, { title: 'Spirit', releaseDate: '2027-10-29', language: 'Telugu' }], now);
+  data = withWebItems(data, 'Cars', [{ title: 'RAV4 Hybrid', brand: 'Toyota', releaseDate: '2026-12-01' }], now);
+  data = withWebItems(data, 'Music', [{ title: 'New album', brand: 'Someone', releaseDate: '2026-12-20' }], now);
+  const picked = forYou(data, { categories: ['Movies', 'Cars'], chips: ['Movies:Telugu'] }, now);
+  assert.deepEqual(picked.out.map((item) => item.title), ['Dada', 'RAV4 Hybrid']);
+  assert.deepEqual(picked.upcoming.map((item) => item.title), ['Spirit']);
+  assert.deepEqual(forYou(data, { categories: [], chips: [] }, now).out, []);
 });

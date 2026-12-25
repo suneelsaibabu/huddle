@@ -2,11 +2,11 @@
 // rating, AI summary, reviews as cards (friends first, then most Helpful), and replies one level deep.
 import { useEffect, useState } from 'react';
 import { recall, remember } from '../ui/remember.ts';
-import { ActivityIndicator, Image, RefreshControl, Linking, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Image, RefreshControl, TextInput, Linking, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { localeOf, t } from '../core/language.ts';
-import { brandsOf, buyLinkOf, videoLinkOf, buyWhere, isBuyable, photosLinkOf, designPollOf, hotToday, isUpcoming, itemsIn, pollIn, looksFake, pollPercents, repliesOf, reviewCategories, reviewLimits, sortReviews, type Review, type ReviewCategory, type ReviewItem, type ReviewPoll } from '../core/reviews.ts';
+import { brandsOf, chipsMatching, forYou, likedChipsIn, searchItems, buyLinkOf, videoLinkOf, buyWhere, isBuyable, photosLinkOf, designPollOf, hotToday, isUpcoming, itemsIn, pollIn, looksFake, pollPercents, repliesOf, reviewCategories, reviewLimits, sortReviews, type Review, type ReviewCategory, type ReviewItem, type ReviewPoll } from '../core/reviews.ts';
 import { makeID } from '../core/room.ts';
 import type { ChatSession } from '../core/session.ts';
 import { Icon, type IconName } from '../ui/icons.tsx';
@@ -53,13 +53,17 @@ const dateText = (value: string | number) => new Date(typeof value === 'string' 
 const ui = { card: '#1C1C1E', raised: '#2C2C2E', line: '#38383A', label: '#FFFFFF', second: '#8E8E93', blue: '#0A84FF', red: '#FF453A' };
 export const tintOf: Record<ReviewCategory, string> = { Deals: '#FF453A', Movies: '#5E5CE6', Music: '#BF5AF2', Cars: '#30B0C7', Phones: '#FF9F0A', Tech: '#32D74B', Products: '#FF375F', Gifts: '#FF6482' };
 
+/** The bright white of the words on buttons. */
+const pearl = '#F5F5F7';
+
 function Pill({ label, icon, onPress, filled, disabled, style }: { label: string; icon?: IconName; onPress: () => void; filled?: boolean; disabled?: boolean; style?: object }) {
   return (
     <Pressable role="button" accessibilityLabel={t(label)} disabled={disabled} onPress={onPress}
       style={({ pressed }) => [{ minHeight: 46, borderRadius: 23, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
-        backgroundColor: filled ? ui.blue : ui.raised, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 }, style]}>
-      {icon && <Icon name={icon} size={16} color={filled ? ui.label : ui.blue} />}
-      <T bold size={15} tone={filled ? ui.label : ui.blue}>{t(label)}</T>
+        // Matte gray with pearl-white words; the main action is a shade lighter. Blue is kept for links and AI's labels.
+        backgroundColor: pressed ? '#48484A' : filled ? '#3A3A3C' : ui.raised, opacity: disabled ? 0.4 : 1 }, style]}>
+      {icon && <Icon name={icon} size={16} color={pearl} />}
+      <T bold size={15} tone={pearl}>{t(label)}</T>
     </Pressable>
   );
 }
@@ -77,11 +81,13 @@ export function Reviews() {
     </Pressable>
   );
   const page = { paddingHorizontal: 16, paddingTop: 4, paddingBottom: insets.bottom + 28, gap: 16 };
+  const [query, setQuery] = useState('');
+  const open = (next: ReviewCategory, chip?: string) => { setQuery(''); app.setShowsForYou(false); setCategory(next); if (chip) app.showChip(chip); };
   // Pull down to search this category (or chip) again now, and look for missing pictures.
   const [isRefreshing, setRefreshing] = useState(false);
   const refresh = async () => {
     setRefreshing(true);
-    try { await Promise.all([app.loadReviewItems(category, app.reviewChip, true), app.findMissingPictures()]); } finally { setRefreshing(false); }
+    try { await Promise.all([app.showsForYou ? app.loadForYou() : app.loadReviewItems(category, app.reviewChip, true), app.findMissingPictures()]); } finally { setRefreshing(false); }
   };
   return (
     <View style={{ flex: 1, backgroundColor: color.black }}>
@@ -92,7 +98,10 @@ export function Reviews() {
         importantForAccessibility={item ? 'no-hide-descendants' : 'auto'} accessibilityElementsHidden={!!item}>
         {back('Status')}
         <Text role="heading" style={{ fontSize: 34, lineHeight: 41, fontWeight: '700', color: ui.label, letterSpacing: 0.3 }}>{t('Reviews')}</Text>
-        <List key={category} category={category} setCategory={setCategory} />
+        <SearchBox query={query} setQuery={setQuery} />
+        {query.trim() ? <SearchResults query={query} open={open} category={category} />
+          : app.showsForYou ? <ForYou category={category} open={open} />
+          : <List key={category} category={category} setCategory={(next) => open(next)} />}
       </ScrollView>
       {item && (
         <ScrollView key={item.id} keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" style={[StyleSheet.absoluteFill, { backgroundColor: color.black }]} contentContainerStyle={page}>
@@ -104,9 +113,164 @@ export function Reviews() {
   );
 }
 
+/** For you first, then each category. The one on screen is filled with its colour. */
+function CategoryTabs({ category, pick }: { category?: ReviewCategory; pick: (category: ReviewCategory) => void }) {
+  const isForYou = app.showsForYou;
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
+      <Pressable role="tab" aria-selected={isForYou} onPress={() => app.setShowsForYou(true)}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: isForYou ? '#FF375F' : ui.card }}>
+        <Icon name="heart" size={15} color={isForYou ? ui.label : ui.second} />
+        <T bold size={14} tone={ui.label}>{t('For you')}</T>
+      </Pressable>
+      {reviewCategories.map((name) => {
+        const isOn = !isForYou && name === category;
+        return (
+          <Pressable key={name} role="tab" aria-selected={isOn} onPress={() => pick(name)}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: isOn ? tintOf[name] : ui.card }}>
+            <Icon name={categoryIcons[name]} size={15} color={isOn ? ui.label : ui.second} />
+            <T bold size={14} tone={ui.label}>{t(name)}</T>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+/** Searches every category on the phone: names, brands, stars, directors, languages. No AI unless asked. */
+function SearchBox({ query, setQuery }: { query: string; setQuery: (query: string) => void }) {
+  return (
+    <View style={[styles.row, { gap: 8, height: 40, paddingHorizontal: 12, borderRadius: 12, backgroundColor: ui.card }]}>
+      <Icon name="search" size={16} color={ui.second} />
+      <TextInput value={query} onChangeText={setQuery} placeholder={t('Search movies, brands, deals…')} placeholderTextColor={ui.second}
+        accessibilityLabel={t('Search reviews')} returnKeyType="search" autoCorrect={false} keyboardAppearance="dark"
+        style={{ flex: 1, fontSize: 16, color: ui.label, paddingVertical: 0 }} />
+      {!!query && <Pressable role="button" accessibilityLabel={t('Clear search')} hitSlop={10} onPress={() => setQuery('')}><Icon name="close" size={15} color={ui.second} /></Pressable>}
+    </View>
+  );
+}
+
+function SearchResults({ query, open, category }: { query: string; open: (category: ReviewCategory, chip?: string) => void; category: ReviewCategory }) {
+  const items = searchItems(app.reviews, query);
+  const chips = chipsMatching(query);
+  // Asking AI looks in the category the words point to, or else the one last open.
+  const where = chips[0]?.category ?? category;
+  const typed = query.trim().slice(0, 40);
+  const isLoading = app.isLoadingReviews(where, typed);
+  return (
+    <View style={{ gap: 14 }}>
+      {chips.length > 0 && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {chips.map(({ category: name, chip }) => (
+            <Pressable key={`${name}:${chip ?? ''}`} role="button" onPress={() => open(name, chip)}
+              style={[styles.row, { gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: ui.raised }]}>
+              <Icon name={categoryIcons[name]} size={13} color={tintOf[name]} />
+              <T bold size={13}>{chip ? `${t(name)} · ${t(chip)}` : t(name)}</T>
+            </Pressable>
+          ))}
+        </View>
+      )}
+      {items.length > 0 ? (
+        <View style={{ borderRadius: 14, backgroundColor: ui.card, overflow: 'hidden' }}>
+          {items.map((item, i) => <ItemRow key={item.id} item={item} isLast={i === items.length - 1} showsCategory />)}
+        </View>
+      ) : <T size={14} tone={ui.second}>{t('Nothing here matches “{query}” yet.', { query: typed })}</T>}
+      {isLoading ? (
+        <View style={[styles.row, { gap: 8 }]}><ActivityIndicator color={tintOf[where]} /><T size={13} tone={ui.second}>{t('AI is finding the newest from {brand}…', { brand: typed })}</T></View>
+      ) : typed.length > 1 && (
+        <Pill label={t('Ask AI to find “{query}” in {category}', { query: typed, category: t(where) })} icon="sparkle" onPress={() => void app.loadReviewItems(where, typed, true)} />
+      )}
+    </View>
+  );
+}
+
+/** Only what the person picked: their categories, and in them their languages, brands or genres. */
+function ForYou({ category, open }: { category: ReviewCategory; open: (category: ReviewCategory, chip?: string) => void }) {
+  const now = useNow(false);
+  const [isPicking, setPicking] = useState(false);
+  const likes = app.reviewLikes;
+  const picked = forYou(app.reviews, likes, now);
+  useEffect(() => { void app.loadForYou(); }, []);
+  const summary = likes.categories.map((name) => { const chips = likedChipsIn(likes, name); return chips.length ? `${t(name)} · ${chips.map((chip) => t(chip)).join(', ')}` : t(name); }).join('  ·  ');
+  return (
+    <View style={{ gap: 16 }}>
+      <CategoryTabs category={category} pick={(name) => open(name)} />
+      {!likes.categories.length ? (
+        <View style={{ padding: 16, borderRadius: 14, backgroundColor: ui.card, gap: 10 }}>
+          <T bold size={17}>{t('See only what you like')}</T>
+          <T size={14} tone={ui.second}>{t('Pick categories, and in them languages, brands or genres, such as Telugu movies, Toyota cars or Sephora deals.')}</T>
+          <Pill label="Choose what you like" icon="heart" filled onPress={() => setPicking(true)} />
+        </View>
+      ) : (
+        <>
+          <View style={[styles.row, { gap: 10 }]}>
+            <T size={13} tone={ui.second} style={{ flex: 1 }} numberOfLines={2}>{summary}</T>
+            <Pressable role="button" hitSlop={8} onPress={() => setPicking(true)}><T bold size={14} tone={ui.blue}>{t('Edit')}</T></Pressable>
+          </View>
+          <Section title="New for you" />
+          {picked.out.length > 0 ? (
+            <View style={{ borderRadius: 14, backgroundColor: ui.card, overflow: 'hidden' }}>
+              {picked.out.map((item, i) => <ItemRow key={item.id} item={item} isLast={i === picked.out.length - 1} showsCategory />)}
+            </View>
+          ) : <T size={14} tone={ui.second}>{t('AI is finding the newest releases…')}</T>}
+          {picked.upcoming.length > 0 && <Section title="Coming soon" />}
+          {picked.upcoming.map((item) => <ComingSoon key={item.id} item={item} />)}
+        </>
+      )}
+      {isPicking && <PickLikes close={() => setPicking(false)} />}
+    </View>
+  );
+}
+
+/** Choosing For you: tap a category to add it, then its chips to narrow it. No chips means all of that category. */
+function PickLikes({ close }: { close: () => void }) {
+  const [likes, setLikes] = useState(app.reviewLikes);
+  const toggleCategory = (name: ReviewCategory) => setLikes(likes.categories.includes(name)
+    ? { categories: likes.categories.filter((one) => one !== name), chips: likes.chips.filter((key) => !key.startsWith(`${name}:`)) }
+    : { ...likes, categories: [...likes.categories, name] });
+  const toggleChip = (name: ReviewCategory, chip: string) => {
+    const key = `${name}:${chip}`;
+    setLikes({ ...likes, chips: likes.chips.includes(key) ? likes.chips.filter((one) => one !== key) : [...likes.chips, key] });
+  };
+  return (
+    <Sheet title={t('What you like')} close={close}>
+      <T size={13} tone={ui.second}>{t('Leave a category’s choices empty to see all of it.')}</T>
+      {reviewCategories.map((name) => {
+        const isOn = likes.categories.includes(name);
+        return (
+          <View key={name} style={{ gap: 8 }}>
+            <Pressable role="checkbox" aria-checked={isOn} onPress={() => toggleCategory(name)} style={[styles.row, { gap: 10, minHeight: 40 }]}>
+              <View style={[styles.center, { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: isOn ? tintOf[name] : ui.line, backgroundColor: isOn ? tintOf[name] : undefined }]}>
+                {isOn && <Icon name="check" size={13} color={ui.label} />}
+              </View>
+              <Icon name={categoryIcons[name]} size={16} color={tintOf[name]} />
+              <T bold size={16}>{t(name)}</T>
+            </Pressable>
+            {isOn && brandsOf[name].length > 0 && (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingLeft: 34 }}>
+                {brandsOf[name].map((chip) => {
+                  const isPicked = likes.chips.includes(`${name}:${chip}`);
+                  return (
+                    <Pressable key={chip} role="checkbox" aria-checked={isPicked} onPress={() => toggleChip(name, chip)}
+                      style={{ height: 30, paddingHorizontal: 12, borderRadius: 15, justifyContent: 'center', borderWidth: 1, borderColor: isPicked ? tintOf[name] : ui.line, backgroundColor: isPicked ? `${tintOf[name]}33` : undefined }}>
+                      <T bold size={13} tone={isPicked ? ui.label : ui.second}>{t(chip)}</T>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+          </View>
+        );
+      })}
+      <Pill label="Save" icon="check" filled onPress={() => { app.setReviewLikes(likes); close(); }} />
+    </Sheet>
+  );
+}
+
 function List({ category, setCategory }: { category: ReviewCategory; setCategory: (category: ReviewCategory) => void }) {
   const now = useNow(false);
-  const [brand, setShownBrand] = useState<string>();
+  // A chip opened from search or For you shows at once.
+  const [brand, setShownBrand] = useState<string | undefined>(() => app.reviewChip);
   const setBrand = (next?: string) => { setShownBrand(next); app.showChip(next); };
   const found = itemsIn(app.reviews, category, now, brand);
   // With nothing brand new, the newest releases take the top spot rather than an empty one.
@@ -133,18 +297,7 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
   }));
   return (
     <View style={{ gap: 16 }} {...swipe.panHandlers}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
-        {reviewCategories.map((name) => {
-          const isOn = name === category;
-          return (
-            <Pressable key={name} role="tab" aria-selected={isOn} onPress={() => setCategory(name)}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: isOn ? tintOf[name] : ui.card }}>
-              <Icon name={categoryIcons[name]} size={15} color={isOn ? ui.label : ui.second} />
-              <T bold size={14} tone={ui.label}>{t(name)}</T>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+      <CategoryTabs category={category} pick={setCategory} />
       {brands.length > 0 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6 }}>
           {[undefined, ...brands].map((name) => {
@@ -197,9 +350,9 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
 export function BuyChip({ item }: { item: ReviewItem }) {
   return (
     <Pressable role="link" accessibilityLabel={t('Buy {item}', { item: item.title })} hitSlop={6} onPress={() => void Linking.openURL(buyLinkOf(item))}
-      style={({ pressed }) => [styles.row, { alignSelf: 'flex-start', gap: 5, height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: pressed ? '#0060DF' : ui.blue }]}>
-      <Icon name="tag" size={13} color={ui.label} />
-      <T bold size={13}>{buyWhere(item) ? t('Buy at {store}', { store: buyWhere(item)! }) : t('Buy')}</T>
+      style={({ pressed }) => [styles.row, { alignSelf: 'flex-start', gap: 5, height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: pressed ? '#48484A' : '#3A3A3C' }]}>
+      <Icon name="tag" size={13} color={pearl} />
+      <T bold size={13} tone={pearl}>{buyWhere(item) ? t('Buy at {store}', { store: buyWhere(item)! }) : t('Buy')}</T>
     </Pressable>
   );
 }
@@ -328,7 +481,8 @@ function BigCard({ item, isHot }: { item: ReviewItem; isHot?: boolean }) {
   );
 }
 
-function ItemRow({ item, isLast }: { item: ReviewItem; isLast?: boolean }) {
+function ItemRow({ item, isLast, showsCategory }: { item: ReviewItem; isLast?: boolean; /** In search and For you, where categories mix. */ showsCategory?: boolean }) {
+  const now = useNow(false);
   return (
     <Pressable role="button" onPress={() => openItem(item)} style={({ pressed }) => [styles.row, { gap: 12, paddingLeft: 12, backgroundColor: pressed ? ui.raised : undefined }]}>
       <Picture item={item} width={46} radius={10} />
@@ -337,7 +491,7 @@ function ItemRow({ item, isLast }: { item: ReviewItem; isLast?: boolean }) {
           <T bold size={16}>{item.title}</T>
           <View style={[styles.row, { gap: 5 }]}>
             {item.ratingCount > 0 && <Stars value={item.avgRating} size={12} />}
-            <T size={13} tone={ui.second}>{item.ratingCount ? `${item.avgRating.toFixed(1)} · ` : ''}{t('Released {date}', { date: dateText(item.releaseDate) })}</T>
+            <T size={13} tone={ui.second} numberOfLines={1} style={{ flexShrink: 1 }}>{showsCategory ? `${t(item.category)}${item.language && item.category === 'Movies' ? ` · ${t(item.language)}` : item.brand ? ` · ${item.brand}` : ''} · ` : ''}{item.ratingCount ? `${item.avgRating.toFixed(1)} · ` : ''}{t(isUpcoming(item, now) ? 'Coming {date}' : 'Released {date}', { date: dateText(item.releaseDate) })}</T>
           </View>
         </View>
         <Icon name="next" size={15} color={ui.second} />

@@ -1,6 +1,6 @@
 import type { LiveMovies } from './core/liveMovies.ts';
 import { planBooking } from './core/livePlans.ts';
-import { buyLinkOf, cleanUpEveryMs, missingPictures, withoutUncheckedPictures, withoutUnreleasedBuys, needsSummary, refreshSlot, reviewCategories, summaryAsk, summaryFrom, type ReviewCategory, type ReviewData, type ReviewItem } from './core/reviews.ts';
+import { buyLinkOf, cleanUpEveryMs, missingPictures, withoutUncheckedPictures, withoutUnreleasedBuys, likedChipsIn, noLikes, type ReviewLikes, needsSummary, refreshSlot, reviewCategories, summaryAsk, summaryFrom, type ReviewCategory, type ReviewData, type ReviewItem } from './core/reviews.ts';
 import { LocalReviewSource, withoutSamples, type ReviewSource } from './core/reviewSource.ts';
 import { dayKey, roomsFor, roomsLeft, type RoomCounts } from './core/hotels.ts';
 import { dateIn, dateLimits, dueToday, tidyDate, wishAsk, type PendingWish, type SavedDate } from './core/savedDates.ts';
@@ -132,6 +132,20 @@ class AppModel {
   }
   /** Whether the AI tab shows its shortcuts. Unset until the person opens or closes them. */
   showsAIShortcuts?: boolean;
+  /** What the person picked for Reviews' For you tab. */
+  reviewLikes: ReviewLikes = noLikes;
+  /** Whether Reviews shows For you rather than one category, kept when going back. */
+  showsForYou = false;
+  setShowsForYou(shows: boolean) { this.showsForYou = shows; this.changed(); }
+  setReviewLikes(likes: ReviewLikes) { this.reviewLikes = likes; void save('reviewLikes', likes); this.changed(); void this.loadForYou(); }
+  /** Fresh items for each liked category and chip, one after another. Each loads at most once per its window, like any category. */
+  async loadForYou() {
+    for (const category of this.reviewLikes.categories) {
+      const chips = likedChipsIn(this.reviewLikes, category);
+      if (!chips.length) await this.loadReviewItems(category);
+      for (const chip of chips) await this.loadReviewItems(category, chip);
+    }
+  }
   setShowsAIShortcuts(shows: boolean) { this.showsAIShortcuts = shows; void save('showsAIShortcuts', shows); this.changed(); }
   /** The chip open in the Reviews list, such as Telugu or Sephora. */
   reviewChip?: string;
@@ -219,6 +233,7 @@ class AppModel {
     // Waits after nothing was found are kept; older versions also saved waits after the AI limit, which are dropped here.
     this.pickedLanguages = (await load<string[]>('pickedLanguages')) ?? [];
     this.showsAIShortcuts = (await load<boolean>('showsAIShortcuts')) ?? undefined;
+    this.reviewLikes = (await load<ReviewLikes>('reviewLikes')) ?? noLikes;
     this.reviewLookups = Object.fromEntries(Object.entries((await load<Record<string, number>>('reviewLookups.v3')) ?? {}).filter(([, at]) => at > 0));
     const keptEvents = await load<{ at: number; events: LiveEvent[] }>('nearbyEvents');
     // Events that already happened aren't shown.
