@@ -2,7 +2,7 @@ import { app } from '../appModel.ts';
 import { answersLeft, leftText } from '../core/aiLimit.ts';
 import { t } from '../core/language.ts';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ChatSession } from '../core/session.ts';
 import { isSampleVoice } from '../voice';
@@ -25,6 +25,8 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
   const { isAsking } = session;
   const [text, type] = useQuickText(session.draft, (next) => session.typeDraft(next));
   const isEmpty = !text.trim();
+  // Fixing words is for a message to the friend, a few words long, while AI is set up.
+  const canPolish = !isEmpty && !session.isAsking && !session.isChangingAnswer && text.trim().length > 3 && !!app.aiServer;
   const [isSendingDoc, setSendingDoc] = useState(false);
   const [showsAdd, setShowsAdd] = useState(false);
   const [note, setNote] = useState<NoteRecording>();
@@ -121,8 +123,16 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
           onFocus={() => { setShowsAdd(false); setTyping(true); }} onBlur={() => setTyping(false)} keyboardAppearance="dark" rows={1}
           style={{
             minHeight: 44, maxHeight: 110, borderRadius: 22,
-            paddingHorizontal: 16, paddingTop: 11, paddingBottom: 11, fontSize: 16, lineHeight: 20, color: color.white,
+            paddingHorizontal: 16, paddingRight: canPolish ? 44 : 16, paddingTop: 11, paddingBottom: 11, fontSize: 16, lineHeight: 20, color: color.white,
           }} />
+        {/* A small ✦ in the box fixes the spelling and grammar in place, as in other 2026 apps. Nothing is sent. */}
+        {canPolish && (
+          <Pressable role="button" accessibilityLabel={t(session.isPolishing ? 'AI is fixing your message' : 'Fix my message with AI')} hitSlop={8}
+            disabled={session.isPolishing} onPress={() => void session.polishDraft()}
+            style={({ pressed }) => [styles.center, { position: 'absolute', right: 6, bottom: 6, width: 32, height: 32, borderRadius: 16, backgroundColor: pressed || session.isPolishing ? '#FFFFFF' : '#3A3A3C' }]}>
+            {({ pressed }) => session.isPolishing ? <ActivityIndicator size="small" color="#000000" /> : <Icon name="sparkle" size={15} color={pressed ? '#000000' : color.white} />}
+          </Pressable>
+        )}
         </NeonFrame>
         {!isEmpty && !isListening
           ? <RoundButton plain={isAsking} icon="send" label={isAsking ? 'Ask AI' : 'Send'} finish="silver" onPress={() => void session.submitDraft()} />

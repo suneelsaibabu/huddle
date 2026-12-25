@@ -357,6 +357,17 @@ function noticeText(text: string): string {
 }
 
 /** Everything here stays on this phone until the person taps Share or Send. */
+/** One small suggestion in the row over the message box. */
+function SlimChip({ label, hint, icon, onPress }: { label: string; hint?: string; icon?: 'check' | 'close' | 'share'; onPress: () => void }) {
+  return (
+    <Pressable role="button" accessibilityHint={hint} onPress={onPress}
+      style={({ pressed }) => [styles.row, { gap: 5, height: 32, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1, borderColor: '#3A3A3C', backgroundColor: pressed ? '#3A3A3C' : '#1C1C1E' }]}>
+      {icon && <Icon name={icon} size={12} color={color.soft} />}
+      <T size={13} numberOfLines={1} style={{ maxWidth: 220 }}>{label}</T>
+    </Pressable>
+  );
+}
+
 function AIPanel({ session }: { session: ChatSession }) {
   const { panel } = session;
   // With the keyboard open, the answer gets shorter, so the box being typed in stays above the keyboard.
@@ -365,9 +376,24 @@ function AIPanel({ session }: { session: ChatSession }) {
   // An answer uses the language of its question.
   const say = (text: string, values?: Values) => translate(panel.language ?? app.language, text, values);
   const fix = app.ai.privateIdeas && languageOf(session.draft, app.language) === 'en' ? spellingFix(session.draft) : undefined;
-  if (!fix && !session.hasPanel) return null;
+  const canUndo = session.polishedFrom !== undefined;
+  if (!fix && !session.hasPanel && !canUndo) return null;
   // A plain suggestion stays small; asking brings the full list.
   const movies = panel.movies?.movies.slice(0, panel.question ? 3 : 1) ?? [];
+  // Only suggestions, with nothing asked: one slim row of chips over the message box, not a big box.
+  const isSlim = !panel.question && !panel.isThinking && !panel.answer && !panel.problem && !panel.places && !panel.placesLink
+    && !panel.events && !panel.trip && !panel.food && !panel.liveMovies;
+  if (isSlim) return (
+    <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always"
+      contentContainerStyle={{ gap: 6, paddingHorizontal: 12, paddingTop: 8, alignItems: 'center' }}>
+      <View aria-hidden style={[styles.center, { width: 26, height: 26, borderRadius: 13, backgroundColor: '#2C2C2E' }]}><Icon name="sparkle" size={13} color={color.soft} /></View>
+      {canUndo && <SlimChip icon="close" label="Undo AI fix" onPress={() => session.undoPolish()} />}
+      {fix && <SlimChip icon="check" label={fix.right} hint={t('Fix spelling: {word}', { word: fix.right })} onPress={() => session.setDraft(fix.corrected)} />}
+      {panel.replies.map((reply) => <SlimChip key={reply} label={reply} hint={t('Put in the message box')} onPress={() => session.useReply(reply)} />)}
+      {panel.movies && movies.map((movie) => <SlimChip key={movie.id} icon="share" label={movie.title} hint={`Share ${movie.title} to the Together Tab`} onPress={() => session.share(movie)} />)}
+      {session.hasPanel && <PlainButton icon="close" label="Dismiss" tone={color.muted} onPress={() => session.clearPanel()} />}
+    </ScrollView>
+  );
 
   return (
     <View style={{ paddingHorizontal: 12, paddingTop: 10 }}>

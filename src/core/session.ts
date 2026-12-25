@@ -15,7 +15,7 @@ import { listingText } from './listing.ts';
 import { liveMoviesText, type LiveMovies, type LiveTheater } from './liveMovies.ts';
 import type { PlanKind } from './livePlans.ts';
 import { localOptions, optionsAsk, optionsFrom } from './polls.ts';
-import { catchUpAsk, changeAsk, translateAsk } from './aiChat.ts';
+import { catchUpAsk, changeAsk, polishAsk, translateAsk } from './aiChat.ts';
 
 /** Everything in the "Only you see this" box. */
 export type PrivatePanel = {
@@ -141,7 +141,8 @@ export class ChatSession {
    * not, or once typing pauses, so each key doesn't redraw every screen.
    */
   typeDraft(text: string) {
-    const flips = !this.draft.trim() !== !text.trim();
+    const flips = !this.draft.trim() !== !text.trim() || this.polishedFrom !== undefined;
+    this.polishedFrom = undefined;
     this.draft = text;
     clearTimeout(this.typingTimer);
     if (flips) this.changed();
@@ -332,11 +333,40 @@ export class ChatSession {
     this.clearPanel();
   }
 
-  /** A suggested reply is for the friend, and tapping it sends it, as in other chat apps. */
+  /** A suggested reply goes in the message box, to send as it is or change first. */
   useReply(reply: string) {
     this.isAsking = false;
     this.clearPanel();
-    void this.perform({ type: 'message', text: reply });
+    this.setDraft(reply);
+  }
+
+  /** While AI fixes the words in the box. */
+  isPolishing = false;
+  /** The words before AI's fix, so one tap puts them back. */
+  polishedFrom?: string;
+  /** AI fixes the spelling and grammar of what's in the box, in place. Nothing is sent. */
+  async polishDraft() {
+    const text = this.draft.trim();
+    if (!text || this.isPolishing) return;
+    this.isPolishing = true;
+    this.changed();
+    try {
+      const answer = await this.settings.assistant().ask(polishAsk(text), [], this.settings.language ?? 'en');
+      this.settings.answered?.(answer);
+      const fixed = answer.kind === 'text' ? answer.text.trim().replace(/^<message>\s*|\s*<\/message>$/g, '') : '';
+      // Only if the person hasn't changed the words meanwhile.
+      if (fixed && this.draft.trim() === text && fixed !== text) { this.polishedFrom = this.draft; this.draft = fixed; }
+    } catch (error) {
+      this.sendProblem = error instanceof Error ? error.message : 'AI couldn’t fix it this time.';
+    }
+    this.isPolishing = false;
+    this.changed();
+  }
+  undoPolish() {
+    if (this.polishedFrom === undefined) return;
+    this.draft = this.polishedFrom;
+    this.polishedFrom = undefined;
+    this.changed();
   }
 
   /** Sends a recorded voice note to the friend. */

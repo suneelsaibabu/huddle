@@ -20,6 +20,9 @@ export const catchUpAsk = (count: number) =>
 /** Asks for a translation only, with nothing added. */
 export const translateAsk = (text: string, to: string) =>
   `Translate this message into ${to}. Reply with only the translation, keeping names, emoji and the tone. If it's already in ${to}, reply with it unchanged.\n\n<message>\n${text.slice(0, 2000)}\n</message>`;
+/** Fixes a message before it's sent. Spelling and grammar only: the person's own words, tone and language stay. */
+export const polishAsk = (text: string) =>
+  `Correct the grammar and punctuation of this chat message and its misspelled words, so it reads naturally. Keep its meaning, tone, language, slang, emoji and length, and add nothing. Reply with only the corrected message.\n\n<message>\n${text.slice(0, 1500)}\n</message>`;
 /** Quick changes, one tap each, for an answer that isn't in the shape wanted. */
 export const quickChanges = ['As a list', 'As a table', 'Shorter', 'More detail', 'As code', 'As a form to fill in'] as const;
 
