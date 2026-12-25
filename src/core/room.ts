@@ -5,7 +5,7 @@ import { deliveryAt, dishLimit, driverNoteLength, findRestaurant, isPickedUp, sa
 import { tidyEvent, type LiveEvent } from './events.ts';
 import { tidyPlaceCard, type Place } from './places.ts';
 import { findCountry, localCents, moneyIn, regionIn, type Region } from './countries.ts';
-import { dayLabel, feePerTicketCents, findMovie, findShow, isSeat, isTaken, suggestedSeats, ticketCount } from './catalog.ts';
+import { dayLabel, feePerTicketCents, findMovie, findShow, isSeat, isTaken, mostTickets, suggestedSeats, ticketCount } from './catalog.ts';
 import { isTripReady, pickupLabel, priceLabel, ridesFor, tidyPlace, type Trip } from './rides.ts';
 import { applyChanges, docLimits, tidyContent, type DocChange, type DocContent, type SharedDoc } from './docs.ts';
 import { cancelTerms, changeExtra, changeTerms, extrasCents, menus, rulesFor, tidyExtras, type ExtraLine, type MyBooking } from './bookings.ts';
@@ -49,6 +49,7 @@ export type RoomEvent =
   | { type: 'pickShow'; cardID: string; showID: string }
   | { type: 'toggleSeat'; cardID: string; seat: string }
   | { type: 'changeSnack'; cardID: string; snackID: string; by: 1 | -1 }
+  | { type: 'setTickets'; cardID: string; count: number }
   /** Whoever paid changes seats or snacks after booking, or cancels, under the cinema's rules. */
   | { type: 'changeTickets'; cardID: string; seats?: string[]; snacks?: ExtraLine[] }
   | { type: 'cancelTickets'; cardID: string }
@@ -113,6 +114,7 @@ export type MovieCard = {
   id: string; openedBy: string; day: string; movieID: string; payer: string;
   picks: Record<string, string>; seats: string[]; approvals: string[]; booking?: Booking;
   snacks?: ExtraLine[];
+  /** How many tickets, such as when more friends are coming. Two when not set. */ tickets?: number;
 };
 export type RideCard = Trip & {
   kind: 'ride'; id: string; openedBy: string; payer: string; productID?: string; approval?: RideQuote; tracking?: Tracking;
@@ -162,6 +164,9 @@ export const envelope = (sender: string, event: RoomEvent, sentAt = Date.now()):
 export const activeCard = (room: Room): Card | undefined => room.cards[room.cards.length - 1];
 
 /** The show both friends picked, if they agree. */
+/** How many tickets the card is for. */
+export const ticketsOf = (card: Pick<MovieCard, 'tickets'>) => card.tickets ?? ticketCount;
+
 export function agreedShowID(card: MovieCard): string | undefined {
   const picks = Object.values(card.picks);
   return picks.length === 2 && picks[0] === picks[1] ? picks[0] : undefined;
@@ -170,7 +175,7 @@ export function agreedShowID(card: MovieCard): string | undefined {
 export function quoteFor(card: MovieCard): Quote | undefined {
   const showID = agreedShowID(card);
   const found = showID && findShow(card.movieID, showID);
-  if (!found || card.seats.length !== ticketCount) return undefined;
+  if (!found || card.seats.length !== ticketsOf(card)) return undefined;
   const snacks = tidyExtras(menus.cinema, card.snacks ?? []);
   return {
     movieID: card.movieID, showID, day: card.day, seats: [...card.seats].sort(),
@@ -424,8 +429,16 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
         if (!showID || !isSeat(event.seat) || isTaken(showID, event.seat)) return undefined;
         const seats = card.seats.includes(event.seat)
           ? card.seats.filter((seat) => seat !== event.seat)
-          : [...card.seats, event.seat].slice(-ticketCount);
+          : [...card.seats, event.seat].slice(-ticketsOf(card));
         return { seats, approvals: [] };
+      });
+      break;
+    case 'setTickets':
+      // Fewer tickets keeps the first seats picked. Either way both friends agree again.
+      change(event.cardID, (card) => {
+        const count = Math.round(event.count);
+        if (card.booking || !(count >= 1 && count <= mostTickets) || count === ticketsOf(card)) return undefined;
+        return { tickets: count, seats: card.seats.slice(0, count), approvals: [] };
       });
       break;
     case 'changeSnack':

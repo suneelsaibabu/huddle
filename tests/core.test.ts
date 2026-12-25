@@ -109,6 +109,18 @@ test('an approval is never reused and a booking is final', () => {
   assert.equal(room.messages.filter((message) => message.body.kind === 'ticket').length, 1);
 });
 
+test('friends pick how many tickets, and the total waits until that many seats are picked', () => {
+  let room = send(agreed(), 'ana', { type: 'setTickets', cardID, count: 4 });
+  assert.equal(card(room).tickets, 4);
+  assert.equal(quoteFor(card(room)), undefined);
+  const free = ['H1', 'H2', 'H3', 'H4', 'H5', 'H6'].filter((seat) => !isTaken(evening, seat)).slice(0, 2);
+  room = sendAll(room, free.map((seat) => ['ben', { type: 'toggleSeat', cardID, seat }] as [string, RoomEvent]));
+  assert.equal(quoteFor(card(room))!.seats.length, 4);
+  room = send(room, 'ben', { type: 'setTickets', cardID, count: 1 });
+  assert.deepEqual(card(room).seats, ['G7']);
+  assert.equal(card(send(room, 'ana', { type: 'setTickets', cardID, count: 99 })).tickets, 1);
+});
+
 test('taken seats and third people are ignored', () => {
   const taken = ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8'].find((seat) => isTaken(evening, seat))!;
   assert.deepEqual(card(send(agreed(), 'ana', { type: 'toggleSeat', cardID, seat: taken })).seats, ['G7', 'G8']);

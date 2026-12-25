@@ -18,7 +18,9 @@ export const movies: Movie[] = [
 ];
 
 export const feePerTicketCents = 150;
+/** Tickets a movie card starts with: one for each friend. Either can change it, up to `mostTickets`. */
 export const ticketCount = 2;
+export const mostTickets = 10;
 /** A full hall, front row A nearest the screen. Aisles come after seats 3 and 11. */
 export const seatRows = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J', 'K'];
 export const seatsPerRow = 14;

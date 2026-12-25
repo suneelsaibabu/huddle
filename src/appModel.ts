@@ -71,6 +71,8 @@ class AppModel {
   private savedUse?: AIUse;
   /** Keeps message text off the chat list. */
   hidesPreviews = false;
+  /** Faint drawings behind messages, as in other chat apps. On unless the person turns them off. */
+  chatDoodles = true;
   /** A call with a friend, or with a business, which has only a name. */
   call?: { session?: ChatSession; name: string; isVideo: boolean };
   /** The business that's open, and whether its page is over the chat. */
@@ -152,6 +154,7 @@ class AppModel {
     this.language = language && hasLanguage(language) ? language : deviceLanguage();
     showLanguage(this.language);
     this.hidesPreviews = hidesPreviews ?? false;
+    this.chatDoodles = (await load<boolean>('chatDoodles')) ?? true;
     this.savedUse = aiUse;
     this.businessAccount = businessAccount;
     this.otherBusinesses = (await load<BusinessAccount[]>('otherBusinesses')) ?? [];
@@ -283,6 +286,11 @@ class AppModel {
     this.changed();
   }
 
+  setChatDoodles(chatDoodles: boolean) {
+    this.chatDoodles = chatDoodles;
+    save('chatDoodles', chatDoodles);
+    this.changed();
+  }
   setHidesPreviews(hidesPreviews: boolean) {
     this.hidesPreviews = hidesPreviews;
     save('hidesPreviews', hidesPreviews);

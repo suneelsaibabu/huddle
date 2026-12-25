@@ -2,13 +2,13 @@ import { t } from '../core/language.ts';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { app } from '../appModel.ts';
-import { dayLabel, findMovie, findShow, money, movies, theatersFor, ticketCount, type Show } from '../core/catalog.ts';
-import { agreedShowID, cardSummary, cardTitle, isFinal, quoteFor, stageOf, totalCents, type Booking, type MovieCard, type Quote } from '../core/room.ts';
+import { dayLabel, findMovie, findShow, money, mostTickets, movies, theatersFor, type Show } from '../core/catalog.ts';
+import { agreedShowID, cardSummary, ticketsOf, cardTitle, isFinal, quoteFor, stageOf, totalCents, type Booking, type MovieCard, type Quote } from '../core/room.ts';
 import { FoodCard } from './FoodCard.tsx';
 import { RideCard } from './RideCard.tsx';
 import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Avatar, Button, Metal, NeonFrame, Page, PlainButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
+import { Avatar, Button, Metal, NeonFrame, Page, PlainButton, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { Picture } from '../ui/Picture.tsx';
 import { posterFor } from '../core/pictures.ts';
@@ -143,12 +143,23 @@ function Seats({ session, card, showID }: CardProps & { showID: string }) {
   const found = findShow(card.movieID, showID);
   const quote = quoteFor(card);
   const tap = (seat: string) => void session.perform({ type: 'toggleSeat', cardID: card.id, seat });
-  const label = card.seats.length ? t('Seats {seats} · either of you can change them', { seats: [...card.seats].sort().join(', ') }) : t('Pick {count} seats', { count: ticketCount });
+  const count = ticketsOf(card);
+  const setCount = (next: number) => void session.perform({ type: 'setTickets', cardID: card.id, count: next });
+  const left = count - card.seats.length;
+  const label = card.seats.length ? (left > 0 ? t('Seats {seats} · pick {count} more', { seats: [...card.seats].sort().join(', '), count: left }) : t('Seats {seats} · either of you can change them', { seats: [...card.seats].sort().join(', ') })) : t('Pick {count} seats', { count });
   return (
     <>
+      {!card.booking && (
+        <View style={[styles.row, { gap: 12 }]}>
+          <T bold size={14} style={{ flex: 1 }}>{t('How many tickets?')}</T>
+          <RoundButton icon="minus" label={t('Fewer tickets')} size={36} disabled={count <= 1} onPress={() => setCount(count - 1)} />
+          <T bold size={18} aria-live="polite" style={{ minWidth: 24, textAlign: 'center' }}>{count}</T>
+          <RoundButton icon="plus" label={t('More tickets')} size={36} disabled={count >= mostTickets} onPress={() => setCount(count + 1)} />
+        </View>
+      )}
       <SeatPreview layout={layouts.cinema} seatKey={showID} picked={card.seats} label={label} onOpen={() => setOpen(true)} />
       {isOpen && (
-        <SeatPicker layout={layouts.cinema} seatKey={showID} picked={card.seats} onTap={tap} count={ticketCount} picture={posterFor(card.movieID)}
+        <SeatPicker layout={layouts.cinema} seatKey={showID} picked={card.seats} onTap={tap} count={count} picture={posterFor(card.movieID)}
           title={findMovie(card.movieID)?.title ?? ''} subtitle={found ? `${found.theater.name} · ${dayLabel(card.day)} ${found.show.time}` : undefined} close={() => setOpen(false)}
           footer={<T size={12} tone={color.muted}>{quote ? t('Total {total} · {who} sees your picks', { total: money(totalCents(quote)), who: session.friendName }) : t('{who} sees your picks as you tap', { who: session.friendName })}</T>} />
       )}
@@ -165,7 +176,7 @@ function Approval({ session, card }: CardProps) {
   let text = t('Each of you picks a show. When you agree, the total appears here.');
   const friendPick = session.friend && card.picks[session.friend.id];
   const found = friendPick && findShow(card.movieID, friendPick);
-  if (agreedShowID(card)) text = t('Pick {count} seats to see the total.', { count: ticketCount });
+  if (agreedShowID(card)) text = t('Pick {count} seats to see the total.', { count: ticketsOf(card) });
   else if (found) text = t('{who} picked {time} at {theater}. Pick the same show to see the total.', { who: session.friendName, time: found.show.time, theater: found.theater.name });
   return (
     <NeonFrame radius={14} style={{ padding: 12, backgroundColor: color.panel }}>

@@ -52,7 +52,7 @@ export function Chat({ session }: { session: ChatSession }) {
 
   return (
     <KeyboardScreen>
-      <Wallpaper />
+      <Wallpaper doodles={app.chatDoodles} />
       <View style={{ paddingTop: insets.top + 4, paddingLeft: 4, paddingRight: 2, paddingBottom: 8, gap: 4, backgroundColor: color.black, borderBottomWidth: 1, borderColor: '#1F2024', flexDirection: 'row', alignItems: 'center' }}>
         <PlainButton icon="back" label="Back to chats" onPress={() => app.set({ openChatID: undefined })} style={{ minWidth: 36 }} />
         {width >= 340 && <Avatar name={session.friendName} size={38} />}
