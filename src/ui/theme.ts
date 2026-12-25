@@ -14,7 +14,8 @@ export const color = {
   // The modern look, as on the Reviews screen: flat cards on black and the system blue for actions.
   accent: '#0A84FF', accentPressed: '#0060DF', card2: '#1C1C1E', raised: '#2C2C2E', raisedPressed: '#3A3A3C',
   /** Your own messages: a matte gray a shade lighter than your friend's, as in other apps' dark mode. */
-  mine: '#48484C', hairline: '#38383A', label2: '#8E8E93',
+  /** Your own messages: matte black, with a thin line so they stand out on the wallpaper. */
+  mine: '#0E0E0F', mineLine: '#3A3A3C', hairline: '#38383A', label2: '#8E8E93',
   me: '#5A5D64', friend: '#D9DBDF', danger: '#E5484D', dangerText: '#FF7A7E',
 };
 

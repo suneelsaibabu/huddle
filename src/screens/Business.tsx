@@ -284,7 +284,7 @@ function Message({ message, chat }: { message: ChatMessage<AnyBody>; chat: AnyBu
   return (
     <View style={{
       alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: isCard ? '94%' : '84%', width: isCard ? 340 : undefined, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1,
-      borderBottomRightRadius: isMine ? 4 : 16, borderBottomLeftRadius: isMine ? 16 : 4, borderColor: isMine ? color.mine : color.raised, backgroundColor: isMine ? color.mine : color.raised, gap: 4, overflow: 'hidden',
+      borderBottomRightRadius: isMine ? 4 : 16, borderBottomLeftRadius: isMine ? 16 : 4, borderColor: isMine ? color.mineLine : color.raised, backgroundColor: isMine ? color.mine : color.raised, gap: 4, overflow: 'hidden',
     }}>
       {isMine && <Metal finish="bubble" />}
       {!isMine && !isCard && (
