@@ -130,6 +130,9 @@ class AppModel {
     this.pickedLanguages = [...this.pickedLanguages, name].slice(-4);
     void save('pickedLanguages', this.pickedLanguages);
   }
+  /** Whether the AI tab shows its shortcuts. Unset until the person opens or closes them. */
+  showsAIShortcuts?: boolean;
+  setShowsAIShortcuts(shows: boolean) { this.showsAIShortcuts = shows; void save('showsAIShortcuts', shows); this.changed(); }
   /** The chip open in the Reviews list, such as Telugu or Sephora. */
   reviewChip?: string;
   showChip(chip?: string) { this.reviewChip = chip; }
@@ -215,6 +218,7 @@ class AppModel {
     const keptReviews = await load<ReviewData>('reviews');
     // Waits after nothing was found are kept; older versions also saved waits after the AI limit, which are dropped here.
     this.pickedLanguages = (await load<string[]>('pickedLanguages')) ?? [];
+    this.showsAIShortcuts = (await load<boolean>('showsAIShortcuts')) ?? undefined;
     this.reviewLookups = Object.fromEntries(Object.entries((await load<Record<string, number>>('reviewLookups.v3')) ?? {}).filter(([, at]) => at > 0));
     const keptEvents = await load<{ at: number; events: LiveEvent[] }>('nearbyEvents');
     // Events that already happened aren't shown.

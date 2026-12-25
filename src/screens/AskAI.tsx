@@ -39,6 +39,8 @@ export function AskAI() {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   // Moves down for something new at the end, not while an order is being filled in.
   const last = aiChat.turns[aiChat.turns.length - 1];
+  // Open on a new chat; folded once there's a conversation, unless the person chose.
+  const showsShortcuts = app.showsAIShortcuts ?? !aiChat.turns.length;
   const newest = `${last?.id} ${!!(last?.answer || last?.problem)} ${!!last?.solo}`;
   const shown = useRef('');
   const showNewest = () => {
@@ -82,12 +84,20 @@ export function AskAI() {
           <T bold size={12} tone={color.soft} style={{ flex: 1 }}>
             {voice.isListening ? `${t('Listening…')}${isSampleVoice ? ` (${t('sample voice in this preview')})` : ''}` : t(voice.problem ?? 'Only you see this')}
           </T>
+          {/* The shortcuts fold away so the chat has the room; tap to open or close them. */}
+          <Pressable role="button" aria-expanded={showsShortcuts} accessibilityLabel={t(showsShortcuts ? 'Hide shortcuts' : 'Show shortcuts')} hitSlop={10}
+            onPress={() => app.setShowsAIShortcuts(!showsShortcuts)} style={[styles.row, { gap: 4, paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: color.raised }]}>
+            <T bold size={12} tone={color.soft}>{t('Shortcuts')}</T>
+            <Icon name={showsShortcuts ? 'down' : 'up'} size={13} color={color.soft} />
+          </Pressable>
         </View>
-        <View style={{ flexDirection: 'row', gap: 4 }}>
-          <Shortcut icon="car" label="Ride for someone" onPress={() => setForSomeone('ride')} />
-          <Shortcut icon="food" label="Food for someone" onPress={() => setForSomeone('food')} />
-          <Shortcut icon="ticket" label="Book something" hint={t('Starts a booking question to AI')} onPress={() => aiChat.setDraft(`${t('Book')} `)} />
-        </View>
+        {showsShortcuts && (
+          <View style={{ flexDirection: 'row', gap: 4 }}>
+            <Shortcut icon="car" label="Ride for someone" onPress={() => setForSomeone('ride')} />
+            <Shortcut icon="food" label="Food for someone" onPress={() => setForSomeone('food')} />
+            <Shortcut icon="ticket" label="Book something" hint={t('Starts a booking question to AI')} onPress={() => aiChat.setDraft(`${t('Book')} `)} />
+          </View>
+        )}
         {aiChat.editingID && (
           <View style={[styles.row, { gap: 8 }]}>
             <Icon name="compose" size={13} color={color.soft} />
