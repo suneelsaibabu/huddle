@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
-import { answersLeft, freePlan, placesLeft, plusIn, priceLabels, topUpAnswers, totalFor, type Period } from '../core/aiLimit.ts';
+import { plusPerks, plusMonthOf, yearSavesPercent, answersLeft, freePlan, placesLeft, plusIn, priceLabels, topUpAnswers, totalFor, type Period } from '../core/aiLimit.ts';
 import { localeOf, t } from '../core/language.ts';
 import { TopBar } from './TopBar.tsx';
 import { Button, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
@@ -59,6 +59,11 @@ export function AIPlans() {
           </Option>
           <Option title="Huddle Plus" detail={plus.strong ? t('{count} answers a month, {best} a day from a stronger AI, and {places} place searches', { count: plus.answers, best: plus.strong, places: plus.places })
             : t('{count} answers a month and {places} place searches', { count: plus.answers, places: plus.places })}>
+            <View style={{ gap: 4 }}>
+              <T size={13} tone={color.soft}>{t('• Book flights in Huddle with no fee')}</T>
+              <T size={13} tone={color.soft}>{t('• Yearly: no movie booking fee, {hotel}% off hotels and {movie}% off movies', { hotel: plusPerks.yearlyHotelPercent, movie: plusPerks.yearlyMoviePercent })}</T>
+              <T size={13} tone={color.muted}>{t('Prices are the same as anywhere else. Nobody pays extra to book.')}</T>
+            </View>
             {use.plus ? (
               <>
                 <T bold size={14}>{t(use.plus === 'year' ? 'You have the yearly test plan.' : 'You have the monthly test plan.')}</T>
@@ -68,7 +73,7 @@ export function AIPlans() {
               <>
                 <View role="radiogroup" style={{ flexDirection: 'row', gap: 8 }}>
                   <PeriodChoice label={t('Monthly')} price={t('{price} a month', { price: prices.month })} isChosen={period === 'month'} onPress={() => { setPeriod('month'); setConfirming(undefined); }} />
-                  <PeriodChoice label={t('Yearly')} price={t('{price} a year', { price: prices.year })} note={t('2 months free')} isChosen={period === 'year'} onPress={() => { setPeriod('year'); setConfirming(undefined); }} />
+                  <PeriodChoice label={t('Yearly')} price={t('{price} a year', { price: prices.year })} note={t('Save {percent}%', { percent: yearSavesPercent(plusMonthOf(country)) })} isChosen={period === 'year'} onPress={() => { setPeriod('year'); setConfirming(undefined); }} />
                 </View>
                 {confirming === period
                   ? confirm(period, period === 'year' ? t('Get Huddle Plus for {price} a year?', { price: prices.year }) : t('Get Huddle Plus for {price} a month?', { price: prices.month }))

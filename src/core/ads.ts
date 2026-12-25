@@ -7,7 +7,7 @@ export const interests = ['Travel', 'Food', 'Shopping', 'Technology', 'Movies', 
 export type Interest = (typeof interests)[number];
 
 /** Ads by a business on this phone have `isMine`. A post for followers is free and has no `isPaid`. */
-export type Ad = { id: string; businessID: string; name: string; title: string; text: string; interest: Interest; isPaid: boolean; endsAt: number; /** What tapping the ad asks the business. */ ask?: string; isMine?: boolean; /** A paid video for the Huddle spot on Status. It never shows among the other ads. */ video?: string; /** Only people with this country's phone code see it. */ country?: string; /** Only people who use Huddle in this language see it. */ language?: Language };
+export type Ad = { id: string; businessID: string; name: string; title: string; text: string; interest: Interest; isPaid: boolean; endsAt: number; /** Views paid for, and seen so far. A post for followers has none. */ views?: number; seen?: number; /** What tapping the ad asks the business. */ ask?: string; isMine?: boolean; /** A paid video for the Huddle spot on Status. It never shows among the other ads. */ video?: string; /** Only people with this country's phone code see it. */ country?: string; /** Only people who use Huddle in this language see it. */ language?: Language };
 export type AdChoices = { usesInterests: boolean; added: Interest[]; removed: Interest[]; hidden: string[] };
 export const usualAdChoices: AdChoices = { usesInterests: true, added: [], removed: [], hidden: [] };
 
@@ -15,8 +15,11 @@ export const adTitleLength = 40;
 export const adTextLength = 120;
 const day = 24 * 60 * 60 * 1000;
 export const followerPostDays = 1;
-/** Sample prices, as a share of the country's monthly Huddle Plus price. Paid once: an ad never renews by itself. */
-export const adLengths = [{ days: 1, factor: 1 }, { days: 3, factor: 3 }, { days: 7, factor: 6 }] as const;
+/**
+ * Ads are priced by views, not by days: a business pays for how many people see it. Sample prices, as a share of the
+ * country's monthly price. Paid once: an ad never renews by itself. It stops when its views are used, or after `days`.
+ */
+export const adLengths = [{ views: 1000, days: 14, factor: 1 }, { views: 5000, days: 14, factor: 4 }, { views: 20000, days: 30, factor: 12 }] as const;
 /** A video costs this many times a paid ad without one. */
 export const videoFactor = 2;
 export const maxVideoSeconds = 30;
@@ -67,7 +70,9 @@ export function interestsOf(texts: string[], { added, removed }: AdChoices): Int
   return interests.filter((interest) => !removed.includes(interest) && (added.includes(interest) || found.includes(interest)));
 }
 
-export const isRunning = (ad: Ad, now: number) => ad.endsAt > now;
+export const isRunning = (ad: Ad, now: number) => ad.endsAt > now && (ad.views === undefined || (ad.seen ?? 0) < ad.views);
+/** One more person saw it. */
+export const seenOnce = (ad: Ad): Ad => (ad.views === undefined ? ad : { ...ad, seen: (ad.seen ?? 0) + 1 });
 
 export type ShownAd = { ad: Ad; /** The interest it matches, unless it's shown to everyone or it's the person's own. */ because?: Interest };
 

@@ -2,6 +2,7 @@ import { t } from '../core/language.ts';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { app } from '../appModel.ts';
+import { movieSavingsCents } from '../core/aiLimit.ts';
 import { dayLabel, findMovie, findShow, money, mostTickets, movies, theatersFor, type Show } from '../core/catalog.ts';
 import { agreedShowID, cardSummary, ticketsOf, cardTitle, isFinal, quoteFor, stageOf, totalCents, type Booking, type MovieCard, type Quote } from '../core/room.ts';
 import { FoodCard } from './FoodCard.tsx';
@@ -203,6 +204,10 @@ function Ask({ session, card, quote }: CardProps & { quote: Quote }) {
         <T size={12} tone={color.muted}>{quote.seats.length} × {money(quote.ticketCents)} + {money(quote.feeCents)} fees{quote.snackCents ? ` + ${money(quote.snackCents)} ${t('snacks')}` : ''}</T>
       </View>
       <T size={12} tone={color.muted}>{isPayer ? t("You're paying.") : t('{who} is paying.', { who: session.nameOf(card.payer) })}</T>
+      {/* Only the payer's own plan counts, and only they see it. */}
+      {isPayer && movieSavingsCents(app.aiUse, quote) > 0 && (
+        <T size={13} tone={color.soft}>{t('Huddle Plus yearly saves you {amount}. You pay {total}.', { amount: money(movieSavingsCents(app.aiUse, quote)), total: money(totalCents(quote) - movieSavingsCents(app.aiUse, quote)) })}</T>
+      )}
       {canPay ? (
         <>
           <T size={14} tone={color.soft}>{t('AI: Seats {seats} for {total}. Should I book it?', { seats: quote.seats.join(', '), total })}</T>

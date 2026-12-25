@@ -4,7 +4,7 @@
 export const freePlan = { answers: 100, firstWeek: 100, places: 5 };
 /** Plus, by what people pay in their country. `answers` and `places` are for a month. `strong` is how many a day come from a stronger model. */
 export const plusPlans = {
-  full: { answers: 1000, strong: 3, places: 20 },
+  full: { answers: 1000, strong: 2, places: 10 },
   middle: { answers: 700, strong: 1, places: 10 },
   low: { answers: 500, strong: 0, places: 10 },
 } as const;
@@ -16,7 +16,7 @@ export const topUpAnswers = 50;
  * Google Play. They use the country of the person's store account, so nobody can pick a cheaper one.
  */
 export const countryPrices = [
-  { id: 'US', name: 'United States', phone: '+1', currency: 'USD', month: 4.99, topUp: 0.99, level: 'full' },
+  { id: 'US', name: 'United States', phone: '+1', currency: 'USD', month: 4.99, plusMonth: 5.99, topUp: 0.99, level: 'full' },
   { id: 'IN', name: 'India', phone: '+91', currency: 'INR', month: 99, topUp: 19, level: 'low' },
   { id: 'GB', name: 'United Kingdom', phone: '+44', currency: 'GBP', month: 3.99, topUp: 0.79, level: 'full' },
   { id: 'ES', name: 'España', phone: '+34', currency: 'EUR', month: 3.99, topUp: 0.79, level: 'full' },
@@ -32,6 +32,8 @@ export const countryPrices = [
   { id: 'ZA', name: 'South Africa', phone: '+27', currency: 'ZAR', month: 39, topUp: 8, level: 'middle' },
 ] as const;
 export type CountryPrices = (typeof countryPrices)[number];
+/** Huddle Plus a month. Business plans and ads are priced on the country's `month`, so they don't move with it. */
+export const plusMonthOf = (country: CountryPrices): number => ('plusMonth' in country ? country.plusMonth : country.month);
 
 /** A phone number starts with its country code and a space. Countries not listed use US prices. */
 export const pricesFor = (phone = '') => countryOf(phone) ?? countryPrices[0];
@@ -39,13 +41,36 @@ export const countryOf = (phone = '') => countryPrices.find((item) => item.phone
 /** The country the person picked, or else the one their phone number is from. Only its prices are ever shown to them. */
 export const pricesIn = (country?: string, phone?: string) => countryPrices.find((item) => item.id === country) ?? pricesFor(phone);
 
-/** A year costs ten months, so two are free. */
-export function priceLabels({ currency, month, topUp }: CountryPrices, locale: string) {
+/** A year costs about 8⅓ months: $49.90 where a month is $5.99. */
+export const yearFactor = 49.9 / 5.99;
+/** The yearly price, rounded the way the country's prices are. */
+export const yearPrice = (month: number) => (Number.isInteger(month) ? Math.round(month * yearFactor) : Math.round(month * yearFactor * 10) / 10);
+/** How much a year saves against twelve months, in whole percent. */
+export const yearSavesPercent = (month: number) => Math.round((1 - yearPrice(month) / (month * 12)) * 100);
+
+export function priceLabels(country: CountryPrices, locale: string) {
+  const { currency, topUp } = country;
+  const month = plusMonthOf(country);
   const show = (amount: number) => new Intl.NumberFormat(locale, {
     style: 'currency', currency, minimumFractionDigits: Number.isInteger(month) ? 0 : 2, maximumFractionDigits: 2,
   }).format(amount);
-  return { month: show(month), year: show(Math.round(month * 1000) / 100), topUp: show(topUp) };
+  return { month: show(month), year: show(yearPrice(month)), topUp: show(topUp) };
 }
+
+/**
+ * What Huddle Plus gives beyond AI. Booking prices stay the same as anywhere else; nobody pays extra to book.
+ * - Plus, monthly or yearly: flights book in Huddle with no fee. Without Plus, flights open the airline's or partner's site at the same price.
+ * - Yearly only: no movie convenience fee, and small discounts on hotels and movies, paid from the hotel's commission.
+ *   Flights get no discount: their margins are too small.
+ */
+export const plusPerks = { yearlyHotelPercent: 5, yearlyMoviePercent: 5 } as const;
+export const booksFlightsInApp = (use: Pick<AIUse, 'plus'>) => !!use.plus;
+export const skipsMovieFee = (use: Pick<AIUse, 'plus'>) => use.plus === 'year';
+/** What yearly Plus takes off movie tickets for the person paying: the booking fee, and a small share of the tickets. */
+export const movieSavingsCents = (use: Pick<AIUse, 'plus'>, quote: { ticketCents: number; seats: unknown[]; feeCents: number }) =>
+  (skipsMovieFee(use) ? quote.feeCents : 0) + Math.round((quote.ticketCents * quote.seats.length * discountPercent(use, 'movie')) / 100);
+export const discountPercent = (use: Pick<AIUse, 'plus'>, kind: 'hotel' | 'movie' | 'flight' | 'other') =>
+  use.plus !== 'year' ? 0 : kind === 'hotel' ? plusPerks.yearlyHotelPercent : kind === 'movie' ? plusPerks.yearlyMoviePercent : 0;
 
 export type Period = 'month' | 'year';
 

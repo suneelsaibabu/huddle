@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
@@ -19,6 +19,7 @@ export function FollowButton({ id, name }: { id: string; name: string }) {
 }
 
 const daysText = (days: number) => (days === 1 ? t('1 day') : t('{count} days', { count: days }));
+const viewsText = (views: number) => t('{count} views', { count: views.toLocaleString(localeOf(app.language)) });
 const priceOf = (length: AdLength, hasVideo = false) => businessPrice({ factor: length.factor * (hasVideo ? videoFactor : 1) }, 'month', app.prices, localeOf(app.language));
 const dateText = (at: number) => new Date(at).toLocaleDateString(localeOf(app.language), { month: 'short', day: 'numeric' });
 
@@ -55,7 +56,7 @@ export function BusinessPosts({ ads }: { ads: Ad[] }) {
   return ads.map((ad) => (
     <View key={ad.id} style={{ gap: 10, paddingVertical: 4 }}>
       <Body ad={ad} />
-      <T size={12} tone={color.muted}>{ad.name} · {ad.isMine ? `${t(ad.video ? 'Huddle video' : ad.isPaid ? 'Paid ad' : 'For followers')} · ${t('Ends {date}', { date: dateText(ad.endsAt) })}` : t('You follow this business')}</T>
+      <T size={12} tone={color.muted}>{ad.name} · {ad.isMine ? `${t(ad.video ? 'Huddle video' : ad.isPaid ? 'Paid ad' : 'For followers')} · ${ad.views !== undefined ? t('{seen} of {views} views', { seen: ad.seen ?? 0, views: ad.views }) : t('Ends {date}', { date: dateText(ad.endsAt) })}` : t('You follow this business')}</T>
       <View style={styles.row}>
         {ad.isMine ? <Button small label="Remove" hint={t('Remove {title}', { title: ad.title })} finish="graphite" onPress={() => app.removeAd(ad.id)} style={{ flex: 1 }} /> : <><AskButton ad={ad} /><FollowButton id={ad.businessID} name={ad.name} /></>}
       </View>
@@ -65,6 +66,8 @@ export function BusinessPosts({ ads }: { ads: Ad[] }) {
 
 /** A paid ad among the updates, always marked, with why it's here and a way to hide it. */
 export function SponsoredCard({ shown: { ad, because }, video }: { shown: ShownAd; video?: ReactNode }) {
+  // Each time a paid ad shows on Status counts as one view. In the finished app the server counts them, across all phones.
+  useEffect(() => { if (ad.isMine) app.sawAd(ad.id); }, [ad.id, ad.isMine]);
   const [isOpen, setOpen] = useState(false);
   const [isReported, setReported] = useState(false);
   return (
@@ -176,7 +179,7 @@ export function CreateAd() {
     setPosting(true);
     try {
       await app.postAd({ title: words.title, text: words.text, interest: interest ?? interests[0], isPaid, video: isVideo ? video : undefined,
-        country: isPaid ? countryPrices.find((item) => item.name === country)?.id : undefined, language: isPaid ? languages.find((item) => item.name === language)?.id : undefined, days: isPaid ? length.days : followerPostDays });
+        country: isPaid ? countryPrices.find((item) => item.name === country)?.id : undefined, language: isPaid ? languages.find((item) => item.name === language)?.id : undefined, days: isPaid ? length.days : followerPostDays, ...(isPaid && { views: length.views }) });
     } catch {
       setPosting(false);
       setProblem('Couldn’t save that video. Check the space on your phone and try again.');
@@ -235,14 +238,14 @@ export function CreateAd() {
           </ScrollView>
           <T bold size={13} tone={color.muted}>{t('Only people who use this language')}</T>
           <Chips options={[anyLanguage, ...languages.map((item) => item.name)]} chosen={language} onChoose={change(setLanguage)} />
-          <T bold size={13} tone={color.muted}>{t('How long')}</T>
+          <T bold size={13} tone={color.muted}>{t('How many views')}</T>
           <View role="radiogroup" style={styles.row}>
             {adLengths.map((item) => {
               const isChosen = item === length;
               return (
-                <Pressable key={item.days} role="radio" aria-checked={isChosen} accessibilityLabel={`${daysText(item.days)}, ${priceOf(item, isVideo)}`} onPress={() => change(setLength)(item)}
+                <Pressable key={item.views} role="radio" aria-checked={isChosen} accessibilityLabel={`${viewsText(item.views)}, ${priceOf(item, isVideo)}`} onPress={() => change(setLength)(item)}
                   style={[styles.center, { flex: 1, padding: 12, gap: 2, borderRadius: 16, borderWidth: 1.5, borderColor: isChosen ? color.bright : color.line, backgroundColor: color.field }]}>
-                  <T bold size={15}>{daysText(item.days)}</T>
+                  <T bold size={15}>{viewsText(item.views)}</T>
                   <T size={13} tone={color.muted}>{priceOf(item, isVideo)}</T>
                 </Pressable>
               );
@@ -264,7 +267,7 @@ export function CreateAd() {
       <T size={13} tone={color.muted}>{t('Ads must be honest and about your own business. Political ads and health claims aren’t allowed.')}</T>
       {isConfirming && canPost ? (
         <View style={[styles.box, { padding: 14, gap: 8 }]}>
-          <T bold size={15}>{t('Show this ad for {days}: {price}?', { days: daysText(length.days), price: priceOf(length, isVideo) })}</T>
+          <T bold size={15}>{t('Show this ad to {views}: {price}?', { views: viewsText(length.views), price: priceOf(length, isVideo) })}</T>
           <T size={13} tone={color.muted}>{t('You pay once. It stops by itself and never renews.')}</T>
           <T size={13} tone={color.muted}>{t('Test version: no money is charged. Plans and prices are samples.')}</T>
           <View style={styles.row}>

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Linking, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { booksFlightsInApp } from '../core/aiLimit.ts';
 import { app } from '../appModel.ts';
-import { AirlineChat, home, quoteCents, seatKeyOf, type AirlineBody, type Booking, type Flight, type Refund } from '../core/airline.ts';
+import { AirlineChat, flightPartnerLink, home, quoteCents, seatKeyOf, type AirlineBody, type Booking, type Flight, type Refund } from '../core/airline.ts';
 import { dollars as cents, extrasCents, layouts, menus, rulesFor, seatExtraCents } from '../core/bookings.ts';
 import { sampleLogos } from '../core/pictures.ts';
 import { SeatPicker, SeatPreview } from './SeatPicker.tsx';
@@ -490,8 +491,17 @@ function FlightQuoteCard({ chat, id }: { chat: AirlineChat; id: string }) {
       <PriceLine name={t('Taxes and fees')} amount={t('Included')} />
       <PriceLine name={t('Total')} amount={quote.seats.length ? cents(amount) : '—'} isTotal />
       {isOpen && <RulesBox rules={rulesFor('airline')} business={chat.info.name} />}
+      {/* Booking a new flight in Huddle is for Plus. Everyone else books the same fare on the partner's site. Changes to a flight booked here always work. */}
+      {!changing && isOpen && !booksFlightsInApp(app.aiUse) ? (
+        <View style={{ gap: 8 }}>
+          <Button small label="Book on the airline's site" icon="globe" onPress={() => void Linking.openURL(flightPartnerLink(flight))} />
+          <T size={12} tone={color.muted}>{t('Same price as in Huddle. Huddle Plus members book here with no fee.')}</T>
+          <PlainButton label="See Huddle Plus" onPress={() => app.set({ showsPlans: true })} />
+        </View>
+      ) : (
       <TwoStep result={quote.result} canApprove={chat.canApprove(quote)} isOpen={isOpen} first={pay} sure={sure} confirmLabel={amount > 0 ? 'Confirm and pay' : 'Confirm'}
         needs={!quote.seats.length ? t('Pick a seat to book.') : undefined} approve={() => chat.approve(id, app.language)} decline={() => chat.decline(id, app.language)} />
+      )}
     </TotalCard>
   );
 }

@@ -26,6 +26,12 @@ export const airline: BusinessInfo = {
 
 /** `id`, `minutesLate` and `gate` come from an airline's own system. */
 export type Flight = { id?: string; minutesLate?: number; gate?: string; number: string; to: string; duration: string; departsAt: number; price: number };
+/**
+ * Where someone without Huddle Plus books the same flight, at the same price. In the finished app this is the airline's or a
+ * travel partner's page with Huddle's referral code, so Huddle earns a referral; here it searches for the flight.
+ */
+export const flightPartnerLink = (flight: Flight, from = home) =>
+  `https://www.google.com/travel/flights?q=${encodeURIComponent(`${flight.number} ${from} to ${flight.to} ${new Date(flight.departsAt).toISOString().slice(0, 10)}`)}`;
 export type Refund = { amount: number; route: string; sentAt: number; expectedAt: number };
 /** `seats` and `extras`, such as a meal or a bag, were picked when booking. */
 export type Booking = { code: string; flight: Flight; seats?: string[]; extras?: ExtraLine[] };

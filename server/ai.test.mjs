@@ -99,7 +99,7 @@ test('Plus starts with the stronger model, and only a test server gives it away'
     assert.deepEqual([models[0], models[plusPlans.full.strong - 1], models[plusPlans.full.strong]], ['claude-opus-5-6', 'claude-opus-5-6', 'claude-haiku-5-5']);
     assert.equal(asked[0].body.fallbacks, 'default');
     assert.match(asked[0].headers['anthropic-beta'], /server-side-fallback-2026-07-01/);
-    assert.deepEqual([ana.use.answers, ana.use.strong, ana.use.used], [4, 3, 0]);
+    assert.deepEqual([ana.use.answers, ana.use.strong, ana.use.used], [plusPlans.full.strong + 1, plusPlans.full.strong, 0]);
     const ben = phone();
     await ben.server.buy('month', 'IN');
     await ben.ask();

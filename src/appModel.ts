@@ -14,7 +14,7 @@ import { huddleAssistant, localAnswer, withFinders, type Answer } from './core/a
 import { answersLeft, count, countsFor, pricesIn, topUpAnswers, usageToday, type AIUse, type CountryPrices, type Period } from './core/aiLimit.ts';
 import { businessChats, businessFor, type AnyBusinessChat, type BusinessAccount } from './core/directory.ts';
 import { answerFromListings, applyLive, asksAbout, listingText, milesBetween, sampleListings, sampleLiveSource, samplePoint, withLocation, type Listing, type ListingReply, type Point } from './core/listing.ts';
-import { adsFor, endOf, interestsOf, isRunning, sampleAds, sampleVideoAds, usualAdChoices, videoAdsFor, type Ad, type AdChoices, type Audience } from './core/ads.ts';
+import { adsFor, endOf, interestsOf, isRunning, sampleAds, sampleVideoAds, usualAdChoices, videoAdsFor, type Ad, type AdChoices, type Audience, seenOnce } from './core/ads.ts';
 import { groupRequestIn, groupSearchIn, tidyGroupName } from './core/groupName.ts';
 import { sampleGroups, type Group, type GroupTrip } from './core/groups.ts';
 import { muteLengths, type ChatCommand, type MuteLength } from './core/chatCommands.ts';
@@ -616,13 +616,15 @@ class AppModel {
   adsBy(businessID: string) { return sampleAds.filter((ad) => ad.businessID === businessID); }
 
   /** A free post for followers, or a paid ad after the person's yes. A real ad needs a payment, a check and a server to reach others. */
-  async postAd({ days, ...ad }: Pick<Ad, 'title' | 'text' | 'interest' | 'isPaid' | 'video' | 'country' | 'language'> & { days: number }) {
+  async postAd({ days, ...ad }: Pick<Ad, 'title' | 'text' | 'interest' | 'isPaid' | 'video' | 'country' | 'language' | 'views'> & { days: number }) {
     if (!this.businessAccount) return;
     const id = makeID();
     const video = ad.video && await keepVideo(ad.video, id);
     this.keepAds([{ ...ad, video, id, businessID: 'mine', name: this.businessAccount.name, isMine: true, endsAt: endOf(days, Date.now()) }, ...this.runningAds]);
     this.set({ createsAd: false, showsBusinessAccount: false, tab: 'status', statusStart: video ? 'huddle' : undefined });
   }
+  /** Counts a view of this business's own ad, so it stops once the views paid for are used. */
+  sawAd(id: string) { if (this.myAds.some((ad) => ad.id === id && ad.views !== undefined)) this.keepAds(this.myAds.map((ad) => (ad.id === id ? seenOnce(ad) : ad))); }
   removeAd(id: string) { this.keepAds(this.myAds.filter((ad) => ad.id !== id)); }
   private keepAds(ads: Ad[]) {
     for (const { id, video } of this.myAds) if (video && !ads.some((ad) => ad.id === id)) deleteVideo(video);
