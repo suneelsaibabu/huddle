@@ -15,7 +15,7 @@ import { useNow } from './useNow.ts';
 import { SendTo } from './SendTo.tsx';
 import { Sheet } from './Sheet.tsx';
 
-const iconOf: Record<ReviewCategory, IconName> = { Deals: 'tag', Movies: 'film', Music: 'music', Cars: 'car', Phones: 'phone', Tech: 'globe', Products: 'store', Gifts: 'gift' };
+export const categoryIcons: Record<ReviewCategory, IconName> = { Deals: 'tag', Movies: 'film', Music: 'music', Cars: 'car', Phones: 'phone', Tech: 'globe', Products: 'store', Gifts: 'gift' };
 /** Gold stars, filled to the rating, with a half star for ratings such as 4.5. */
 /** A deal's price now, the usual price crossed out, and the store. */
 export function DealPrice({ item, size = 14 }: { item: ReviewItem; size?: number }) {
@@ -66,7 +66,7 @@ function Pill({ label, icon, onPress, filled, disabled, style }: { label: string
 export function Reviews() {
   useApp();
   const insets = useSafeAreaInsets();
-  const [category, setCategory] = useState<ReviewCategory>('Movies');
+  const [category, setCategory] = useState<ReviewCategory>(app.reviewCategory);
   const item = app.reviews.items.find((entry) => entry.id === app.reviewItemID);
   return (
     <ScrollView keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" style={{ backgroundColor: color.black }}
@@ -115,7 +115,7 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
           return (
             <Pressable key={name} role="tab" aria-selected={isOn} onPress={() => setCategory(name)}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: isOn ? tintOf[name] : ui.card }}>
-              <Icon name={iconOf[name]} size={15} color={isOn ? ui.label : ui.second} />
+              <Icon name={categoryIcons[name]} size={15} color={isOn ? ui.label : ui.second} />
               <T bold size={14} tone={ui.label}>{t(name)}</T>
             </Pressable>
           );
@@ -230,7 +230,7 @@ const monthText = (value: string) => new Date(`${value}T12:00:00`).toLocaleDateS
 const Section = ({ title }: { title: string }) => <Text role="heading" style={{ fontSize: 22, lineHeight: 28, fontWeight: '700', color: ui.label, marginTop: 4 }}>{t(title)}</Text>;
 const openItem = (item: ReviewItem) => { app.openReviews(item.id); void app.summarizeReviews(item.id); };
 
-function PollBox({ poll, compact }: { poll: ReviewPoll; /** Inside another card, with no box of its own. */ compact?: boolean }) {
+export function PollBox({ poll, compact }: { poll: ReviewPoll; /** Inside another card, with no box of its own. */ compact?: boolean }) {
   const mine = app.profile && poll.voters[app.profile.id];
   const percents = pollPercents(poll);
   const lead = Math.max(...percents) > 0 ? percents.indexOf(Math.max(...percents)) : -1;
@@ -264,7 +264,7 @@ export function Picture({ item, width, height = width, radius = 12 }: { item: Re
   // A photo that won't load shows the category's colored tile, never an empty space.
   const [failed, setFailed] = useState<string>();
   return item.image && failed !== item.image ? <Image source={{ uri: item.image }} onError={() => setFailed(item.image)} style={{ width, height, borderRadius: radius, backgroundColor: '#2C2C2E' }} resizeMode="cover" accessibilityIgnoresInvertColors />
-    : <View style={[styles.center, { width, height, borderRadius: radius, backgroundColor: tintOf[item.category] }]}><Icon name={iconOf[item.category]} size={Math.min(width, height) * 0.4} color={ui.label} /></View>;
+    : <View style={[styles.center, { width, height, borderRadius: radius, backgroundColor: tintOf[item.category] }]}><Icon name={categoryIcons[item.category]} size={Math.min(width, height) * 0.4} color={ui.label} /></View>;
 }
 
 /** A tall card with the picture, for swiping through what's trending. */

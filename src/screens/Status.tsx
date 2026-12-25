@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Animated, Image, Linking, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import type { LiveEvent } from '../core/events.ts';
-import { hotToday, itemsIn, reviewCategories, type ReviewCategory, type ReviewItem } from '../core/reviews.ts';
-import { BuyChip, DealPrice, Picture, tintOf } from './Reviews.tsx';
+import { hotToday, itemsIn, pollIn, reviewCategories, type ReviewCategory, type ReviewItem } from '../core/reviews.ts';
+import { BuyChip, DealPrice, Picture, PollBox, categoryIcons, tintOf } from './Reviews.tsx';
 import { app } from '../appModel.ts';
 import { timeLabel } from '../core/catalog.ts';
 import { cardFor, cautionFor, maxTopics, tidyTopics, topicIdeas, topicNameLength, type Story, type Topic } from '../core/news.ts';
@@ -267,6 +267,8 @@ function ReviewsCard() {
   const rest = mixed.filter((item) => !heroes.includes(item)).slice(0, 10);
   const soon = reviewCategories.flatMap((category) => itemsIn(app.reviews, category, now).upcoming).sort((a, b) => a.releaseDate.localeCompare(b.releaseDate)).slice(0, 3);
   const heroWidth = width - 40 - 2;
+  const poll = (['Deals', 'Movies', 'Music', 'Phones', 'Gifts'] as ReviewCategory[]).map((category) => pollIn(app.reviews, category, now)).find(Boolean);
+  const gifts = latestOf('Gifts').filter((item) => !rest.includes(item) && !heroes.includes(item)).slice(0, 8);
   const rating = (item: ReviewItem) => item.ratingCount ? `★ ${item.avgRating.toFixed(1)}` : t('New');
   return (
     <View style={{ flex: 1, gap: 14 }}>
@@ -333,6 +335,37 @@ function ReviewsCard() {
           ))}
         </View>
       )}
+      {poll && <PollBox poll={poll} />}
+      {gifts.length > 0 && (
+        <View style={{ gap: 8 }}>
+          <View style={[styles.row, { gap: 6 }]}>
+            <Icon name="gift" size={15} color={tintOf.Gifts} />
+            <T bold size={16} style={{ flex: 1 }}>{t('Gift ideas')}</T>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 10 }}>
+            {gifts.map((item) => (
+              <Pressable key={item.id} role="button" accessibilityLabel={item.title} onPress={() => app.openReviews(item.id)} style={({ pressed }) => ({ width: 130, gap: 5, opacity: pressed ? 0.75 : 1 })}>
+                <Picture item={item} width={130} height={110} radius={14} />
+                <T bold size={13} numberOfLines={2}>{item.title}</T>
+                <BuyChip item={item} />
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      )}
+      {/* Every category, always there: a tap opens Reviews on it. */}
+      <View style={{ gap: 8 }}>
+        <T bold size={16}>{t('Explore Reviews')}</T>
+        <View style={[styles.row, { flexWrap: 'wrap', gap: 8 }]}>
+          {reviewCategories.map((category) => (
+            <Pressable key={category} role="button" accessibilityLabel={t(category)} onPress={() => app.openReviews(undefined, category)}
+              style={({ pressed }) => ({ width: (heroWidth - 24) / 4, height: 72, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: tintOf[category], opacity: pressed ? 0.75 : 1 })}>
+              <Icon name={categoryIcons[category]} size={22} color={color.white} />
+              <T bold size={12} tone={color.white} numberOfLines={1}>{t(category)}</T>
+            </Pressable>
+          ))}
+        </View>
+      </View>
       {!heroes.length && <T size={14} tone={color.label2}>{t('AI is finding the newest releases…')}</T>}
     </View>
   );

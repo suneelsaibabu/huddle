@@ -118,6 +118,8 @@ class AppModel {
   /** The Reviews screen, and the item open on it. */
   showsReviews = false;
   reviewItemID?: string;
+  /** The category Reviews opens on. */
+  reviewCategory: ReviewCategory = 'Movies';
   reviews: ReviewData = { items: [], reviews: [], replies: [], polls: [] };
   /** Sample reviews on this phone. A real backend implements the same ReviewSource. */
   private reviewSource: ReviewSource = new LocalReviewSource(this.reviews);
@@ -1069,7 +1071,7 @@ class AppModel {
     for (const category of [first, ...reviewCategories.filter((name) => name !== first)]) await this.loadReviewItems(category);
   }
   leaveReviews() { this.showsReviews = false; this.reviewItemID = undefined; this.changed(); }
-  openReviews(itemID?: string) { this.showsReviews = true; this.reviewItemID = itemID; this.changed(); }
+  openReviews(itemID?: string, category?: ReviewCategory) { this.showsReviews = true; this.reviewItemID = itemID; this.reviewCategory = category ?? 'Movies'; this.changed(); }
   closeReviews() { if (this.reviewItemID) this.reviewItemID = undefined; else this.showsReviews = false; this.changed(); }
   /** Whether the person booked or bought it through Huddle. */
   bookedThroughHuddle(item: ReviewItem) {
