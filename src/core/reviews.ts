@@ -344,3 +344,8 @@ export function withPictures(data: ReviewData, pictures: Record<string, string>)
   const byId = new Map(found);
   return { ...data, items: data.items.map((item) => (byId.has(item.id) && !item.image ? { ...item, image: byId.get(item.id)! } : item)) };
 }
+
+/** Keeps only pictures from libraries that name exactly what they show; the rest are looked up again with checks. */
+export const withoutUncheckedPictures = (data: ReviewData): ReviewData => ({
+  ...data, items: data.items.map((item) => (item.image && !isTrustedPicture(item.image) ? { ...item, image: undefined } : item)),
+});

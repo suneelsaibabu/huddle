@@ -1,6 +1,6 @@
 import type { LiveMovies } from './core/liveMovies.ts';
 import { planBooking } from './core/livePlans.ts';
-import { buyLinkOf, cleanUpEveryMs, missingPictures, needsSummary, refreshSlot, reviewCategories, summaryAsk, summaryFrom, type ReviewCategory, type ReviewData, type ReviewItem } from './core/reviews.ts';
+import { buyLinkOf, cleanUpEveryMs, missingPictures, withoutUncheckedPictures, needsSummary, refreshSlot, reviewCategories, summaryAsk, summaryFrom, type ReviewCategory, type ReviewData, type ReviewItem } from './core/reviews.ts';
 import { LocalReviewSource, withoutSamples, type ReviewSource } from './core/reviewSource.ts';
 import { dayKey, roomsFor, roomsLeft, type RoomCounts } from './core/hotels.ts';
 import { dateIn, dateLimits, dueToday, tidyDate, wishAsk, type PendingWish, type SavedDate } from './core/savedDates.ts';
@@ -212,11 +212,15 @@ class AppModel {
     const keptReviews = await load<ReviewData>('reviews');
     // Waits after nothing was found are kept; older versions also saved waits after the AI limit, which are dropped here.
     this.pickedLanguages = (await load<string[]>('pickedLanguages')) ?? [];
-    this.reviewLookups = Object.fromEntries(Object.entries((await load<Record<string, number>>('reviewLookups.v2')) ?? {}).filter(([, at]) => at > 0));
+    this.reviewLookups = Object.fromEntries(Object.entries((await load<Record<string, number>>('reviewLookups.v3')) ?? {}).filter(([, at]) => at > 0));
     const keptEvents = await load<{ at: number; events: LiveEvent[] }>('nearbyEvents');
     // Events that already happened aren't shown.
     if (keptEvents) { this.nearbyEventsAt = keptEvents.at; this.nearbyEvents = keptEvents.events.filter((event) => event.day >= new Date().toISOString().slice(0, 10)); }
-    this.reviewSource = new LocalReviewSource(withoutSamples(keptReviews), (data) => save('reviews', data));
+    // Once: pictures saved before they were checked are dropped. The picture refresh finds checked ones within minutes.
+    const isChecked = await load<boolean>('reviewPictures.checked');
+    const kept = isChecked ? withoutSamples(keptReviews) : withoutUncheckedPictures(withoutSamples(keptReviews));
+    this.reviewSource = new LocalReviewSource(kept, (data) => save('reviews', data));
+    if (!isChecked) { void save('reviews', kept); void save('reviewPictures.checked', true); }
     this.reviews = await this.reviewSource.load();
     this.savedUse = aiUse;
     this.businessAccount = businessAccount;
@@ -1142,7 +1146,7 @@ class AppModel {
         this.reviewLookups[name] = Date.now();
       // Found nothing: try again in an hour, not on every visit.
       } else this.reviewLookups[name] = -(Date.now() + 3_600_000);
-      void save('reviewLookups.v2', this.reviewLookups);
+      void save('reviewLookups.v3', this.reviewLookups);
     } catch (problem) {
       // Today's AI spending ran out: wait an hour, quietly.
       if (problem instanceof ServerProblem && (problem.code === 'budget' || problem.code === 'limit')) { this.reviewsPausedUntil = Date.now() + 10 * 60_000; }
