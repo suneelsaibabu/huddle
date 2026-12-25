@@ -36,13 +36,13 @@ test('replies attach to a review only, one level, with the first two shown', () 
 test('items trend for their window, then move to Older', () => {
   const movie = windowsFor('Movies', '2026-12-20');
   const phone = windowsFor('Phones', '2026-12-20');
-  assert.equal((movie.trendingUntil - new Date(2026, 11, 20).getTime()) / day, 35);
+  assert.equal((movie.trendingUntil - new Date(2026, 11, 20).getTime()) / day, 30);
   assert.equal((phone.trendingUntil - new Date(2026, 11, 20).getTime()) / day, 30);
   const data = sampleReviewData(now);
   const movies = itemsIn(data, 'Movies', now);
   assert.deepEqual(movies.trending.map((item) => item.id), ['m-ember', 'm-quiet']);
   assert.deepEqual(movies.older.map((item) => item.id), ['m-lanterns']);
-  assert.deepEqual(itemsIn(data, 'Movies', now + 36 * day).trending.map((item) => item.id), [], 'five weeks later nothing is in theaters');
+  assert.deepEqual(itemsIn(data, 'Movies', now + 31 * day).trending.map((item) => item.id), [], 'five weeks later nothing is in theaters');
   assert.ok(hotToday(data, now).has('m-ember'));
 });
 

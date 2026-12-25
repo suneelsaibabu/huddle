@@ -8,7 +8,7 @@ export type ReviewCategory = (typeof reviewCategories)[number];
 
 const day = 86_400_000;
 /** How long after release an item trends: movies for two weeks, everything else about a month. */
-export const trendingDays: Record<ReviewCategory, number> = { Deals: 7, Movies: 35, Music: 21, Cars: 30, Phones: 30, Tech: 30, Products: 30, Gifts: 60 };
+export const trendingDays: Record<ReviewCategory, number> = { Deals: 7, Movies: 30, Music: 21, Cars: 30, Phones: 30, Tech: 30, Products: 30, Gifts: 60 };
 /** How long reviews and replies are kept: a year for movies, two for cars, phones and other products. */
 export const keepDays: Record<ReviewCategory, number> = { Deals: 365, Movies: 365, Music: 365, Cars: 730, Phones: 730, Tech: 730, Products: 730, Gifts: 730 };
 export const reviewLimits = { text: 280, reply: 200, shownReplies: 2, title: 80, summaryLines: 3 };
