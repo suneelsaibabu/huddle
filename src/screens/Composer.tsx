@@ -10,6 +10,7 @@ import { useVoice } from './useVoice.ts';
 import { Icon } from '../ui/icons.tsx';
 import { NeonFrame, RoundButton, T, styles } from '../ui/kit.tsx';
 import { SendDoc } from './SendDoc.tsx';
+import { NewPoll } from './Polls.tsx';
 import { recordVoiceNote, type NoteRecording } from '../recorder';
 import { pickChatPhoto } from '../pictureFiles.ts';
 import { clockOf } from '../core/room.ts';
@@ -29,6 +30,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
   const [noteProblem, setNoteProblem] = useState<string>();
   const [, tick] = useState(0);
   const recording = useRef<NoteRecording | undefined>(undefined);
+  const [isMakingPoll, setMakingPoll] = useState(false);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   // Change it… puts the cursor in this box, the one place to type above the keyboard.
   useEffect(() => { if (session.isChangingAnswer) input.current?.focus(); }, [session.isChangingAnswer]);
@@ -88,6 +90,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
         <View style={[styles.box, { padding: 6, gap: 2, borderRadius: 18 }]}>
           <AddRow icon="image" label="Photo" onPress={() => void addPhoto()} />
           <AddRow icon="doc" label="Doc or sheet" onPress={() => { setShowsAdd(false); setSendingDoc(true); }} />
+          <AddRow icon="poll" label="Poll" onPress={() => { setShowsAdd(false); setMakingPoll(true); }} />
         </View>
       )}
       {note ? (
@@ -129,11 +132,12 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
       )}
       {isAsking && !isListening && <T size={11} tone={color.faint} style={{ textAlign: 'center' }}>{t('Type, or tap the mic and speak. Your words appear in the box to check before sending.')}</T>}
       {isSendingDoc && <SendDoc session={session} close={() => setSendingDoc(false)} />}
+      {isMakingPoll && <NewPoll session={session} close={() => setMakingPoll(false)} />}
     </View>
   );
 }
 
-const AddRow = ({ icon, label, onPress }: { icon: 'image' | 'doc'; label: string; onPress: () => void }) => (
+const AddRow = ({ icon, label, onPress }: { icon: 'image' | 'doc' | 'poll'; label: string; onPress: () => void }) => (
   <Pressable role="button" accessibilityLabel={t(label)} onPress={onPress} style={({ pressed }) => [styles.row, { gap: 12, minHeight: 48, paddingHorizontal: 10, borderRadius: 12, backgroundColor: pressed ? color.line : undefined }]}>
     <View style={[styles.center, { width: 34, height: 34, borderRadius: 17, backgroundColor: color.field, borderWidth: 1, borderColor: color.edge }]}><Icon name={icon} size={18} /></View>
     <T bold size={15}>{t(label)}</T>

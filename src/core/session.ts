@@ -12,6 +12,7 @@ import { activeCard, applyEvent, emptyRoom, envelope, findDoc, makeID, type Food
 import { phoneEdit, phoneEditHelp, preview, type DocChange, type DocContent, type DocEdit } from './docs.ts';
 import type { Transport, TransportUpdate } from './transport.ts';
 import { listingText } from './listing.ts';
+import { localOptions, optionsAsk, optionsFrom } from './polls.ts';
 import { catchUpAsk, changeAsk, translateAsk } from './aiChat.ts';
 
 /** Everything in the "Only you see this" box. */
@@ -363,6 +364,19 @@ export class ChatSession {
       this.voiceTexts = { ...this.voiceTexts, [messageID]: { problem: error instanceof Error ? error.message : 'Couldn’t write this one out.' } };
     }
     this.changed();
+  }
+
+  /** Options for a poll: the movies on now for a movie question, or else AI's ideas. */
+  async suggestPollOptions(question: string): Promise<string[]> {
+    const local = localOptions(question);
+    if (local?.length) return local;
+    try {
+      const answer = await this.settings.assistant().ask(optionsAsk(question), [], this.settings.language ?? 'en');
+      this.settings.answered?.(answer);
+      return answer.kind === 'text' ? optionsFrom(answer.text) : [];
+    } catch {
+      return [];
+    }
   }
 
   /** Translations of friends' messages into this person's language, by message id. */

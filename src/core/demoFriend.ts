@@ -111,6 +111,11 @@ export function alexNext(room: Room, me: string, alexID: string = demoFriends[0]
     case 'place': return [{ type: 'message', text: 'Got the details, thank you!' }];
     case 'event': return [{ type: 'message', text: 'That looks fun! Thanks for sending it.' }];
     case 'sharedAnswer': return [{ type: 'message', text: 'Nice, thanks for sharing' }];
+    case 'poll': {
+      // Alex votes for the first option, so a poll between two people closes with a winner.
+      const poll = room.polls?.find((item) => item.id === (last.body as { pollID: string }).pollID);
+      return poll ? [{ type: 'vote', pollID: poll.id, option: 0 }, { type: 'message', text: `I voted for ${poll.options[0]}` }] : [];
+    }
     case 'text':
       if (/^@ai\b/i.test(last.body.text)) return [];
       return [{ type: 'message', text: isMovieAsk(last.body.text) ? 'Yes! Can you find us a show?' : 'Sounds good to me' }];

@@ -196,6 +196,7 @@ function preview(session: ChatSession): string {
   if (body.kind === 'event') return body.event.name;
   if (body.kind === 'voice') return `${t('Voice message')} · ${clockOf(body.seconds)}`;
   if (body.kind === 'photo') return t('Photo');
+  if (body.kind === 'poll') return `${t('Poll')}: ${session.room.polls?.find((poll) => poll.id === body.pollID)?.question ?? ''}`;
   if (body.kind === 'text' || body.kind === 'sharedAnswer') {
     const line = plainLine(body.text);
     return line === 'Code' || line === 'Table' ? t(line) : line;

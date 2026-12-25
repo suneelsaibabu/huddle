@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MessageText, RichText } from '../ui/RichText.tsx';
+import { PollCard } from './Polls.tsx';
 import { hasShape, isLong, isWide } from '../core/richText.ts';
 import { ChangeAnswer } from '../ui/ChangeAnswer.tsx';
 import { app } from '../appModel.ts';
@@ -189,6 +190,7 @@ function Bubble({ session, message, isMine, openTogether }: { session: ChatSessi
       {body.kind === 'voice' && <VoiceNoteBubble id={message.id} audio={body.audio} seconds={body.seconds} bars={body.bars} isMine={isMine} />}
       {body.kind === 'voice' && <VoiceText session={session} id={message.id} isMine={isMine} />}
       {!isMine && body.kind === 'text' && <Translation session={session} id={message.id} text={body.text} />}
+      {body.kind === 'poll' && (() => { const poll = session.room.polls?.find((item) => item.id === body.pollID); return poll ? <PollCard session={session} poll={poll} /> : null; })()}
       {body.kind === 'photo' && <PhotoBubble image={body.image} width={body.width} height={body.height} />}
       {body.kind === 'place' && <PlaceDetails place={body.place} />}
       {body.kind === 'doc' && <DocDetails session={session} docID={body.docID} />}

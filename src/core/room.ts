@@ -1,6 +1,7 @@
 // A chat is an ordered list of events. Every phone replays the same list through `applyEvent`,
 // so both friends always see the same Together Tab.
 // AI suggestions are never events until the person taps Share.
+import { tidyPoll, vote, type Poll } from './polls.ts';
 import { deliveryAt, dishLimit, driverNoteLength, findRestaurant, isPickedUp, sampleDriver, type DeliverTo } from './food.ts';
 import { tidyEvent, type LiveEvent } from './events.ts';
 import { tidyPlaceCard, type Place } from './places.ts';
@@ -43,6 +44,8 @@ export type RoomEvent =
   | { type: 'voiceNote'; audio: string; seconds: number; bars: number[] }
   /** A photo to the friend, as base64 jpeg in the event, for the test server. */
   | { type: 'photo'; image: string; width: number; height: number }
+  | { type: 'openPoll'; poll: { id: string; question: string; options: string[]; closesAt: number } }
+  | { type: 'vote'; pollID: string; option: number }
   | { type: 'sharedAnswer'; text: string; /** Asked with @AI in the chat: the answer is a card everyone in it sees, with the question. */ question?: string }
   | { type: 'openCard'; cardID: string; movieID: string; day: string }
   | { type: 'chooseMovie'; cardID: string; movieID: string }
@@ -97,6 +100,7 @@ export type Booking = { quote: Quote; paidBy: string; reference: string; bookedA
 export type MessageBody =
   | { kind: 'text' | 'notice'; text: string }
   | { kind: 'sharedAnswer'; text: string; question?: string }
+  | { kind: 'poll'; pollID: string }
   | { kind: 'voice'; audio: string; seconds: number; bars: number[] }
   | { kind: 'photo'; image: string; width: number; height: number }
   | { kind: 'card'; title: string; detail: string }
@@ -149,7 +153,7 @@ export type FoodCard = {
 export type Card = MovieCard | RideCard | FoodCard;
 export type Stage = 'picking' | 'approving' | 'payment' | 'booked';
 
-export type Room = { participants: Participant[]; messages: ChatMessage[]; cards: Card[]; applied: string[]; /** Docs and sheets shared in the chat, each at its newest version. */ docs?: SharedDoc[] };
+export type Room = { participants: Participant[]; messages: ChatMessage[]; cards: Card[]; applied: string[]; /** Docs and sheets shared in the chat, each at its newest version. */ docs?: SharedDoc[]; polls?: Poll[] };
 
 export const emptyRoom: Room = { participants: [], messages: [], cards: [], applied: [], docs: [] };
 
@@ -393,6 +397,16 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
     }
     case 'message':
       post({ kind: 'text', text: event.text });
+      break;
+    case 'openPoll': {
+      const poll = tidyPoll(event.poll ?? {}, sender, sentAt);
+      if (!poll || room.polls?.some((item) => item.id === poll.id)) break;
+      next.polls = [...(room.polls ?? []), poll];
+      post({ kind: 'poll', pollID: poll.id });
+      break;
+    }
+    case 'vote':
+      next.polls = (room.polls ?? []).map((poll) => (poll.id === event.pollID ? vote(poll, sender, event.option, sentAt) : poll));
       break;
     case 'voiceNote': {
       const note = tidyVoiceNote(event);
