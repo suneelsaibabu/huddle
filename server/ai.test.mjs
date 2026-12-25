@@ -121,6 +121,12 @@ test('testing with no limits keeps answering past the free answers, within the d
   for (let i = 0; i < freePlan.firstWeek + 5; i++) await ana.ask();
   assert.equal(asked.length, freePlan.firstWeek + 5);
 }));
+test('each phone keeps its own booking records on the server, without pictures', () => withAI({}, async ({ phone }) => {
+  const [ana, ben] = [phone(), phone()];
+  await ana.server.keepBookings([{ code: 'HB4K7P', title: 'Dinner', picture: { uri: 'x' } }, { code: 'bad code!' }, 'nope']);
+  assert.deepEqual(await ana.server.loadBookings(), [{ code: 'HB4K7P', title: 'Dinner' }]);
+  assert.deepEqual(await ben.server.loadBookings(), []);
+}));
 test('a spending limit that isn\'t a number is refused, not ignored', () => assert.throws(() => makeAI({ dailyDollars: NaN })));
 
 test('an answer that failed isn\'t counted', () => withAI({}, async ({ phone, reply }) => {

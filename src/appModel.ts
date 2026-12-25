@@ -928,7 +928,7 @@ class AppModel {
   }
 
   readonly bookings: Bookings = new Bookings({
-    changed: () => { save('myBookings', this.bookings.list); save('bookingInbox', this.bookings.inbox); this.rewardInvite(); this.changed(); },
+    changed: () => { save('myBookings', this.bookings.list); save('bookingInbox', this.bookings.inbox); this.rewardInvite(); this.syncBookings(); this.changed(); },
     elsewhere: () => this.ticketBookings,
     applyElsewhere: (booking, proposal) => {
       const session = this.sessions.find((item) => item.id === booking.group?.sessionID);
@@ -967,6 +967,7 @@ class AppModel {
       transport: localTransport(demoHistory(profile.id, profile.name, Date.now(), friend)),
     }));
     this.addLiveSession();
+    void this.restoreBookings();
     // Wishes for saved dates: now, and every 15 minutes while Huddle is open.
     void this.checkWishes();
     clearInterval(this.wishTimer);
@@ -984,6 +985,22 @@ class AppModel {
     this.bookings.add({ ...booking, isRequest: true, paidCents: 0, history: [{ text: 'Asked the hotel', at: Date.now() }] });
     if (booking.businessID !== 'mine') setTimeout(() => this.bookings.confirmRequest(booking.code, cents), 6000);
     return undefined;
+  }
+
+  /** Sends booking records to Huddle's server a moment after a change, so they're kept if the phone is lost. */
+  private bookingSync?: ReturnType<typeof setTimeout>;
+  private syncBookings() {
+    if (!this.aiServer) return;
+    clearTimeout(this.bookingSync);
+    this.bookingSync = setTimeout(() => void this.aiServer?.keepBookings(this.bookings.list).catch(() => {}), 2000);
+  }
+  /** On a new phone, My bookings comes back from the server. */
+  private async restoreBookings() {
+    if (!this.aiServer || this.bookings.list.length) return;
+    try {
+      const found = (await this.aiServer.loadBookings()) as MyBooking[];
+      for (const booking of found) if (booking && typeof booking.code === 'string') this.bookings.keep(booking);
+    } catch { /* Try again next time the app opens. */ }
   }
 
   savedDates: SavedDate[] = [];

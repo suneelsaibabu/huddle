@@ -478,6 +478,26 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
     return {};
   };
 
+  /**
+   * Each person's own booking records, so My bookings survives a new phone. Only what they booked is kept: never a
+   * business's rooms, seats or prices, which are always asked of the business when needed.
+   */
+  const mostBookings = 300;
+  const longestBooking = 6000;
+  const keepBookings = (id, body) => {
+    const list = Array.isArray(body.bookings) ? body.bookings : null;
+    if (!list) throw new Problem(400, 'request');
+    const tidy = list.slice(-mostBookings).flatMap((booking) => {
+      if (!booking || typeof booking !== 'object' || typeof booking.code !== 'string' || !/^[A-Z0-9-]{3,40}$/i.test(booking.code)) return [];
+      const { picture, ...rest } = booking;
+      return JSON.stringify(rest).length <= longestBooking ? [rest] : [];
+    });
+    saved.bookings = { ...(saved.bookings ?? {}), [id]: { at: now(), list: tidy } };
+    keep();
+    return { kept: tidy.length };
+  };
+  const bookingsOf = (id) => ({ bookings: saved.bookings?.[id]?.list ?? [] });
+
   /** Answers one request to /ai/. */
   return async ({ method, path, token, address, body = {} }) => {
     const id = token && hash(token);
@@ -485,7 +505,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, businesses = {}, fi
     try {
       if (method === 'POST' && path === 'accounts') return { status: 200, body: join(address) };
       if (!isKnown) throw new Problem(401, 'phone');
-      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body) }[`${method} ${path}`];
+      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST bookings': () => keepBookings(id, body) }[`${method} ${path}`];
       const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];
       // A question counts as one of the customer's answers, so the phone is told what's left.
       if (action && method === 'POST') return { status: 200, body: { ...(await askDesk(id, name, action, body)), ...(action === 'answer' && { use: useOf(id) }) } };

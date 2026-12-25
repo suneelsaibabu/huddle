@@ -122,6 +122,9 @@ export class AIServer {
   }
 
   /** What was said in a recording, for phones without their own speech recognizer. */
+  /** This person's booking records, kept on Huddle's server. */
+  async loadBookings(): Promise<unknown[]> { return (await this.call('bookings', 'GET')).bookings ?? []; }
+  async keepBookings(bookings: unknown[]): Promise<void> { await this.call('bookings', 'POST', { bookings }); }
   /** With no language, any language is detected, such as a friend's voice message in Telugu. */
   async hear(audio: string, format: string, language?: Language): Promise<string> { return (await this.call('hear', 'POST', { audio, format, ...(language && { language }) })).text ?? ''; }
 
