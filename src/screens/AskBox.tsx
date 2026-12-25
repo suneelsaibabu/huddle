@@ -9,12 +9,13 @@ export function AskBox({ text: outside, setText: push, submit, voice }: { text: 
   // Typing redraws only this box.
   const [text, setText] = useQuickText(outside, push);
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
       <NeonFrame radius={24} style={{ flex: 1, minWidth: 0, backgroundColor: color.field }}>
       <TextInput accessibilityLabel={t('Ask AI anything')} placeholder={t('Ask AI anything')} placeholderTextColor={color.faint}
-        value={text} onChangeText={(value) => { voice.clearProblem(); setText(value); }} editable={!voice.isListening}
+        multiline value={text} onChangeText={(value) => { voice.clearProblem(); setText(value); }} editable={!voice.isListening}
         onSubmitEditing={() => submit(text)} submitBehavior="submit" returnKeyType="send" keyboardAppearance="dark"
-        style={{ height: 48, borderRadius: 24, paddingHorizontal: 16, fontSize: 16, color: color.white }} />
+        // Grows with a long question, up to about seven lines, then scrolls inside.
+        style={{ minHeight: 48, maxHeight: 26 + 7 * 22, borderRadius: 24, paddingHorizontal: 16, paddingTop: 13, paddingBottom: 13, fontSize: 17, lineHeight: 22, color: color.white }} />
       </NeonFrame>
       {voice.isListening || !text.trim()
         ? <RoundButton icon="mic" label={voice.isListening ? 'Stop listening' : 'Speak to type'} finish="silver" onPress={voice.isListening ? voice.stop : voice.start} />

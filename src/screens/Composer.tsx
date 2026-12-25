@@ -122,8 +122,9 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
           value={text} onChangeText={(next) => { clearProblem(); type(next); }} editable={!isListening}
           onFocus={() => { setShowsAdd(false); setTyping(true); }} onBlur={() => setTyping(false)} keyboardAppearance="dark" rows={1}
           style={{
-            minHeight: 44, maxHeight: 110, borderRadius: 22,
-            paddingHorizontal: 16, paddingRight: canPolish ? 44 : 16, paddingTop: 11, paddingBottom: 11, fontSize: 16, lineHeight: 20, color: color.white,
+            // Grows a line at a time as the words get longer, up to about seven lines, then scrolls inside, as in WhatsApp.
+            minHeight: 44, maxHeight: 22 + 7 * 22, borderRadius: 22,
+            paddingHorizontal: 16, paddingRight: canPolish ? 44 : 16, paddingTop: 11, paddingBottom: 11, fontSize: 17, lineHeight: 22, color: color.white,
           }} />
         {/* A small ✦ in the box fixes the spelling and grammar in place, as in other 2026 apps. Nothing is sent. */}
         {canPolish && (

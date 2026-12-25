@@ -264,7 +264,7 @@ function EditInPlace({ text, save, cancel, scrollTo }: { text: string; save: (te
       <View style={[styles.row, { gap: 6 }]}><Icon name="compose" size={14} color={color.soft} /><T bold size={13} tone={color.soft}>{t('Editing your message')}</T></View>
       {parts.map((part, index) => part.kind === 'words' ? (
         <TextInput key={index} multiline value={part.text} autoFocus={index === 0} accessibilityLabel={t('Message')}
-          onChangeText={(value) => change(index, { kind: 'words', text: value })} style={[box, { minHeight: 80, textAlignVertical: 'top', fontSize: 15 }]} />
+          onChangeText={(value) => change(index, { kind: 'words', text: value })} style={[box, { minHeight: 80, textAlignVertical: 'top', fontSize: 17, lineHeight: 22 }]} />
       ) : (
         <View key={index} style={{ gap: 6 }}>
           <ScrollView horizontal style={{ flexGrow: 0 }} keyboardShouldPersistTaps="always">
