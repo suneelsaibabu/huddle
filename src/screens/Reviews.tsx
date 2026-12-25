@@ -390,6 +390,8 @@ function Showtimes({ title, search = title, heading = 'Showtimes near you', most
   heading?: string; /** How many movies show before "Show all". */ most?: number }) {
   const [isTomorrow, setTomorrow] = useState(false);
   const [showsAll, setShowsAll] = useState(false);
+  // The whole section folds away with a tap on its name.
+  const [isShut, setShut] = useState(false);
   const [found, setFound] = useState<{ day: string; movies?: LiveMovies; problem?: string }>();
   const day = localDay(isTomorrow ? 1 : 0);
   useEffect(() => {
@@ -407,7 +409,10 @@ function Showtimes({ title, search = title, heading = 'Showtimes near you', most
   return (
     <View style={{ gap: 10 }}>
       <View style={[styles.row, { gap: 8 }]}>
-        <T bold size={17} style={{ flex: 1 }}>{t(heading)}</T>
+        <Pressable role="button" aria-expanded={!isShut} onPress={() => setShut(!isShut)} style={[styles.row, { flex: 1, gap: 6 }]}>
+          <T bold size={17}>{t(heading)}</T>
+          <Icon name={isShut ? 'down' : 'up'} size={15} color={ui.second} />
+        </Pressable>
         {([[false, 'Today'], [true, 'Tomorrow']] as const).map(([tomorrow, label]) => (
           <Pressable key={label} role="radio" aria-checked={isTomorrow === tomorrow} onPress={() => setTomorrow(tomorrow)}
             style={{ height: 30, paddingHorizontal: 12, borderRadius: 15, justifyContent: 'center', borderWidth: 1, borderColor: isTomorrow === tomorrow ? pearl : ui.line, backgroundColor: isTomorrow === tomorrow ? '#2C2C2E' : undefined }}>
@@ -415,12 +420,13 @@ function Showtimes({ title, search = title, heading = 'Showtimes near you', most
           </Pressable>
         ))}
       </View>
-      {isLoading ? (
+      {isShut ? null : isLoading ? (
         <View style={[styles.row, { gap: 8 }]}><ActivityIndicator color={pearl} /><T size={13} tone={ui.second}>{t('Finding theaters and times near you…')}</T></View>
       ) : found?.problem ? <T size={13} tone={ui.second}>{t(found.problem)}</T>
         : mine?.movies.length ? (
           <>
-            <LiveMoviesCard found={mine} />
+            {/* A list of movies drops each one down on a tap; one movie's own page shows its times at once. */}
+            <LiveMoviesCard found={mine} folds={!title} />
             {hidden > 0 && <Pill label={t('Show all {count} movies', { count: matching!.length })} icon="film" onPress={() => setShowsAll(true)} />}
           </>
         )
