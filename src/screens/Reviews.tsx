@@ -109,7 +109,7 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
   }));
   return (
     <View style={{ gap: 16 }} {...swipe.panHandlers}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
         {reviewCategories.map((name) => {
           const isOn = name === category;
           return (
@@ -122,7 +122,7 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
         })}
       </ScrollView>
       {brands.length > 0 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6 }}>
           {[undefined, ...brands].map((name) => {
             const isOn = name === brand;
             return (
@@ -142,7 +142,7 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
       )}
       <Section title={isNewest ? 'Latest releases' : 'Trending now'} />
       {trending.length ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 16 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginHorizontal: -16 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 16 }}>
           {trending.map((item) => <BigCard key={item.id} item={item} isHot={hot.has(item.id)} />)}
         </ScrollView>
       ) : !isLoading && (
@@ -240,7 +240,9 @@ function PollBox({ poll, compact }: { poll: ReviewPoll; /** Inside another card,
 }
 
 export function Picture({ item, width, height = width, radius = 12 }: { item: ReviewItem; width: number; height?: number; radius?: number }) {
-  return item.image ? <Image source={{ uri: item.image }} style={{ width, height, borderRadius: radius }} accessibilityIgnoresInvertColors />
+  // A photo that won't load shows the category's colored tile, never an empty space.
+  const [failed, setFailed] = useState<string>();
+  return item.image && failed !== item.image ? <Image source={{ uri: item.image }} onError={() => setFailed(item.image)} style={{ width, height, borderRadius: radius, backgroundColor: '#2C2C2E' }} resizeMode="cover" accessibilityIgnoresInvertColors />
     : <View style={[styles.center, { width, height, borderRadius: radius, backgroundColor: tintOf[item.category] }]}><Icon name={iconOf[item.category]} size={Math.min(width, height) * 0.4} color={ui.label} /></View>;
 }
 

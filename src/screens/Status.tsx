@@ -289,7 +289,7 @@ function ReviewsCard() {
         </Pressable>
       )}
       {rest.length > 0 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 10 }}>
           {rest.map((item) => (
             <Pressable key={item.id} role="button" accessibilityLabel={item.title} onPress={() => app.openReviews(item.id)} style={({ pressed }) => ({ width: 112, gap: 5, opacity: pressed ? 0.75 : 1 })}>
               <Picture item={item} width={112} height={132} radius={14} />
@@ -305,7 +305,7 @@ function ReviewsCard() {
             <Icon name="tag" size={15} color="#FF453A" />
             <T bold size={16} style={{ flex: 1 }}>{t('Latest deals')}</T>
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 10 }}>
             {deals.map((item) => (
               <Pressable key={item.id} role="button" accessibilityLabel={item.title} onPress={() => app.openReviews(item.id)}
                 style={({ pressed }) => [styles.row, { width: 250, gap: 10, padding: 8, borderRadius: 16, backgroundColor: color.card2, opacity: pressed ? 0.75 : 1 }]}>
