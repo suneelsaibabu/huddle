@@ -361,7 +361,7 @@ function EditInPlace({ text, save, cancel, scrollTo, rewrite }: { text: string; 
   return (
     <View onStartShouldSetResponder={() => true} onLayout={(event) => { top.current = event.nativeEvent.layout.y; if (!placed.current) { placed.current = true; scrollTo(Math.max(0, top.current - 8)); } }}
       style={{ alignSelf: 'stretch', gap: 10, padding: 12, borderRadius: 18, borderWidth: 1, borderColor: '#2C2C2E', backgroundColor: '#050505' }}>
-      <View style={[styles.row, { gap: 6 }]}><Icon name="compose" size={14} color={color.soft} /><T bold size={13} tone={color.soft}>{t('Editing your message')}</T></View>
+      <T bold size={13} tone={color.soft}>{t('Editing')}</T>
       {parts.map((part, index) => part.kind === 'words' ? (
         <TextInput key={index} multiline value={part.text} autoFocus={index === 0} accessibilityLabel={t('Message')}
           onChangeText={(value) => change(index, { kind: 'words', text: value })} style={[box, { minHeight: 120, textAlignVertical: 'top', fontSize: 16 }]} />
