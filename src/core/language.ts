@@ -833,7 +833,6 @@ export const words: Record<string, [te: string, hi: string, es: string, it: stri
   'Gifts': ['బహుమతులు', 'उपहार', 'Regalos', 'Regali'],
   'Beauty': ['అందం', 'ब्यूटी', 'Belleza', 'Bellezza'],
   'Reply': ['జవాబు', 'जवाब दें', 'Responder', 'Rispondi'],
-  'Edit with AI': ['AIతో మార్చండి', 'AI से बदलें', 'Editar con IA', 'Modifica con IA'],
   '✦ Fix': ['✦ సరిచేయి', '✦ ठीक करें', '✦ Corregir', '✦ Correggi'],
   'Friendlier': ['స్నేహపూర్వకంగా', 'दोस्ताना', 'Más amable', 'Più cordiale'],
   'More formal': ['మరింత మర్యాదగా', 'ज़्यादा औपचारिक', 'Más formal', 'Più formale'],
