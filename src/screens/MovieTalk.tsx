@@ -8,7 +8,8 @@ import { app, useApp } from '../appModel.ts';
 import { t } from '../core/language.ts';
 import { colorOfName, mostTalkText, startsGroup, talkLanguages, talkRoomOf, talkText, visibleTalk, withTalk, type TalkBatch, type TalkMessage } from '../core/movieTalk.ts';
 import { serverURL } from '../storage.ts';
-import { Icon } from '../ui/icons.tsx';
+import { Policy } from './Policy.tsx';
+import { Icon, type IconName } from '../ui/icons.tsx';
 import { Avatar, KeyboardScreen, T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
@@ -36,14 +37,27 @@ function Gradient({ from, to, radius }: { from: string; to: string; radius: numb
   );
 }
 
+const talkURL = (room: string, report = false) => `${serverURL!.replace(/\/+$/, '')}/talk/${room}${report ? '/report' : ''}`;
+/** Sends to a room with this phone's pass from Huddle's server; a pass the server forgot is renewed once. */
+async function talkFetch(path: string, init: RequestInit = {}) {
+  const server = app.aiServer;
+  if (!server || !serverURL) throw new Error('Movie talk needs Huddle’s server, which isn’t connected right now.');
+  const go = async (isNew: boolean) => fetch(path, { ...init, headers: { 'content-type': 'application/json', authorization: `Bearer ${await server.talkPass(isNew)}` } });
+  const first = await go(false);
+  return first.status === 401 ? go(true) : first;
+}
+
 /** Follows one room while it's open: what's been said, how many are here, and whether it's connected. */
-function useTalkRoom(room: string, user: string) {
+function useTalkRoom(room: string) {
   const [messages, setMessages] = useState<TalkMessage[]>([]);
   const [online, setOnline] = useState(0);
+  // Which writer is this phone, as the server knows it, and how long messages last.
+  const [you, setYou] = useState<string>();
+  const [keepHours, setKeepHours] = useState(3);
   // Without Huddle's server there's nothing to connect to.
-  const [status, setStatus] = useState<'connecting' | 'live' | 'offline'>(serverURL ? 'connecting' : 'offline');
+  const [status, setStatus] = useState<'connecting' | 'live' | 'offline'>(serverURL && app.aiServer ? 'connecting' : 'offline');
   useEffect(() => {
-    if (!serverURL) return;
+    if (!serverURL || !app.aiServer) return;
     const stop = new AbortController();
     void (async () => {
       let epoch: string | undefined;
@@ -55,7 +69,7 @@ function useTalkRoom(room: string, user: string) {
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(), 40_000);
           stop.signal.addEventListener('abort', () => controller.abort(), { once: true });
-          const response = await fetch(`${serverURL.replace(/\/+$/, '')}/talk/${room}?user=${encodeURIComponent(user)}&after=${next}&wait=${isLive ? 1 : 0}`, { signal: controller.signal });
+          const response = await talkFetch(`${talkURL(room)}?after=${next}&wait=${isLive ? 1 : 0}`, { signal: controller.signal });
           clearTimeout(timer);
           if (!response.ok) throw new Error('talk');
           const batch = (await response.json()) as TalkBatch;
@@ -65,7 +79,11 @@ function useTalkRoom(room: string, user: string) {
           epoch = batch.epoch;
           next = batch.next;
           setOnline(batch.online);
-          if (batch.messages.length) setMessages((shown) => withTalk(shown, batch.messages));
+          setYou(batch.you);
+          setKeepHours(batch.keepHours);
+          // Messages older than the room keeps are gone from the server, so they go here too.
+          const oldest = Date.now() - batch.keepHours * 3_600_000;
+          setMessages((shown) => withTalk(shown, batch.messages).filter((message) => message.sentAt >= oldest));
           isLive = true;
           setStatus('live');
         } catch {
@@ -77,8 +95,8 @@ function useTalkRoom(room: string, user: string) {
       }
     })();
     return () => stop.abort();
-  }, [room, user]);
-  return { messages, online, status };
+  }, [room]);
+  return { messages, online, status, you, keepHours };
 }
 
 /** In Reviews, at the top of Movies: a tile for each language's room. The language picked in Reviews comes first. */
@@ -130,8 +148,9 @@ export function MovieTalkCard({ language }: { language?: string }) {
 export function MovieTalkRoom({ language, close }: { language: string; close: () => void }) {
   useApp();
   const me = app.profile;
-  const userId = me?.id ?? 'guest';
-  const { messages, online, status } = useTalkRoom(talkRoomOf(language), userId);
+  const { messages, online, status, you, keepHours } = useTalkRoom(talkRoomOf(language));
+  const userId = you ?? 'me';
+  const [isReading, setReading] = useState<'privacy' | 'rules'>();
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState<TalkMessage[]>([]);
   const [problem, setProblem] = useState<string>();
@@ -145,14 +164,15 @@ export function MovieTalkRoom({ language, close }: { language: string; close: ()
 
   const send = async () => {
     const text = talkText(draft);
-    if (!text || !me || !serverURL) return;
+    if (!text || !me) return;
     counter.current += 1;
     const message: TalkMessage = { n: Number.MAX_SAFE_INTEGER, id: `${userId}-${Date.now().toString(36)}-${counter.current}`, userId, name: me.name, text, sentAt: Date.now() };
     setDraft('');
     setProblem(undefined);
     setPending((all) => [...all, message]);
     try {
-      const response = await fetch(`${serverURL.replace(/\/+$/, '')}/talk/${talkRoomOf(language)}`, { method: 'POST', body: JSON.stringify({ id: message.id, userId, name: me.name, text }) });
+      // Only the words and the profile name go: the server works out who sent it from the phone's pass.
+      const response = await talkFetch(talkURL(talkRoomOf(language)), { method: 'POST', body: JSON.stringify({ id: message.id, name: me.name, text }) });
       if (!response.ok) throw new Error(response.status === 429 ? 'Slow down a little.' : 'Not sent. Try again.');
     } catch (error) {
       setPending((all) => all.filter((one) => one.id !== message.id));
@@ -162,7 +182,7 @@ export function MovieTalkRoom({ language, close }: { language: string; close: ()
   };
   const report = (message: TalkMessage) => {
     app.reportTalk(message.id);
-    if (serverURL) void fetch(`${serverURL.replace(/\/+$/, '')}/talk/${talkRoomOf(language)}/report`, { method: 'POST', body: JSON.stringify({ messageId: message.id, by: userId }) }).catch(() => {});
+    void talkFetch(talkURL(talkRoomOf(language), true), { method: 'POST', body: JSON.stringify({ messageId: message.id }) }).catch(() => {});
     setChosen(undefined);
   };
 
@@ -199,6 +219,11 @@ export function MovieTalkRoom({ language, close }: { language: string; close: ()
             <View style={{ alignItems: 'center', gap: 6, paddingVertical: 18, paddingHorizontal: 24 }}>
               <T bold size={13} tone={color.soft}>{t('Welcome to {language} movie talk', { language: name })}</T>
               <T size={12} tone={color.faint} style={{ textAlign: 'center' }}>{t('Everyone here sees your profile name. Be kind, no spoilers without a warning. Hold a message to report it or hide someone.')}</T>
+              <T size={12} tone={color.faint} style={{ textAlign: 'center' }}>{t('Messages are deleted after {hours} hours.', { hours: keepHours })}</T>
+              <View style={[styles.row, { gap: 14 }]}>
+                <Pressable role="link" hitSlop={8} onPress={() => setReading('rules')}><T bold size={12} tone={color.soft}>{t('Community rules')}</T></Pressable>
+                <Pressable role="link" hitSlop={8} onPress={() => setReading('privacy')}><T bold size={12} tone={color.soft}>{t('Privacy policy')}</T></Pressable>
+              </View>
             </View>
           )}
           ListEmptyComponent={status === 'connecting' ? <ActivityIndicator color={color.soft} style={{ marginTop: 40 }} /> : (
@@ -248,6 +273,9 @@ export function MovieTalkRoom({ language, close }: { language: string; close: ()
           )}
         </SafeAreaView>
 
+        {/* The first time in any room: the rules, and what others see, before writing. */}
+        {!app.talkAgreed && !!me && <JoinRules language={name} keepHours={keepHours} agree={() => app.agreeToTalk()} leave={close} read={setReading} />}
+        {!!isReading && <Policy page={isReading} close={() => setReading(undefined)} />}
         {/* Holding someone's message: report it, or hide everything they write. */}
         {!!chosen && (
           <Modal transparent visible animationType="fade" onRequestClose={() => setChosen(undefined)}>
@@ -272,5 +300,38 @@ function SheetRow({ icon, label, onPress, danger }: { icon: 'flag' | 'eyeOff' | 
       <Icon name={icon} size={19} color={danger ? color.dangerText : color.white} />
       <T bold size={15} tone={danger ? color.dangerText : color.white}>{t(label)}</T>
     </Pressable>
+  );
+}
+
+/** Before someone first writes in movie talk: what's shown to others, how long it lasts, and the rules. */
+function JoinRules({ language, keepHours, agree, leave, read }: { language: string; keepHours: number; agree: () => void; leave: () => void; read: (page: 'privacy' | 'rules') => void }) {
+  const points: [IconName, string][] = [
+    ['person', 'Everyone in the room sees your profile name and what you write. Never your phone number.'],
+    ['archive', 'Messages are deleted after {hours} hours. Reported ones are kept out of sight for up to 7 days so they can be checked.'],
+    ['heart', 'Be kind. No hate, threats, spam or sharing anyone’s personal details. Warn before spoilers.'],
+    ['flag', 'Hold any message to report it or hide that person.'],
+  ];
+  return (
+    <Modal transparent visible animationType="fade" onRequestClose={leave}>
+      <View style={{ flex: 1, justifyContent: 'flex-end', padding: 12, backgroundColor: '#000000B3' }}>
+        <View style={{ gap: 14, padding: 20, borderRadius: 26, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: color.edge }}>
+          <T bold size={20}>{t('Before you join {language} movie talk', { language })}</T>
+          {points.map(([icon, text]) => (
+            <View key={text} style={[styles.row, { gap: 12, alignItems: 'flex-start' }]}>
+              <View style={[styles.center, { width: 32, height: 32, borderRadius: 10, backgroundColor: '#2C2C2E' }]}><Icon name={icon} size={16} color={color.white} /></View>
+              <T size={14} tone={color.soft} style={{ flex: 1, lineHeight: 20 }}>{t(text, { hours: keepHours })}</T>
+            </View>
+          ))}
+          <View style={[styles.row, { gap: 16 }]}>
+            <Pressable role="link" hitSlop={8} onPress={() => read('rules')}><T bold size={13} tone={color.accent}>{t('Community rules')}</T></Pressable>
+            <Pressable role="link" hitSlop={8} onPress={() => read('privacy')}><T bold size={13} tone={color.accent}>{t('Privacy policy')}</T></Pressable>
+          </View>
+          <Pressable role="button" onPress={agree} style={({ pressed }) => [styles.center, { height: 50, borderRadius: 25, backgroundColor: pressed ? '#C7C7CC' : '#F5F5F7' }]}>
+            <T bold size={16} tone="#000000">{t('I agree, join')}</T>
+          </Pressable>
+          <Pressable role="button" onPress={leave} style={[styles.center, { height: 40 }]}><T bold size={14} tone={color.muted}>{t('Not now')}</T></Pressable>
+        </View>
+      </View>
+    </Modal>
   );
 }

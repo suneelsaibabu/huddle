@@ -6,7 +6,9 @@ export type TalkMessage = {
   id: string; userId: string; name: string; text: string; sentAt: number;
   /** Reported by several people: kept in place with no words. */ isHidden?: boolean;
 };
-export type TalkBatch = { epoch: string; next: number; online: number; messages: TalkMessage[] };
+export type TalkBatch = { epoch: string; next: number; online: number; messages: TalkMessage[];
+  /** This phone's writer id in the room, made by the server from its pass. */ you: string;
+  /** How long the server keeps messages. */ keepHours: number };
 
 /** The movie languages that each have a room, as in Reviews. */
 export const talkLanguages = ['Telugu', 'Hindi', 'English', 'Tamil', 'Malayalam', 'Kannada', 'Korean', 'Spanish', 'Japanese'] as const;

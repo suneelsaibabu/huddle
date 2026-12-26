@@ -107,6 +107,9 @@ class AppModel {
   /** Movie talk: people the person hid, and messages they reported, so neither shows again on this phone. */
   talkHidden: string[] = [];
   talkReported: string[] = [];
+  /** Agreed to movie talk's rules, once. */
+  talkAgreed = false;
+  agreeToTalk() { this.talkAgreed = true; save('talkAgreed', true); this.changed(); }
   hideTalker(userId: string) { this.talkHidden = [...new Set([...this.talkHidden, userId])].slice(-500); save('talkHidden', this.talkHidden); this.changed(); }
   reportTalk(messageId: string) { this.talkReported = [...new Set([...this.talkReported, messageId])].slice(-500); save('talkReported', this.talkReported); this.changed(); }
   /** The language the person speaks to type in, such as 'te' or 'ta-IN'. Until chosen, Huddle's own language. */
@@ -250,6 +253,7 @@ class AppModel {
     this.speechLanguage = (await load<string>('speechLanguage')) ?? undefined;
     this.talkHidden = (await load<string[]>('talkHidden')) ?? [];
     this.talkReported = (await load<string[]>('talkReported')) ?? [];
+    this.talkAgreed = (await load<boolean>('talkAgreed')) ?? false;
     this.savedReferral = await load<Referral>('referral');
     this.savedDates = (await load<SavedDate[]>('savedDates')) ?? [];
     this.pendingWishes = (await load<PendingWish[]>('pendingWishes')) ?? [];

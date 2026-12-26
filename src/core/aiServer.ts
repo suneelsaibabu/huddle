@@ -101,6 +101,8 @@ export class AIServer {
     return answer.body;
   }
 
+  /** This phone's pass, for the movie talk rooms on the same server. `isNew` gets a fresh one when the server forgot it. */
+  talkPass(isNew = false) { return this.pass(isNew); }
   refresh() { return this.call('use', 'GET'); }
   buy(purchase: Period | 'topUp' | 'end', country?: string) { return this.call('plan', 'POST', { purchase, country }); }
   async places(ask: PlaceAsk, at: { latitude: number; longitude: number } | undefined, language: string, place?: RoughPlace): Promise<Place[]> {

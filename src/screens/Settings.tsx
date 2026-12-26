@@ -1,4 +1,6 @@
-import { Linking, ScrollView, View } from 'react-native';
+import { useState } from 'react';
+import { Linking, Pressable, ScrollView, View } from 'react-native';
+import { Policy, type PolicyPage } from './Policy.tsx';
 import { HomeCountry } from './HomeCountry.tsx';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
@@ -23,6 +25,7 @@ const facts = () => [
 
 export function Settings() {
   const insets = useSafeAreaInsets();
+  const [reading, setReading] = useState<PolicyPage>();
   return (
     <View style={{ flex: 1 }}>
       <View style={[styles.row, { gap: 12, paddingTop: insets.top + 12, paddingHorizontal: 16, paddingBottom: 8 }]}>
@@ -54,8 +57,8 @@ export function Settings() {
 
         <Heading text="Permissions" />
         <View style={[styles.box, { gap: 12 }]}>
-          <Permission icon="car" text="Location: only for shared rides and places near you" />
-          <Permission icon="mic" text="Microphone: only while you talk to AI" />
+          <Permission icon="pin" text="Location: only for places near you and when you share your location" />
+          <Permission icon="mic" text="Microphone: only while you speak to type, talk to AI or record a voice note" />
           {!isWebPreview && <Button small label="Open phone settings" finish="graphite" onPress={() => void Linking.openSettings().catch(() => {})} />}
         </View>
 
@@ -64,6 +67,11 @@ export function Settings() {
           {facts().map((fact) => <T key={fact} size={14} tone={color.soft}>{t(fact)}</T>)}
           <T bold size={14}>{t("Test version: chats with real friends aren't encrypted yet, so don't send anything sensitive.")}</T>
         </View>
+        <View style={[styles.box, { paddingVertical: 4 }]}>
+          <PolicyRow label="Privacy policy" onPress={() => setReading('privacy')} />
+          <PolicyRow label="Community rules" onPress={() => setReading('rules')} />
+        </View>
+        {!!reading && <Policy page={reading} close={() => setReading(undefined)} />}
       </ScrollView>
     </View>
   );
@@ -88,3 +96,12 @@ const Heading = ({ text }: { text: string }) => <T bold size={13} tone={color.mu
 const Permission = ({ icon, text }: { icon: IconName; text: string }) => (
   <View style={styles.row}><Icon name={icon} size={18} color={color.soft} /><T size={14} style={{ flex: 1 }}>{t(text)}</T></View>
 );
+
+function PolicyRow({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable role="link" onPress={onPress} style={({ pressed }) => [styles.row, { minHeight: 48, paddingHorizontal: 12, gap: 10, opacity: pressed ? 0.6 : 1 }]}>
+      <T size={15} style={{ flex: 1 }}>{t(label)}</T>
+      <Icon name="next" size={15} color={color.muted} />
+    </Pressable>
+  );
+}

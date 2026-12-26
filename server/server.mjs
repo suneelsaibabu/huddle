@@ -12,11 +12,12 @@ const MAX_EVENTS = 10_000;
 const MAX_ROOMS = 200;
 const MAX_SEAT_BOOKS = 5_000;
 
-export function makeServer({ waitMs = 25_000, ai, isBehindProxy = false, now = Date.now } = {}) {
+export function makeServer({ waitMs = 25_000, ai, isBehindProxy = false, now = Date.now, talkHours, talkReportDays } = {}) {
   const epoch = randomUUID(); // tells phones when a restart has wiped the rooms
   const rooms = new Map();
   // Movie talk rooms, open to everyone: see talk.mjs.
-  const talk = makeTalk({ now, waitMs });
+  // Only phones with a pass from Huddle's server may join; messages last `talkHours`, reported ones `talkReportDays`.
+  const talk = makeTalk({ now, waitMs, knows: (pass) => !!ai?.knowsPhone?.(pass), keepHours: talkHours, reportDays: talkReportDays });
   // Who has which seat, by show or trip. Test version: kept in memory, so a restart frees every seat.
   const seatBooks = new Map();
   const bookFor = (key, isMaking) => {
@@ -159,7 +160,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       allowsTestPurchases: HUDDLE_TEST_PURCHASES === '1', noLimits: HUDDLE_NO_LIMITS === '1', file: HUDDLE_AI_FILE || fileURLToPath(new URL('./data/ai.json', import.meta.url)),
     });
   }
-  makeServer({ ai, isBehindProxy: HUDDLE_BEHIND_PROXY === '1' }).listen(port, host, () => {
+  // How long movie talk keeps messages, and reported ones, can be changed in server/.env.
+  makeServer({ ai, isBehindProxy: HUDDLE_BEHIND_PROXY === '1', talkHours: process.env.HUDDLE_TALK_HOURS, talkReportDays: process.env.HUDDLE_TALK_REPORT_DAYS }).listen(port, host, () => {
     console.log(`Huddle test server on http://${host}:${port}`);
     console.log(ai ? `Huddle AI is on, up to $${Number(HUDDLE_AI_DAILY_USD || 2)} a day. Real places: ${GOOGLE_PLACES_KEY ? 'on' : 'off, no Google key'}. Real events: ${TICKETMASTER_KEY ? 'on' : 'off, no Ticketmaster key'}. Movie posters and trailers from TMDB: ${TMDB_API_KEY ? 'on' : 'off, no TMDB key'}. Google image search: ${GOOGLE_SEARCH_KEY && GOOGLE_SEARCH_ID ? 'on' : 'off, no GOOGLE_SEARCH_KEY and GOOGLE_SEARCH_ID'}. Talking in Expo Go: ${OPENAI_API_KEY ? 'on' : 'off, no OpenAI key'}. Pretend businesses: on.${HUDDLE_NO_LIMITS === '1' ? ' Testing (HUDDLE_NO_LIMITS=1): no answer limits, no daily dollar limit, test purchases on.' : ''}` : 'Huddle AI is off: server/.env has no ANTHROPIC_API_KEY.');
   });

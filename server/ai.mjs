@@ -985,7 +985,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
   const bookingsOf = (id) => ({ bookings: saved.bookings?.[id]?.list ?? [] });
 
   /** Answers one request to /ai/. */
-  return async ({ method, path, token, address, body = {} }) => {
+  const answer = async ({ method, path, token, address, body = {} }) => {
     const id = token && hash(token);
     const isKnown = !!id && Object.hasOwn(saved.phones, id);
     try {
@@ -1002,4 +1002,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
       return { status: error.status, body: { code: error.code, ...(isKnown && { use: useOf(id) }) } };
     }
   };
+  /** Whether a pass belongs to a phone this server knows, for the movie talk rooms. */
+  answer.knowsPhone = (token) => typeof token === 'string' && Object.hasOwn(saved.phones, hash(token));
+  return answer;
 }
