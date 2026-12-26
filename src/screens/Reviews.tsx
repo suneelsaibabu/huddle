@@ -63,7 +63,7 @@ function Pill({ label, icon, onPress, filled, disabled, style }: { label: string
       style={({ pressed }) => [{ minHeight: 46, borderRadius: 23, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
         // Matte gray with pearl-white words; the main action is a shade lighter. Blue is kept for links and AI's labels.
         backgroundColor: pressed ? '#48484A' : filled ? '#3A3A3C' : ui.raised, opacity: disabled ? 0.4 : 1 }, style]}>
-      {icon && <Icon name={icon} size={16} color={pearl} />}
+      {!!icon && <Icon name={icon} size={16} color={pearl} />}
       <T bold size={15} tone={pearl}>{t(label)}</T>
     </Pressable>
   );
@@ -104,7 +104,7 @@ export function Reviews() {
           : app.showsForYou ? <ForYou category={category} open={open} />
           : <List key={category} category={category} setCategory={(next) => open(next)} />}
       </ScrollView>
-      {item && (
+      {!!item && (
         <ScrollView key={item.id} keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" style={[StyleSheet.absoluteFill, { backgroundColor: color.black }]} contentContainerStyle={page}>
           {back('Reviews')}
           <ItemView item={item} />
@@ -218,7 +218,7 @@ function ForYou({ category, open }: { category: ReviewCategory; open: (category:
           {picked.upcoming.map((item) => <ComingSoon key={item.id} item={item} />)}
         </>
       )}
-      {isPicking && <PickLikes close={() => setPicking(false)} />}
+      {!!isPicking && <PickLikes close={() => setPicking(false)} />}
     </View>
   );
 }
@@ -242,12 +242,12 @@ function PickLikes({ close }: { close: () => void }) {
           <View key={name} style={{ gap: 8 }}>
             <Pressable role="checkbox" aria-checked={isOn} onPress={() => toggleCategory(name)} style={[styles.row, { gap: 10, minHeight: 40 }]}>
               <View style={[styles.center, { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: isOn ? tintOf[name] : ui.line, backgroundColor: isOn ? tintOf[name] : undefined }]}>
-                {isOn && <Icon name="check" size={13} color={ui.label} />}
+                {!!isOn && <Icon name="check" size={13} color={ui.label} />}
               </View>
               <Icon name={categoryIcons[name]} size={16} color={tintOf[name]} />
               <T bold size={16}>{t(name)}</T>
             </Pressable>
-            {isOn && brandsOf[name].length > 0 && (
+            {!!(isOn && brandsOf[name].length > 0) && (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingLeft: 34 }}>
                 {brandsOf[name].map((chip) => {
                   const isPicked = likes.chips.includes(`${name}:${chip}`);
@@ -279,7 +279,7 @@ function PickLanguages({ close }: { close: () => void }) {
           return (
             <Pressable key={name} role="checkbox" aria-checked={isOn} onPress={() => setPicked(isOn ? picked.filter((one) => one !== name) : [...picked, name])}
               style={[styles.row, { gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, borderColor: isOn ? tintOf.Movies : ui.line, backgroundColor: isOn ? `${tintOf.Movies}33` : undefined }]}>
-              {isOn && <Icon name="check" size={13} color={ui.label} />}
+              {!!isOn && <Icon name="check" size={13} color={ui.label} />}
               <T bold size={14} tone={isOn ? ui.label : ui.second}>{t(name)}</T>
             </Pressable>
           );
@@ -343,8 +343,8 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
           })}
         </ScrollView>
       )}
-      {isPickingLanguages && <PickLanguages close={() => setPickingLanguages(false)} />}
-      {isLoading && (
+      {!!isPickingLanguages && <PickLanguages close={() => setPickingLanguages(false)} />}
+      {!!isLoading && (
         <View style={[styles.row, { gap: 8 }]}>
           <ActivityIndicator color={tintOf[category]} />
           <T size={13} tone={ui.second}>{brand ? t('Huddle is searching for the newest from {brand}…', { brand }) : t('Huddle is searching for the newest releases…')}</T>
@@ -367,7 +367,7 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
         <Pressable role="button" onPress={() => void app.loadReviewItems(category, brand, true)}><T size={15} tone={ui.blue}>{t('Search again')}</T></Pressable>
       ))}
       {category === 'Gifts' && <SuggestGift />}
-      {poll && <PollBox poll={poll} />}
+      {!!poll && <PollBox poll={poll} />}
       {upcoming.length > 0 && <Section title={category === 'Movies' ? 'Coming soon · trailers and buzz' : 'Coming soon'} />}
       {[...upcoming].sort((a, b) => a.releaseDate.localeCompare(b.releaseDate)).map((item) => <ComingSoon key={item.id} item={item} />)}
       {older.length > 0 && <Section title="Older" />}
@@ -491,7 +491,7 @@ function SuggestGift() {
   return (
     <>
       <Pill label="Suggest a gift" icon="gift" filled onPress={() => setOpen(true)} />
-      {isOpen && (
+      {!!isOpen && (
         <Sheet title={t('Suggest a gift')} close={done}>
           <Field label="The gift" placeholder={t('Such as a weighted blanket')} value={title} onChangeText={setTitle} maxLength={80} />
           <Field label="Who it's for, or why" value={about} onChangeText={setAbout} maxLength={200} />
@@ -516,15 +516,15 @@ function ComingSoon({ item }: { item: ReviewItem }) {
           </View>
           <T bold size={16} numberOfLines={2}>{item.title}</T>
           {!!item.update && <T size={13} tone="#FF9F0A" numberOfLines={2}>🔥 {item.update}</T>}
-          {!item.update && !!item.about && <T size={13} tone={ui.second} numberOfLines={2}>{item.about}</T>}
+          {!!(!item.update && !!item.about) && <T size={13} tone={ui.second} numberOfLines={2}>{item.about}</T>}
         </View>
       </Pressable>
-      {item.category === 'Movies' && !!videoLinkOf(item) && (
+      {!!(item.category === 'Movies' && !!videoLinkOf(item)) && (
         <View style={{ paddingHorizontal: 12, paddingBottom: poll ? 0 : 12 }}>
           <Pill label="Watch trailer" icon="play" filled onPress={() => void Linking.openURL(videoLinkOf(item)!)} />
         </View>
       )}
-      {poll && <View style={{ paddingHorizontal: 12, paddingBottom: 12 }}><PollBox poll={poll} compact /></View>}
+      {!!poll && <View style={{ paddingHorizontal: 12, paddingBottom: 12 }}><PollBox poll={poll} compact /></View>}
     </View>
   );
 }
@@ -551,7 +551,7 @@ export function PollBox({ poll, compact }: { poll: ReviewPoll; /** Inside anothe
             <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: `${percents[i]}%`, borderRadius: 12,
               backgroundColor: isMine ? color.pollMine : i === lead ? color.pollLead : '#48484A' }} />
             <View style={[styles.row, { paddingHorizontal: 14, gap: 8 }]}>
-              {isMine && <Icon name="check" size={15} color={ui.label} />}
+              {!!isMine && <Icon name="check" size={15} color={ui.label} />}
               <T bold={isMine || i === lead} size={15} style={{ flex: 1 }}>{poll.choices ? t(label) : label}</T>
               <T bold size={15}>{percents[i]}%</T>
             </View>
@@ -586,7 +586,7 @@ export function Picture({ item, width, height = width, radius = 12, whole, zooma
               onError={() => setFailed(item.image)} style={{ width, height, borderRadius: radius, backgroundColor: '#2C2C2E' }} accessibilityIgnoresInvertColors />
           )}
         </Pressable>
-        {isZoomed && <FullPicture item={item} close={() => setZoomed(false)} />}
+        {!!isZoomed && <FullPicture item={item} close={() => setZoomed(false)} />}
       </>
     );
   }
@@ -598,7 +598,7 @@ export function Picture({ item, width, height = width, radius = 12, whole, zooma
         alignItems: showsName ? 'flex-start' : 'center', justifyContent: showsName ? 'space-between' : 'center', padding: showsName ? Math.min(14, width * 0.08) : 0 }}>
       <View aria-hidden style={[StyleSheet.absoluteFill, { backgroundColor: tintOf[item.category], opacity: 0.22 }]} />
       <Icon name={categoryIcons[item.category]} size={showsName ? Math.min(28, width * 0.2) : Math.min(width, height) * 0.42} color={ui.label} />
-      {showsName && (
+      {!!showsName && (
         <View style={{ gap: 3, alignSelf: 'stretch' }}>
           <T bold size={Math.max(12, Math.min(18, width / 10))} numberOfLines={height > 150 ? 4 : 2}>{item.title}</T>
           <T size={11} tone={ui.second} numberOfLines={1}>{[t(item.category), item.brand || item.language].filter(Boolean).join(' · ')}</T>
@@ -648,11 +648,11 @@ const BigCard = memo(function BigCard({ item, isHot }: { item: ReviewItem; isHot
     <Pressable role="button" accessibilityLabel={item.title} onPress={() => openItem(item)} style={({ pressed }) => ({ width: 168, gap: 8, opacity: pressed ? 0.75 : 1 })}>
       <View>
         <Picture item={item} width={168} height={210} radius={16} />
-        {isHot && <View style={{ position: 'absolute', top: 10, left: 10, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: ui.red }}><T bold size={11} tone={ui.label}>🔥 {t('Hot today')}</T></View>}
+        {!!isHot && <View style={{ position: 'absolute', top: 10, left: 10, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: ui.red }}><T bold size={11} tone={ui.label}>🔥 {t('Hot today')}</T></View>}
       </View>
       <T bold size={15} numberOfLines={2}>{item.title}</T>
       <DealPrice item={item} size={13} />
-      {isBuyable(item) && <BuyChip item={item} />}
+      {!!isBuyable(item) && <BuyChip item={item} />}
       {item.ratingCount ? (
         <>
           <View style={[styles.row, { gap: 5 }]}>
@@ -708,7 +708,7 @@ function ItemView({ item }: { item: ReviewItem }) {
         {!!item.update && <T size={14} tone={ui.second} style={{ lineHeight: 20 }}><Text style={{ fontWeight: '700', color: ui.label }}>{t('Latest')}: </Text>{item.update}</T>}
         {!!videoLinkOf(item) && <Pill label="Watch video" icon="play" filled onPress={() => void Linking.openURL(videoLinkOf(item)!)} />}
         {!!item.link && <Pill label="Official page" icon="globe" onPress={() => void Linking.openURL(item.link!)} />}
-        {design && <PollBox poll={design} />}
+        {!!design && <PollBox poll={design} />}
         <T size={12} tone={ui.second}>{t('Reviews open once it’s out.')}</T>
       </>
     );
@@ -730,7 +730,7 @@ function ItemView({ item }: { item: ReviewItem }) {
           <DealPrice item={item} size={16} />
           {!!(item.director || item.star || item.language) && <T size={13} tone={ui.second}>{[item.language, item.director && t('Directed by {name}', { name: item.director }), item.star && t('Starring {name}', { name: item.star })].filter(Boolean).join(' · ')}</T>}
           {!!item.suggestedBy && <T size={13} tone={ui.second}>{t('Suggested by {name}', { name: item.suggestedBy })}</T>}
-          {!!item.link && !item.price && <Pressable role="link" hitSlop={6} onPress={() => void Linking.openURL(item.link!)}><T bold size={14} tone={ui.blue}>{t('Official page')}</T></Pressable>}
+          {!!(!!item.link && !item.price) && <Pressable role="link" hitSlop={6} onPress={() => void Linking.openURL(item.link!)}><T bold size={14} tone={ui.blue}>{t('Official page')}</T></Pressable>}
         </View>
       </View>
       <View style={[styles.row, { gap: 18, padding: 16, borderRadius: 18, backgroundColor: ui.card }]}>
@@ -756,11 +756,11 @@ function ItemView({ item }: { item: ReviewItem }) {
           const [label, ...rest] = line.split(':');
           return rest.length ? <T key={line} size={15}><Text style={{ fontWeight: '700', color: ui.label }}>{label}:</Text>{rest.join(':')}</T> : <T key={line} size={15}>{line}</T>;
         }) : <T size={15} tone={ui.second}>{all.length ? t('Summing up the reviews…') : t('No reviews yet, so there’s nothing to sum up.')}</T>}
-        {item.isArchived && <T size={12} tone={ui.second}>{t('Reviews for this were deleted after their keep time. The final rating and summary stay.')}</T>}
+        {!!item.isArchived && <T size={12} tone={ui.second}>{t('Reviews for this were deleted after their keep time. The final rating and summary stay.')}</T>}
       </View>
       {!!(videoLinkOf(item) || isBuyable(item) || !item.image) && (
         <View style={[styles.row, { gap: 10, flexWrap: 'wrap' }]}>
-          {isBuyable(item) && <Pill label={item.price ? 'Get this deal' : buyWhere(item) ? t('Buy at {store}', { store: buyWhere(item)! }) : 'Find where to buy'} icon="tag" filled onPress={() => void Linking.openURL(buyLinkOf(item))} style={{ flexGrow: 1 }} />}
+          {!!isBuyable(item) && <Pill label={item.price ? 'Get this deal' : buyWhere(item) ? t('Buy at {store}', { store: buyWhere(item)! }) : 'Find where to buy'} icon="tag" filled onPress={() => void Linking.openURL(buyLinkOf(item))} style={{ flexGrow: 1 }} />}
           {!!videoLinkOf(item) && <Pill label="Watch video" icon="play" onPress={() => void Linking.openURL(videoLinkOf(item)!)} style={{ flexGrow: 1 }} />}
           {!item.image && <Pill label="See photos" icon="image" onPress={() => void Linking.openURL(photosLinkOf(item))} style={{ flexGrow: 1 }} />}
         </View>
@@ -777,7 +777,7 @@ function ItemView({ item }: { item: ReviewItem }) {
         pick={(session) => { void session.perform({ type: 'message', text: shareText(item) }); app.leaveReviews(); app.openChat(session); }} />      <Section title="Reviews" />
       {!sorted.length && <T size={15} tone={ui.second}>{item.isArchived ? t('Only the final rating is kept now.') : t('Be the first to review it.')}</T>}
       {sorted.map((review) => <ReviewCard key={review.id} review={review} isFriend={app.reviewFriends.has(review.userId)} isFlagged={flagged.has(review.id)} open={() => setOpenReview(review.id)} />)}
-      {isWriting && <WriteReview item={item} close={() => setWriting(false)} />}
+      {!!isWriting && <WriteReview item={item} close={() => setWriting(false)} />}
       {!!openReview && <RepliesSheet reviewId={openReview} close={() => setOpenReview(undefined)} />}
     </>
   );
@@ -800,9 +800,9 @@ function ReviewCard({ review, isFriend, isFlagged, open }: { review: Review; isF
           <View style={{ flex: 1 }}>
             <View style={[styles.row, { gap: 6 }]}>
               <T bold size={15}>{name}</T>
-              {review.verified && <Badge text="Verified" tone="#32D74B" />}
-              {isFriend && <Badge text="Friend" tone={ui.blue} />}
-              {isFlagged && <Badge text="Looks copied" tone={ui.red} />}
+              {!!review.verified && <Badge text="Verified" tone="#32D74B" />}
+              {!!isFriend && <Badge text="Friend" tone={ui.blue} />}
+              {!!isFlagged && <Badge text="Looks copied" tone={ui.red} />}
             </View>
             <T size={12} tone={ui.second}>{dateText(review.createdAt)}</T>
           </View>

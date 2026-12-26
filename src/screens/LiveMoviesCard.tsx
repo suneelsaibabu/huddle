@@ -26,16 +26,16 @@ export function LiveMoviesCard({ found, share, folds = false }: { found: LiveMov
                 <T bold size={16}>{movie.title}</T>
                 <T size={12} tone={color.muted}>{[movie.rating, movie.runtime, folds && !isOpen ? t('{count} theaters · {times} times', { count: movie.theaters.length, times }) : ''].filter(Boolean).join(' · ')}</T>
               </View>
-              {folds && <Icon name={isOpen ? 'up' : 'down'} size={16} color={color.soft} />}
+              {!!folds && <Icon name={isOpen ? 'up' : 'down'} size={16} color={color.soft} />}
             </Pressable>
-            {share && (
+            {!!share && (
               <Pressable role="button" accessibilityLabel={t('Send {movie} to a friend', { movie: movie.title })} hitSlop={8} onPress={() => share(movieMessage(movie, found.day))}>
                 <Icon name="share" size={18} color={color.soft} />
               </Pressable>
             )}
           </View>
-          {isOpen && !!movie.about && <T size={13} tone={color.soft} numberOfLines={2}>{movie.about}</T>}
-          {isOpen && movie.theaters.map((theater) => (
+          {!!(isOpen && !!movie.about) && <T size={13} tone={color.soft} numberOfLines={2}>{movie.about}</T>}
+          {!!isOpen && movie.theaters.map((theater) => (
             <View key={theater.name} style={{ gap: 6, borderTopWidth: 1, borderColor: color.line, paddingTop: 8 }}>
               <View style={[styles.row, { gap: 8 }]}>
                 <View style={{ flex: 1 }}>

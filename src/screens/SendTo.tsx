@@ -25,7 +25,7 @@ export function SendTo({ label, icon, isQuiet, pick, message }: {
   return (
     <>
       <Button small finish={isQuiet ? 'graphite' : 'silver'} label={label} icon={icon} onPress={() => setOpen(true)} />
-      {isOpen && (
+      {!!isOpen && (
         <Sheet title={label} close={close}>
           <View>
             {app.sessions.filter((session) => session.friend).map((session) => (
