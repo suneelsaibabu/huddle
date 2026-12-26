@@ -15,6 +15,7 @@ import { Avatar, T, TabBarSpace, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { BigButton, Gradient, MovieTalkRoom, lookOf, talkFetch, talkPost, type PrivateChat } from './MovieTalk.tsx';
 import { Policy } from './Policy.tsx';
+import { SwipeSheet } from '../ui/SwipeSheet.tsx';
 
 /** What Live holds. Each has its own page; with only one, Live is that page. */
 const liveCategories = [{ id: 'cinechat', title: 'CineChat', Page: CineChat }] as const;
@@ -348,18 +349,17 @@ function CountryPicker({ shown, pick, close }: { shown?: string; pick: (id: stri
   const [typed, setTyped] = useState('');
   const found = findCountries(typed);
   return (
-    <Modal transparent visible animationType="slide" onRequestClose={close}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
-        <Pressable aria-hidden onPress={close} style={{ flex: 1, backgroundColor: '#000000AA' }} />
-        <View style={{ height: '75%', paddingTop: 8, borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: color.edge }}>
-          <View style={{ alignSelf: 'center', width: 38, height: 5, borderRadius: 3, backgroundColor: '#48484A' }} />
-          <T bold size={18} style={{ paddingHorizontal: 18, paddingTop: 12, paddingBottom: 10 }}>{t('Pick a country')}</T>
-          <View style={[styles.row, { marginHorizontal: 18, marginBottom: 8, gap: 8, paddingHorizontal: 12, height: 44, borderRadius: 14, backgroundColor: '#2C2C2E' }]}>
-            <Icon name="search" size={17} color={color.faint} />
-            <TextInput value={typed} onChangeText={setTyped} placeholder={t('Type a country')} placeholderTextColor={color.faint} autoCorrect={false} keyboardAppearance="dark"
-              accessibilityLabel={t('Type a country')} returnKeyType="done" onSubmitEditing={() => { if (found[0]) pick(found[0].id); }}
-              style={{ flex: 1, fontSize: 16, color: color.white, paddingVertical: 10 }} />
-          </View>
+    <SwipeSheet close={close} avoidsKeyboard style={{ height: '75%' }} header={
+      <>
+        <T bold size={18} style={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: 10 }}>{t('Pick a country')}</T>
+      <View style={[styles.row, { marginHorizontal: 18, marginBottom: 8, gap: 8, paddingHorizontal: 12, height: 44, borderRadius: 14, backgroundColor: '#2C2C2E' }]}>
+        <Icon name="search" size={17} color={color.faint} />
+        <TextInput value={typed} onChangeText={setTyped} placeholder={t('Type a country')} placeholderTextColor={color.faint} autoCorrect={false} keyboardAppearance="dark"
+          accessibilityLabel={t('Type a country')} returnKeyType="done" onSubmitEditing={() => { if (found[0]) pick(found[0].id); }}
+          style={{ flex: 1, fontSize: 16, color: color.white, paddingVertical: 10 }} />
+      </View>
+      </>
+    }>
           <FlatList data={found} keyExtractor={(one) => one.id} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 10, paddingBottom: 30 }}
             ListEmptyComponent={<T size={14} tone={color.muted} style={{ padding: 18, textAlign: 'center' }}>{t('No country by that name')}</T>}
             renderItem={({ item }) => {
@@ -376,20 +376,14 @@ function CountryPicker({ shown, pick, close }: { shown?: string; pick: (id: stri
                 </Pressable>
               );
             }} />
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+    </SwipeSheet>
   );
 }
 
 /** The photographers of the room photos, and their licences, as the licences ask. Tap one for its page on Wikimedia Commons. */
 function PhotoCredits({ close }: { close: () => void }) {
   return (
-    <Modal transparent visible animationType="slide" onRequestClose={close}>
-      <Pressable aria-hidden onPress={close} style={{ flex: 1, backgroundColor: '#000000AA' }} />
-      <View style={{ maxHeight: '70%', paddingTop: 8, paddingBottom: 30, borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: color.edge }}>
-        <View style={{ alignSelf: 'center', width: 38, height: 5, borderRadius: 3, backgroundColor: '#48484A' }} />
-        <T bold size={18} style={{ paddingHorizontal: 18, paddingVertical: 12 }}>{t('Photo credits')}</T>
+    <SwipeSheet close={close} style={{ maxHeight: '70%', paddingBottom: 30 }} header={<T bold size={18} style={{ paddingHorizontal: 18, paddingVertical: 12 }}>{t('Photo credits')}</T>}>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 18, gap: 12 }}>
           {Object.entries(places).map(([language, one]) => (
             <Pressable key={language} role="link" onPress={() => void Linking.openURL(`https://commons.wikimedia.org/wiki/File:${encodeURIComponent(one.file)}`)}>
@@ -398,8 +392,7 @@ function PhotoCredits({ close }: { close: () => void }) {
             </Pressable>
           ))}
         </ScrollView>
-      </View>
-    </Modal>
+    </SwipeSheet>
   );
 }
 

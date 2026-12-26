@@ -28,6 +28,7 @@ import { SignIn } from './screens/SignIn.tsx';
 import { Status } from './screens/Status.tsx';
 import { TalkBar } from './screens/TalkBar.tsx';
 import { TopBar } from './screens/TopBar.tsx';
+import { SwipeBack } from './ui/SwipeBack.tsx';
 import { Live, useLiveInbox } from './screens/Live.tsx';
 import { You } from './screens/You.tsx';
 import { Icon, type IconName } from './ui/icons.tsx';
@@ -183,40 +184,8 @@ function Screens() {
       </View>
       </Frozen>
       {/* A page opened over a tab, such as a chat or Settings, lies over the tab, which stays drawn underneath: swiping the page away from the left edge shows it, as in WhatsApp. */}
-      {page && <View style={StyleSheet.absoluteFill}><SwipeBack key={page.key} close={goBack}>{page.view}</SwipeBack></View>}
+      {page && <View style={StyleSheet.absoluteFill}><SwipeBack key={page.key} close={goBack} edgeOnly={/^(data|reviews|business-|page-)/.test(page.key)}>{page.view}</SwipeBack></View>}
     </View>
-  );
-}
-
-/**
- * An open chat follows the finger when swiped right from the left edge, and slides away to the chat list once it's dragged
- * far enough or flicked, as in WhatsApp. It moves on the UI thread, so it keeps up with the finger. A drag that starts
- * elsewhere, such as picking seats, is left to the chat.
- */
-function SwipeBack({ close, children }: { /** Always the same function, such as goBack. */ close: () => unknown; children: ReactNode }) {
-  const { width } = useWindowDimensions();
-  const shift = useSharedValue(0);
-  // If going back only closed something over this page, such as a booking code, the page comes back into place.
-  const finish = () => { close(); shift.value = 0; };
-  // The swipe runs on the UI thread, so the page keeps up with the finger even while the app is busy. It only starts in a
-  // strip along the left edge, and only for a clear move to the right: a drag up or down, or anywhere else, is left to the page.
-  const swipe = usePanGesture({
-    hitSlop: { left: 0, width: edge },
-    activeOffsetX: 10,
-    failOffsetY: [-14, 14],
-    onActivate: () => { 'worklet'; scheduleOnRN(hideKeyboard); },
-    onUpdate: (event) => { 'worklet'; shift.value = Math.max(0, event.translationX); },
-    onDeactivate: (event) => {
-      'worklet';
-      const goes = !event.canceled && (event.translationX > width * 0.3 || event.velocityX > 500);
-      shift.value = withTiming(goes ? width : 0, { duration: goes ? 140 : 160 }, (done) => { if (done && goes) scheduleOnRN(finish); });
-    },
-  });
-  const moved = useAnimatedStyle(() => ({ transform: [{ translateX: shift.value }] }));
-  return (
-    <GestureDetector gesture={swipe}>
-      <Animated.View style={[{ flex: 1, backgroundColor: color.black }, moved]}>{children}</Animated.View>
-    </GestureDetector>
   );
 }
 

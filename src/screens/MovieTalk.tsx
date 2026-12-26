@@ -15,6 +15,9 @@ import { Policy } from './Policy.tsx';
 import { GifView, StickerArt, StickerPicker } from './StickerPicker.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { Avatar, GrowingInput, T, styles } from '../ui/kit.tsx';
+import { SwipeSheet } from '../ui/SwipeSheet.tsx';
+import { SwipeBack } from '../ui/SwipeBack.tsx';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { color } from '../ui/theme.ts';
 
 /** Each room's name in its own script, and two colors for its artwork. */
@@ -259,7 +262,10 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
         : status === 'offline' ? t('Not connected') : t('Connecting…');
 
   return (
-    <Modal visible animationType="slide" onRequestClose={close} presentationStyle="fullScreen">
+    // See-through, so that swiping the room from left to right shows Live behind it as it slides away.
+    <Modal visible transparent animationType="slide" onRequestClose={close} presentationStyle="overFullScreen" statusBarTranslucent>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+      <SwipeBack close={close}>
       {/* Inside a pop-up screen the phone's own keyboard avoiding is the one that follows the keyboard, so the message box stays in sight. */}
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: color.black }}>
         <SafeAreaView edges={['top']} style={{ paddingHorizontal: 10, paddingBottom: 6, gap: 10 }}>
@@ -464,6 +470,8 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
           </Modal>
         )}
       </KeyboardAvoidingView>
+      </SwipeBack>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
@@ -523,14 +531,12 @@ function Bubble({ message, isMine, first, isPending, namesMe, hold, openProfile,
 /** Everyone in the room right now. */
 function PeopleSheet({ title, people, you, close, open }: { title: string; people: TalkPerson[]; you: string; close: () => void; open: (person: TalkPerson) => void }) {
   return (
-    <Modal transparent visible animationType="slide" onRequestClose={close}>
-      <Pressable aria-hidden onPress={close} style={{ flex: 1, backgroundColor: '#000000AA' }} />
-      <View style={{ maxHeight: '70%', paddingTop: 8, paddingBottom: 30, borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: color.edge }}>
-        <View style={{ alignSelf: 'center', width: 38, height: 5, borderRadius: 3, backgroundColor: '#48484A' }} />
-        <View style={{ paddingHorizontal: 18, paddingVertical: 12 }}>
-          <T bold size={18}>{t('Here now · {count}', { count: people.length })}</T>
-          <T size={12} tone={color.muted}>{title}</T>
-        </View>
+    <SwipeSheet close={close} style={{ maxHeight: '70%', paddingBottom: 30 }} header={
+      <View style={{ paddingHorizontal: 18, paddingVertical: 12 }}>
+        <T bold size={18}>{t('Here now · {count}', { count: people.length })}</T>
+        <T size={12} tone={color.muted}>{title}</T>
+      </View>
+    }>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 8 }}>
           {people.map((person) => (
             <Pressable key={person.userId} role="button" onPress={() => open(person)} disabled={person.userId === you}
@@ -544,8 +550,7 @@ function PeopleSheet({ title, people, you, close, open }: { title: string; peopl
             </Pressable>
           ))}
         </ScrollView>
-      </View>
-    </Modal>
+    </SwipeSheet>
   );
 }
 

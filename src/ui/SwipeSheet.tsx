@@ -1,0 +1,69 @@
+import { useEffect, type ReactNode } from 'react';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
+import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+import { t } from '../core/language.ts';
+import { color } from './theme.ts';
+
+/**
+ * A box that slides up from the bottom, as in the phone's own apps. Dragging its top part down, the grab bar and the header,
+ * pulls it down with the finger, and letting go far or fast enough puts it away; a short drag springs it back. Tapping the dim
+ * space above, or the phone's back, puts it away too. Every sheet of this kind uses it, so all of them close the same way.
+ */
+export function SwipeSheet({ close, header, children, style, avoidsKeyboard }: {
+  close: () => void;
+  /** The sheet's top, under the grab bar: dragging here pulls the sheet down. */
+  header?: ReactNode;
+  children?: ReactNode;
+  /** The sheet's own size, such as its height. */
+  style?: StyleProp<ViewStyle>;
+  /** Moves the sheet up over the keyboard, for a sheet with a text box. */
+  avoidsKeyboard?: boolean;
+}) {
+  const { height: screen } = useWindowDimensions();
+  const y = useSharedValue(screen);
+  useEffect(() => { y.set(withTiming(0, { duration: 260 })); }, [y]);
+  const shut = () => {
+    'worklet';
+    y.set(withTiming(screen, { duration: 200 }, (isDone) => { if (isDone) scheduleOnRN(close); }));
+  };
+  const drag = usePanGesture({
+    onUpdate: (event) => { 'worklet'; y.set(Math.max(0, event.translationY)); },
+    onDeactivate: (event) => {
+      'worklet';
+      if (event.translationY > 110 || event.velocityY > 900) shut();
+      else y.set(withSpring(0, { damping: 22, stiffness: 260 }));
+    },
+  });
+  const moves = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
+  const dims = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [0, screen], [1, 0]) }));
+  const body = (
+    <>
+      <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000000AA' }, dims]}>
+        <Pressable aria-hidden onPress={() => shut()} style={{ flex: 1 }} />
+      </Animated.View>
+      <View style={{ flex: 1 }} pointerEvents="box-none" />
+      <Animated.View style={[{ borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: color.edge, overflow: 'hidden' }, style, moves]}>
+        <GestureDetector gesture={drag}>
+          <View accessibilityHint={t('Swipe down to close')}>
+            <View style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 6 }}>
+              <View style={{ width: 38, height: 5, borderRadius: 3, backgroundColor: '#48484A' }} />
+            </View>
+            {header}
+          </View>
+        </GestureDetector>
+        {children}
+      </Animated.View>
+    </>
+  );
+  return (
+    <Modal transparent visible animationType="none" onRequestClose={() => shut()} statusBarTranslucent>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        {avoidsKeyboard
+          ? <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>{body}</KeyboardAvoidingView>
+          : body}
+      </GestureHandlerRootView>
+    </Modal>
+  );
+}

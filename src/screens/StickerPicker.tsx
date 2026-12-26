@@ -1,13 +1,14 @@
 // Stickers and GIFs, as in WhatsApp: a sheet from the bottom with a GIF search and Huddle's own stickers. Tapping one sends it.
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
 import { app } from '../appModel.ts';
 import { t } from '../core/language.ts';
 import { stickerOf, stickers, tidyGif, type Gif } from '../core/stickers.ts';
 import { serverURL } from '../storage.ts';
 import { Icon } from '../ui/icons.tsx';
 import { T, styles } from '../ui/kit.tsx';
+import { SwipeSheet } from '../ui/SwipeSheet.tsx';
 import { color } from '../ui/theme.ts';
 
 /** One of Huddle's own stickers: a big emoji with its line on a white tag, like a sticker. */
@@ -84,19 +85,19 @@ export function StickerPicker({ close, sendSticker, sendGif }: { close: () => vo
   const heights = [0, 0];
   for (const gif of gifs) { const at = heights[0]! <= heights[1]! ? 0 : 1; columns[at]!.push(gif); heights[at]! += gif.height / gif.width; }
   return (
-    <Modal transparent visible animationType="slide" onRequestClose={close}>
-      <Pressable aria-hidden onPress={close} style={{ flex: 1, backgroundColor: '#00000066' }} />
-      <View style={{ height: height * 0.58, paddingTop: 8, borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: color.edge }}>
-        <View style={{ alignSelf: 'center', width: 38, height: 5, borderRadius: 3, backgroundColor: '#48484A' }} />
-        {/* Stickers or GIFs, side by side as in WhatsApp. */}
-        <View style={[styles.row, { gap: 6, alignSelf: 'center', marginTop: 10, padding: 4, borderRadius: 20, backgroundColor: '#2C2C2E' }]}>
-          {(['stickers', 'gifs'] as const).map((one) => (
-            <Pressable key={one} role="tab" aria-selected={tab === one} onPress={() => setTab(one)}
-              style={[styles.center, { height: 32, paddingHorizontal: 18, borderRadius: 16, backgroundColor: tab === one ? '#F5F5F7' : undefined }]}>
-              <T bold size={14} tone={tab === one ? '#000000' : color.soft}>{t(one === 'gifs' ? 'GIFs' : 'Stickers')}</T>
-            </Pressable>
-          ))}
-        </View>
+    <SwipeSheet close={close} style={{ height: height * 0.58 }} header={
+      <>
+      {/* Stickers or GIFs, side by side as in WhatsApp. */}
+      <View style={[styles.row, { gap: 6, alignSelf: 'center', marginTop: 10, padding: 4, borderRadius: 20, backgroundColor: '#2C2C2E' }]}>
+        {(['stickers', 'gifs'] as const).map((one) => (
+          <Pressable key={one} role="tab" aria-selected={tab === one} onPress={() => setTab(one)}
+            style={[styles.center, { height: 32, paddingHorizontal: 18, borderRadius: 16, backgroundColor: tab === one ? '#F5F5F7' : undefined }]}>
+            <T bold size={14} tone={tab === one ? '#000000' : color.soft}>{t(one === 'gifs' ? 'GIFs' : 'Stickers')}</T>
+          </Pressable>
+        ))}
+      </View>
+      </>
+    }>
         {tab === 'gifs' && (
           <View style={[styles.row, { gap: 8, marginHorizontal: 16, marginTop: 12, paddingHorizontal: 12, height: 40, borderRadius: 20, backgroundColor: '#2C2C2E' }]}>
             <Icon name="search" size={16} color={color.faint} />
@@ -134,7 +135,6 @@ export function StickerPicker({ close, sendSticker, sendGif }: { close: () => vo
                 </>
               )}
         </ScrollView>
-      </View>
-    </Modal>
+    </SwipeSheet>
   );
 }

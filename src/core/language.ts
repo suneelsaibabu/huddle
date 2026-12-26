@@ -27,6 +27,17 @@ export const hasLanguage = (language: Language) => isBuiltIn(language) || added.
 
 const deviceLocale = () => Intl.DateTimeFormat().resolvedOptions().locale;
 export const deviceLanguage = (): Language => languages.find((item) => deviceLocale().toLowerCase().startsWith(item.id))?.id ?? 'en';
+
+/** The app's language where most people speak one of its languages, by the country's two-letter code. */
+const countryLanguages: Record<string, BuiltInLanguage> = { ES: 'es', MX: 'es', AR: 'es', CO: 'es', CL: 'es', PE: 'es', IT: 'it' };
+export const languageOfCountry = (country?: string): BuiltInLanguage | undefined => countryLanguages[country?.toUpperCase() ?? ''];
+
+/**
+ * The language the app opens in before the person picks one: the phone's own language when the app has it, else the main language
+ * of the person's country, else English. A country of many languages, such as India, stays in English until the person picks.
+ */
+export const defaultLanguage = (country?: string, device: Language = deviceLanguage()): Language =>
+  device !== 'en' ? device : (languageOfCountry(country) ?? 'en');
 /** The phone's own region when it matches, such as es-MX for Spanish. */
 export const localeOf = (language: Language) =>
   (!isBuiltIn(language) ? language : deviceLocale().toLowerCase().startsWith(language) ? deviceLocale() : languages.find((item) => item.id === language)!.locale);
@@ -829,6 +840,7 @@ export const words: Record<string, [te: string, hi: string, es: string, it: stri
   'Pick a country': ['దేశాన్ని ఎంచుకోండి', 'देश चुनें', 'Elige un país', 'Scegli un paese'],
   'Type a country': ['దేశం పేరు టైప్ చేయండి', 'देश का नाम लिखें', 'Escribe un país', 'Scrivi un paese'],
   'No country by that name': ['ఆ పేరుతో దేశం లేదు', 'इस नाम का कोई देश नहीं', 'Ningún país con ese nombre', 'Nessun paese con quel nome'],
+  'Swipe down to close': ['మూసివేయడానికి కిందికి లాగండి', 'बंद करने के लिए नीचे खींचें', 'Desliza hacia abajo para cerrar', 'Scorri verso il basso per chiudere'],
   'Speak to type': ['మాట్లాడి టైప్ చేయండి', 'बोलकर लिखें', 'Habla para escribir', 'Parla per scrivere'],
   'Turns what you say into text to check before sending.': ['మీరు చెప్పింది పంపే ముందు చూసుకునేలా టెక్స్ట్‌గా మారుస్తుంది.', 'आपकी बात को भेजने से पहले जांचने के लिए लिखित में बदलता है।', 'Convierte lo que dices en texto para revisarlo antes de enviar.', 'Trasforma ciò che dici in testo da controllare prima di inviare.'],
   'Type, or tap the mic and speak. Your words appear in the box to check before sending.': ['టైప్ చేయండి, లేదా మైక్ నొక్కి మాట్లాడండి. పంపే ముందు మీ మాటలు బాక్స్‌లో కనిపిస్తాయి.', 'लिखें, या माइक दबाकर बोलें। भेजने से पहले आपके शब्द बॉक्स में दिखेंगे।', 'Escribe, o toca el micro y habla. Tus palabras aparecen para revisarlas antes de enviar.', 'Scrivi, o tocca il microfono e parla. Le parole appaiono da controllare prima di inviare.'],

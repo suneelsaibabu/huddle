@@ -17,14 +17,14 @@ import { useSyncExternalStore } from 'react';
 import type { Region } from './core/countries.ts';
 import { AIChat, polishAsk } from './core/aiChat.ts';
 import { huddleAssistant, localAnswer, withFinders, type Answer } from './core/assistant.ts';
-import { answersLeft, count, countsFor, pricesIn, topUpAnswers, usageToday, type AIUse, type CountryPrices, type Period } from './core/aiLimit.ts';
+import { answersLeft, count, countryOf, countsFor, pricesIn, topUpAnswers, usageToday, type AIUse, type CountryPrices, type Period } from './core/aiLimit.ts';
 import { businessChats, businessFor, type AnyBusinessChat, type BusinessAccount } from './core/directory.ts';
 import { answerFromListings, applyLive, asksAbout, listingText, milesBetween, sampleListings, sampleLiveSource, samplePoint, withLocation, type Listing, type ListingReply, type Point } from './core/listing.ts';
 import { adsFor, endOf, interestsOf, isRunning, sampleAds, sampleVideoAds, usualAdChoices, videoAdsFor, type Ad, type AdChoices, type Audience, seenOnce } from './core/ads.ts';
 import { groupRequestIn, groupSearchIn, tidyGroupName } from './core/groupName.ts';
 import { sampleGroups, type Group, type GroupTrip } from './core/groups.ts';
 import { muteLengths, type ChatCommand, type MuteLength } from './core/chatCommands.ts';
-import { addLanguage, deviceLanguage, hasLanguage, isBuiltIn, localeOf, nameOf, nativeNameOf, showLanguage, t, translate, type Language } from './core/language.ts';
+import { addLanguage, defaultLanguage, hasLanguage, isBuiltIn, localeOf, nameOf, nativeNameOf, showLanguage, t, translate, type Language } from './core/language.ts';
 import { languageRequestIn } from './core/languageRequest.ts';
 import { commandIn, isSameName, languageOf } from './core/understand.ts';
 import { demoFriends, demoHistory } from './core/demoFriend.ts';
@@ -221,6 +221,8 @@ class AppModel {
   chatChoices: Record<string, ChatChoices> = {};
   showsArchived = false;
   language: Language = 'en';
+  /** Whether the person picked the language themselves. Until they do, it follows their phone and their country. */
+  private isLanguagePicked = false;
   /** Shown after the language changes, with a way back. */
   languageNote?: { text: string; previous?: Language };
   /** What's open over the page, from the bar on top. */
@@ -261,7 +263,8 @@ class AppModel {
     this.chatChoices = chatChoices ?? {};
     const added = language && !isBuiltIn(language) ? await load<Record<string, string>>(`words.${language}`) : undefined;
     if (language && added) addLanguage(language, added);
-    this.language = language && hasLanguage(language) ? language : deviceLanguage();
+    this.isLanguagePicked = !!language && hasLanguage(language);
+    this.language = this.isLanguagePicked ? language! : defaultLanguage(profile?.country ?? countryOf(profile?.phone)?.id);
     showLanguage(this.language);
     this.hidesPreviews = hidesPreviews ?? false;
     this.chatDoodles = (await load<boolean>('chatDoodles')) ?? true;
@@ -314,6 +317,7 @@ class AppModel {
     if (!this.profile) return;
     this.profile = { ...this.profile, country };
     save('profile', this.profile);
+    this.followCountry(country);
     this.changed();
   }
 
@@ -331,6 +335,7 @@ class AppModel {
   signIn(name: string, phone: string, country?: string) {
     const profile = { id: makeID(), name, phone, ...(country && { country }) };
     save('profile', profile);
+    this.followCountry(country ?? countryOf(phone)?.id);
     this.begin(profile);
     this.changed();
   }
@@ -640,7 +645,15 @@ class AppModel {
     this.changed();
   }
 
+  /** Until the person picks a language, the app's language follows their country. */
+  private followCountry(country?: string) {
+    if (this.isLanguagePicked) return;
+    this.language = defaultLanguage(country);
+    showLanguage(this.language);
+  }
+
   private applyLanguage(language: Language) {
+    this.isLanguagePicked = true;
     this.language = language;
     showLanguage(language);
     save('language', language);

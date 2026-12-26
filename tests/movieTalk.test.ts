@@ -1,3 +1,4 @@
+import { defaultLanguage } from '../src/core/language.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { findCountries, flagOf, roomsFor, colorOfName, startsGroup, talkRoomOf, talkText, visibleTalk, withTalk, type TalkMessage } from '../src/core/movieTalk.ts';
@@ -89,4 +90,14 @@ test('typing a country finds it, by any word of its name or its code', () => {
   assert.equal(findCountries('').length > 30, true);
   assert.equal(flagOf('IN'), '🇮🇳');
   assert.deepEqual(roomsFor('AE').first, ['Hindi', 'Malayalam', 'Tamil', 'Telugu', 'English']);
+});
+
+test('before the person picks a language, the app follows their phone, then their country', () => {
+  assert.equal(defaultLanguage('MX', 'en'), 'es');
+  assert.equal(defaultLanguage('IT', 'en'), 'it');
+  assert.equal(defaultLanguage('US', 'en'), 'en');
+  // India has many languages, so it stays in English until the person picks, unless the phone itself is set to one.
+  assert.equal(defaultLanguage('IN', 'en'), 'en');
+  assert.equal(defaultLanguage('IN', 'te'), 'te');
+  assert.equal(defaultLanguage('US', 'hi'), 'hi');
 });
