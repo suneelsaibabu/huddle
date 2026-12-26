@@ -104,14 +104,16 @@ class AppModel {
   translatesChats = false;
   /** Which side the person's own messages sit on: the right, as in WhatsApp, unless they switch it. */
   myMessagesLeft = false;
+  /** Movie talk: people the person hid, and messages they reported, so neither shows again on this phone. */
+  talkHidden: string[] = [];
+  talkReported: string[] = [];
+  hideTalker(userId: string) { this.talkHidden = [...new Set([...this.talkHidden, userId])].slice(-500); save('talkHidden', this.talkHidden); this.changed(); }
+  reportTalk(messageId: string) { this.talkReported = [...new Set([...this.talkReported, messageId])].slice(-500); save('talkReported', this.talkReported); this.changed(); }
   /** The language the person speaks to type in, such as 'te' or 'ta-IN'. Until chosen, Huddle's own language. */
   speechLanguage?: string;
   setSpeechLanguage(language: string) { this.speechLanguage = language; save('speechLanguage', language); this.changed(); }
   /** For phones without a recognizer: Huddle's server writes out the recording, in the language chosen to speak in. */
   get speechTranscribe() { return this.aiServer ? (audio: string, format: string) => this.aiServer!.hear(audio, format, this.speechLanguage ?? this.language) : undefined; }
-  /** An area, city or ZIP code typed for showtimes; empty means near the phone. */
-  movieArea = '';
-  setMovieArea(area: string) { this.movieArea = area.trim().slice(0, 80); save('movieArea', this.movieArea); this.changed(); }
   setMyMessagesLeft(isLeft: boolean) { this.myMessagesLeft = isLeft; save('myMessagesLeft.v2', isLeft); this.changed(); }
   /** A call with a friend, or with a business, which has only a name. */
   call?: { session?: ChatSession; name: string; isVideo: boolean };
@@ -246,7 +248,8 @@ class AppModel {
     this.translatesChats = (await load<boolean>('translatesChats')) ?? false;
     this.myMessagesLeft = (await load<boolean>('myMessagesLeft.v2')) ?? false;
     this.speechLanguage = (await load<string>('speechLanguage')) ?? undefined;
-    this.movieArea = (await load<string>('movieArea')) ?? '';
+    this.talkHidden = (await load<string[]>('talkHidden')) ?? [];
+    this.talkReported = (await load<string[]>('talkReported')) ?? [];
     this.savedReferral = await load<Referral>('referral');
     this.savedDates = (await load<SavedDate[]>('savedDates')) ?? [];
     this.pendingWishes = (await load<PendingWish[]>('pendingWishes')) ?? [];
@@ -854,15 +857,6 @@ class AppModel {
       if (error instanceof ServerProblem && error.code === 'places-limit') return undefined;
       throw error;
     }
-  }
-
-  /** Where a movie plays on a day (YYYY-MM-DD): in the area or ZIP code given, or near the phone. */
-  async movieShowtimes(title: string, day: string, area = ''): Promise<LiveMovies> {
-    if (!this.aiServer) throw new Error('Showtimes need Huddle’s server.');
-    if (area) return this.aiServer.liveMovies(title, day, undefined, area);
-    const place = await roughPlace();
-    if (!place) throw new Error('Allow location for Huddle in Settings to see showtimes near you.');
-    return this.aiServer.liveMovies(title, day, place);
   }
 
   /** Real movies near the phone, or in the city named. Nothing without Huddle's server, so the phone shows its samples. */

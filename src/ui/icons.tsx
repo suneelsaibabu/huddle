@@ -42,6 +42,10 @@ export const iconPaths = {
   food: 'M7 3v18M4 3v5a3 3 0 006 0V3M17 21v-7M17 14c-3 0-3-11 0-11z',
   car: `M3 16v-4l2-6h14l2 6v4zM3 12h18${circle(7, 17.5, 1.8)}${circle(17, 17.5, 1.8)}`,
   store: 'M4 10v10h16V10M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0M10 20v-5h4v5',
+  /** Reporting something: a flag. */
+  flag: 'M5 21V4M5 4h11l-2 4 2 4H5',
+  /** Hiding someone: an eye crossed out. */
+  eyeOff: 'M3 3l18 18M10.6 6.1A9.8 9.8 0 0112 6c5 0 8.5 4 9.5 6a12.6 12.6 0 01-3.2 4M6.2 7.8A12.8 12.8 0 002.5 12c1 2 4.5 6 9.5 6a9.5 9.5 0 004.1-.9M9.9 9.9a3 3 0 004.2 4.2',
   /** Speaking to type: a sound wave, lines of different heights. */
   wave: 'M5 10.5v3M9 7.5v9M13 4.5v15M17 8.5v7M21 11v2',
   mic: 'M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM5 11a7 7 0 0014 0M12 18v3',

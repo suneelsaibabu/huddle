@@ -5,8 +5,8 @@ import { Image as WebImage } from 'expo-image';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import type { LiveMovies } from '../core/liveMovies.ts';
-import { LiveMoviesCard } from './LiveMoviesCard.tsx';
+import { MovieTalkCard, MovieTalkRoom } from './MovieTalk.tsx';
+import { talkLanguages } from '../core/movieTalk.ts';
 import { recall, remember } from '../ui/remember.ts';
 import { ActivityIndicator, RefreshControl, TextInput, Linking, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -354,7 +354,8 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
         </View>
       )}
       {/* Movies: what's on near the person, with theaters and times, right in the list; a language chip narrows it. */}
-      {category === 'Movies' && <Showtimes key={brand ?? 'all'} search={brand ? `${brand} movies` : ''} most={3} />}
+      {/* Live rooms where people talk about films, the language picked here first. */}
+      {category === 'Movies' && <MovieTalkCard key={brand ?? 'all'} language={brand} />}
       <Section title={category === 'Movies' ? 'Now in theaters' : isNewest ? 'Latest releases' : 'Trending now'} />
       {trending.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginHorizontal: -16 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 16 }}>
@@ -385,88 +386,17 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
 }
 
 /** A small Buy button under a card: the store page, or a shopping search for it. */
-/** Where a movie plays near the person, today or tomorrow: each theater with its times, which open the ticket page. */
-function Showtimes({ title, search = title, heading = 'Showtimes near you', most }: {
-  /** One movie's page: only its times. */ title?: string; /** What to look for, such as "Telugu movies"; everything playing if empty. */ search?: string;
-  heading?: string; /** How many movies show before "Show all". */ most?: number }) {
-  const [isTomorrow, setTomorrow] = useState(false);
-  const [showsAll, setShowsAll] = useState(false);
-  // The whole section folds away with a tap on its name.
-  const [isShut, setShut] = useState(false);
-  // An area or ZIP code the person typed, kept for next time; empty is near the phone.
-  useApp();
-  const area = app.movieArea;
-  const [typing, setTyping] = useState<string>();
-  const [found, setFound] = useState<{ day: string; area: string; movies?: LiveMovies; problem?: string }>();
-  const day = localDay(isTomorrow ? 1 : 0);
-  useEffect(() => {
-    let isOpen = true;
-    app.movieShowtimes(search ?? '', day, area)
-      .then((movies) => { if (isOpen) setFound({ day, area, movies }); })
-      .catch((error: unknown) => { if (isOpen) setFound({ day, area, problem: error instanceof Error ? error.message : 'Couldn’t find showtimes. Try again.' }); });
-    return () => { isOpen = false; };
-  }, [search, day, area]);
-  const isLoading = found?.day !== day || found?.area !== area;
-  // This movie's own times, not other films the search found playing too.
-  const matching = found?.movies && (title ? found.movies.movies.filter((movie) => isSameTitle(movie.title, title)) : found.movies.movies);
-  const mine = found?.movies && matching && { ...found.movies, movies: most && !showsAll ? matching.slice(0, most) : matching };
-  const hidden = (matching?.length ?? 0) - (mine?.movies.length ?? 0);
+/** On a movie's page: its language's live talk room, to ask how it is or say what you thought. */
+function TalkAboutIt({ item }: { item: ReviewItem }) {
+  const [isOpen, setOpen] = useState(false);
+  const language = (talkLanguages as readonly string[]).includes(item.language ?? '') ? item.language! : 'English';
   return (
-    <View style={{ gap: 10 }}>
-      <View style={[styles.row, { gap: 8 }]}>
-        <Pressable role="button" aria-expanded={!isShut} onPress={() => setShut(!isShut)} style={[styles.row, { flex: 1, gap: 6 }]}>
-          <T bold size={17}>{t(heading)}</T>
-          <Icon name={isShut ? 'down' : 'up'} size={15} color={ui.second} />
-        </Pressable>
-        {([[false, 'Today'], [true, 'Tomorrow']] as const).map(([tomorrow, label]) => (
-          <Pressable key={label} role="radio" aria-checked={isTomorrow === tomorrow} onPress={() => setTomorrow(tomorrow)}
-            style={{ height: 30, paddingHorizontal: 12, borderRadius: 15, justifyContent: 'center', borderWidth: 1, borderColor: isTomorrow === tomorrow ? pearl : ui.line, backgroundColor: isTomorrow === tomorrow ? '#2C2C2E' : undefined }}>
-            <T bold size={13} tone={isTomorrow === tomorrow ? pearl : ui.second}>{t(label)}</T>
-          </Pressable>
-        ))}
-      </View>
-      {!isShut && (typing === undefined ? (
-        <Pressable role="button" accessibilityLabel={t('Change area or ZIP code')} onPress={() => setTyping(area)} style={[styles.row, { gap: 6, alignSelf: 'flex-start' }]}>
-          <Icon name="pin" size={14} color={ui.second} />
-          <T size={13} tone={ui.second}>{area || t('Near you')}</T>
-          <T bold size={13} tone={pearl}>{t('Change')}</T>
-        </Pressable>
-      ) : (
-        <View style={[styles.row, { gap: 8 }]}>
-          <TextInput autoFocus value={typing} onChangeText={setTyping} placeholder={t('Area, city or ZIP code')} placeholderTextColor={ui.second}
-            returnKeyType="search" maxLength={80} onSubmitEditing={() => { app.setMovieArea(typing); setTyping(undefined); }}
-            style={{ flex: 1, height: 38, paddingHorizontal: 12, borderRadius: 19, borderWidth: 1, borderColor: ui.line, color: pearl, fontSize: 14 }} />
-          <Pressable role="button" onPress={() => { app.setMovieArea(typing); setTyping(undefined); }} style={{ height: 38, paddingHorizontal: 14, borderRadius: 19, justifyContent: 'center', backgroundColor: '#2C2C2E' }}>
-            <T bold size={13} tone={pearl}>{t('Search')}</T>
-          </Pressable>
-          {!!area && (
-            <Pressable role="button" accessibilityLabel={t('Use my location')} onPress={() => { app.setMovieArea(''); setTyping(undefined); }} hitSlop={6}>
-              <Icon name="pin" size={18} color={pearl} />
-            </Pressable>
-          )}
-        </View>
-      ))}
-      {isShut ? null : isLoading ? (
-        <View style={[styles.row, { gap: 8 }]}><ActivityIndicator color={pearl} /><T size={13} tone={ui.second}>{t('Finding theaters and times near you…')}</T></View>
-      ) : found?.problem ? <T size={13} tone={ui.second}>{t(found.problem)}</T>
-        : mine?.movies.length ? (
-          <>
-            {/* A list of movies drops each one down on a tap; one movie's own page shows its times at once. */}
-            <LiveMoviesCard found={mine} folds={!title} />
-            {hidden > 0 && <Pill label={t('Show all {count} movies', { count: matching!.length })} icon="film" onPress={() => setShowsAll(true)} />}
-          </>
-        )
-          : <T size={13} tone={ui.second}>{t('No showtimes found within 20 miles of {where} for {day}.', { where: area || t('you'), day: t(isTomorrow ? 'tomorrow' : 'today') })}</T>}
-    </View>
+    <>
+      <Pill label={t('Talk about it in {language} movie talk', { language: t(language) })} icon="chats" onPress={() => setOpen(true)} />
+      {isOpen && <MovieTalkRoom language={language} close={() => setOpen(false)} />}
+    </>
   );
 }
-/** Today or a day ahead, as YYYY-MM-DD where the person is. */
-const localDay = (ahead: number) => { const date = new Date(Date.now() + ahead * 86_400_000); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; };
-/** "Kalki 2898 AD" and "Kalki 2898 A.D. (Telugu)" are the same film. */
-const isSameTitle = (a: string, b: string) => {
-  const plain = (value: string) => value.toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[^\p{L}\p{N}]+/gu, '');
-  return plain(a).includes(plain(b)) || plain(b).includes(plain(a));
-};
 
 /** An item's name: hold it to copy it, so it can be searched for in a store. */
 function ItemName({ item }: { item: ReviewItem }) {
@@ -779,7 +709,7 @@ function ItemView({ item }: { item: ReviewItem }) {
           {!item.image && <Pill label="See photos" icon="image" onPress={() => void Linking.openURL(photosLinkOf(item))} style={{ flexGrow: 1 }} />}
         </View>
       )}
-      {item.category === 'Movies' && <Showtimes title={item.title} />}
+      {item.category === 'Movies' && <TalkAboutIt item={item} />}
       {!item.isArchived && (
         <View style={[styles.row, { gap: 10 }]}>
           <Pill label="Write a review" icon="compose" filled onPress={() => setWriting(true)} style={{ flex: 1 }} />

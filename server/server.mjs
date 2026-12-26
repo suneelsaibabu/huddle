@@ -3,6 +3,7 @@
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { makeTalk } from './talk.mjs';
 import { confirm, hold, isPerson, isSeatKey, isSeatName, maxSeatsAtOnce, newBook, release, viewFor } from '../src/core/seatHolds.ts';
 
 // Room for a shared doc or sheet of a few hundred rows.
@@ -14,6 +15,8 @@ const MAX_SEAT_BOOKS = 5_000;
 export function makeServer({ waitMs = 25_000, ai, isBehindProxy = false, now = Date.now } = {}) {
   const epoch = randomUUID(); // tells phones when a restart has wiped the rooms
   const rooms = new Map();
+  // Movie talk rooms, open to everyone: see talk.mjs.
+  const talk = makeTalk({ now, waitMs });
   // Who has which seat, by show or trip. Test version: kept in memory, so a restart frees every seat.
   const seatBooks = new Map();
   const bookFor = (key, isMaking) => {
@@ -96,6 +99,7 @@ export function makeServer({ waitMs = 25_000, ai, isBehindProxy = false, now = D
         const booked = confirm(book, by, now());
         return reply(res, booked.ok ? 200 : 409, { ...viewFor(book, by, now()), ...(!booked.ok && { expired: true }) });
       }
+      if (url.pathname.startsWith('/talk/') && await talk(req, res, url, { bodyOf, reply })) return;
       const code = url.pathname.match(/^\/rooms\/([a-z0-9-]{4,40})\/events$/)?.[1];
       if (!code) return reply(res, 404, { error: 'Not found' });
 
