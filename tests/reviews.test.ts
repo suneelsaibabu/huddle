@@ -304,3 +304,18 @@ test('buy links land on the product: its own page, else the same store searched 
   assert.equal(buyLinkOf(item('https://shop.example.com/holiday')), 'https://www.google.com/search?tbm=shop&q=Fenty%20Beauty%20Hella%20Thicc%20Waterproof%20Mascara');
   assert.equal(buyLinkOf(item()), 'https://www.google.com/search?tbm=shop&q=Fenty%20Beauty%20Hella%20Thicc%20Waterproof%20Mascara');
 });
+
+test('a movie language chip shows only that language’s movies; all languages shows every one', async () => {
+  const { withWebItems, itemsIn } = await import('../src/core/reviews.ts');
+  const data = withWebItems({ items: [], reviews: [], replies: [], polls: [] }, 'Movies', [
+    { title: 'Devara 2', releaseDate: '2026-12-20', language: 'Telugu' },
+    { title: 'War 3', releaseDate: '2026-12-19', language: 'Hindi' },
+    { title: 'Avatar 4', releaseDate: '2026-12-18', language: 'English' },
+    { title: 'Pushpa 3', releaseDate: '2026-12-17', language: 'Telugu, Hindi' },
+  ], now);
+  const titles = (language?: string) => { const { trending, older, upcoming } = itemsIn(data, 'Movies', now, language); return [...trending, ...older, ...upcoming].map((item) => item.title).sort(); };
+  assert.deepEqual(titles('Telugu'), ['Devara 2', 'Pushpa 3']);
+  assert.deepEqual(titles('English'), ['Avatar 4']);
+  assert.deepEqual(titles('Hindi'), ['Pushpa 3', 'War 3']);
+  assert.equal(titles().length, 4);
+});

@@ -58,7 +58,8 @@ function Page() {
   const hasOwnAI = !app.isOverTabs && (app.tab === 'ai' || (app.tab === 'chats' && !!app.openSession));
   return (
     <>
-      {!app.showsPlans && <TopBar hidesAI={hasOwnAI} />}
+      {/* The language is changed in one place only: the Chats list. */}
+      {!app.showsPlans && <TopBar hidesAI={hasOwnAI} showsLanguage={!app.isOverTabs && app.tab === 'chats' && !app.openSession} />}
       <TalkBar />
       <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}><EdgeBack><Screens /></EdgeBack></SafeAreaInsetsContext.Provider>
       {app.showsPlans && <AIPlans />}

@@ -12,17 +12,18 @@ import { AskBox } from './AskBox.tsx';
 import { Sheet } from './Sheet.tsx';
 import { useVoice } from './useVoice.ts';
 
-/** On top of every page: the language, named in itself so it can always be found, and AI. */
-export function TopBar({ hidesAI }: { hidesAI?: boolean }) {
+/** On top of every page: AI, and on the Chats list only, a small globe to change the language. */
+export function TopBar({ hidesAI, showsLanguage }: { hidesAI?: boolean; showsLanguage?: boolean }) {
   const insets = useSafeAreaInsets();
   return (
     <View style={{ backgroundColor: color.black, paddingTop: insets.top }}>
       <View style={[styles.row, { justifyContent: 'space-between', paddingHorizontal: 12, minHeight: 44 }]}>
-        <Pressable role="button" accessibilityLabel={`${t('Change language')}: ${nativeNameOf(app.language)}`} onPress={() => app.set({ sheet: 'language' })}
-          style={({ pressed }) => [styles.row, { gap: 6, minHeight: 44, paddingHorizontal: 8, opacity: pressed ? 0.7 : 1 }]}>
-          <Icon name="globe" size={18} color={color.soft} />
-          <T bold size={13} tone={color.soft}>{nativeNameOf(app.language)}</T>
-        </Pressable>
+        {showsLanguage ? (
+          <Pressable role="button" accessibilityLabel={`${t('Change language')}: ${nativeNameOf(app.language)}`} onPress={() => app.set({ sheet: 'language' })} hitSlop={6}
+            style={({ pressed }) => [styles.center, { width: 34, height: 34, borderRadius: 17, backgroundColor: pressed ? '#2C2C2E' : color.surface, borderWidth: 1, borderColor: color.edge }]}>
+            <Icon name="globe" size={17} color={color.soft} />
+          </Pressable>
+        ) : <View />}
         {!hidesAI && (
           <Pressable role="button" accessibilityLabel={t('Ask Huddle AI')} onPress={() => app.openAI()}
             style={({ pressed }) => [styles.row, { gap: 6, minHeight: 44, paddingHorizontal: 8, opacity: pressed ? 0.7 : 1 }]}>

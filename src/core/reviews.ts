@@ -68,7 +68,8 @@ export const isUpcoming = (item: ReviewItem, now: number) => !item.isArchived &&
 /** Whether an item belongs under a chip: a movie by its language, anything else by its brand, store or the chip it was found under. */
 export const isUnder = (item: ReviewItem, chip: string) => {
   const name = chip.toLowerCase();
-  if (item.category === 'Movies') return item.language?.toLowerCase() === name;
+  // A film's language may come as "Telugu", "Telugu, Hindi" or "Telugu (dubbed)": any of its languages counts.
+  if (item.category === 'Movies') return (item.language ?? '').toLowerCase().split(/[^\p{L}]+/u).includes(name);
   return [item.brand, item.store, ...(item.chips ?? [])].some((value) => value?.toLowerCase() === name);
 };
 // Search and the person's own picks
