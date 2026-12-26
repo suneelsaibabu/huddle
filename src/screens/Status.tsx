@@ -7,7 +7,7 @@ import { app } from '../appModel.ts';
 import { timeLabel } from '../core/catalog.ts';
 import { cardFor, cautionFor, maxTopics, tidyTopics, topicIdeas, topicNameLength, type Story, type Topic } from '../core/news.ts';
 import { makeID } from '../core/room.ts';
-import { Avatar, Button, Choice, Field, Metal, Page, PlainButton, RoundButton, T, Thumb, Title, styles } from '../ui/kit.tsx';
+import { Avatar, Button, Choice, Field, GrowingInput, Metal, Page, PlainButton, RoundButton, T, Thumb, Title, styles } from '../ui/kit.tsx';
 import type { IconName } from '../ui/icons.tsx';
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { mediaURI, pickMedia, type Media } from '../postMedia.ts';
@@ -15,6 +15,7 @@ import { localeOf, t } from '../core/language.ts';
 import { HuddleVideos } from './HuddleVideos.tsx';
 import { StatusViewer, type StoryPerson } from './StatusViewer.tsx';
 import { NewStatus } from './NewStatus.tsx';
+import { StatusAI, StatusAILine, type StatusAINote } from './StatusAI.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { BusinessPosts, SponsoredCard } from './Ads.tsx';
 import { adsRefreshMs } from '../core/ads.ts';
@@ -42,6 +43,7 @@ export function Status() {
   const [card, setCard] = useState(0);
   const [media, setMedia] = useState<Media>();
   const [mediaProblem, setMediaProblem] = useState<string>();
+  const [aiNote, setAINote] = useState<StatusAINote>();
 
   useEffect(() => { if (app.statusStart) app.set({ statusStart: undefined }); }, []);
   // Updates over 24 hours old go away, even while the page stays open.
@@ -53,6 +55,7 @@ export function Status() {
     if (!text.trim()) return;
     app.post(text.trim());
     setText('');
+    setAINote(undefined);
   };
   const addMedia = async () => {
     setMediaProblem(undefined);
@@ -68,11 +71,19 @@ export function Status() {
   return (
     <Page title="Status">
       <People shown={shown} show={setShown} addMedia={() => void addMedia()} />
-      <View style={styles.row}>
+      <View style={[styles.row, { alignItems: 'flex-end' }]}>
         <RoundButton icon="plus" label="Add a photo or video" onPress={() => void addMedia()} />
-        <Field label="Post an update" placeholder="What's happening?" value={text} onChangeText={setText} maxLength={140} onSubmitEditing={postText} style={{ flex: 1, minWidth: 0 }} />
+        {/* Grows a line at a time as the status gets longer, as the chat box does, so all of it shows while typing. */}
+        <View style={{ flex: 1, minWidth: 0, borderRadius: 14, backgroundColor: color.card2 }}>
+          <GrowingInput shortest={50} tallest={160} value={text} onChangeText={setText} maxLength={140} keyboardAppearance="dark"
+            textContentType="none" autoComplete="off" accessibilityLabel={t('Post an update')}
+            placeholder={t("What's happening?")} placeholderTextColor={color.faint}
+            style={{ paddingHorizontal: 16, paddingVertical: 14, fontSize: 17, color: color.white }} />
+        </View>
+        <StatusAI text={text} setText={setText} setNote={setAINote} />
         <Button label="Post" disabled={!text.trim()} onPress={postText} />
       </View>
+      <StatusAILine note={aiNote} clear={() => setAINote(undefined)} />
       {!!mediaProblem && <T size={13} tone={color.dangerText}>{t(mediaProblem)}</T>}
       {media && <NewStatus media={media} cancel={() => setMedia(undefined)} share={(caption) => { app.post(caption, undefined, media); setMedia(undefined); }} />}
       {sponsored.length > 0 && <Pager pages={sponsored.map((ad) => ({ id: ad.ad.id, content: <SponsoredCard shown={ad} /> }))} names={sponsored.map((ad) => ad.ad.name)} />}

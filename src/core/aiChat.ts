@@ -24,6 +24,21 @@ export const translateAsk = (text: string, to: string) =>
 /** Fixes a message before it's sent. Spelling and grammar only: the person's own words, tone and language stay. */
 export const polishAsk = (text: string) =>
   `Correct the grammar and punctuation of this chat message and its misspelled words, so it reads naturally. Keep its meaning, tone, language, slang, emoji and length, and add nothing. Reply with only the corrected message.\n\n<message>\n${text.slice(0, 1500)}\n</message>`;
+/** What AI can do to a status the person typed, one tap each. */
+export const statusChanges = ['Make it better', 'Funnier', 'Shorter', 'Add emoji'] as const;
+/** Ideas for a status when nothing is typed yet. */
+export const statusIdeas = ['Movie night', 'Weekend vibes', 'Good morning', 'Feeling grateful', 'Busy day at work', 'Foodie moment'] as const;
+/**
+ * Writes a status update, at most 140 characters: from what the person typed, changed the way they asked, or from an idea.
+ * It stays in the person's language and in their own voice, and makes nothing up about them beyond what they gave.
+ */
+export const statusAsk = (how: string, typed: string, language: string) =>
+  `Write one short status update for a messaging app, at most 120 characters, in ${language}, in a warm, natural first-person voice. ` +
+  (typed.trim()
+    ? `Start from the person's own words below and ${how.slice(0, 200)}. Keep their meaning and don't add facts about them.\n\n<status>\n${typed.slice(0, 500)}\n</status>\n`
+    : `It's about: ${how.slice(0, 200)}. Keep it general: no names, places or plans that weren't given. `) +
+  `Reply with only the status, no quotes.`;
+
 /** Changes a sent message the way the person asks, such as "shorter" or "say sorry too". */
 export const rewriteAsk = (text: string, how: string) =>
   `Rewrite this chat message the way asked: ${how.slice(0, 300)}. Keep its language, and keep any table, list or code in the same shape unless asked otherwise. Reply with only the new message.\n\n<message>\n${text.slice(0, 3000)}\n</message>`;
