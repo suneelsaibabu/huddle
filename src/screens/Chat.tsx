@@ -425,23 +425,34 @@ function MessageMenu({ words, canEdit, close, edit, reply, forward }: { words: s
   const [copied, setCopied] = useState(false);
   return (
     <Modal transparent animationType="fade" onRequestClose={close}>
-      <Pressable aria-hidden onPress={close} style={{ flex: 1, backgroundColor: '#000000AA', justifyContent: 'center', padding: 32 }}>
-        <View style={[styles.box, { padding: 8, gap: 2 }]}>
-          <T size={13} tone={color.muted} numberOfLines={3} style={{ padding: 10 }}>{words}</T>
+      <Pressable aria-hidden onPress={close} style={{ flex: 1, backgroundColor: '#000000B8', justifyContent: 'center', padding: 28, gap: 10 }}>
+        {/* Matte black, as the rest of the app: the message on top, then each choice with a thin line between. */}
+        <View onStartShouldSetResponder={() => true} style={{ borderRadius: 24, borderWidth: 1, borderColor: '#FFFFFF1F', backgroundColor: '#0A0A0B', overflow: 'hidden' }}>
+          <View style={{ margin: 12, marginBottom: 6, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 16, borderWidth: 1, borderColor: '#FFFFFF17', backgroundColor: '#151517' }}>
+            <T size={15} tone={color.soft} numberOfLines={3} style={{ lineHeight: 21 }}>{words}</T>
+          </View>
           <MenuRow icon="reply" label="Reply" onPress={reply} />
           <MenuRow icon="forward" label="Forward" onPress={forward} />
-          <MenuRow icon="doc" label={copied ? 'Copied' : 'Copy'} onPress={() => { void Clipboard.setStringAsync(words).then(() => { setCopied(true); setTimeout(close, 600); }); }} />
-          {canEdit && <MenuRow icon="compose" label="Edit" onPress={edit} />}
-          <MenuRow icon="close" label="Cancel" onPress={close} />
+          <MenuRow icon={copied ? 'check' : 'doc'} label={copied ? 'Copied' : 'Copy'} onPress={() => { void Clipboard.setStringAsync(words).then(() => { setCopied(true); setTimeout(close, 600); }); }} />
+          {canEdit && <MenuRow icon="compose" label="Edit" onPress={edit} last />}
         </View>
+        {/* Cancel on its own, as in the phone's own menus. */}
+        <Pressable role="button" onPress={close}
+          style={({ pressed }) => [styles.center, { height: 54, borderRadius: 20, borderWidth: 1, borderColor: '#FFFFFF1F', backgroundColor: pressed ? '#1C1C1E' : '#0A0A0B' }]}>
+          <T bold size={16} style={{ lineHeight: 20 }}>{t('Cancel')}</T>
+        </Pressable>
       </Pressable>
     </Modal>
   );
 }
 
-const MenuRow = ({ icon, label, onPress }: { icon: 'doc' | 'compose' | 'close' | 'reply' | 'forward' | 'sparkle'; label: string; onPress: () => void }) => (
-  <Pressable role="button" onPress={onPress} style={({ pressed }) => [styles.row, { gap: 12, minHeight: 48, paddingHorizontal: 10, borderRadius: 12, backgroundColor: pressed ? color.line : undefined }]}>
-    <Icon name={icon} size={18} /><T bold size={15}>{t(label)}</T>
+const MenuRow = ({ icon, label, onPress, last }: { icon: 'doc' | 'compose' | 'close' | 'reply' | 'forward' | 'sparkle' | 'check'; label: string; onPress: () => void; last?: boolean }) => (
+  <Pressable role="button" onPress={onPress}
+    style={({ pressed }) => [styles.row, { gap: 14, minHeight: 56, paddingHorizontal: 18, borderTopWidth: 1, borderColor: '#FFFFFF12', backgroundColor: pressed ? '#1C1C1E' : undefined, ...(last && { paddingBottom: 2 }) }]}>
+    <View style={[styles.center, { width: 34, height: 34, borderRadius: 11, borderWidth: 1, borderColor: '#FFFFFF17', backgroundColor: '#151517' }]}>
+      <Icon name={icon} size={17} color={color.white} />
+    </View>
+    <T bold size={16} style={{ flex: 1, lineHeight: 20 }}>{t(label)}</T>
   </Pressable>
 );
 
