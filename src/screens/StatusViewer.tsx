@@ -10,10 +10,11 @@ import { t } from '../core/language.ts';
 import { maxVideoSeconds } from '../core/ads.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, Button, PlainButton, T } from '../ui/kit.tsx';
+import { fontStyle } from '../ui/statusFonts.ts';
 import { color } from '../ui/theme.ts';
 import type { PostCard } from '../appModel.ts';
 
-export type StoryItem = { id: string; kind: 'text' | 'image' | 'video'; text?: string; uri?: string; time: string; url?: string; source?: string; card?: PostCard };
+export type StoryItem = { id: string; kind: 'text' | 'image' | 'video'; text?: string; uri?: string; time: string; url?: string; source?: string; card?: PostCard; font?: string };
 export type StoryPerson = { id: string; name: string; isMe?: boolean; items: StoryItem[] };
 
 /** Photos and words stay this long. Videos play to their end, at most 30 seconds. */
@@ -186,7 +187,7 @@ function StillContent({ item, paused, finished }: { item: StoryItem; paused: boo
   if (item.card) return <CardContent card={item.card} />;
   return (
     <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', padding: 32, backgroundColor: color.surface }]}>
-      <T bold size={26} style={{ textAlign: 'center', lineHeight: 36 }}>{item.text}</T>
+      <T bold={!item.font} size={item.font ? 30 : 26} style={[{ textAlign: 'center', lineHeight: item.font ? 40 : 36 }, fontStyle(item.font)]}>{item.text}</T>
       {!!item.source && <T size={13} tone={color.muted} style={{ marginTop: 14 }}>{item.source}</T>}
     </View>
   );

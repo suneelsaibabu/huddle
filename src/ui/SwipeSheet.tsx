@@ -4,7 +4,9 @@ import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-na
 import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { t } from '../core/language.ts';
-import { color } from './theme.ts';
+
+/** Every sheet's matte black. */
+export const sheetBlack = '#0A0A0B';
 
 /**
  * A box that slides up from the bottom, as in the phone's own apps. Dragging its top part down, the grab bar and the header,
@@ -44,11 +46,11 @@ export function SwipeSheet({ close, header, children, style, avoidsKeyboard }: {
         <Pressable aria-hidden onPress={() => shut()} style={{ flex: 1 }} />
       </Animated.View>
       <View style={{ flex: 1 }} pointerEvents="box-none" />
-      <Animated.View style={[{ borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: color.edge, overflow: 'hidden' }, style, moves]}>
+      <Animated.View style={[{ borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: sheetBlack, borderWidth: 1, borderBottomWidth: 0, borderColor: '#FFFFFF1F', overflow: 'hidden' }, style, moves]}>
         <GestureDetector gesture={drag}>
           <View accessibilityHint={t('Swipe down to close')}>
             <View style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 6 }}>
-              <View style={{ width: 38, height: 5, borderRadius: 3, backgroundColor: '#48484A' }} />
+              <View style={{ width: 38, height: 5, borderRadius: 3, backgroundColor: '#FFFFFF38' }} />
             </View>
             {header}
           </View>

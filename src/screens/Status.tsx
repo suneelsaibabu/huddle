@@ -15,6 +15,7 @@ import { localeOf, t } from '../core/language.ts';
 import { HuddleVideos } from './HuddleVideos.tsx';
 import { StatusViewer, type StoryPerson } from './StatusViewer.tsx';
 import { NewStatus } from './NewStatus.tsx';
+import { fontStyle } from '../ui/statusFonts.ts';
 import { StatusAI, StatusAILine, type StatusAINote } from './StatusAI.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { BusinessPosts, SponsoredCard } from './Ads.tsx';
@@ -44,6 +45,7 @@ export function Status() {
   const [media, setMedia] = useState<Media>();
   const [mediaProblem, setMediaProblem] = useState<string>();
   const [aiNote, setAINote] = useState<StatusAINote>();
+  const [font, setFont] = useState<string>();
 
   useEffect(() => { if (app.statusStart) app.set({ statusStart: undefined }); }, []);
   // Updates over 24 hours old go away, even while the page stays open.
@@ -53,8 +55,9 @@ export function Status() {
   const post = (value: string, source?: string, url?: string) => app.post(value, source, undefined, url);
   const postText = () => {
     if (!text.trim()) return;
-    app.post(text.trim());
+    app.post(text.trim(), undefined, undefined, undefined, font);
     setText('');
+    setFont(undefined);
     setAINote(undefined);
   };
   const addMedia = async () => {
@@ -78,9 +81,9 @@ export function Status() {
           <GrowingInput shortest={50} tallest={160} value={text} onChangeText={setText} maxLength={140} keyboardAppearance="dark"
             textContentType="none" autoComplete="off" accessibilityLabel={t('Post an update')}
             placeholder={t("What's happening?")} placeholderTextColor={color.faint}
-            style={{ paddingHorizontal: 16, paddingVertical: 14, fontSize: 17, color: color.white }} />
+            style={{ paddingHorizontal: 16, paddingVertical: 14, fontSize: 17, color: color.white, ...fontStyle(font) }} />
         </View>
-        <StatusAI text={text} setText={setText} setNote={setAINote} />
+        <StatusAI text={text} setText={setText} font={font} setFont={setFont} setNote={setAINote} />
         <Button label="Post" disabled={!text.trim()} onPress={postText} />
       </View>
       <StatusAILine note={aiNote} clear={() => setAINote(undefined)} />
@@ -113,7 +116,7 @@ function People({ shown, show, addMedia }: { shown?: string; show: (id?: string)
   const business = businesses.find((item) => item.id === shown);
   // Oldest first, as in other apps, so updates play in the order they were posted.
   const mine: StoryPerson = { id: me, name: app.profile?.name ?? '', isMe: true, items: [...app.posts].reverse().map((item) => ({
-    id: item.id, kind: item.media?.kind ?? 'text', text: item.text, uri: item.media && mediaURI(item.media), time: timeLabel(item.at), url: item.url, source: item.source, card: item.card,
+    id: item.id, kind: item.media?.kind ?? 'text', text: item.text, uri: item.media && mediaURI(item.media), time: timeLabel(item.at), url: item.url, source: item.source, card: item.card, font: item.font,
   })) };
   const stories: StoryPerson[] = [mine, ...friends.map((friend) => ({ id: friend.name, name: friend.name, items: [{ id: friend.name, kind: 'text' as const, text: friend.text, time: friend.time }] }))]
     .filter((person) => person.items.length);

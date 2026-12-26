@@ -51,7 +51,7 @@ export type Profile = { id: string; name: string; phone: string; country?: strin
 export type LiveRoom = { server: string; code: string };
 /** A deal, release or review shared to Status: what it is, its photo, and the price or the stars given. */
 export type PostCard = { itemId: string; title: string; category: string; image?: string; price?: string; wasPrice?: string; store?: string; stars?: number; review?: string; rating?: number };
-export type Post = { id: string; text: string; at: number; source?: string; /** A photo or video, kept in the app's folder. */ media?: Media; /** The article a posted story came from. */ url?: string; card?: PostCard };
+export type Post = { id: string; text: string; at: number; source?: string; /** A photo or video, kept in the app's folder. */ media?: Media; /** The article a posted story came from. */ url?: string; card?: PostCard; /** A text status's font, from statusFonts. */ font?: string };
 /** Kept on this phone. The friend isn't told. `mutedUntil: null` means always. */
 type ChatChoices = { mutedUntil?: number | null; isArchived?: boolean };
 type AIChoices = { /** Missing until the person chooses. */ readsChats?: boolean; privateIdeas: boolean };
@@ -799,7 +799,7 @@ class AppModel {
 
   // Status
 
-  post(text: string, source?: string, media?: Media, url?: string) { this.keepPosts([{ id: makeID(), text, source, at: Date.now(), ...(media && { media }), ...(url && { url }) }, ...this.posts]); }
+  post(text: string, source?: string, media?: Media, url?: string, font?: string) { this.keepPosts([{ id: makeID(), text, source, at: Date.now(), ...(media && { media }), ...(url && { url }), ...(font && font !== 'clean' && { font }) }, ...this.posts]); }
   /** Shares a Reviews item to Status, with your own stars and words if you reviewed it. */
   postReviewItem(itemId: string) {
     const item = this.reviews.items.find((one) => one.id === itemId);
