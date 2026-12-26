@@ -495,7 +495,7 @@ function HeroShow({ items, width, hot }: { items: ReviewItem[]; width: number; h
     <View style={{ gap: 8 }}>
       <Pressable role="button" accessibilityLabel={shown.title} onPress={() => app.openReviews(shown.id)} style={({ pressed }) => ({ borderRadius: 20, overflow: 'hidden', opacity: pressed ? 0.85 : 1 })}>
         <Animated.View style={{ opacity: fade }}>
-          <Picture key={shown.id} item={shown} width={width} height={200} radius={20} />
+          <Picture key={shown.id} item={shown} width={width} height={200} radius={20} whole />
           {/* Words over the picture, on a dark fade so they read on any photo. */}
           <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 14, gap: 2, backgroundColor: 'rgba(0,0,0,0.55)' }}>
             <View style={[styles.row, { gap: 6 }]}>
