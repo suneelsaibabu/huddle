@@ -2,9 +2,8 @@
 // more categories can join `liveCategories` later, and a picker shows once there's more than one.
 import { Image } from 'expo-image';
 import { useContext, useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Linking, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Rect } from 'react-native-svg';
 import { app, useApp } from '../appModel.ts';
 import { t } from '../core/language.ts';
 import { languageOfRoom, talkLanguages, talkRoomOf, type TalkInbox } from '../core/movieTalk.ts';
@@ -87,9 +86,25 @@ function useRoomCounts() {
   return counts;
 }
 
-/** The newest real posters of a language's films, from Reviews, for its room's picture. */
+/**
+ * Each room's picture: a famous place where its language is spoken, from Wikimedia Commons, 960 pixels wide so it's sharp
+ * on any phone. Each is credited, as its licence asks, under Photo credits on the Live page.
+ */
+const places: Record<string, { place: string; image: string; file: string; by: string; licence: string }> = {
+  Telugu: { place: 'Charminar, Hyderabad', image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/71/Charminar_Hyderabad_1.jpg/960px-Charminar_Hyderabad_1.jpg', file: 'Charminar_Hyderabad_1.jpg', by: 'DidierTais', licence: 'CC BY-SA 3.0' },
+  Hindi: { place: 'Taj Mahal, Agra', image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/1d/Taj_Mahal_%28Edited%29.jpeg/960px-Taj_Mahal_%28Edited%29.jpeg', file: 'Taj_Mahal_(Edited).jpeg', by: 'Yann; edited by Jim Carter', licence: 'CC BY-SA 4.0' },
+  English: { place: 'Hollywood Sign, Los Angeles', image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/2f/Hollywood_sign_%288485145044%29.jpg/960px-Hollywood_sign_%288485145044%29.jpg', file: 'Hollywood_sign_(8485145044).jpg', by: 'Gnaphron', licence: 'CC BY-SA 2.0' },
+  Tamil: { place: 'Brihadisvara Temple, Thanjavur', image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/d/dd/Brihadisvara_Temple_during_Maha_Shivaratri-WUS03611_%28edit%29.jpg/960px-Brihadisvara_Temple_during_Maha_Shivaratri-WUS03611_%28edit%29.jpg', file: 'Brihadisvara_Temple_during_Maha_Shivaratri-WUS03611_(edit).jpg', by: 'Rainer Halama; edit by UnpetitproleX', licence: 'CC BY-SA 4.0' },
+  Malayalam: { place: 'Backwaters, Kerala', image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/e/ee/House_Boat_DSW.jpg/960px-House_Boat_DSW.jpg', file: 'House_Boat_DSW.jpg', by: 'Augustus Binu', licence: 'CC BY-SA 3.0' },
+  Kannada: { place: 'Virupaksha Temple, Hampi', image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/d/dd/Wide_angle_of_Galigopuram_of_Virupaksha_Temple%2C_Hampi_%2804%29_%28cropped%29.jpg/960px-Wide_angle_of_Galigopuram_of_Virupaksha_Temple%2C_Hampi_%2804%29_%28cropped%29.jpg', file: 'Wide_angle_of_Galigopuram_of_Virupaksha_Temple,_Hampi_(04)_(cropped).jpg', by: 'iMahesh', licence: 'CC BY-SA 4.0' },
+  Korean: { place: 'Gwanghwamun, Seoul', image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/6/63/%EA%B4%91%ED%99%94%EB%AC%B8_%EC%9B%94%EB%8C%80.jpg/960px-%EA%B4%91%ED%99%94%EB%AC%B8_%EC%9B%94%EB%8C%80.jpg', file: '광화문_월대.jpg', by: 'Seoul Tourism Archive', licence: 'KOGL Type 1' },
+  Spanish: { place: 'Sagrada Família, Barcelona', image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/23/Fachada_de_la_Sagrada_Familia_-_2026_-_a.jpg/960px-Fachada_de_la_Sagrada_Familia_-_2026_-_a.jpg', file: 'Fachada_de_la_Sagrada_Familia_-_2026_-_a.jpg', by: 'ProtoplasmaKid', licence: 'CC BY 4.0' },
+  Japanese: { place: 'Mount Fuji', image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/f/f8/View_of_Mount_Fuji_from_%C5%8Cwakudani_20211202.jpg/960px-View_of_Mount_Fuji_from_%C5%8Cwakudani_20211202.jpg', file: 'View_of_Mount_Fuji_from_Ōwakudani_20211202.jpg', by: 'Suicasmo', licence: 'CC BY-SA 4.0' },
+};
+
+/** The newest films of a language, from Reviews, to say what's being talked about. */
 const postersOf = (language: string): ReviewItem[] => app.reviews.items
-  .filter((item) => item.category === 'Movies' && !item.isSample && !!item.image && isUnder(item, language))
+  .filter((item) => item.category === 'Movies' && !item.isSample && isUnder(item, language))
   .sort((a, b) => b.releaseDate.localeCompare(a.releaseDate)).slice(0, 3);
 
 function CineChat({ categories }: { categories: React.ReactNode }) {
@@ -100,7 +115,10 @@ function CineChat({ categories }: { categories: React.ReactNode }) {
   const [room, setRoom] = useState<string>();
   const [chat, setChat] = useState<PrivateChat>();
   const [reading, setReading] = useState<'privacy' | 'rules'>();
+  const [showsCredits, setShowsCredits] = useState(false);
   const inbox = app.liveInbox;
+  // The room photos load ahead, so the tiles show them at once.
+  useEffect(() => { void Image.prefetch(Object.values(places).map((one) => one.image), 'memory-disk').catch(() => {}); }, []);
   // The person's own movie languages first, then the rest.
   const own = app.tasteLanguages.filter((language) => (talkLanguages as readonly string[]).includes(language));
   const rooms = [...own, ...talkLanguages.filter((language) => !own.includes(language))];
@@ -129,15 +147,16 @@ function CineChat({ categories }: { categories: React.ReactNode }) {
           {categories}
         </View>
 
-        {/* CineChat's banner. */}
-        <View style={{ minHeight: 120, borderRadius: 24, padding: 18, gap: 6, overflow: 'hidden', justifyContent: 'flex-end' }}>
-          <Gradient from="#1C1C3A" to="#3A0F2A" radius={24} />
-          <FilmArt />
-          <View style={[styles.row, { gap: 8 }]}>
-            <View style={[styles.center, { width: 34, height: 34, borderRadius: 11, backgroundColor: '#FFFFFF1F' }]}><Icon name="film" size={18} color={color.white} /></View>
-            <T bold size={24}>CineChat</T>
+        {/* CineChat: its name and what it is, in one clean row. */}
+        <View style={[styles.row, { gap: 14, alignItems: 'flex-start', padding: 16, borderRadius: 22, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: color.edge }]}>
+          <View style={[styles.center, { width: 48, height: 48, borderRadius: 15, overflow: 'hidden' }]}>
+            <Gradient from="#FF375F" to="#BF5AF2" radius={15} />
+            <Icon name="film" size={24} color={color.white} />
           </View>
-          <T size={14} tone="#FFFFFFCC">{t('Talk movies live with fans in your language. Tap someone to see their profile or ask to chat privately.')}</T>
+          <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+            <T bold size={20} style={{ lineHeight: 26 }}>CineChat</T>
+            <T size={14} tone={color.soft} style={{ lineHeight: 20 }}>{t('Talk movies live with fans in your language. Tap someone to see their profile or ask to chat privately.')}</T>
+          </View>
         </View>
 
         {!isConnected && <T size={13} tone={color.muted}>{t('CineChat needs Huddle’s server, which isn’t connected right now.')}</T>}
@@ -206,8 +225,10 @@ function CineChat({ categories }: { categories: React.ReactNode }) {
         <View style={[styles.row, { gap: 16, justifyContent: 'center' }]}>
           <Pressable role="link" hitSlop={8} onPress={() => setReading('rules')}><T bold size={13} tone={color.soft}>{t('Community rules')}</T></Pressable>
           <Pressable role="link" hitSlop={8} onPress={() => setReading('privacy')}><T bold size={13} tone={color.soft}>{t('Privacy policy')}</T></Pressable>
+          <Pressable role="link" hitSlop={8} onPress={() => setShowsCredits(true)}><T bold size={13} tone={color.soft}>{t('Photo credits')}</T></Pressable>
         </View>
       </ScrollView>
+      {showsCredits && <PhotoCredits close={() => setShowsCredits(false)} />}
       {!!room && <MovieTalkRoom language={room} close={() => setRoom(undefined)} />}
       {!!chat && <MovieTalkRoom chat={chat} close={() => { setChat(undefined); void refreshInbox(); }} />}
       {!!reading && <Policy page={reading} close={() => setReading(undefined)} />}
@@ -233,38 +254,42 @@ function SmallButton({ label, onPress, strong, danger }: { label: string; onPres
   );
 }
 
-/** A room's tile: a poster or artwork, the language in its own script, who's here, and Join. */
+/** A room's tile: a photo of a place where the language is spoken, the language in its own script, who's here, and Join. */
 function RoomTile({ language, size, online, open }: { language: string; size: number; online: number; open: () => void }) {
   const { name, from, to } = lookOf(language);
-  const [poster] = postersOf(language);
+  const place = places[language];
+  const [film] = postersOf(language);
   const [failed, setFailed] = useState(false);
-  const hasPoster = !!poster?.image && !failed;
   return (
     <Pressable role="button" accessibilityLabel={t('Join {language} CineChat', { language: t(language) })} onPress={open}
-      style={({ pressed }) => ({ width: size, height: size * 1.25, borderRadius: 22, overflow: 'hidden', transform: [{ scale: pressed ? 0.97 : 1 }], backgroundColor: '#1C1C1E' })}>
-      {hasPoster ? (
-        <Image source={{ uri: poster.image }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} onError={() => setFailed(true)} accessibilityIgnoresInvertColors />
-      ) : (
-        <>
-          <Gradient from={from} to={to} radius={22} />
-          <FilmArt />
-          <T aria-hidden bold size={size * 0.42} tone="#FFFFFF2E" numberOfLines={1} style={{ position: 'absolute', right: -6, top: size * 0.18 }}>{name.slice(0, 2)}</T>
-        </>
+      style={({ pressed }) => ({ width: size, height: size * 1.32, borderRadius: 22, overflow: 'hidden', transform: [{ scale: pressed ? 0.97 : 1 }], backgroundColor: '#1C1C1E' })}>
+      {/* Until the photo loads, or if it can't, the language's own colors. */}
+      <Gradient from={from} to={to} radius={22} />
+      {!!place && !failed && (
+        <Image source={{ uri: place.image }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={250} priority="high"
+          onError={() => setFailed(true)} accessibilityIgnoresInvertColors accessibilityLabel={place.place} />
       )}
-      {/* Dark at the bottom, so the words read on any picture. */}
-      <Gradient from="#00000000" to="#000000E6" radius={0} vertical />
+      {/* Dark at the top and bottom, so the words read on any photo. */}
+      <View aria-hidden style={StyleSheet.absoluteFill}><Gradient from="#00000000" to="#000000F0" radius={0} vertical /></View>
       <View style={{ flex: 1, padding: 12, justifyContent: 'space-between' }}>
-        <View style={[styles.row, { alignSelf: 'flex-start', gap: 5, paddingHorizontal: 8, height: 24, borderRadius: 12, backgroundColor: '#00000080' }]}>
-          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: online ? '#30D158' : '#8E8E93' }} />
-          <T bold size={11} tone={color.white}>{online ? t('{count} here', { count: online }) : t('Be the first')}</T>
+        <View style={[styles.row, { alignSelf: 'flex-start', gap: 5, paddingHorizontal: 9, height: 24, borderRadius: 12, backgroundColor: '#000000A6' }]}>
+          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: online ? '#30D158' : '#AEAEB2' }} />
+          <T bold size={11} tone={color.white} style={{ lineHeight: 14 }}>{online ? t('{count} here', { count: online }) : t('Be the first')}</T>
         </View>
         <View style={{ gap: 8 }}>
-          <View>
-            <T bold size={22} tone={color.white} numberOfLines={1}>{name}</T>
-            <T size={12} tone="#FFFFFFCC" numberOfLines={1}>{hasPoster ? t('Now talking: {movie}', { movie: poster.title }) : t('{language} CineChat', { language: t(language) })}</T>
+          <View style={{ gap: 1 }}>
+            {!!place && (
+              <View style={[styles.row, { gap: 3 }]}>
+                <Icon name="pin" size={10} color="#FFFFFFB3" />
+                <T size={10} tone="#FFFFFFB3" numberOfLines={1} style={{ flex: 1, lineHeight: 14 }}>{place.place}</T>
+              </View>
+            )}
+            {/* Room enough above and below for scripts such as Telugu, so no letter is cut. */}
+            <T bold size={21} tone={color.white} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ lineHeight: 32 }}>{name}</T>
+            <T size={12} tone="#FFFFFFD9" numberOfLines={1} style={{ lineHeight: 16 }}>{film ? t('Now talking: {movie}', { movie: film.title }) : t('{language} CineChat', { language: t(language) })}</T>
           </View>
           <View style={[styles.row, { justifyContent: 'center', gap: 6, height: 34, borderRadius: 17, backgroundColor: '#F5F5F7' }]}>
-            <T bold size={14} tone="#000000">{t('Join')}</T>
+            <T bold size={14} tone="#000000" style={{ lineHeight: 18 }}>{t('Join')}</T>
             <Icon name="next" size={13} color="#000000" />
           </View>
         </View>
@@ -273,17 +298,27 @@ function RoomTile({ language, size, online, open }: { language: string; size: nu
   );
 }
 
-/** Film-strip holes along the top and a soft spotlight: CineChat's own artwork, drawn, with no picture to load. */
-function FilmArt() {
+/** The photographers of the room photos, and their licences, as the licences ask. Tap one for its page on Wikimedia Commons. */
+function PhotoCredits({ close }: { close: () => void }) {
   return (
-    <Svg aria-hidden width="100%" height="100%" style={StyleSheet.absoluteFill}>
-      <Circle cx="85%" cy="20%" r="70" fill="#FFFFFF" opacity={0.12} />
-      <Circle cx="85%" cy="20%" r="38" fill="#FFFFFF" opacity={0.1} />
-      <Rect x="0" y="0" width="100%" height="16" fill="#00000055" />
-      {Array.from({ length: 14 }, (_, i) => <Rect key={i} x={`${i * 7.4 + 1.5}%`} y="4" width="12" height="8" rx="2" fill="#FFFFFF" opacity={0.35} />)}
-    </Svg>
+    <Modal transparent visible animationType="slide" onRequestClose={close}>
+      <Pressable aria-hidden onPress={close} style={{ flex: 1, backgroundColor: '#000000AA' }} />
+      <View style={{ maxHeight: '70%', paddingTop: 8, paddingBottom: 30, borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: color.edge }}>
+        <View style={{ alignSelf: 'center', width: 38, height: 5, borderRadius: 3, backgroundColor: '#48484A' }} />
+        <T bold size={18} style={{ paddingHorizontal: 18, paddingVertical: 12 }}>{t('Photo credits')}</T>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 18, gap: 12 }}>
+          {Object.entries(places).map(([language, one]) => (
+            <Pressable key={language} role="link" onPress={() => void Linking.openURL(`https://commons.wikimedia.org/wiki/File:${encodeURIComponent(one.file)}`)}>
+              <T bold size={14}>{one.place}</T>
+              <T size={13} tone={color.muted}>{`${one.by} · ${one.licence} · Wikimedia Commons`}</T>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </View>
+    </Modal>
   );
 }
+
 
 /** Settings › Delete my CineChat data: removes this person's room messages, private chats and requests from the server. */
 export function ForgetCineChat({ close }: { close: () => void }) {

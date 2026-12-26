@@ -1,10 +1,13 @@
-import { createContext, forwardRef, useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { createContext, forwardRef, useContext, useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { t } from '../core/language.ts';
-import { T } from '../ui/kit.tsx';
+import { ScrollHold } from '../ui/kit.tsx';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import { itemAt } from '../core/scrub.ts';
+import * as Haptics from 'expo-haptics';
 import { color } from '../ui/theme.ts';
 
-export type LoopHandle = { go: (index: number) => void };
+export type LoopHandle = { go: (index: number, isQuick?: boolean) => void };
 /** Something on a page, such as sliding along the movie dots, can hold the pages still while the finger is down. */
 export const PageHold = createContext<(isHeld: boolean) => void>(() => {});
 
@@ -12,8 +15,8 @@ export const PageHold = createContext<(isHeld: boolean) => void>(() => {});
  * Pages side by side that swipe left and right without an end: past the last page comes the first again, and before the
  * first comes the last. A copy of each end sits beyond the other, and once a swipe settles on a copy it jumps to the real page.
  */
-export const Loop = forwardRef<LoopHandle, { pages: { id: string; content: ReactNode }[]; width: number; onPage: (index: number) => void; pageStyle?: object; /** The page it opens on. */ start?: number }>(
-  function Loop({ pages, width, onPage, pageStyle, start = 0 }, handle) {
+export const Loop = forwardRef<LoopHandle, { pages: { id: string; content: ReactNode }[]; width: number; onPage: (index: number) => void; pageStyle?: object; /** The page it opens on. */ start?: number; /** Held still, as while sliding along its dots. */ isHeld?: boolean }>(
+  function Loop({ pages, width, onPage, pageStyle, start = 0, isHeld: isHeldOutside = false }, handle) {
     const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
     const count = pages.length;
     const loops = count > 1;
@@ -30,7 +33,8 @@ export const Loop = forwardRef<LoopHandle, { pages: { id: string; content: React
     };
     // If the width changes, as when the screen rotates or settles, it lines the card up again instead of showing part of the next.
     useEffect(() => { scroll.current?.scrollTo({ x: (loops ? shown.current + 1 : shown.current) * width, animated: false }); }, [width, loops]);
-    useImperativeHandle(handle, () => ({ go: (index: number) => scroll.current?.scrollTo({ x: (loops ? index + 1 : index) * width, animated: true }) }), [width, loops]);
+    // A quick go, as while sliding along the dots, jumps without the slide so it keeps up with the finger.
+    useImperativeHandle(handle, () => ({ go: (index: number, isQuick = false) => scroll.current?.scrollTo({ x: (loops ? index + 1 : index) * width, animated: !isQuick }) }), [width, loops]);
     const settle = (x: number) => {
       if (!loops) return;
       const slot = Math.round(x / width);
@@ -41,7 +45,7 @@ export const Loop = forwardRef<LoopHandle, { pages: { id: string; content: React
     const slots = loops ? [{ ...pages[count - 1]!, id: `${pages[count - 1]!.id}-before` }, ...pages, { ...pages[0]!, id: `${pages[0]!.id}-after` }] : pages;
     return (
       <PageHold.Provider value={setHeld}>
-      <ScrollView ref={scroll} scrollEnabled={!isHeld} horizontal pagingEnabled snapToInterval={width} snapToAlignment="start" decelerationRate="fast" disableIntervalMomentum showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
+      <ScrollView ref={scroll} scrollEnabled={!isHeld && !isHeldOutside} horizontal pagingEnabled snapToInterval={width} snapToAlignment="start" decelerationRate="fast" disableIntervalMomentum showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
         contentOffset={{ x: (loops ? first + 1 : first) * width, y: 0 }}
         onContentSizeChange={() => { if (!placed.current && loops) { placed.current = true; scroll.current?.scrollTo({ x: (shown.current + 1) * width, animated: false }); } }}
         onScroll={(event) => tell(Math.round(event.nativeEvent.contentOffset.x / width))}
@@ -55,33 +59,50 @@ export const Loop = forwardRef<LoopHandle, { pages: { id: string; content: React
 );
 
 /**
- * The dots under swiping pages. Tapping one goes to its page. A long press lists every page by name, to jump straight to the one wanted.
+ * The dots under swiping pages. Tapping one goes to its page. Holding the row and sliding goes back and forth through the
+ * pages under the finger, quickly, with the page and the screen held still meanwhile.
  */
-export function Dots({ count, shown, go, names }: { count: number; shown: number; go: (index: number) => void; names?: string[] }) {
-  const [isPicking, setPicking] = useState(false);
+export function Dots({ count, shown, go, names, onHold, tone = color.bright }: {
+  count: number; shown: number; go: (index: number, isQuick?: boolean) => void; names?: string[]; onHold?: (isHeld: boolean) => void; tone?: string;
+}) {
+  const [width, setWidth] = useState(0);
+  const [isHeld, setHeld] = useState(false);
+  const holdScreen = useContext(ScrollHold);
+  const holdPages = useContext(PageHold);
+  const last = useRef(-1);
+  const hold = (next: boolean) => { setHeld(next); holdScreen(next); holdPages(next); onHold?.(next); };
+  const pick = (x: number) => {
+    const index = itemAt(x, width, count);
+    if (index === last.current) return;
+    // A light tick with each step, as in the phone's own pickers.
+    if (last.current !== -1) void Haptics.selectionAsync().catch(() => {});
+    last.current = index;
+    go(index, true);
+  };
+  const slide = usePanGesture({
+    activateAfterLongPress: 180,
+    runOnJS: true,
+    // A firmer tap when the hold starts, so the person knows they can slide now.
+    onActivate: (event) => { last.current = -1; void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); hold(true); pick(event.x); },
+    onUpdate: (event) => pick(event.x),
+    onDeactivate: () => { hold(false); last.current = -1; },
+  });
   if (count < 2) return null;
   const label = (i: number) => names?.[i] ?? t('Page {page}', { page: i + 1 });
+  const size = isHeld ? 8 : 6;
   return (
-    <View style={{ gap: 10 }}>
-      <Pressable accessibilityLabel={t('Page {page} of {count}', { page: shown + 1, count })} accessibilityHint={t('Hold to pick a page')} delayLongPress={300}
-        onLongPress={() => setPicking(!isPicking)} style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, paddingVertical: 6 }}>
-        {Array.from({ length: count }, (_, i) => (
-          <Pressable key={i} role="button" accessibilityLabel={label(i)} hitSlop={8} onPress={() => go(i)} delayLongPress={300} onLongPress={() => setPicking(!isPicking)}>
-            <View style={{ width: i === shown ? 22 : 6, height: 6, borderRadius: 3, backgroundColor: i === shown ? color.bright : color.lineStrong }} />
-          </Pressable>
-        ))}
-      </Pressable>
-      {isPicking && (
-        <View role="menu" style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, padding: 12, borderRadius: 18, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card }}>
+    <GestureDetector gesture={slide}>
+      <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} accessibilityLabel={t('Page {page} of {count}', { page: shown + 1, count })}
+        accessibilityHint={t('Hold and slide to go back and forth')} style={{ alignSelf: 'stretch', height: 30, justifyContent: 'center' }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', alignSelf: 'center', gap: isHeld ? 7 : 6, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 12, backgroundColor: isHeld ? '#FFFFFF14' : undefined }}>
           {Array.from({ length: count }, (_, i) => (
-            <Pressable key={i} role="menuitem" onPress={() => { go(i); setPicking(false); }}
-              style={{ minHeight: 36, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 18, borderWidth: 1, borderColor: i === shown ? color.bright : color.graphiteLine, backgroundColor: color.surface }}>
-              <T bold size={13} tone={i === shown ? color.white : color.soft} numberOfLines={1}>{label(i)}</T>
+            <Pressable key={i} role="button" accessibilityLabel={label(i)} hitSlop={8} onPress={() => go(i)}>
+              <View style={{ width: i === shown ? size * 3.4 : size, height: size, borderRadius: size / 2, backgroundColor: i === shown ? tone : color.lineStrong }} />
             </Pressable>
           ))}
         </View>
-      )}
-    </View>
+      </View>
+    </GestureDetector>
   );
 }
 
@@ -90,11 +111,12 @@ export function Pager({ pages, onPage, names }: { pages: { id: string; content: 
   const [width, setWidth] = useState(0);
   const [index, setIndex] = useState(0);
   const loop = useRef<LoopHandle>(null);
+  const [isHeld, setHeld] = useState(false);
   const shown = Math.min(index, pages.length - 1);
   return (
     <View style={{ gap: 10 }} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-      {width > 0 && <Loop ref={loop} pages={pages} width={width} onPage={(next) => { setIndex(next); onPage?.(next); }} />}
-      <Dots count={pages.length} shown={shown} names={names} go={(i) => loop.current?.go(i)} />
+      {width > 0 && <Loop ref={loop} pages={pages} width={width} isHeld={isHeld} onPage={(next) => { setIndex(next); onPage?.(next); }} />}
+      <Dots count={pages.length} shown={shown} names={names} onHold={setHeld} go={(i, isQuick) => { if (isQuick) setIndex(i); loop.current?.go(i, isQuick); }} />
     </View>
   );
 }

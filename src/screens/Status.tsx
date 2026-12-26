@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Animated, Image, Linking, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import type { LiveEvent } from '../core/events.ts';
 import { hotToday, itemsIn, pollIn, reviewCategories, type ReviewCategory, type ReviewItem } from '../core/reviews.ts';
@@ -20,11 +20,10 @@ import { BusinessPosts, SponsoredCard } from './Ads.tsx';
 import { adsRefreshMs } from '../core/ads.ts';
 import { AppLink } from './HandOff.tsx';
 import { useRefresh } from './useRefresh.ts';
-import { Dots, Loop, PageHold, Pager, type LoopHandle } from './Pager.tsx';
+import { Dots, Loop, Pager, type LoopHandle } from './Pager.tsx';
 import { color } from '../ui/theme.ts';
 import { useNow } from './useNow.ts';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import { itemAt } from '../core/scrub.ts';
+import { Image as WebImage } from 'expo-image';
 import { recall, remember } from '../ui/remember.ts';
 
 const friends = [
@@ -483,21 +482,15 @@ function HeroShow({ items, width, hot }: { items: ReviewItem[]; width: number; h
   // Holding the dots and sliding goes back and forth through the posters, and stops the turning until a moment after letting go.
   const [isScrubbing, setScrubbing] = useState(false);
   const [restarts, setRestarts] = useState(0);
-  // The Status pages don't turn while the finger slides on the dots.
-  const holdPages = useContext(PageHold);
   const shown = items[at % items.length]!;
   const key = items.map((item) => item.id).join(',');
-  const pick = (x: number) => {
-    const next = itemAt(x, width, items.length);
-    setAt((now) => (now % items.length === next ? now : next));
+  // Every poster is loaded ahead, so sliding along the dots shows each at once.
+  useEffect(() => { void WebImage.prefetch(items.flatMap((item) => (item.image ? [item.image] : [])), 'memory-disk').catch(() => {}); }, [key]);
+  const hold = (isHeld: boolean) => {
+    if (isHeld) { fade.stopAnimation(); fade.setValue(1); setHeldHeight(tall); }
+    setScrubbing(isHeld);
+    if (!isHeld) { setHeldHeight(undefined); setRestarts((count) => count + 1); }
   };
-  const scrub = usePanGesture({
-    activateAfterLongPress: 250,
-    runOnJS: true,
-    onActivate: (event) => { holdPages(true); fade.stopAnimation(); fade.setValue(1); setScrubbing(true); pick(event.x); },
-    onUpdate: (event) => pick(event.x),
-    onFinalize: () => { holdPages(false); setScrubbing(false); setRestarts((count) => count + 1); },
-  });
   useEffect(() => {
     if (items.length < 2 || isScrubbing) return;
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -517,7 +510,9 @@ function HeroShow({ items, width, hot }: { items: ReviewItem[]; width: number; h
   const [shapes, setShapes] = useState<Record<string, number>>({});
   const screenHeight = useWindowDimensions().height;
   const shape = (shown.image && shapes[shown.image]) || (shown.category === 'Movies' ? 2 / 3 : 16 / 10);
-  const tall = Math.round(Math.min(Math.max(width / shape, 180), screenHeight * 0.58));
+  // While sliding along the dots the card keeps its height, so nothing below it jumps up and down.
+  const [heldHeight, setHeldHeight] = useState<number>();
+  const tall = heldHeight ?? Math.round(Math.min(Math.max(width / shape, 180), screenHeight * 0.58));
   return (
     <View style={{ gap: 8 }}>
       <Pressable role="button" accessibilityLabel={shown.title} onPress={() => app.openReviews(shown.id)} style={({ pressed }) => ({ borderRadius: 20, overflow: 'hidden', opacity: pressed ? 0.85 : 1 })}>
@@ -535,30 +530,7 @@ function HeroShow({ items, width, hot }: { items: ReviewItem[]; width: number; h
           </View>
         </Animated.View>
       </Pressable>
-      {items.length > 1 && (
-        // The whole row across the card answers the finger: tap a dot to jump, or hold and slide to go back and forth.
-        <GestureDetector gesture={scrub}>
-          <View accessibilityHint={t('Hold and slide to go back and forth')} style={{ width, height: 30, justifyContent: 'center' }}>
-            {isScrubbing && (
-              <View pointerEvents="none" style={{ position: 'absolute', bottom: 30, left: 0, right: 0, alignItems: 'center' }}>
-                <View style={{ maxWidth: width - 40, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: '#1C1C1EEE', borderWidth: 1, borderColor: color.edge }}>
-                  <T bold size={13} numberOfLines={1}>{`${(at % items.length) + 1} / ${items.length} · ${shown.title}`}</T>
-                </View>
-              </View>
-            )}
-            <View style={[styles.row, { justifyContent: 'center', gap: isScrubbing ? 7 : 5, paddingVertical: 6, paddingHorizontal: 10, alignSelf: 'center', borderRadius: 12, backgroundColor: isScrubbing ? '#FFFFFF14' : undefined }]}>
-              {items.map((item, i) => {
-                const isOn = i === at % items.length;
-                const size = isScrubbing ? 8 : 6;
-                return (
-                  <Pressable key={item.id} role="button" accessibilityLabel={item.title} hitSlop={6} onPress={() => setAt(i)}
-                    style={{ width: isOn ? size * 2.6 : size, height: size, borderRadius: size / 2, backgroundColor: isOn ? color.accent : color.hairline }} />
-                );
-              })}
-            </View>
-          </View>
-        </GestureDetector>
-      )}
+      {items.length > 1 && <Dots count={items.length} shown={at % items.length} names={items.map((item) => item.title)} tone={color.accent} onHold={hold} go={(i) => setAt(i)} />}
     </View>
   );
 }

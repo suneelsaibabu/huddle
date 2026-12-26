@@ -357,18 +357,24 @@ export function Wallpaper({ doodles }: { doodles?: boolean }) {
 /** How much of the bottom the see-through tab bar covers, so a list can scroll clear of it. */
 export const TabBarSpace = createContext(0);
 
+/** Something on a page, such as sliding along dots, can hold the page from scrolling up and down while the finger is down. */
+export const ScrollHold = createContext<(isHeld: boolean) => void>(() => {});
+
 export function Page({ title, children }: { title: string; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const barSpace = useContext(TabBarSpace);
+  const [isHeld, setHeld] = useState(false);
   return (
+    <ScrollHold.Provider value={setHeld}>
     <View style={{ flex: 1 }}>
       {/* Back on this page, it opens where it was scrolled to. */}
-      <ScrollView keyboardDismissMode={dismissMode} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: insets.top + 16, paddingBottom: barSpace + 20, gap: 16 }}
+      <ScrollView scrollEnabled={!isHeld} keyboardDismissMode={dismissMode} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: insets.top + 16, paddingBottom: barSpace + 20, gap: 16 }}
         contentOffset={{ x: 0, y: recall(`page:${title}`) }} scrollEventThrottle={64} onScroll={(event) => remember(`page:${title}`, event.nativeEvent.contentOffset.y)}>
         <Title>{t(title)}</Title>
         {children}
       </ScrollView>
     </View>
+    </ScrollHold.Provider>
   );
 }
 
