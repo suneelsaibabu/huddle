@@ -1,7 +1,7 @@
 // CineChat rooms and private chats: a live chat for each movie language, where people talk about films under their own
 // profile names, and one-to-one chats that open once someone accepts a chat request. The Live tab lists them.
 import { useEffect, useId, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { app, useApp } from '../appModel.ts';
@@ -14,7 +14,7 @@ import { serverURL } from '../storage.ts';
 import { Policy } from './Policy.tsx';
 import { GifView, StickerArt, StickerPicker } from './StickerPicker.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
-import { Avatar, GrowingInput, KeyboardScreen, T, styles } from '../ui/kit.tsx';
+import { Avatar, GrowingInput, T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
 /** Each room's name in its own script, and two colors for its artwork. */
@@ -260,7 +260,8 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
 
   return (
     <Modal visible animationType="slide" onRequestClose={close} presentationStyle="fullScreen">
-      <KeyboardScreen style={{ backgroundColor: color.black }}>
+      {/* Inside a pop-up screen the phone's own keyboard avoiding is the one that follows the keyboard, so the message box stays in sight. */}
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: color.black }}>
         <SafeAreaView edges={['top']} style={{ paddingHorizontal: 10, paddingBottom: 6, gap: 10 }}>
           {/* The top bar, the same rounded shape as the chat's. Tapping it shows who's here. */}
           <View style={[styles.row, { gap: 4 }]}>
@@ -462,7 +463,7 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
             </Pressable>
           </Modal>
         )}
-      </KeyboardScreen>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

@@ -6,7 +6,8 @@ import { Linking, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimen
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { t } from '../core/language.ts';
-import { languageOfRoom, talkLanguages, talkRoomOf, type TalkInbox } from '../core/movieTalk.ts';
+import { languageOfRoom, roomsFor, talkRoomOf, type TalkInbox } from '../core/movieTalk.ts';
+import { countryOf } from '../core/aiLimit.ts';
 import { isUnder, type ReviewItem } from '../core/reviews.ts';
 import { serverURL } from '../storage.ts';
 import { Icon } from '../ui/icons.tsx';
@@ -119,9 +120,9 @@ function CineChat({ categories }: { categories: React.ReactNode }) {
   const inbox = app.liveInbox;
   // The room photos load ahead, so the tiles show them at once.
   useEffect(() => { void Image.prefetch(Object.values(places).map((one) => one.image), 'memory-disk').catch(() => {}); }, []);
-  // The person's own movie languages first, then the rest.
-  const own = app.tasteLanguages.filter((language) => (talkLanguages as readonly string[]).includes(language));
-  const rooms = [...own, ...talkLanguages.filter((language) => !own.includes(language))];
+  // Their own country's languages and English show; other countries' rooms wait behind More languages.
+  const { first: rooms, more } = roomsFor(countryOfPerson(), app.tasteLanguages);
+  const [showsMore, setShowsMore] = useState(false);
   const tile = (width - 40 - 12) / 2;
   const isConnected = !!serverURL && !!app.aiServer;
   const answer = async (id: string, how: 'accept' | 'decline' | 'block', request: TalkInbox['incoming'][number]) => {
@@ -233,8 +234,15 @@ function CineChat({ categories }: { categories: React.ReactNode }) {
         <View style={{ gap: 10 }}>
           <SectionTitle title="Rooms" />
           <View style={[styles.row, { flexWrap: 'wrap', gap: 12 }]}>
-            {rooms.map((language) => <RoomTile key={language} language={language} size={tile} online={counts[talkRoomOf(language)]?.online ?? 0} open={() => setRoom(language)} />)}
+            {[...rooms, ...(showsMore ? more : [])].map((language) => <RoomTile key={language} language={language} size={tile} online={counts[talkRoomOf(language)]?.online ?? 0} open={() => setRoom(language)} />)}
           </View>
+          {more.length > 0 && (
+            <Pressable role="button" accessibilityLabel={showsMore ? t('Fewer languages') : t('More languages')} onPress={() => setShowsMore(!showsMore)}
+              style={({ pressed }) => [styles.row, { alignSelf: 'center', gap: 8, marginTop: 4, paddingHorizontal: 18, height: 40, borderRadius: 20, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#2C2C2E' : color.surface }]}>
+              <Icon name="globe" size={16} color={color.soft} />
+              <T bold size={14} tone={color.soft}>{showsMore ? t('Fewer languages') : t('More languages · {names}', { names: more.map((language) => lookOf(language).name).join(' · ') })}</T>
+            </Pressable>
+          )}
         </View>
 
         <View style={[styles.row, { gap: 16, justifyContent: 'center' }]}>
@@ -267,6 +275,13 @@ function SmallButton({ label, onPress, strong, danger }: { label: string; onPres
       <T bold size={14} tone={strong ? '#000000' : danger ? color.dangerText : color.white}>{t(label)}</T>
     </Pressable>
   );
+}
+
+/** Where the person is from: the country they picked, else their phone number's, else the phone's own region setting. */
+function countryOfPerson() {
+  const picked = app.profile?.country ?? countryOf(app.profile?.phone)?.id;
+  if (picked) return picked;
+  try { return new Intl.Locale(Intl.DateTimeFormat().resolvedOptions().locale).region; } catch { return undefined; }
 }
 
 /** A room's tile: a photo of a place where the language is spoken, the language in its own script, who's here, and Join. */

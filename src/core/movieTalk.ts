@@ -30,6 +30,26 @@ export type TalkBatch = { epoch: string; next: number; online: number; messages:
 
 /** The movie languages that each have a room, as in Reviews. */
 export const talkLanguages = ['Telugu', 'Hindi', 'English', 'Tamil', 'Malayalam', 'Kannada', 'Korean', 'Spanish', 'Japanese'] as const;
+
+/** The rooms of each country's own languages, by its two-letter code. A country not listed has English, which everyone has. */
+const countryRooms: Record<string, string[]> = {
+  IN: ['Telugu', 'Hindi', 'Tamil', 'Malayalam', 'Kannada'],
+  PK: ['Hindi'],
+  ES: ['Spanish'], MX: ['Spanish'], AR: ['Spanish'], CO: ['Spanish'], CL: ['Spanish'], PE: ['Spanish'],
+  KR: ['Korean'],
+  JP: ['Japanese'],
+};
+
+/**
+ * Which rooms show first and which wait behind More languages. First come the movie languages the person picked, then their
+ * country's languages, then English, the room for everyone. The rest wait behind More languages.
+ */
+export function roomsFor(country: string | undefined, picked: readonly string[] = []) {
+  const all = talkLanguages as readonly string[];
+  const wanted = [...picked, ...(countryRooms[country?.toUpperCase() ?? ''] ?? []), 'English'];
+  const first = all.length ? [...new Set(wanted)].filter((language) => all.includes(language)) : [];
+  return { first, more: all.filter((language) => !first.includes(language)) };
+}
 /** A language's room on the server, such as movies-telugu. */
 export const talkRoomOf = (language: string) => `movies-${language.toLowerCase().replace(/[^a-z]/g, '')}`;
 export const mostTalkText = 500;

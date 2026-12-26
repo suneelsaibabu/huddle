@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { colorOfName, startsGroup, talkRoomOf, talkText, visibleTalk, withTalk, type TalkMessage } from '../src/core/movieTalk.ts';
+import { roomsFor, colorOfName, startsGroup, talkRoomOf, talkText, visibleTalk, withTalk, type TalkMessage } from '../src/core/movieTalk.ts';
 
 const message = (n: number, userId: string, text = `m${n}`, sentAt = n * 1000): TalkMessage => ({ n, id: `id${n}`, userId, name: userId, text, sentAt });
 
@@ -66,4 +66,16 @@ test('holding and sliding over the dots picks the movie under the finger, never 
   assert.equal(itemAt(-40, 300, 10), 0);
   assert.equal(itemAt(900, 300, 10), 9);
   assert.equal(itemAt(50, 0, 10), 0);
+});
+
+test('CineChat shows the person\'s country\'s rooms and English first, the rest behind More languages', () => {
+  const india = roomsFor('IN');
+  assert.deepEqual(india.first, ['Telugu', 'Hindi', 'Tamil', 'Malayalam', 'Kannada', 'English']);
+  assert.ok(india.more.includes('Korean') && india.more.includes('Spanish') && !india.more.includes('English'));
+  assert.deepEqual(roomsFor('KR').first, ['Korean', 'English']);
+  assert.deepEqual(roomsFor('US').first, ['English']);
+  assert.deepEqual(roomsFor(undefined).first, ['English']);
+  // Languages the person picked come first, even from elsewhere.
+  assert.deepEqual(roomsFor('US', ['Japanese', 'Klingon']).first, ['Japanese', 'English']);
+  assert.equal(roomsFor('IN').first.length + roomsFor('IN').more.length, 9);
 });
