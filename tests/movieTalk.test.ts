@@ -101,3 +101,13 @@ test('before the person picks a language, the app follows their phone, then thei
   assert.equal(defaultLanguage('IN', 'te'), 'te');
   assert.equal(defaultLanguage('US', 'hi'), 'hi');
 });
+
+test('a status AI wrote too long is cut at a sentence or a whole word, never mid-word', async () => {
+  const { fitStatus } = await import('../src/core/aiChat.ts');
+  const long = 'Just taking it slow this weekend, catching up on rest, good food and little moments that make me smile. Hope your weekend is just as easy and kind.';
+  assert.equal(fitStatus(long), 'Just taking it slow this weekend, catching up on rest, good food and little moments that make me smile.');
+  const noStop = 'word '.repeat(40);
+  const cut = fitStatus(noStop);
+  assert.ok([...cut].length <= 140 && cut.endsWith('word…'));
+  assert.equal(fitStatus('Short and sweet.'), 'Short and sweet.');
+});

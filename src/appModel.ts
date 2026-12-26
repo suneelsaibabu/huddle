@@ -15,7 +15,7 @@ import { AirlineChat, flightBooking } from './core/airline.ts';
 import { Bookings, bookingAskIn, isProposal, type InboxEntry, type MyBooking } from './core/bookings.ts';
 import { useSyncExternalStore } from 'react';
 import type { Region } from './core/countries.ts';
-import { AIChat, polishAsk, statusAsk } from './core/aiChat.ts';
+import { AIChat, fitStatus, polishAsk, statusAsk } from './core/aiChat.ts';
 import { huddleAssistant, localAnswer, withFinders, type Answer } from './core/assistant.ts';
 import { answersLeft, count, countryOf, countsFor, pricesIn, topUpAnswers, usageToday, type AIUse, type CountryPrices, type Period } from './core/aiLimit.ts';
 import { businessChats, businessFor, type AnyBusinessChat, type BusinessAccount } from './core/directory.ts';
@@ -120,7 +120,7 @@ class AppModel {
     const answer = await this.sessionSettings.assistant().ask(statusAsk(how, typed, nameOf(this.language)), [], this.language);
     this.sessionSettings.answered?.(answer);
     const written = answer.kind === 'text' ? answer.text.trim().replace(/^<status>\s*|\s*<\/status>$/g, '').replace(/^["“]|["”]$/g, '').trim() : '';
-    return written ? [...written].slice(0, 140).join('') : undefined;
+    return written ? fitStatus(written) : undefined;
   }
   /** CineChat: people the person hid, and messages they reported, so neither shows again on this phone. */
   talkHidden: string[] = [];

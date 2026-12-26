@@ -4,7 +4,7 @@ import { DictateButton } from './Dictate.tsx';
 import { localeOf, nameOf, t, translate, type Values } from '../core/language.ts';
 import { languageOf } from '../core/understand.ts';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Keyboard, Modal, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Keyboard, Modal, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
 import { columnWidths, segmentsOf, textOf, type Segment } from '../core/richText.ts';
 import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -325,15 +325,40 @@ function EditInPlace({ text, save, cancel, scrollTo, rewrite }: { text: string; 
     return () => { keyboardHold.count -= 1; };
   }, []);
   const change = (index: number, part: Segment) => setParts(parts.map((item, i) => (i === index ? part : item)));
-  // Matte black, as in the newest apps: a black card, near-black fields, and a thin line around it.
-  const box = { borderWidth: 1, borderColor: '#1F1F21', backgroundColor: '#111112', color: color.white, borderRadius: 10, fontSize: 14, padding: 8 } as const;
+  // Matte black, the same as Write with AI on Status: a black card, slightly raised boxes, and hairlines between.
+  const raised = '#151517';
+  const line = '#FFFFFF17';
+  const box = { borderWidth: 1, borderColor: line, backgroundColor: raised, color: color.white, borderRadius: 10, fontSize: 14, padding: 8 } as const;
+  const words = textOf(parts);
   return (
     <View onStartShouldSetResponder={() => true} onLayout={(event) => { top.current = event.nativeEvent.layout.y; if (!placed.current) { placed.current = true; scrollTo(Math.max(0, top.current - 8)); } }}
-      style={{ alignSelf: 'stretch', gap: 10, padding: 12, borderRadius: 18, borderWidth: 1, borderColor: '#2C2C2E', backgroundColor: '#050505' }}>
-      <T bold size={13} tone={color.soft}>{t('Editing')}</T>
+      style={{ alignSelf: 'stretch', gap: 16, padding: 14, borderRadius: 24, borderWidth: 1, borderColor: '#FFFFFF1F', backgroundColor: '#0A0A0B' }}>
+      <View style={[styles.row, { gap: 10 }]}>
+        <View style={[styles.center, { width: 32, height: 32, borderRadius: 10, backgroundColor: raised, borderWidth: 1, borderColor: line }]}>
+          <Icon name="compose" size={15} color={color.white} />
+        </View>
+        <T bold size={18} style={{ flex: 1, lineHeight: 24 }}>{t('Edit message')}</T>
+        {!isRewriting && before && (
+          <Pressable role="button" hitSlop={8} onPress={() => { setParts(before); setBefore(undefined); }}
+            style={({ pressed }) => [styles.center, { height: 30, paddingHorizontal: 12, borderRadius: 15, borderWidth: 1, borderColor: line, backgroundColor: pressed ? '#262628' : undefined }]}>
+            <T bold size={13} tone={color.soft} style={{ lineHeight: 16 }}>{t('Undo')}</T>
+          </Pressable>
+        )}
+      </View>
       {parts.map((part, index) => part.kind === 'words' ? (
-        <TextInput key={index} multiline value={part.text} autoFocus={index === 0} accessibilityLabel={t('Message')}
-          onChangeText={(value) => change(index, { kind: 'words', text: value })} style={[box, { minHeight: 120, textAlignVertical: 'top', fontSize: 16 }]} />
+        // The words in a card, as on Status: all of them show, with a line under them saying what's happening.
+        <View key={index} style={{ borderRadius: 20, borderWidth: 1, borderColor: line, backgroundColor: raised, overflow: 'hidden' }}>
+          <TextInput multiline value={part.text} autoFocus={index === 0} accessibilityLabel={t('Message')} editable={!isRewriting}
+            onChangeText={(value) => change(index, { kind: 'words', text: value })}
+            style={{ minHeight: 110, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 8, textAlignVertical: 'top', fontSize: 17, lineHeight: 25, color: color.white, opacity: isRewriting ? 0.45 : 1 }} />
+          <View style={[styles.row, { justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1, borderColor: line }]}>
+            <View style={[styles.row, { gap: 6, flex: 1 }]}>
+              {isRewriting ? <ActivityIndicator size="small" color={color.muted} /> : <Icon name={before ? 'sparkle' : 'compose'} size={13} color={color.faint} />}
+              <T size={12} tone={color.faint} numberOfLines={1} style={{ flex: 1 }}>{isRewriting ? t('Huddle AI is rewriting…') : before ? t('Changed by AI. Save to send the new words.') : t('Tap the words to edit them')}</T>
+            </View>
+            <T size={12} tone={color.faint}>{[...words].length}</T>
+          </View>
+        </View>
       ) : (
         <View key={index} style={{ gap: 6 }}>
           <ScrollView horizontal style={{ flexGrow: 0 }} keyboardShouldPersistTaps="always">
@@ -356,36 +381,40 @@ function EditInPlace({ text, save, cancel, scrollTo, rewrite }: { text: string; 
         </View>
       ))}
       {/* Change it with AI: a quick fix, a one-tap change, or the person's own words. */}
-      <View style={{ gap: 8, paddingTop: 4, borderTopWidth: 1, borderColor: '#1F1F21' }}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, paddingTop: 6 }}>
-          {([['✦ Fix', undefined], ['Shorter', 'make it shorter'], ['Friendlier', 'make it friendlier and warmer'], ['More formal', 'make it more formal and polite'], ['Add emoji', 'add a fitting emoji or two']] as const).map(([label, asked]) => (
+      <View style={{ gap: 10 }}>
+        <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6 }}>{t('Change it').toUpperCase()}</T>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={{ flexGrow: 0, marginHorizontal: -14 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 14 }}>
+          {([['Fix', undefined, 'sparkle'], ['Shorter', 'make it shorter', 'minus'], ['Friendlier', 'make it friendlier and warmer', 'smile'], ['More formal', 'make it more formal and polite', 'person'], ['Add emoji', 'add a fitting emoji or two', 'heart']] as const).map(([label, asked, icon]) => (
             <Pressable key={label} role="button" disabled={isRewriting} onPress={() => void askAI(asked)}
-              style={({ pressed }) => ({ height: 32, paddingHorizontal: 12, borderRadius: 16, justifyContent: 'center', borderWidth: 1, borderColor: '#2C2C2E', backgroundColor: pressed ? '#2C2C2E' : '#151516', opacity: isRewriting ? 0.5 : 1 })}>
-              <T bold size={13} tone="#F5F5F7">{t(label)}</T>
+              style={({ pressed }) => [styles.row, { gap: 6, height: 38, paddingHorizontal: 14, borderRadius: 19, borderWidth: 1, borderColor: line, backgroundColor: pressed ? '#262628' : raised, opacity: isRewriting ? 0.45 : 1 }]}>
+              <Icon name={icon} size={14} color={color.soft} />
+              <T bold size={14} style={{ lineHeight: 18 }}>{t(label)}</T>
             </Pressable>
           ))}
         </ScrollView>
-        <View style={[styles.row, { gap: 8 }]}>
-          <TextInput value={how} onChangeText={setHow} placeholder={t('Tell Huddle AI how to change it…')} placeholderTextColor={color.faint}
-            accessibilityLabel={t('Tell Huddle AI how to change it')} returnKeyType="send" onSubmitEditing={() => { if (how.trim()) void askAI(how); }}
-            style={[box, { flex: 1, fontSize: 15, paddingVertical: 8 }]} />
-          <Pressable role="button" accessibilityLabel={t('Change it with AI')} disabled={!how.trim() || isRewriting} onPress={() => void askAI(how)}
-            style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: how.trim() ? '#F5F5F7' : '#151516', borderWidth: 1, borderColor: '#2C2C2E' }}>
-            <Icon name="sparkle" size={16} color={how.trim() ? '#000000' : color.muted} />
-          </Pressable>
+        <View style={[styles.row, { gap: 6, paddingLeft: 16, paddingRight: 6, height: 50, borderRadius: 25, borderWidth: 1, borderColor: line, backgroundColor: raised }]}>
+          <TextInput value={how} onChangeText={setHow} placeholder={t('Tell AI what to change')} placeholderTextColor={color.faint} keyboardAppearance="dark"
+            accessibilityLabel={t('Tell Huddle AI how to change it')} returnKeyType="send" editable={!isRewriting} onSubmitEditing={() => { if (how.trim()) void askAI(how); }}
+            style={{ flex: 1, fontSize: 16, color: color.white }} />
           {/* Say how to change it, in any language. */}
           <DictateButton text={how} setText={setHow} size={38} />
+          <Pressable role="button" accessibilityLabel={t('Change it with AI')} disabled={!how.trim() || isRewriting} onPress={() => void askAI(how)}
+            style={[styles.center, { width: 38, height: 38, borderRadius: 19, backgroundColor: how.trim() ? '#F5F5F7' : '#262628' }]}>
+            <Icon name="send" size={15} color={how.trim() ? '#000000' : color.faint} />
+          </Pressable>
         </View>
-        {(isRewriting || before) && (
-          <View style={[styles.row, { gap: 10 }]} aria-live="polite">
-            <T size={13} tone={color.muted} style={{ flex: 1 }}>{isRewriting ? t('Huddle AI is rewriting…') : t('Changed by AI. Save to send the new words.')}</T>
-            {!isRewriting && before && <PlainButton icon="back" label="Undo" text="Undo" tone={color.soft} onPress={() => { setParts(before); setBefore(undefined); }} />}
-          </View>
-        )}
       </View>
-      <View style={[styles.row, { gap: 8, justifyContent: 'flex-end' }]}>
-        <Button small label="Cancel" icon="close" finish="graphite" onPress={cancel} />
-        <Button small label="Save" icon="send" finish="silver" onPress={() => save(textOf(parts))} />
+      {/* Cancel or Save, side by side and big enough to hit, as on Status. */}
+      <View style={[styles.row, { gap: 10, paddingTop: 12, borderTopWidth: 1, borderColor: line }]}>
+        <Pressable role="button" onPress={cancel}
+          style={({ pressed }) => [styles.center, { flex: 1, height: 48, borderRadius: 24, borderWidth: 1, borderColor: '#FFFFFF33', backgroundColor: pressed ? '#262628' : undefined }]}>
+          <T bold size={16} style={{ lineHeight: 20 }}>{t('Cancel')}</T>
+        </Pressable>
+        <Pressable role="button" disabled={isRewriting || !words.trim()} onPress={() => save(words)}
+          style={({ pressed }) => [styles.row, { flex: 1, justifyContent: 'center', gap: 8, height: 48, borderRadius: 24, backgroundColor: pressed ? '#C7C7CC' : '#F5F5F7', opacity: isRewriting ? 0.5 : 1 }]}>
+          <Icon name="send" size={15} color="#000000" />
+          <T bold size={16} tone="#000000" style={{ lineHeight: 20 }}>{t('Save')}</T>
+        </Pressable>
       </View>
     </View>
   );

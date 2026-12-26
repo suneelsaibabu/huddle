@@ -33,11 +33,25 @@ export const statusIdeas = ['Movie night', 'Weekend vibes', 'Good morning', 'Fee
  * It stays in the person's language and in their own voice, and makes nothing up about them beyond what they gave.
  */
 export const statusAsk = (how: string, typed: string, language: string) =>
-  `Write one short status update for a messaging app, at most 120 characters, in ${language}, in a warm, natural first-person voice. ` +
+  `Write one short status update for a messaging app, under 110 characters (count them; it must fit in 140), in ${language}, in a warm, natural first-person voice. ` +
   (typed.trim()
     ? `Start from the person's own words below and ${how.slice(0, 200)}. Keep their meaning and don't add facts about them.\n\n<status>\n${typed.slice(0, 500)}\n</status>\n`
     : `It's about: ${how.slice(0, 200)}. Keep it general: no names, places or plans that weren't given. `) +
   `Reply with only the status, no quotes.`;
+
+/**
+ * A status cut to fit 140 characters without stopping mid-word: at the last full sentence when that keeps most of it, else
+ * at the last whole word, with an ellipsis.
+ */
+export function fitStatus(text: string, most = 140) {
+  const letters = [...text.trim()];
+  if (letters.length <= most) return text.trim();
+  const cut = letters.slice(0, most).join('');
+  const sentence = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '), cut.lastIndexOf('.\n'));
+  if (sentence >= most * 0.55) return cut.slice(0, sentence + 1).trim();
+  const word = cut.slice(0, most - 1).lastIndexOf(' ');
+  return `${(word > 0 ? cut.slice(0, word) : cut.slice(0, most - 1)).replace(/[\s,;:–-]+$/, '')}…`;
+}
 
 /** Changes a sent message the way the person asks, such as "shorter" or "say sorry too". */
 export const rewriteAsk = (text: string, how: string) =>
