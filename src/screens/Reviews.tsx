@@ -2,10 +2,13 @@
 // rating, AI summary, reviews as cards (friends first, then most Helpful), and replies one level deep.
 import { memo, useEffect, useState } from 'react';
 import { Image as WebImage } from 'expo-image';
+import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
+import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import type { LiveMovies } from '../core/liveMovies.ts';
 import { LiveMoviesCard } from './LiveMoviesCard.tsx';
 import { recall, remember } from '../ui/remember.ts';
-import { ActivityIndicator, Animated, RefreshControl, TextInput, Linking, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, RefreshControl, TextInput, Linking, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { localeOf, t } from '../core/language.ts';
@@ -563,9 +566,10 @@ export function PollBox({ poll, compact }: { poll: ReviewPoll; /** Inside anothe
   );
 }
 
-export function Picture({ item, width, height = width, radius = 12, whole, zoomable }: { item: ReviewItem; width: number; height?: number; radius?: number;
+export function Picture({ item, width, height = width, radius = 12, whole, zoomable, onShape }: { item: ReviewItem; width: number; height?: number; radius?: number;
   /** Shows all of the picture, whatever its shape, over a soft blurred copy of it, instead of filling the tile and cutting the edges. */ whole?: boolean;
-  /** Only on the item's own page: a tap opens the picture full screen. Elsewhere a tap opens the item's page. */ zoomable?: boolean }) {
+  /** Only on the item's own page: a tap opens the picture full screen. Elsewhere a tap opens the item's page. */ zoomable?: boolean;
+  /** Told the picture's width over its height once it loads, so a card can take its shape. */ onShape?: (shape: number) => void }) {
   // A photo that won't load shows the item's name and kind, never an empty space.
   const [failed, setFailed] = useState<string>();
   const [isZoomed, setZoomed] = useState(false);
@@ -583,6 +587,7 @@ export function Picture({ item, width, height = width, radius = 12, whole, zooma
             </View>
           ) : (
             <WebImage source={item.image} recyclingKey={item.id} cachePolicy="memory-disk" transition={120} contentFit="cover"
+              onLoad={onShape && (({ source }) => { if (source.width > 0 && source.height > 0) onShape(source.width / source.height); })}
               onError={() => setFailed(item.image)} style={{ width, height, borderRadius: radius, backgroundColor: '#2C2C2E' }} accessibilityIgnoresInvertColors />
           )}
         </Pressable>
@@ -611,32 +616,41 @@ export function Picture({ item, width, height = width, radius = 12, whole, zooma
 /** A Reviews photo across the whole screen, with its name, and Close to go back. Close sits below the status bar and notch. */
 function FullPicture({ item, close }: { item: ReviewItem; close: () => void }) {
   // Swiping down pulls the picture with the finger and fades the screen; far or fast enough, it closes.
-  const [drop] = useState(() => new Animated.Value(0));
-  const [swipe] = useState(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_, move) => move.dy > 8 && Math.abs(move.dy) > Math.abs(move.dx),
-    onPanResponderMove: (_, move) => drop.setValue(Math.max(0, move.dy)),
-    onPanResponderRelease: (_, move) => {
-      if (move.dy > 120 || move.vy > 1) Animated.timing(drop, { toValue: 900, duration: 160, useNativeDriver: true }).start(close);
-      else Animated.spring(drop, { toValue: 0, useNativeDriver: true }).start();
+  const drop = useSharedValue(0);
+  const { height } = useWindowDimensions();
+  const swipe = usePanGesture({
+    activeOffsetY: 10,
+    failOffsetX: [-24, 24],
+    onUpdate: (event) => { 'worklet'; drop.value = Math.max(0, event.translationY); },
+    onDeactivate: (event) => {
+      'worklet';
+      if (!event.canceled && (event.translationY > 110 || event.velocityY > 700)) drop.value = withTiming(height, { duration: 170 }, (done) => { if (done) scheduleOnRN(close); });
+      else drop.value = withTiming(0, { duration: 160 });
     },
-    onPanResponderTerminate: () => Animated.spring(drop, { toValue: 0, useNativeDriver: true }).start(),
-  }));
+  });
+  const moved = useAnimatedStyle(() => ({ transform: [{ translateY: drop.value }] }));
+  const shade = useAnimatedStyle(() => ({ opacity: 1 - Math.min(0.7, drop.value / 500) }));
   return (
     <Modal visible transparent animationType="fade" onRequestClose={close} statusBarTranslucent supportedOrientations={['portrait', 'landscape']}>
-      <Animated.View aria-hidden style={[StyleSheet.absoluteFill, { backgroundColor: '#000', opacity: drop.interpolate({ inputRange: [0, 400], outputRange: [1, 0.3], extrapolate: 'clamp' }) }]} />
-      {/* Measured inside the full-screen view itself, so the top bar always clears the notch. */}
-      <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={{ flex: 1 }}>
-        <View style={[styles.row, { gap: 12, paddingLeft: 16, paddingRight: 12, paddingVertical: 8, minHeight: 56 }]}>
-          <T bold size={16} numberOfLines={1} style={{ flex: 1 }}>{item.title}</T>
-          <Pressable role="button" accessibilityLabel={t('Close')} accessibilityHint={t('Or swipe down')} onPress={close} hitSlop={12}
-            style={({ pressed }) => [styles.center, { width: 44, height: 44, borderRadius: 22, backgroundColor: pressed ? '#636366' : 'rgba(60,60,67,0.85)' }]}>
-            <Icon name="close" size={20} color={ui.label} />
-          </Pressable>
-        </View>
-        <Animated.View {...swipe.panHandlers} style={{ flex: 1, transform: [{ translateY: drop }] }}>
-          <WebImage source={item.image} cachePolicy="memory-disk" contentFit="contain" style={{ flex: 1 }} accessibilityLabel={item.title} accessibilityIgnoresInvertColors />
-        </Animated.View>
-      </SafeAreaView>
+      {/* A modal is its own window: it needs its own gesture root for the swipe. */}
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <Reanimated.View aria-hidden style={[StyleSheet.absoluteFill, { backgroundColor: '#000' }, shade]} />
+        {/* Measured inside the full-screen view itself, so the top bar always clears the notch. */}
+        <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={{ flex: 1 }}>
+          <View style={[styles.row, { gap: 12, paddingLeft: 16, paddingRight: 12, paddingVertical: 8, minHeight: 56 }]}>
+            <T bold size={16} numberOfLines={1} style={{ flex: 1 }}>{item.title}</T>
+            <Pressable role="button" accessibilityLabel={t('Close')} accessibilityHint={t('Or swipe down')} onPress={close} hitSlop={12}
+              style={({ pressed }) => [styles.center, { width: 44, height: 44, borderRadius: 22, backgroundColor: pressed ? '#636366' : 'rgba(60,60,67,0.85)' }]}>
+              <Icon name="close" size={20} color={ui.label} />
+            </Pressable>
+          </View>
+          <GestureDetector gesture={swipe}>
+            <Reanimated.View style={[{ flex: 1 }, moved]}>
+              <WebImage source={item.image} cachePolicy="memory-disk" contentFit="contain" style={{ flex: 1 }} accessibilityLabel={item.title} accessibilityIgnoresInvertColors />
+            </Reanimated.View>
+          </GestureDetector>
+        </SafeAreaView>
+      </GestureHandlerRootView>
     </Modal>
   );
 }

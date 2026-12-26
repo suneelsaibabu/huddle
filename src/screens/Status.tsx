@@ -491,11 +491,18 @@ function HeroShow({ items, width, hot }: { items: ReviewItem[]; width: number; h
     return () => clearInterval(timer);
   }, [key, fade, items.length]);
   const rating = shown.ratingCount ? `★ ${shown.avgRating.toFixed(1)}` : t('New');
+  // The card takes each picture's own shape, so it fills the card with no empty sides: a tall poster makes a tall card.
+  // Until a picture loads, movies are poster-shaped (2:3) and others a wide box. Past just over half the screen, the picture is trimmed a little.
+  const [shapes, setShapes] = useState<Record<string, number>>({});
+  const screenHeight = useWindowDimensions().height;
+  const shape = (shown.image && shapes[shown.image]) || (shown.category === 'Movies' ? 2 / 3 : 16 / 10);
+  const tall = Math.round(Math.min(Math.max(width / shape, 180), screenHeight * 0.58));
   return (
     <View style={{ gap: 8 }}>
       <Pressable role="button" accessibilityLabel={shown.title} onPress={() => app.openReviews(shown.id)} style={({ pressed }) => ({ borderRadius: 20, overflow: 'hidden', opacity: pressed ? 0.85 : 1 })}>
         <Animated.View style={{ opacity: fade }}>
-          <Picture key={shown.id} item={shown} width={width} height={200} radius={20} whole />
+          <Picture key={shown.id} item={shown} width={width} height={tall} radius={20}
+            onShape={(next) => { if (shown.image && Math.abs((shapes[shown.image] ?? 0) - next) > 0.01) setShapes((all) => ({ ...all, [shown.image!]: next })); }} />
           {/* Words over the picture, on a dark fade so they read on any photo. */}
           <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 14, gap: 2, backgroundColor: 'rgba(0,0,0,0.55)' }}>
             <View style={[styles.row, { gap: 6 }]}>
