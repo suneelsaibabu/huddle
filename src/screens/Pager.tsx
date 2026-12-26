@@ -1,10 +1,12 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { createContext, forwardRef, useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { t } from '../core/language.ts';
 import { T } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
 export type LoopHandle = { go: (index: number) => void };
+/** Something on a page, such as sliding along the movie dots, can hold the pages still while the finger is down. */
+export const PageHold = createContext<(isHeld: boolean) => void>(() => {});
 
 /**
  * Pages side by side that swipe left and right without an end: past the last page comes the first again, and before the
@@ -35,9 +37,11 @@ export const Loop = forwardRef<LoopHandle, { pages: { id: string; content: React
       if (slot === 0) scroll.current?.scrollTo({ x: count * width, animated: false });
       else if (slot === count + 1) scroll.current?.scrollTo({ x: width, animated: false });
     };
+    const [isHeld, setHeld] = useState(false);
     const slots = loops ? [{ ...pages[count - 1]!, id: `${pages[count - 1]!.id}-before` }, ...pages, { ...pages[0]!, id: `${pages[0]!.id}-after` }] : pages;
     return (
-      <ScrollView ref={scroll} horizontal pagingEnabled snapToInterval={width} snapToAlignment="start" decelerationRate="fast" disableIntervalMomentum showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
+      <PageHold.Provider value={setHeld}>
+      <ScrollView ref={scroll} scrollEnabled={!isHeld} horizontal pagingEnabled snapToInterval={width} snapToAlignment="start" decelerationRate="fast" disableIntervalMomentum showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
         contentOffset={{ x: (loops ? first + 1 : first) * width, y: 0 }}
         onContentSizeChange={() => { if (!placed.current && loops) { placed.current = true; scroll.current?.scrollTo({ x: (shown.current + 1) * width, animated: false }); } }}
         onScroll={(event) => tell(Math.round(event.nativeEvent.contentOffset.x / width))}
@@ -45,6 +49,7 @@ export const Loop = forwardRef<LoopHandle, { pages: { id: string; content: React
         onScrollEndDrag={(event) => { if (!event.nativeEvent.velocity?.x) settle(event.nativeEvent.contentOffset.x); }}>
         {slots.map(({ id, content }) => <View key={id} style={[{ width, overflow: 'hidden' }, pageStyle]}>{content}</View>)}
       </ScrollView>
+      </PageHold.Provider>
     );
   },
 );

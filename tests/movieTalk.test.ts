@@ -56,3 +56,14 @@ test('typing line and reactions: newer copies of a message win', async () => {
   assert.deepEqual(withTalk([old], [{ ...old, rev: 4, reactions: { '🔥': 2 } }])[0]!.reactions, { '🔥': 2 });
   assert.equal(withTalk([{ ...old, rev: 4 }], [{ ...old, rev: 2, text: 'stale' }])[0]!.text, 'hi');
 });
+
+test('holding and sliding over the dots picks the movie under the finger, never past either end', async () => {
+  const { itemAt } = await import('../src/core/scrub.ts');
+  assert.equal(itemAt(0, 300, 10), 0);
+  assert.equal(itemAt(29, 300, 10), 0);
+  assert.equal(itemAt(30, 300, 10), 1);
+  assert.equal(itemAt(299, 300, 10), 9);
+  assert.equal(itemAt(-40, 300, 10), 0);
+  assert.equal(itemAt(900, 300, 10), 9);
+  assert.equal(itemAt(50, 0, 10), 0);
+});
