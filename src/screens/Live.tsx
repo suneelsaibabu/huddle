@@ -124,7 +124,8 @@ function CineChat({ categories }: { categories: React.ReactNode }) {
   // The country picked above the rooms, else the person's own. Picking another shows that country's rooms.
   const [country, setCountry] = useState(countryOfPerson);
   const [isPickingCountry, setPickingCountry] = useState(false);
-  const { first: rooms, more } = roomsFor(country, country === countryOfPerson() ? app.tasteLanguages : []);
+  // Only the picked country's own rooms, and English; nothing from elsewhere unless More languages is tapped.
+  const { first: rooms, more } = roomsFor(country);
   const [showsMore, setShowsMore] = useState(false);
   const countryName = talkCountries.find((one) => one.id === country)?.name;
   const tile = (width - 40 - 12) / 2;

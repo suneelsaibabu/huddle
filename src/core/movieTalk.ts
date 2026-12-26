@@ -64,8 +64,8 @@ export function findCountries(typed: string) {
 export const flagOf = (id: string) => String.fromCodePoint(...[...id.toUpperCase()].map((letter) => 0x1f1a5 + letter.charCodeAt(0)));
 
 /**
- * Which rooms show first and which wait behind More languages. First come the movie languages the person picked, then their
- * country's languages, then English, the room for everyone. The rest wait behind More languages.
+ * Which rooms show first and which wait behind More languages: the country's own languages, then English, the room for
+ * everyone. Rooms of other countries wait behind More languages.
  */
 export function roomsFor(country: string | undefined, picked: readonly string[] = []) {
   const all = talkLanguages as readonly string[];

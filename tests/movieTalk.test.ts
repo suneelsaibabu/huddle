@@ -75,8 +75,8 @@ test('CineChat shows the person\'s country\'s rooms and English first, the rest 
   assert.deepEqual(roomsFor('KR').first, ['Korean', 'English']);
   assert.deepEqual(roomsFor('US').first, ['English']);
   assert.deepEqual(roomsFor(undefined).first, ['English']);
-  // Languages the person picked come first, even from elsewhere.
-  assert.deepEqual(roomsFor('US', ['Japanese', 'Klingon']).first, ['Japanese', 'English']);
+  // The United States shows only its own room, English; Telugu, Korean and the rest wait behind More languages.
+  assert.deepEqual(roomsFor('US').more, ['Telugu', 'Hindi', 'Tamil', 'Malayalam', 'Kannada', 'Korean', 'Spanish', 'Japanese']);
   assert.equal(roomsFor('IN').first.length + roomsFor('IN').more.length, 9);
 });
 
