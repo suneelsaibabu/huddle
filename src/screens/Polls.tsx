@@ -2,9 +2,8 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { t } from '../core/language.ts';
-import { counts, isClosed, movieIn, pollLengths, pollLimits, winner, type Poll } from '../core/polls.ts';
+import { counts, isClosed, pollLengths, pollLimits, winner, type Poll } from '../core/polls.ts';
 import { makeID } from '../core/room.ts';
-import { searchMovies } from '../core/catalog.ts';
 import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Button, Field, PlainButton, T, styles } from '../ui/kit.tsx';
@@ -68,7 +67,6 @@ export function PollCard({ session, poll }: { session: ChatSession; poll: Poll }
   const total = tally.reduce((sum, count) => sum + count, 0);
   const mine = poll.votes[session.me];
   const won = closed ? winner(poll) : undefined;
-  const movie = won !== undefined ? movieIn(poll.options[won]!) : undefined;
   return (
     <View style={{ gap: 8, minWidth: 230 }}>
       <View style={[styles.row, { gap: 6 }]}><Icon name="poll" size={14} color={color.soft} /><T bold size={12} tone={color.soft}>{t('Poll')}</T></View>
@@ -90,7 +88,6 @@ export function PollCard({ session, poll }: { session: ChatSession; poll: Poll }
         {closed ? (won !== undefined ? t('Closed · {option} won', { option: poll.options[won]! }) : t('Closed · no votes'))
           : t('{count} voted · ends {time}', { count: total, time: new Date(poll.closesAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) })}
       </T>
-      {movie && <Button small label="Book seats" icon="ticket" onPress={() => session.openCard(movie, searchMovies(poll.question).day)} />}
     </View>
   );
 }

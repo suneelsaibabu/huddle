@@ -10,8 +10,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { localeOf, t } from '../core/language.ts';
 import { brandsOf, chipsMatching, forYou, likedChipsIn, searchItems, buyLinkOf, videoLinkOf, buyWhere, isBuyable, photosLinkOf, designPollOf, hotToday, isUpcoming, itemsIn, pollIn, looksFake, pollPercents, repliesOf, reviewCategories, reviewLimits, sortReviews, type Review, type ReviewCategory, type ReviewItem, type ReviewPoll } from '../core/reviews.ts';
-import { makeID } from '../core/room.ts';
-import type { ChatSession } from '../core/session.ts';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { Field, T, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
@@ -630,7 +628,6 @@ const ItemRow = memo(function ItemRow({ item, isLast, showsCategory }: { item: R
 
 function ItemView({ item }: { item: ReviewItem }) {
   const [isWriting, setWriting] = useState(false);
-  const [goes, setGoes] = useState(false);
   const [posted, setPosted] = useState(false);
   const [openReview, setOpenReview] = useState<string>();
   useEffect(() => { void app.summarizeReviews(item.id); }, [item.id, item.reviewCount]);
@@ -712,13 +709,13 @@ function ItemView({ item }: { item: ReviewItem }) {
       {item.category === 'Movies' && <Showtimes title={item.title} />}
       {!item.isArchived && (
         <View style={[styles.row, { gap: 10 }]}>
-          <Pill label="Go together?" icon="together" onPress={() => setGoes(!goes)} style={{ flex: 1 }} />
           <Pill label="Write a review" icon="compose" filled onPress={() => setWriting(true)} style={{ flex: 1 }} />
         </View>
       )}
       <Pill label={posted ? 'Posted to your Status ✓' : 'Post to Status'} icon="status" disabled={posted} onPress={() => { app.postReviewItem(item.id); setPosted(true); }} />
-      {goes && <GoTogether item={item} done={() => setGoes(false)} />}
-      <Section title="Reviews" />
+      {/* Sends it to a friend as a message; booking stays on each business's own page. */}
+      <SendTo label="Send to a friend" icon="share" isQuiet message={() => shareText(item)}
+        pick={(session) => { void session.perform({ type: 'message', text: shareText(item) }); app.leaveReviews(); app.openChat(session); }} />      <Section title="Reviews" />
       {!sorted.length && <T size={15} tone={ui.second}>{item.isArchived ? t('Only the final rating is kept now.') : t('Be the first to review it.')}</T>}
       {sorted.map((review) => <ReviewCard key={review.id} review={review} isFriend={app.reviewFriends.has(review.userId)} isFlagged={flagged.has(review.id)} open={() => setOpenReview(review.id)} />)}
       {isWriting && <WriteReview item={item} close={() => setWriting(false)} />}
@@ -727,27 +724,9 @@ function ItemView({ item }: { item: ReviewItem }) {
   );
 }
 
-/** Starts a poll with a friend, then booking seats for a movie or the buy link for anything else. */
-function GoTogether({ item, done }: { item: ReviewItem; done: () => void }) {
-  const isMovie = item.category === 'Movies';
-  const start = (session: ChatSession) => {
-    const question = isMovie ? t('Friday: {title}?', { title: item.title }) : t('Get {title} together?', { title: item.title });
-    const options = isMovie ? [t('Yes, Friday'), t('Another day'), t('Not for me')] : [t('Yes'), t('Maybe later'), t('Not for me')];
-    void session.perform({ type: 'openPoll', poll: { id: makeID(), question, options, closesAt: Date.now() + 2 * 86_400_000 } });
-    app.leaveReviews();
-    app.openChat(session, true);
-    done();
-    // For a movie, AI then finds real showtimes privately in that chat, each with Book together.
-    if (isMovie) { session.setAsking(true); session.setDraft(t('{title} showtimes near me this Friday', { title: item.title })); void session.submitDraft(); }
-  };
-  return (
-    <View style={{ gap: 10, padding: 16, borderRadius: 18, backgroundColor: ui.card }}>
-      <T size={14} tone={ui.second}>{isMovie ? t('Pick a friend. Huddle asks them in your chat, then AI finds showtimes to book seats together.') : t('Pick a friend to ask in your chat.')}</T>
-      <SendTo label="Pick a friend" icon="together" pick={start} message={() => `${item.title} · ${item.avgRating.toFixed(1)}★`} />
-      {isBuyable(item) && <Pill label="Where to buy" icon="globe" onPress={() => void Linking.openURL(buyLinkOf(item))} />}
-    </View>
-  );
-}
+/** "Kalki 2898 AD · 4.3★ on Huddle Reviews", with where to buy it when it's for sale. */
+const shareText = (item: ReviewItem) =>
+  [`${item.title}${item.ratingCount ? ` · ${item.avgRating.toFixed(1)}★` : ''}`, isBuyable(item) ? buyLinkOf(item) : ''].filter(Boolean).join('\n');
 
 function ReviewCard({ review, isFriend, isFlagged, open }: { review: Review; isFriend: boolean; isFlagged: boolean; open: () => void }) {
   const { shown, more } = repliesOf(app.reviews, review.id);

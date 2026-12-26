@@ -2,10 +2,9 @@ import { useEffect, useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
-import { cardSummary, cardTitle } from '../core/room.ts';
 import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Avatar, Button, Metal, NeonFrame, Page, RoundButton, T, Title, styles } from '../ui/kit.tsx';
+import { Avatar, Metal, NeonFrame, Page, RoundButton, T, Title, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
 export function Calls() {
@@ -38,7 +37,6 @@ export function Call({ session, name, isVideo }: { session?: ChatSession; name: 
   }, []);
   const seconds = Math.max(0, Math.floor((now - startedAt) / 1000));
   const clock = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
-  const card = session?.card;
   const { height } = useWindowDimensions();
   const isShort = height < 720;
   const face = height < 620 ? 72 : isShort ? 96 : 140;
@@ -67,16 +65,6 @@ export function Call({ session, name, isVideo }: { session?: ChatSession; name: 
         <T tone={color.muted} style={{ fontVariant: ['tabular-nums'] }}>{isVideo ? 'Video' : 'Voice'} call · {clock}</T>
         {isMuted && <T bold size={13} style={{ backgroundColor: color.line, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 14, overflow: 'hidden' }}>You're muted</T>}
       </View>
-      {session && card && (
-        <View style={[styles.box, styles.row, { borderRadius: 18 }]}>
-          <View style={{ flex: 1 }}>
-            <T bold size={12} style={{ letterSpacing: 1 }}>TOGETHER TAB</T>
-            <T bold size={14}>{cardTitle(card)}</T>
-            <T size={12} tone={color.muted}>{cardSummary(card)}</T>
-          </View>
-          <Button small label="Open" hint="End the call preview and open the Together Tab" onPress={() => app.openChat(session, true)} />
-        </View>
-      )}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <RoundButton size={60} icon={isMuted ? 'micOff' : 'mic'} label={isMuted ? 'Unmute' : 'Mute'} finish={isMuted ? 'silver' : 'graphite'} onPress={() => setMuted(!isMuted)} />
         {isVideo

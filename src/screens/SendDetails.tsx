@@ -7,7 +7,7 @@ import { SendTo } from './SendTo.tsx';
 /** Sends a booking to the person it's for: in one tap when they're a friend here, or to anyone else through another app. */
 export function SendDetails({ to, label, send, message }: { to?: string; label: string; send: (session: ChatSession) => void; message: () => string }) {
   const friend = to ? app.sessions.find((session) => session.friend && session.friendName.toLowerCase() === to.toLowerCase()) : undefined;
-  const pick = (session: ChatSession) => { send(session); app.openChat(session, true); };
+  const pick = (session: ChatSession) => { send(session); app.openChat(session); };
   return (
     <>
       {friend && <Button small icon="send" label={t('Send to {who}', { who: friend.friendName })} onPress={() => pick(friend)} />}

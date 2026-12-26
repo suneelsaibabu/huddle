@@ -26,7 +26,6 @@ import { Chats } from './screens/Chats.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { SignIn } from './screens/SignIn.tsx';
 import { Status } from './screens/Status.tsx';
-import { TogetherList } from './screens/Together.tsx';
 import { TalkBar } from './screens/TalkBar.tsx';
 import { TopBar } from './screens/TopBar.tsx';
 import { You } from './screens/You.tsx';
@@ -72,7 +71,6 @@ const tabs: { id: Tab; label: string; icon: IconName; Screen: () => React.ReactN
   { id: 'chats', label: 'Chats', icon: 'chats', Screen: Chats },
   { id: 'calls', label: 'Calls', icon: 'phone', Screen: Calls },
   { id: 'ai', label: 'AI', icon: 'sparkle', Screen: AskAI },
-  { id: 'together', label: 'Together', icon: 'together', Screen: TogetherList },
   { id: 'you', label: 'You', icon: 'person', Screen: You },
 ];
 

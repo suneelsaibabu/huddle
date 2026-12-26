@@ -60,7 +60,7 @@ export function SignIn() {
               <Icon name="logo" size={44} color={color.ink} />
             </View>
             <Title size={44} tone={color.brand}>Huddle</Title>
-            <T size={16} tone={color.soft} style={{ textAlign: 'center', maxWidth: 310, paddingHorizontal: 10, backgroundColor: color.wallpaper }}>{t('Chat with friends, plan together, and get AI help only when you ask.')}</T>
+            <T size={16} tone={color.soft} style={{ textAlign: 'center', maxWidth: 310, paddingHorizontal: 10, backgroundColor: color.wallpaper }}>{t('Chat with friends, and get AI help only when you ask.')}</T>
           </View>
           <View style={{ marginBottom: 18 }}><LanguagePicker /></View>
           <Button label="Continue with phone number" onPress={() => setStep(1)} />

@@ -158,7 +158,7 @@ test('Huddle AI answers business data first, for free, and leaves other asks alo
   const answer = await assistant.ask('who has a deal on burgers near me', [], 'en');
   assert.equal(answer.kind, 'listings');
   assert.equal((await assistant.ask('find a dentist near me', [], 'en')).kind, 'places');
-  assert.equal((await assistant.ask('order dinner', [], 'en')).kind, 'food');
+  assert.equal((await assistant.ask('order dinner', [], 'en')).kind, 'places', 'real places to eat, not sample menus');
 });
 
 test('a business chat can answer from its data on the phone, before its own flow', () => {

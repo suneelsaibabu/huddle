@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyEvent, emptyRoom, envelope } from '../src/core/room.ts';
-import { counts, isClosed, localOptions, movieIn, optionsFrom, tidyPoll, winner } from '../src/core/polls.ts';
-import { movies } from '../src/core/catalog.ts';
+import { counts, isClosed, optionsFrom, tidyPoll, winner } from '../src/core/polls.ts';
 
 const now = Date.UTC(2026, 11, 25, 12);
 
@@ -16,7 +15,7 @@ test('people vote and change their vote until it closes, and the most votes wins
   const closesAt = now + 3_600_000;
   let room = emptyRoom;
   for (const [id, name] of [['ana', 'Ana'], ['ben', 'Ben']]) room = applyEvent(room, envelope(id!, { type: 'joined', name: name! }, now));
-  room = applyEvent(room, envelope('ana', { type: 'openPoll', poll: { id: 'p1', question: 'Which movie Friday?', options: [movies[0]!.title, movies[1]!.title], closesAt } }, now));
+  room = applyEvent(room, envelope('ana', { type: 'openPoll', poll: { id: 'p1', question: 'Which movie Friday?', options: ['Kalki', 'Devara'], closesAt } }, now));
   assert.equal(room.messages.at(-1)!.body.kind, 'poll');
   room = applyEvent(room, envelope('ana', { type: 'vote', pollID: 'p1', option: 0 }, now + 1));
   room = applyEvent(room, envelope('ana', { type: 'vote', pollID: 'p1', option: 1 }, now + 2));
@@ -26,11 +25,8 @@ test('people vote and change their vote until it closes, and the most votes wins
   assert.deepEqual(counts(poll), [0, 2]);
   assert.ok(isClosed(poll, now + 4, 2), 'everyone voted');
   assert.equal(winner(poll), 1);
-  assert.equal(movieIn(poll.options[1]!)?.id, movies[1]!.id);
 });
 
-test('AI options are read from its lines, and movie polls offer the movies on now', () => {
+test('AI options are read from its lines', () => {
   assert.deepEqual(optionsFrom('- **Biryani House**\n2. Dosa Corner\n\n* Pizza'), ['Biryani House', 'Dosa Corner', 'Pizza']);
-  assert.ok((localOptions('which movie friday?') ?? []).every((title) => movieIn(title)));
-  assert.equal(localOptions('where for dinner?'), undefined);
 });

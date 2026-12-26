@@ -2,8 +2,6 @@ import type { LiveMovies } from './liveMovies.ts';
 import type { ChatCommand } from './chatCommands.ts';
 import { translate, type Language } from './language.ts';
 import { requestIn } from './understand.ts';
-import { isMovieAsk, searchMovies, type MovieSearchResult } from './catalog.ts';
-import { isFoodAsk, restaurantIn, type DeliverTo } from './food.ts';
 import { eventAskIn, type EventAsk, type LiveEvent } from './events.ts';
 import { placeAskIn, type Place, type PlaceAsk } from './places.ts';
 import { isRideAsk, tripFrom, type Trip } from './rides.ts';
@@ -11,7 +9,15 @@ import type { ListingReply } from './listing.ts';
 import type { Values } from './language.ts';
 
 export type ChatLine = { isMe: boolean; /** An earlier answer from AI, not a friend's message. */ isAI?: boolean; text: string };
-export type Answer = { kind: 'movies'; result: MovieSearchResult } | { kind: 'ride'; trip: Trip } | { kind: 'food'; restaurantID?: string; to?: DeliverTo } | { kind: 'places'; ask: PlaceAsk; /** Filled in once found. */ places?: Place[]; /** The month's place searches are used up. */ isOver?: boolean } | { kind: 'events'; ask: EventAsk; /** Filled in once found. */ events?: LiveEvent[] } | { kind: 'command'; command: ChatCommand } | { kind: 'text'; text: string }
+/** Wants showtimes; the phone's own rules say so before any are found. It never reaches the screen: it turns into real ones or words. */
+export type MoviesWanted = { kind: 'movies' };
+/** "Movies tonight", "showtimes near me". */
+export const isMovieAsk = (text: string) => /\b(movies?|films?|cinemas?|showtimes?|show ?times|theat(?:er|re)s?|imax)\b/i.test(text);
+/** "Order dinner", "pizza near me". */
+const isFoodAsk = (text: string) => /\b(order|deliver(?:y|ed)?|uber ?eats|doordash|hungry|takeout|take-out)\b.*\b(food|dinner|lunch|breakfast|pizza|burgers?|sushi|thai|tacos?|biryani|meal)\b|\b(pizza|burgers?|sushi|tacos?|biryani)\b/i.test(text);
+const foodAsk = (question: string): Answer => ({ kind: 'places', ask: placeAskIn(question) ?? { what: 'restaurants', near: '' } });
+
+export type Answer = { kind: 'ride'; trip: Trip } | { kind: 'places'; ask: PlaceAsk; /** Filled in once found. */ places?: Place[]; /** The month's place searches are used up. */ isOver?: boolean } | { kind: 'events'; ask: EventAsk; /** Filled in once found. */ events?: LiveEvent[] } | { kind: 'command'; command: ChatCommand } | { kind: 'text'; text: string }
   /** Answered from businesses' own listed data on the phone, with no AI. */
   | { kind: 'listings'; reply: ListingReply }
   /** Real movies and showtimes near the person, found on the web. */
@@ -24,6 +30,11 @@ export interface Assistant {
   ask(question: string, history: ChatLine[], language: Language): Promise<Answer>;
   replies(history: ChatLine[]): Promise<string[]>;
 }
+/** What AI understood, before anything is looked up. `withFinders` turns it into an answer. */
+export interface Understander {
+  ask(question: string, history: ChatLine[], language: Language): Promise<Answer | MoviesWanted>;
+  replies(history: ChatLine[]): Promise<string[]>;
+}
 
 /**
  * Whether a question asks about something, such as its reviews, story, price or news, rather than asking to do it.
@@ -32,18 +43,21 @@ export interface Assistant {
 export const asksAbout = (question: string) =>
   /\b(reviews?|rating|ratings|rated|critics?|verdict|how (is|was|are|were|good|bad)|worth|story|plot|cast|actors?|actress|director|hero|heroine|box office|collections?|budget|songs?|music|trailer|ott|netflix|prime|streaming|recipes?|calories|nutrition|ingredients|menu|prices?|cost|costs|fare|stock|shares?|news|score|scores|result|results|won|win|who|why|what is|what's the|when (is|does|did|will)|history|explain|compare|vs|versus|difference|opinion|good or bad|should i)\b/i.test(question);
 
+/** Showtimes are always real, so the phone alone can't give any. */
+const noShowtimes: Answer = { kind: 'text', text: 'Showtimes come from the web through Huddle’s server, which isn’t connected right now. Try again in a moment.' };
+
 /** What the phone understands by its own simple rules. It answers with text only when it doesn't. */
 export function localAnswer(question: string, language: Language): Answer {
   const request = language === 'en' ? undefined : requestIn(question, language);
-  if (request) return request.kind === 'movies' ? { kind: 'movies', result: searchMovies(question) } : request.kind === 'events' ? { kind: 'events', ask: { what: 'concerts', near: '' } } : request;
-  if (isFoodAsk(question)) return { kind: 'food', restaurantID: restaurantIn(question) };
+  if (request) return request.kind === 'movies' ? noShowtimes : request.kind === 'events' ? { kind: 'events', ask: { what: 'concerts', near: '' } } : request.kind === 'food' ? foodAsk(question) : request;
+  if (isFoodAsk(question)) return foodAsk(question);
   if (isRideAsk(question)) return { kind: 'ride', trip: tripFrom(question) };
   const event = eventAskIn(question);
   if (event) return { kind: 'events', ask: event };
-  if (isMovieAsk(question)) return { kind: 'movies', result: searchMovies(question) };
+  if (isMovieAsk(question)) return noShowtimes;
   const ask = placeAskIn(question);
   if (ask) return { kind: 'places', ask };
-  return { kind: 'text', text: translate(language, 'I can help with movies, concerts and events, Uber rides, food, places nearby, and finding or muting chats. Try “find a dentist near me”, “get an Uber to the airport” or “order dinner”.') };
+  return { kind: 'text', text: translate(language, 'I can help with showtimes, concerts and events, places nearby, an Uber link, and finding or muting chats. Try “find a dentist near me”, “movies tonight” or “get an Uber to the airport”.') };
 }
 
 /** Works on the phone, so the app is useful without any account. */
@@ -52,10 +66,7 @@ export const huddleAssistant: Assistant = {
   async replies(history) {
     const last = history[history.length - 1];
     if (!last || last.isMe) return [];
-    if (last.text.includes('approved')) return ['Looks good, checking the total', 'Can we change seats?'];
     if (last.text.includes('See you there')) return ['See you there!', 'Dinner after?'];
-    if (last.text.includes('UberX works')) return ["Great, I'll check the price", 'Do we need a bigger car?'];
-    if (/for me please|sounds good$/.test(last.text)) return ['Great, adding mine now', 'Want to share a side?'];
     // Suggested replies never make up a showtime or a place.
     if (isMovieAsk(last.text)) return ["I'm in! Which show?", "I'll check the showtimes"];
     if (last.text.endsWith('?')) return ['Yes, works for me', 'Let me check'];
@@ -67,13 +78,13 @@ export type Finders = {
   /** Nothing if the month's searches are used up. */ places(ask: PlaceAsk, language: Language): Promise<Place[] | undefined>; events(ask: EventAsk): Promise<LiveEvent[]>;
   /** An answer from what businesses listed, if the question is about them. */ listings?(question: string, language: Language): Promise<ListingReply | undefined>;
   /** Real movies and showtimes near the person. Nothing when there's no server to ask. */ movies?(question: string): Promise<LiveMovies | undefined>;
-  /** Real data is there, so food is found as real restaurants rather than the sample Uber Eats menus. */ isLive?: boolean;
+  /** Huddle's server is there, so AI decides what's wanted before businesses' own data answers. */ isLive?: boolean;
   /** Starts what a search nearby needs, such as finding the city, while AI is still reading the question. */ warm?(): void;
   /** Says what's being done while the person waits, such as "Finding showtimes near you…"; nothing when done. */ step?(label?: string): void;
 };
 
 /** Looks places and events up once an assistant has understood that the person wants some. */
-export const withFinders = (assistant: Assistant, find: Finders): Assistant => ({
+export const withFinders = (assistant: Understander, find: Finders): Assistant => ({
   async ask(question, history, language) {
     // With Huddle's server, AI says what's wanted first; businesses' own data then answers a search for places.
     // On the phone alone, the businesses' data answers first, so "who has a deal on burgers near me" needs no AI.
@@ -88,13 +99,12 @@ export const withFinders = (assistant: Assistant, find: Finders): Assistant => (
     } finally {
       find.step?.();
     }
-  async function shaped(first: Answer): Promise<Answer> {
+  async function shaped(first: Answer | MoviesWanted): Promise<Answer> {
     if (find.isLive && first.kind === 'places') {
       const reply = await find.listings?.(question, language);
       if (reply) return { kind: 'listings', reply };
     }
-    // Real restaurants near the person, each with its own site, instead of sample menus.
-    const answer: Answer = first.kind === 'food' && find.isLive ? { kind: 'places', ask: placeAskIn(question) ?? { what: 'restaurants', near: '' } } : first;
+    const answer = first;
     if (answer.kind === 'places' && !answer.places) {
       find.step?.(`Finding ${answer.ask.what} near ${answer.ask.near || 'you'}…`);
       const places = await find.places(answer.ask, language);
@@ -104,11 +114,12 @@ export const withFinders = (assistant: Assistant, find: Finders): Assistant => (
       find.step?.(`Finding ${answer.ask.what} near ${answer.ask.near || 'you'}…`);
       return { ...answer, events: await find.events(answer.ask) };
     }
-    // Real showtimes, when Huddle's server can find them. The sample movies are only for the phone on its own.
-    if (answer.kind === 'movies' && find.movies) {
+    // Real showtimes, when Huddle's server can find them. There are no sample ones.
+    if (answer.kind === 'movies') {
       find.step?.('Finding showtimes near you…');
-      const found = await find.movies(question);
-      if (found) return found.movies.length ? { kind: 'liveMovies', found } : { kind: 'text', text: `I couldn’t find showtimes near ${found.where || 'you'} for ${found.day}. Try naming the city or the movie.` };
+      const found = await find.movies?.(question);
+      if (!found) return noShowtimes;
+      return found.movies.length ? { kind: 'liveMovies', found } : { kind: 'text', text: `I couldn’t find showtimes near ${found.where || 'you'} for ${found.day}. Try naming the city or the movie.` };
     }
     return answer;
   }

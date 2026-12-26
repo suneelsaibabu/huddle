@@ -1,6 +1,5 @@
 // Polls in a chat: a question, two to six options, and a deadline. AI can suggest the options. When it closes, the winner
 // shows, and a movie that wins opens its seats right there.
-import { movies, searchMovies } from './catalog.ts';
 
 export type Poll = { id: string; by: string; question: string; options: string[]; closesAt: number; /** Each person's pick, by person id. */ votes: Record<string, number> };
 export const pollLimits = { options: 6, option: 60, question: 140, shortestMs: 5 * 60_000, longestMs: 7 * 86_400_000 };
@@ -39,9 +38,6 @@ export function winner(poll: Poll): number | undefined {
   return most > 0 ? tally.indexOf(most) : undefined;
 }
 
-/** The movie an option names, so its seats can be booked. */
-export const movieIn = (option: string) => movies.find((movie) => movie.title.toLowerCase() === option.trim().toLowerCase());
-
 /** The ask for AI to suggest options. */
 export const optionsAsk = (question: string) =>
   `Suggest 4 short options for a group poll: "${question}". Reply with only the options, one per line, each starting with "- ", at most 6 words each. No other words.`;
@@ -49,8 +45,3 @@ export const optionsAsk = (question: string) =>
 export const optionsFrom = (reply: string) =>
   reply.split('\n').map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').replace(/\*\*/g, '').trim()).filter((line) => line && line.length <= pollLimits.option).slice(0, 4);
 
-/** Movie questions get the movies on now, so the winner can be booked. Others go to AI. */
-export function localOptions(question: string, now = new Date()): string[] | undefined {
-  if (!/\b(movie|film|cinema|watch)\b/i.test(question)) return undefined;
-  return searchMovies('any movie', now).movies.slice(0, 4).map((movie) => movie.title);
-}

@@ -37,4 +37,4 @@ export function rewardFirstBooking(referral: Referral, bookings: number): Referr
 }
 
 export const inviteMessage = (code: string, credit: string) =>
-  `Join me on Huddle, where we can chat, plan and book together. Use my code ${code} and we both get ${credit} when you make your first booking.`;
+  `Join me on Huddle, where we can chat, plan and ask AI. Use my code ${code} and we both get ${credit} when you make your first booking.`;

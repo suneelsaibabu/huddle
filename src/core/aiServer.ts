@@ -5,7 +5,7 @@ import type { RoughPlace } from '../roughLocation.ts';
 import type { Language } from './language.ts';
 // Huddle's own server, which asks Claude and finds places with Huddle's keys. It counts each phone's answers.
 import type { AIUse, Period } from './aiLimit.ts';
-import { asksAbout, huddleAssistant, type Answer, type Assistant } from './assistant.ts';
+import { asksAbout, huddleAssistant, type Answer, type MoviesWanted, type Understander } from './assistant.ts';
 import { answerFrom, type AskOutput } from './claudeTasks.ts';
 import { dayOf, timesOf, type EventAsk, type LiveEvent } from './events.ts';
 import type { Desk } from './business.ts';
@@ -158,8 +158,8 @@ export class AIServer {
   async news(topic: string, language: string, country?: string): Promise<News> { return (await this.call('news', 'POST', { topic, language, country })).card; }
 
   /** Simple requests are handled on the phone, for free. Only the rest goes to Claude. */
-  readonly assistant: Assistant = {
-    ask: async (question, history, language): Promise<Answer> => {
+  readonly assistant: Understander = {
+    ask: async (question, history, language): Promise<Answer | MoviesWanted> => {
       // AI reads every question and says what the person wants; the app only gives that its shape, such as a list of
       // movies or places. So "a review of Kalki" gets reviews, not showtimes, and "king movie near me" gets showtimes, not hotels.
       try {

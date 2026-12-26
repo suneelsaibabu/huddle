@@ -1,6 +1,5 @@
 // Finds concerts, games and shows. Real ones come from Ticketmaster through Huddle's server, and tickets are bought on its site.
 // Without a server the events are samples, next to a link to Ticketmaster's own search.
-import { movies } from './catalog.ts';
 
 /** `from` and `to` are days such as 2026-12-25. An empty `near` is around this phone. */
 export type EventAsk = { what: string; near: string; from?: string; to?: string };
@@ -50,8 +49,7 @@ function daysIn(words: string, now: Date): { from: string; to: string } {
 /** Reads "find concerts in Dallas this weekend and send to Alex". "Coldplay tickets" is an event too. Nothing if the text isn't about one. */
 export function eventAskIn(text: string, now = new Date()): EventAsk | undefined {
   const request = text.trim().replace(/[?.!]+$/, '').replace(/\s*(?:,|\band\b|\bthen\b)\s*(?:then\s+)?(?:send|share|tell|forward|text)\b.*$/i, '');
-  const lower = request.toLowerCase();
-  if (movieOnly.test(request) || travel.test(request) || movies.some((movie) => lower.includes(movie.title.toLowerCase()))) return undefined;
+  if (movieOnly.test(request) || travel.test(request)) return undefined;
   const kind = request.match(kinds)?.[0];
   const isTickets = /\btickets?\b/i.test(request);
   if (!(kind && (asks.test(request) || request.toLowerCase() === kind.toLowerCase())) && !isTickets) return undefined;

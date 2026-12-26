@@ -6,21 +6,16 @@ import { columnWidths, segmentsOf, textOf, type Segment } from '../core/richText
 import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { linked, MessageText, RichText } from '../ui/RichText.tsx';
-import { LivePlanCard } from './LivePlanCard.tsx';
-import { usualSlots } from '../core/livePlans.ts';
 
-/** Today on this phone, as YYYY-MM-DD. */
-const localDay = () => { const now = new Date(); return `${now.getFullYear()}-${`${now.getMonth() + 1}`.padStart(2, '0')}-${`${now.getDate()}`.padStart(2, '0')}`; };
 import { PollCard } from './Polls.tsx';
 import { LiveMoviesCard } from './LiveMoviesCard.tsx';
 import { hasShape, isLong, isWide } from '../core/richText.ts';
 import { ChangeAnswer } from '../ui/ChangeAnswer.tsx';
 import { app } from '../appModel.ts';
 import { spellingFix } from '../core/assistant.ts';
-import { dayLabel, findMovie, findShow, timeLabel } from '../core/catalog.ts';
-import { findRestaurant } from '../core/food.ts';
-import { pickupLabel, priceLabel, ridesFor } from '../core/rides.ts';
-import { cardSummary, editableMs, findDoc, isSeen, shortName, type Booking, type ChatMessage } from '../core/room.ts';
+import { timeLabel } from '../core/catalog.ts';
+import { pickupLabel, uberLink } from '../core/rides.ts';
+import { editableMs, findDoc, isSeen, shortName, type ChatMessage } from '../core/room.ts';
 import { sizeLabel } from '../core/docs.ts';
 import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
@@ -33,36 +28,24 @@ import { AINote } from './ChatOptions.tsx';
 import { AppLink } from './HandOff.tsx';
 import { EventDetails } from './EventCard.tsx';
 import { PlaceDetails, placesOver } from './PlaceCard.tsx';
-import { LiveTrip } from './LiveTrip.tsx';
-import { TogetherPanel } from './Together.tsx';
 import { DocView } from './DocView.tsx';
-import { Picture } from '../ui/Picture.tsx';
-import { posterFor } from '../core/pictures.ts';
 import { PhotoBubble, VoiceNoteBubble } from './MediaBubbles.tsx';
 
 const isSameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
 const chatDay = (at: number) => (isSameDay(at, Date.now()) ? t('Today')
   : new Date(at).toLocaleDateString(localeOf(app.language), { weekday: 'short', month: 'short', day: 'numeric', ...(new Date(at).getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }));
 
-/** Together Tab on top, chat below, private AI just above the message box. */
+/** The chat, with private AI just above the message box. */
 export function Chat({ session }: { session: ChatSession }) {
   const insets = useSafeAreaInsets();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const [isTyping, setTyping] = useState(false);
+  const [, setTyping] = useState(false);
   const { width } = useWindowDimensions();
 
   useEffect(() => {
     session.setOpen(true);
     return () => session.setOpen(false);
   }, [session]);
-
-  // Opening or maximizing the Together Tab, or a new card, puts the keyboard away so it can be seen.
-  const myCardID = session.card?.openedBy === session.me ? session.card.id : undefined;
-  const isTogetherFull = session.showTogether && !session.isTogetherMinimized;
-  useEffect(() => { if (isTogetherFull) Keyboard.dismiss(); }, [isTogetherFull, myCardID]);
-
-  // On a phone the keyboard needs the room, so the Together Tab steps aside while typing, unless it's only a bar.
-  const showsTogether = session.showTogether && (session.isTogetherMinimized || !isTyping);
 
   const [showsInfo, setShowsInfo] = useState(false);
   // Where each message sits in the list, so a reply's quote or a search result can scroll straight to it, and flash it.
@@ -92,20 +75,8 @@ export function Chat({ session }: { session: ChatSession }) {
             <T bold size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{shortName(session.friendName, 14)}</T>
             {app.isMuted(session.id) && <View accessibilityLabel={t('Muted')}><Icon name="muted" size={14} color={color.muted} /></View>}
           </View>
-          {session.showTogether ? (
-            <View style={[styles.row, { gap: 5 }]}>
-              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: color.white }} />
-              <T bold size={12} tone={color.soft} numberOfLines={1}>{t('Together Tab is live')}</T>
-            </View>
-          ) : <T size={12} tone={color.muted} numberOfLines={1}>{session.offline ? t('not connected') : session.friend ? t('online') : t('waiting to join')}</T>}
+          <T size={12} tone={color.muted} numberOfLines={1}>{session.offline ? t('not connected') : session.friend ? t('online') : t('waiting to join')}</T>
         </View>
-        </Pressable>
-        <Pressable role="button" aria-expanded={session.showTogether} accessibilityLabel={session.showTogether ? 'Hide Together Tab' : 'Open Together Tab'}
-          onPress={() => session.setTogether(!session.showTogether)}
-          style={[styles.chip, styles.row, { gap: 5, minHeight: 34, paddingHorizontal: 10, borderRadius: 17, borderColor: color.graphiteLine }]}>
-          <Metal finish={session.showTogether ? 'silver' : 'graphite'} />
-          <Icon name="together" size={14} color={session.showTogether ? color.ink : color.white} />
-          <T bold size={12} tone={session.showTogether ? color.ink : color.white}>{t('Together')}</T>
         </Pressable>
         <PlainButton icon="video" label="Video call" onPress={() => app.set({ call: { session, name: session.friendName, isVideo: true } })} style={{ minWidth: 40 }} />
         <PlainButton icon="phone" label="Voice call" onPress={() => app.set({ call: { session, name: session.friendName, isVideo: false } })} style={{ minWidth: 40, marginLeft: -4 }} />
@@ -113,7 +84,6 @@ export function Chat({ session }: { session: ChatSession }) {
       {session.offline && <Banner text={`Not connected: ${session.offline}`} />}
       {session.sendProblem && <Banner text={`Not sent: ${session.sendProblem}`} onClose={() => session.clearProblem()} />}
 
-      {showsTogether && <TogetherPanel session={session} />}
       {session.missed >= catchUpAfter && !session.hasPanel && (
         <Pressable role="button" onPress={() => void session.catchUp()} style={[styles.chip, { alignSelf: 'center', marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
           <Icon name="sparkle" size={14} color={color.bright} />
@@ -129,8 +99,7 @@ export function Chat({ session }: { session: ChatSession }) {
           ...(!i || !isSameDay(all[i - 1].sentAt, message.sentAt) ? [<T key={`day-${message.id}`} size={12} tone={color.muted} style={{ alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999, overflow: 'hidden', backgroundColor: color.surface }}>{chatDay(message.sentAt)}</T>] : []),
           <View key={message.id} onLayout={(event) => { tops.current[message.id] = event.nativeEvent.layout.y; }}
             style={flashID === message.id ? { borderRadius: 18, backgroundColor: '#FFFFFF14' } : undefined}>
-            <Bubble session={session} message={message} isMine={message.sender === session.me}
-              openTogether={() => { Keyboard.dismiss(); session.setTogether(true); }} scrollTo={(y) => scroll.current?.scrollTo({ y, animated: true })} />
+            <Bubble session={session} message={message} isMine={message.sender === session.me} scrollTo={(y) => scroll.current?.scrollTo({ y, animated: true })} />
           </View>,
           // Right under the person's own newest message: when the friend saw it.
           ...(message.id === newestMine?.id ? [<SeenLine key={`seen-${message.id}`} session={session} message={message} />] : []),
@@ -189,7 +158,7 @@ function VoiceText({ session, id, isMine }: { session: ChatSession; id: string; 
 /** Catch me up shows once this many messages were missed. */
 const catchUpAfter = 3;
 
-function Bubble({ session, message, isMine, openTogether, scrollTo }: { session: ChatSession; message: ChatMessage; isMine: boolean; openTogether: () => void; scrollTo: (y: number) => void }) {
+function Bubble({ session, message, isMine, scrollTo }: { session: ChatSession; message: ChatMessage; isMine: boolean; scrollTo: (y: number) => void }) {
   const { body } = message;
   const [showsMenu, setMenu] = useState(false);
   const [isForwarding, setForwarding] = useState(false);
@@ -206,8 +175,6 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
       </Pressable>
     );
   }
-  const ride = body.kind === 'trip' ? session.room.cards.find((card) => card.id === body.cardID) : undefined;
-  const request = body.kind === 'payRequest' ? session.room.cards.find((card) => card.id === body.cardID) : undefined;
   const isText = body.kind === 'text' || body.kind === 'sharedAnswer';
   const shaped = isText && hasShape(body.text);
   const wide = isText && isWide(body.text);
@@ -220,7 +187,7 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
   const time = <T size={11} tone={isMine ? '#C7C7CC' : color.label2}>{`  ${message.editedAt ? `${t('Edited')} · ` : ''}${timeLabel(message.sentAt).replace(/ /g, '\u00A0')}`}{ticks}</T>;
   const content = (
     <View style={{
-      alignSelf: onRight ? 'flex-end' : 'flex-start', maxWidth: wide ? '92%' : '78%', width: wide ? '92%' : ride || body.kind === 'place' || body.kind === 'event' || body.kind === 'doc' || body.kind === 'location' ? 274 : undefined, paddingHorizontal: body.kind === 'photo' ? 4 : 12, paddingVertical: body.kind === 'photo' ? 4 : 8, borderRadius: 16, borderWidth: 1,
+      alignSelf: onRight ? 'flex-end' : 'flex-start', maxWidth: wide ? '92%' : '78%', width: wide ? '92%' : body.kind === 'place' || body.kind === 'event' || body.kind === 'doc' || body.kind === 'location' ? 274 : undefined, paddingHorizontal: body.kind === 'photo' ? 4 : 12, paddingVertical: body.kind === 'photo' ? 4 : 8, borderRadius: 16, borderWidth: 1,
       borderBottomRightRadius: onRight ? 4 : 16, borderBottomLeftRadius: onRight ? 16 : 4, overflow: 'hidden',
       borderColor: isMine ? color.mineLine : color.theirsLine, backgroundColor: isMine ? color.mine : color.theirs, gap: 2,
     }}>
@@ -234,34 +201,16 @@ function Bubble({ session, message, isMine, openTogether, scrollTo }: { session:
       {body.kind === 'voice' && <VoiceNoteBubble id={message.id} audio={body.audio} seconds={body.seconds} bars={body.bars} isMine={isMine} />}
       {body.kind === 'voice' && <VoiceText session={session} id={message.id} isMine={isMine} />}
       {!isMine && body.kind === 'text' && <Translation session={session} id={message.id} text={body.text} />}
-      {body.kind === 'livePlan' && (() => { const plan = session.room.plans?.find((item) => item.id === body.planID); return plan ? <LivePlanCard session={session} plan={plan} /> : null; })()}
       {body.kind === 'poll' && (() => { const poll = session.room.polls?.find((item) => item.id === body.pollID); return poll ? <PollCard session={session} poll={poll} /> : null; })()}
       {body.kind === 'photo' && <PhotoBubble image={body.image} width={body.width} height={body.height} />}
       {body.kind === 'location' && <LocationBubble session={session} message={message} isMine={isMine} />}
       {body.kind === 'place' && <PlaceDetails place={body.place} />}
       {body.kind === 'doc' && <DocDetails session={session} docID={body.docID} />}
       {body.kind === 'event' && <EventDetails event={body.event} />}
-      {ride?.kind === 'ride' && <LiveTrip session={session} card={ride} />}
-      {request?.kind === 'ride' && (
-        <Ticket title={isMine ? t('You asked {who} to pay', { who: session.friendName }) : t('{who} asked you to pay', { who: session.friendName })} detail={cardSummary(request)}
-          footer={request.approval ? t(request.bookedAt !== undefined ? 'Ride booked' : 'Uber ride approved') : t(request.payer === session.me ? 'Tap to check and pay' : 'Waiting for {who} to approve.', { who: session.friendName })} />
-      )}
-      {request?.kind === 'food' && (
-        <Ticket title={isMine ? t('You asked {who} to pay', { who: session.friendName }) : t('{who} asked you to pay', { who: session.friendName })} detail={cardSummary(request)}
-          footer={request.approval ? t('Order placed') : request.isChanging ? t('The food order is being changed') : t(request.payer === session.me ? 'Tap to check and pay' : 'Waiting for {who} to approve.', { who: session.friendName })} />
-      )}
-      {body.kind === 'card' && <Ticket title={t(body.title)} detail={body.detail} footer={t('Open in Together Tab')} />}
-      {body.kind === 'ticket' && (
-        <View style={[styles.row, { gap: 10 }]}>
-          <Picture picture={posterFor(body.booking.quote.movieID)} size={30} tall label={t('Poster for {title}', { title: findMovie(body.booking.quote.movieID)?.title ?? '' })} />
-          <View style={{ flex: 1, gap: 2 }}><Ticket title={`${t('Tickets')} · ${findMovie(body.booking.quote.movieID)?.title}`} detail={ticketDetail(body.booking)} footer={`${t('Sample tickets')} · ${body.booking.reference}`} /></View>
-        </View>
-      )}
       {!isText && <T size={11} tone={isMine ? color.soft : color.faint} style={{ alignSelf: 'flex-end', paddingRight: body.kind === 'photo' ? 6 : 0 }}>{timeLabel(message.sentAt)}{ticks}</T>}
     </View>
   );
   if (body.kind === 'doc') return <Pressable role="button" accessibilityHint={t('Opens it')} onPress={() => session.showDoc(body.docID)}>{content}</Pressable>;
-  if (body.kind === 'card' || body.kind === 'ticket' || request) return <Pressable role="button" onPress={() => { if (request) session.showCard(request.id); openTogether(); }}>{content}</Pressable>;
   // Hold a message to copy it, or to change one's own words.
   if (isText && session.editingID === message.id) return <EditInPlace text={body.text} scrollTo={scrollTo} save={(text) => void session.saveEdit(text)} cancel={() => session.stopEditing()}
     rewrite={(text, how) => session.rewriteText(text, how)} />;
@@ -466,21 +415,6 @@ function DocDetails({ session, docID }: { session: ChatSession; docID: string })
   );
 }
 
-function Ticket({ title, detail, footer }: { title: string; detail: string; footer: string }) {
-  return (
-    <>
-      <T bold size={14}>{title}</T>
-      <T size={13} tone={color.soft}>{detail}</T>
-      <T size={12} tone={color.muted}>{footer}</T>
-    </>
-  );
-}
-
-function ticketDetail({ quote }: Booking): string {
-  const found = findShow(quote.movieID, quote.showID);
-  return found ? `${found.theater.name}, ${dayLabel(quote.day)} ${found.show.time} · ${quote.seats.join(', ')}` : '';
-}
-
 /** Notices are saved in English, so each phone shows them in its own language. */
 function noticeText(text: string): string {
   const found = text.match(/^(.+) (arrived|stopped sharing)( the ride)?$/);
@@ -509,11 +443,9 @@ function AIPanel({ session }: { session: ChatSession }) {
   const fix = app.ai.privateIdeas && languageOf(session.draft, app.language) === 'en' ? spellingFix(session.draft) : undefined;
   const canUndo = session.polishedFrom !== undefined;
   if (!fix && !session.hasPanel && !canUndo) return null;
-  // A plain suggestion stays small; asking brings the full list.
-  const movies = panel.movies?.movies.slice(0, panel.question ? 3 : 1) ?? [];
   // Only suggestions, with nothing asked: one slim row of chips over the message box, not a big box.
   const isSlim = !panel.question && !panel.isThinking && !panel.answer && !panel.problem && !panel.places && !panel.placesLink
-    && !panel.events && !panel.trip && !panel.food && !panel.liveMovies;
+    && !panel.events && !panel.trip && !panel.liveMovies;
   if (isSlim) return (
     <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always"
       contentContainerStyle={{ gap: 6, paddingHorizontal: 12, paddingTop: 8, alignItems: 'center' }}>
@@ -521,7 +453,6 @@ function AIPanel({ session }: { session: ChatSession }) {
       {canUndo && <SlimChip icon="close" label="Undo AI fix" onPress={() => session.undoPolish()} />}
       {fix && <SlimChip icon="check" label={fix.right} hint={t('Fix spelling: {word}', { word: fix.right })} onPress={() => session.setDraft(fix.corrected)} />}
       {panel.replies.map((reply) => <SlimChip key={reply} label={reply} hint={t('Put in the message box')} onPress={() => session.useReply(reply)} />)}
-      {panel.movies && movies.map((movie) => <SlimChip key={movie.id} icon="share" label={movie.title} hint={`Share ${movie.title} to the Together Tab`} onPress={() => session.share(movie)} />)}
       {session.hasPanel && <PlainButton icon="close" label="Dismiss" tone={color.muted} onPress={() => session.clearPanel()} />}
     </ScrollView>
   );
@@ -561,11 +492,7 @@ function AIPanel({ session }: { session: ChatSession }) {
             {panel.places.slice(0, 3).map((place) => (
               <View key={place.id} style={[styles.box, { padding: 10, gap: 8 }]}>
                 <PlaceDetails place={place} />
-                <View style={[styles.row, { gap: 8 }]}>
-                  <Button small label="Send details" icon="send" hint={place.name} onPress={() => { session.sharePlace(place); session.clearPanel(); }} />
-                  <Button small finish="silver" label="Plan together" icon="ticket" hint={place.name}
-                    onPress={() => session.openPlan('place', place.name, localDay(), [{ name: place.name, address: place.address ?? '', times: usualSlots, tickets: place.website ?? '' }])} />
-                </View>
+                <Button small label="Send details" icon="send" hint={place.name} onPress={() => { session.sharePlace(place); session.clearPanel(); }} />
               </View>
             ))}
           </ScrollView>
@@ -576,50 +503,29 @@ function AIPanel({ session }: { session: ChatSession }) {
             {panel.events.slice(0, 3).map((event) => (
               <View key={event.id} style={[styles.box, { padding: 10, gap: 8 }]}>
                 <EventDetails event={event} />
-                <View style={[styles.row, { gap: 8 }]}>
-                  <Button small label="Send details" icon="send" hint={event.name} onPress={() => { session.shareEvent(event); session.clearPanel(); }} />
-                  {!event.isSample && <Button small finish="silver" label="Plan together" icon="ticket" hint={event.name}
-                    onPress={() => session.openPlan('event', event.name, event.day, [{ name: event.venue, address: event.city, times: [event.time ?? 'Any time'], tickets: event.url ?? '' }])} />}
-                </View>
+                <Button small label="Send details" icon="send" hint={event.name} onPress={() => { session.shareEvent(event); session.clearPanel(); }} />
               </View>
             ))}
           </ScrollView>
         )}
+        {/* Huddle can't book a ride: it gives Uber's own link, to open or to send. */}
         {panel.trip && (
-          <View style={[styles.box, styles.row, { padding: 10 }]}>
-            <View style={{ flex: 1 }}>
+          <View style={[styles.box, { padding: 10, gap: 8 }]}>
+            <View>
               <T bold size={14}>{panel.trip.dropoff ? say('Uber to {place}', { place: panel.trip.dropoff }) : say('Uber ride')}</T>
-              <T size={12} tone={color.muted}>
-                {say('From {place}', { place: say(pickupLabel(panel.trip)) })} · {panel.trip.dropoff ? say('sample {price}', { price: priceLabel(ridesFor(panel.trip)[0]) }) : say('add the drop-off next')}
-              </T>
+              <T size={12} tone={color.muted}>{say('From {place}', { place: say(pickupLabel(panel.trip)) })}</T>
             </View>
-            <Button small label="Share" icon="share" hint="Share Uber ride to the Together Tab" onPress={() => session.shareRide()} />
-          </View>
-        )}
-        {panel.food && (
-          <View style={[styles.box, styles.row, { padding: 10 }]}>
-            <View style={{ flex: 1 }}>
-              <T bold size={14}>{say('Uber Eats order')}</T>
-              <T size={12} tone={color.muted}>{findRestaurant(panel.food.restaurantID)?.name ?? say('Pick a place together')} · {say('sample menus')}</T>
+            <View style={[styles.row, { gap: 8 }]}>
+              <AppLink label={say('Open in Uber')} url={uberLink(panel.trip)} isQuiet />
+              <Button small label="Send link" icon="send" onPress={() => { void session.perform({ type: 'message', text: `${say('Uber')}${panel.trip!.dropoff ? ` · ${panel.trip!.dropoff}` : ''}: ${uberLink(panel.trip!)}` }); session.clearPanel(); }} />
             </View>
-            <Button small label="Share" icon="share" hint="Share Uber Eats order to the Together Tab" onPress={() => session.shareFood()} />
           </View>
         )}
         {panel.liveMovies && (
           <ScrollView keyboardDismissMode={dismissMode} style={{ maxHeight: tall + 60, flexGrow: 0 }}>
-            <LiveMoviesCard found={panel.liveMovies} share={(text) => { void session.perform({ type: 'sharedAnswer', text }); session.clearPanel(); }}
-              planTogether={(movie) => session.openPlan('movie', movie.title, panel.liveMovies!.day, movie.theaters)} />
+            <LiveMoviesCard found={panel.liveMovies} share={(text) => { void session.perform({ type: 'sharedAnswer', text }); session.clearPanel(); }} />
           </ScrollView>
         )}
-        {panel.movies && movies.map((movie) => (
-          <View key={movie.id} style={[styles.box, styles.row, { padding: 10 }]}>
-            <View style={{ flex: 1 }}>
-              <T bold size={14}>{movie.title}</T>
-              <T size={12} tone={color.muted}>{say('{count} sample shows', { count: movie.starline.length + movie.grand.length })} · {dayLabel(panel.movies!.day)}</T>
-            </View>
-            <Button small label="Share" icon="share" hint={`Share ${movie.title} to the Together Tab`} onPress={() => session.share(movie)} />
-          </View>
-        ))}
       </PrivateBox>
     </View>
   );

@@ -47,7 +47,6 @@ export function spokenAnswer(answer: AIAnswer, language: Language): string {
   const list = (names: string[]) => (names.length ? `${translate(language, 'Here’s what I found.')} ${names.slice(0, 3).join('. ')}` : translate(language, 'I couldn’t find any.'));
   switch (answer.kind) {
     case 'text': return answer.text;
-    case 'movies': return list(answer.result.movies.map((movie) => movie.title));
     case 'places': return list((answer.places ?? []).map((place) => place.name));
     case 'events': return list((answer.events ?? []).map((event) => event.name));
     case 'listings': return listingText(answer.reply, language);

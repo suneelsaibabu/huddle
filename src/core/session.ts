@@ -1,26 +1,23 @@
 import type { LiveEvent } from './events.ts';
 import { searchLink, type Place } from './places.ts';
-import type { DeliverTo } from './food.ts';
 import type { ChatCommand } from './chatCommands.ts';
 import type { Language } from './language.ts';
 import { languageOf } from './understand.ts';
 import type { Answer, Assistant, ChatLine } from './assistant.ts';
-import { findShow, isMovieAsk, searchMovies, type Movie, type MovieSearchResult } from './catalog.ts';
 import { alexNext } from './demoFriend.ts';
-import type { Trip } from './rides.ts';
-import { activeCard, applyEvent, emptyRoom, envelope, findDoc, makeID, type FoodCard, type FoodOrder, type RideCard, type RideQuote, type Room, type RoomEvent } from './room.ts';
+import { uberLink, type Trip } from './rides.ts';
+import { applyEvent, emptyRoom, envelope, findDoc, makeID, type Room, type RoomEvent } from './room.ts';
 import { phoneEdit, phoneEditHelp, preview, type DocChange, type DocContent, type DocEdit } from './docs.ts';
 import type { Transport, TransportUpdate } from './transport.ts';
 import { listingText } from './listing.ts';
-import { liveMoviesText, type LiveMovies, type LiveTheater } from './liveMovies.ts';
-import type { PlanKind } from './livePlans.ts';
-import { localOptions, optionsAsk, optionsFrom } from './polls.ts';
+import { liveMoviesText, type LiveMovies } from './liveMovies.ts';
+import { optionsAsk, optionsFrom } from './polls.ts';
 import { catchUpAsk, chatSummaryAsk, changeAsk, polishAsk, rewriteAsk, translateAsk } from './aiChat.ts';
 
 /** Everything in the "Only you see this" box. */
 export type PrivatePanel = {
   replies: string[]; question: string; isThinking: boolean;
-  movies?: MovieSearchResult; /** The language of the question. */ language?: Language; trip?: Trip; food?: { restaurantID?: string }; places?: Place[]; /** Google Maps' own search, once the month's place searches are used up. */ placesLink?: string; events?: LiveEvent[]; /** Real showtimes near the person. */ liveMovies?: LiveMovies; answer?: string; problem?: string;
+  /** The language of the question. */ language?: Language; trip?: Trip; places?: Place[]; /** Google Maps' own search, once the month's place searches are used up. */ placesLink?: string; events?: LiveEvent[]; /** Real showtimes near the person. */ liveMovies?: LiveMovies; answer?: string; problem?: string;
   /** What the person asked to change about the answer, while it's rewritten. */ changing?: string;
 };
 const emptyPanel: PrivatePanel = { replies: [], question: '', isThinking: false };
@@ -56,11 +53,6 @@ export class ChatSession {
   draft = '';
   /** The message box is talking to private AI instead of the friend. */
   isAsking = false;
-  showTogether = false;
-  /** Only the Together Tab's top bar shows, so the chat has the room. */
-  isTogetherMinimized = false;
-  /** An older card this person went back to. */
-  private chosenCardID?: string;
   offline?: string;
   sendProblem?: string;
   /** The shared doc open on this screen. */
@@ -109,8 +101,6 @@ export class ChatSession {
 
   get friend() { return this.room.participants.find((person) => person.id !== this.me); }
   get friendName() { return this.friend?.name ?? 'Waiting for a friend'; }
-  /** The card on this screen: the newest, unless the person picked another. */
-  get card() { return this.room.cards.find((card) => card.id === this.chosenCardID) ?? activeCard(this.room); }
   get unread() {
     // Whoever has written since has read what came before.
     const lastMine = this.room.messages.map((message) => message.sender).lastIndexOf(this.me);
@@ -152,13 +142,6 @@ export class ChatSession {
     else this.typingTimer = setTimeout(() => this.changed(), 250);
   }
   private typingTimer?: ReturnType<typeof setTimeout>;
-  setTogether(isShown: boolean) {
-    this.showTogether = isShown;
-    this.isTogetherMinimized = false;
-    this.changed();
-  }
-  minimizeTogether(isMinimized: boolean) { this.isTogetherMinimized = isMinimized; this.changed(); }
-  showCard(id: string) { this.chosenCardID = id; this.changed(); }
   clearProblem() { this.sendProblem = undefined; this.changed(); }
 
   // Docs and sheets
@@ -360,24 +343,6 @@ export class ChatSession {
     await this.ask(question, false);
   }
 
-  share(movie: Movie) {
-    this.isAsking = false;
-    if (this.panel.movies) this.openCard(movie, this.panel.movies.day);
-    this.clearPanel();
-  }
-
-  shareRide() {
-    this.isAsking = false;
-    if (this.panel.trip) this.openRide(this.panel.trip);
-    this.clearPanel();
-  }
-
-  shareFood() {
-    this.isAsking = false;
-    if (this.panel.food) this.openFood(this.panel.food.restaurantID);
-    this.clearPanel();
-  }
-
   shareAnswer() {
     this.isAsking = false;
     if (this.panel.answer) void this.perform({ type: 'sharedAnswer', text: this.panel.answer });
@@ -518,10 +483,8 @@ export class ChatSession {
     this.changed();
   }
 
-  /** Options for a poll: the movies on now for a movie question, or else AI's ideas. */
+  /** Options for a poll, as AI suggests them. */
   async suggestPollOptions(question: string): Promise<string[]> {
-    const local = localOptions(question);
-    if (local?.length) return local;
     try {
       const answer = await this.settings.assistant().ask(optionsAsk(question), [], this.settings.language ?? 'en');
       this.settings.answered?.(answer);
@@ -596,14 +559,10 @@ export class ChatSession {
       // Bookings are changed from the AI tab or My bookings, never from a chat with a friend.
       else if (answer.kind === 'booking') show({ answer: answer.text ?? '' });
       else if (answer.kind === 'ride') {
-        const trip = { ...answer.trip, dropoff: answer.trip.dropoff || (answer.trip.rider ? '' : this.bookedTheater) };
-        if (!askedInChat) return show({ trip });
+        // Huddle can't book a ride, so it gives Uber's own link, set to where they're going.
+        if (!askedInChat) return show({ trip: answer.trip });
         this.clearPanel();
-        this.openRide(trip);
-      } else if (answer.kind === 'food') {
-        if (!askedInChat) return show({ food: { restaurantID: answer.restaurantID } });
-        this.clearPanel();
-        this.openFood(answer.restaurantID);
+        void this.perform({ type: 'sharedAnswer', text: `Uber${answer.trip.dropoff ? ` to ${answer.trip.dropoff}` : ''}: ${uberLink(answer.trip)}`, question });
       } else if (answer.kind === 'places') {
         const places = answer.places ?? [];
         if (answer.isOver) return show({ placesLink: searchLink(answer.ask) });
@@ -620,11 +579,6 @@ export class ChatSession {
         if (!askedInChat) return show({ liveMovies: answer.found });
         this.clearPanel();
         void this.perform({ type: 'sharedAnswer', text: liveMoviesText(answer.found), question });
-      } else if (!askedInChat) show({ movies: answer.result });
-      else {
-        // Asked out loud with @AI, so the result is for both friends.
-        this.clearPanel();
-        this.openCard(answer.result.movies[0], answer.result.day);
       }
     } catch (error) {
       if (number === this.askNumber) show({ problem: error instanceof Error ? error.message : 'Something went wrong. Try again.' });
@@ -637,71 +591,16 @@ export class ChatSession {
   /** Sends an event's card, with its link for tickets, into the chat. */
   shareEvent(event: LiveEvent) { void this.perform({ type: 'shareEvent', event }); }
 
-  openRide(trip: Trip) {
-    this.setTogether(true);
-    this.chosenCardID = undefined;
-    void this.perform({ type: 'openRide', cardID: makeID(), ...trip });
-  }
-
-  openFood(restaurantID?: string, to?: DeliverTo) {
-    this.setTogether(true);
-    this.chosenCardID = undefined;
-    void this.perform({ type: 'openFood', cardID: makeID(), restaurantID, to });
-  }
-
-  /** Asks the friend to pay for an order. Returns whether the request was sent. */
-  requestPayment(order: FoodOrder, to?: DeliverTo) {
-    this.setTogether(true);
-    this.chosenCardID = undefined;
-    return this.perform({ type: 'requestPayment', cardID: makeID(), order, to });
-  }
-
-  /** Gives the friend a booked ride or placed order to follow. */
-  shareBooking(card: RideCard | FoodCard) {
-    this.setTogether(true);
-    this.chosenCardID = undefined;
-    const { id: cardID } = card;
-    if (card.kind === 'food') return card.approval && card.placedAt !== undefined && this.perform({ type: 'shareFood', cardID, order: card.approval, placedAt: card.placedAt, to: card.to, note: card.driverNote });
-    return card.approval && card.bookedAt !== undefined && card.code && this.perform({ type: 'shareRide', cardID, quote: card.approval, bookedAt: card.bookedAt, code: card.code });
-  }
-
-  /** Asks the friend to book and pay for a ride. Returns whether the request was sent. */
-  requestRide(quote: RideQuote, cardID = makeID()) {
-    this.setTogether(true);
-    this.chosenCardID = undefined;
-    return this.perform({ type: 'requestRide', cardID, quote });
-  }
-
-  /** Where to go when an ask for a ride doesn't say. */
-  private get bookedTheater(): string {
-    const booking = this.room.cards.flatMap((card) => (card.kind === 'movie' && card.booking ? [card.booking] : [])).pop();
-    return (booking && findShow(booking.quote.movieID, booking.quote.showID)?.theater.name) ?? '';
-  }
-
-  /** Opens a plan to do something real together: friends pick the same place and time, then one books on its site. */
-  openPlan(kind: PlanKind, title: string, day: string, options: LiveTheater[]) {
-    this.clearPanel();
-    void this.perform({ type: 'openPlan', plan: { id: makeID(), kind, title, day, theaters: options } });
-  }
-
-  openCard(movie: Movie, day: string) {
-    this.setTogether(true);
-    this.chosenCardID = undefined;
-    void this.perform({ type: 'openCard', cardID: makeID(), movieID: movie.id, day });
-  }
-
-  /** Offers replies when the friend wrote last, and movie options when they're talking about one. */
+  /** Offers replies when the friend wrote last. */
   private async refreshSuggestions() {
     const last = this.room.messages[this.room.messages.length - 1];
     if (!this.settings.privateIdeas || !this.isOpen || this.panel.question
       || !last || last.sender === this.me || last.body.kind !== 'text') return;
     const number = ++this.askNumber;
-    // The built-in sample movies only show on a phone without Huddle's server.
-    const movieIdea = !this.settings.isLive && !this.card && isMovieAsk(last.body.text) ? searchMovies(last.body.text) : undefined;
-    this.panel = movieIdea ? { ...emptyPanel, movies: movieIdea } : emptyPanel;
+    this.panel = emptyPanel;
     const replies = await this.settings.assistant().replies(this.recentLines).catch(() => []);
     if (number !== this.askNumber || !replies.length) return;
-    this.panel = { ...emptyPanel, movies: movieIdea, replies };
+    this.panel = { ...emptyPanel, replies };
     this.changed();
   }
 

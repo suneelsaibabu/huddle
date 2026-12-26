@@ -1,5 +1,4 @@
 import type { LiveMovies } from './core/liveMovies.ts';
-import { planBooking } from './core/livePlans.ts';
 import { buyLinkOf, cleanUpEveryMs, missingPictures, withoutUncheckedPictures, withoutUnreleasedBuys, likedChipsIn, noLikes, type ReviewLikes, needsSummary, refreshSlot, reviewCategories, summaryAsk, summaryFrom, type ReviewCategory, type ReviewData, type ReviewItem } from './core/reviews.ts';
 import { LocalReviewSource, withoutSamples, type ReviewSource } from './core/reviewSource.ts';
 import { dayKey, roomsFor, roomsLeft, type RoomCounts } from './core/hotels.ts';
@@ -13,7 +12,6 @@ import { Talk, type EarEvents } from './core/talk.ts';
 import { ShopChat, shopBooking } from './core/shops.ts';
 import { AirlineChat, flightBooking } from './core/airline.ts';
 import { Bookings, bookingAskIn, isProposal, type InboxEntry, type MyBooking } from './core/bookings.ts';
-import { ticketBooking } from './core/room.ts';
 import { useSyncExternalStore } from 'react';
 import type { Region } from './core/countries.ts';
 import { AIChat } from './core/aiChat.ts';
@@ -35,9 +33,8 @@ import type { DocContent } from './core/docs.ts';
 import { ChatSession } from './core/session.ts';
 import { liveTransport, localTransport } from './core/transport.ts';
 import { deleteVideo, keepVideo, wasKept } from './adVideos.ts';
-import { stopTrackingIn } from './rideTracker.ts';
 import { exactLocation, roughLocation, roughPlace, watchLocation } from './roughLocation.ts';
-import { searchMovies } from './core/catalog.ts';
+import { showDayIn } from './core/catalog.ts';
 import { sampleEvents, type EventAsk, type LiveEvent } from './core/events.ts';
 import { samplePlaces, type Place, type PlaceAsk } from './core/places.ts';
 import type { News } from './core/news.ts';
@@ -47,7 +44,7 @@ import { deletePhoto, photoURI } from './postMedia.ts';
 import { showMyPhoto } from './ui/myPhoto.ts';
 import { deleteMedia, type Media } from './postMedia.ts';
 
-export type Tab = 'chats' | 'status' | 'calls' | 'ai' | 'together' | 'you';
+export type Tab = 'chats' | 'status' | 'calls' | 'ai' | 'you';
 /** `country` is where the person said they're from. It sets the prices they see. */
 export type Profile = { id: string; name: string; phone: string; country?: string; /** The person's own picture, a file in the app's folder. */ photo?: string };
 export type LiveRoom = { server: string; code: string };
@@ -310,7 +307,7 @@ class AppModel {
 
   async signOut() {
     this.endTalk();
-    this.sessions.forEach((session) => { stopTrackingIn(session); session.stop(); });
+    this.sessions.forEach((session) => session.stop());
     this.sessions = [];
     this.profile = this.liveRoom = this.openChatID = this.note = this.languageNote = this.businessID = this.businessAccount = undefined;
     this.otherBusinesses = [];
@@ -344,8 +341,7 @@ class AppModel {
 
   get openSession() { return this.sessions.find((session) => session.id === this.openChatID); }
 
-  openChat(session: ChatSession, together = false) {
-    if (together) session.setTogether(true);
+  openChat(session: ChatSession) {
     this.set({ tab: 'chats', openChatID: session.id, call: undefined, note: undefined });
   }
 
@@ -364,7 +360,7 @@ class AppModel {
   }
 
   leaveRoom() {
-    this.sessions.filter((session) => !session.isDemo).forEach((session) => { stopTrackingIn(session); session.stop(); });
+    this.sessions.filter((session) => !session.isDemo).forEach((session) => session.stop());
     this.keepChoices('live', undefined);
     this.sessions = this.sessions.filter((session) => session.isDemo);
     this.liveRoom = undefined;
@@ -873,7 +869,7 @@ class AppModel {
     const place = await roughPlace();
     const near = question.match(/\b(?:in|near|at)\s+([A-Z][\w .'-]+?)(?:\s+(?:today|tonight|tomorrow|this|on|for)\b|[?.!]|$)/)?.[1] ?? '';
     if (!place && !near) throw new Error('Name the city too, such as “movies in Plano tonight”, or allow location in your phone settings.');
-    return this.aiServer.liveMovies(question, searchMovies(question).day, place, near);
+    return this.aiServer.liveMovies(question, showDayIn(question), place, near);
   }
 
   /** Real events near the person in the next 7 days, for the Status page. Looked up twice a day at most. */
@@ -1004,8 +1000,8 @@ class AppModel {
       } else if (session) {
         if (session.panel !== panel && !session.panel.isThinking) {
           panel = session.panel;
-          const { answer, problem, question, movies, places, events } = panel;
-          if (question) words.push(answer ?? (problem ? t(problem) : spokenAnswer(movies ? { kind: 'movies', result: movies } : places ? { kind: 'places', ask: { what: '', near: '' }, places } : events ? { kind: 'events', ask: { what: '', near: '' }, events } : { kind: 'food' }, this.language)));
+          const { answer, problem, question, places, events } = panel;
+          if (question) words.push(answer ?? (problem ? t(problem) : spokenAnswer(places ? { kind: 'places', ask: { what: '', near: '' }, places } : events ? { kind: 'events', ask: { what: '', near: '' }, events } : { kind: 'text', text: '' }, this.language)));
         }
       } else {
         const turn = this.aiChat.turns[this.aiChat.turns.length - 1];
@@ -1073,29 +1069,8 @@ class AppModel {
   /** The person's own chat with AI. */
   aiChat = this.newAIChat();
 
-  /** Movies booked with a friend live in that chat, so both phones see any change. */
-  private get ticketBookings(): MyBooking[] {
-    return this.sessions.flatMap((session) => [
-      ...session.room.cards.flatMap((card) => (card.kind === 'movie' && card.booking
-        ? [ticketBooking(card, card.booking, { me: session.me, payerName: session.nameOf(card.booking.paidBy), sessionID: session.id })] : [])),
-      // Real movies, restaurants and events booked together on their own sites.
-      ...(session.room.plans ?? []).flatMap((plan) => {
-        const booking = plan.bought && planBooking(plan, session.room.participants.map((person) => person.id), { me: session.me, payerName: session.nameOf(plan.bought.by), sessionID: session.id });
-        return booking ? [booking] : [];
-      }),
-    ]);
-  }
-
   readonly bookings: Bookings = new Bookings({
     changed: () => { save('myBookings', this.bookings.list); save('bookingInbox', this.bookings.inbox); this.rewardInvite(); this.syncBookings(); this.changed(); },
-    elsewhere: () => this.ticketBookings,
-    applyElsewhere: (booking, proposal) => {
-      const session = this.sessions.find((item) => item.id === booking.group?.sessionID);
-      if (!session || !booking.group?.paidByMe) return false;
-      void session.perform(proposal.action === 'cancel' ? { type: 'cancelTickets', cardID: booking.group.cardID }
-        : { type: 'changeTickets', cardID: booking.group.cardID, ...(proposal.change?.seats && { seats: proposal.change.seats }), ...(proposal.change?.extras && { snacks: proposal.change.extras }) });
-      return true;
-    },
     customer: () => this.profile?.name ?? 'You',
   });
 

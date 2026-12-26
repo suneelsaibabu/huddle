@@ -58,3 +58,26 @@ test('asking to send a location opens the choice for that chat', async () => {
   assert.deepEqual(chatCommandIn('send my live location to Alex'), { action: 'share_location', name: 'alex' });
   assert.deepEqual(chatCommandIn('share location'), { action: 'share_location', name: '' });
 });
+
+test('old Together cards saved on a phone are skipped, and the chat around them still loads', () => {
+  const old = [
+    { type: 'openCard', cardID: 'c1', movieID: 'midnight-harbor', day: '2026-12-26' },
+    { type: 'openRide', cardID: 'c2', pickup: '', dropoff: 'Airport' },
+    { type: 'openFood', cardID: 'c3', restaurantID: 'corner' },
+    { type: 'openPlan', plan: { id: 'p1', title: 'Kalki', day: '2026-12-26', theaters: [] } },
+  ];
+  let room = joined();
+  for (const [i, event] of old.entries()) room = applyEvent(room, envelope('ana', event as never, at + 1 + i));
+  room = applyEvent(room, envelope('ben', { type: 'message', text: 'Still here' }, at + 10));
+  assert.deepEqual(room.messages.map((message) => message.body.kind), ['text']);
+  assert.ok(!('cards' in room) && !('plans' in room));
+});
+
+test('a ride request gives Uber’s own link to where they’re going, with no made-up price', async () => {
+  const { huddleAssistant } = await import('../src/core/assistant.ts');
+  const { uberLink } = await import('../src/core/rides.ts');
+  const answer = await huddleAssistant.ask('get an uber to the airport', [], 'en');
+  assert.ok(answer.kind === 'ride');
+  assert.deepEqual(Object.keys(answer.trip).sort(), ['dropoff', 'pickup']);
+  assert.match(uberLink(answer.trip), /^https:\/\/m\.uber\.com\/ul\/\?.*dropoff%5Bnickname%5D=the%20airport/);
+});

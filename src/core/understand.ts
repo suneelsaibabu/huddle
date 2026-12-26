@@ -89,13 +89,13 @@ export function commandIn(text: string, appLanguage: Language): ChatCommand | un
   return undefined;
 }
 
-export type Request = { kind: 'movies' } | { kind: 'events' } | { kind: 'ride'; trip: Trip } | { kind: 'food'; restaurantID?: string };
+export type Request = { kind: 'movies' } | { kind: 'events' } | { kind: 'ride'; trip: Trip } | { kind: 'food' };
 
 /** What a request in one of the other languages wants. English has its own rules. */
 export function requestIn(text: string, language: Language): Request | undefined {
   const tokens = tokensOf(text);
   const has = (key: keyof typeof is) => tokens.some(is[key]);
-  const food = (): Request => ({ kind: 'food', restaurantID: has('pizza') ? 'corner' : has('healthy') ? 'fieldhouse' : has('thai') ? 'lantern' : undefined });
+  const food = (): Request => ({ kind: 'food' });
   if (has('eats')) return food();
   if (has('ride')) return { kind: 'ride', trip: language === 'te' || language === 'hi' ? tripBefore(tokens) : tripAfter(tokens) };
   if (has('event')) return { kind: 'events' };

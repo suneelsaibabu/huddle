@@ -9,7 +9,7 @@ import { languageRequestIn } from '../core/languageRequest.ts';
 import { commandIn } from '../core/understand.ts';
 import { findGroups } from '../core/groups.ts';
 import { timeLabel } from '../core/catalog.ts';
-import { cardTitle, clockOf, isFinal } from '../core/room.ts';
+import { clockOf } from '../core/room.ts';
 import type { ChatSession } from '../core/session.ts';
 import { BusinessCards } from './BusinessCards.tsx';
 import { BusinessRow } from './Business.tsx';
@@ -24,12 +24,11 @@ import { color } from '../ui/theme.ts';
 const filters = {
   All: () => true,
   Unread: (session: ChatSession) => session.unread > 0,
-  Together: (session: ChatSession) => !!session.card,
 };
 type ChatFilter = keyof typeof filters;
 /** Businesses and groups have their own boxes in place of the chats. */
 type Filter = ChatFilter | 'Updates' | 'Businesses' | 'Groups';
-const filterNames: Filter[] = ['All', 'Unread', 'Updates', 'Together', 'Businesses', 'Groups'];
+const filterNames: Filter[] = ['All', 'Unread', 'Updates', 'Businesses', 'Groups'];
 
 // Chats are a plain list, as in the design and other chat apps: no box around them, a thin line between rows.
 const box = { marginHorizontal: 0 } as const;
@@ -186,13 +185,8 @@ function LinkRow({ icon, title, detail, onPress }: { icon: IconName; title: stri
 
 function preview(session: ChatSession): string {
   if (app.hidesPreviews) return t('Message hidden');
-  const card = session.card;
-  if (card && !isFinal(card)) return `● ${t('Together Tab live')} · ${t(cardTitle(card))}`;
   const body = session.room.messages[session.room.messages.length - 1]?.body;
   if (!body) return 'Live room';
-  if (body.kind === 'trip') return t('Live ride');
-  if (body.kind === 'payRequest') return t('Payment request');
-  if (body.kind === 'ticket') return t('Movie tickets');
   if (body.kind === 'doc') return t('Shared a doc');
   if (body.kind === 'docUpdate') return t(body.byAI ? 'Saved AI’s changes to a doc' : 'Edited a doc');
   if (body.kind === 'place') return body.place.name;
@@ -205,7 +199,7 @@ function preview(session: ChatSession): string {
     const line = plainLine(body.text);
     return line === 'Code' || line === 'Table' ? t(line) : line;
   }
-  return body.kind === 'card' ? body.title : body.kind === 'notice' ? t(body.text) : '';
+  return body.kind === 'notice' ? t(body.text) : '';
 }
 
 function Row({ session, showOptions }: { session: ChatSession; showOptions: () => void }) {

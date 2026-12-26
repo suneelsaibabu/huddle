@@ -55,7 +55,7 @@ const Tab = ({ text, isOn, onPress }: { text: string; isOn: boolean; onPress: ()
 function List() {
   const all = app.bookings.all;
   const now = Date.now();
-  if (!all.length) return <T tone={color.muted}>{t('Nothing booked yet. Book a flight, a table, a room or movie tickets in a business’s chat or the Together Tab, and it shows here.')}</T>;
+  if (!all.length) return <T tone={color.muted}>{t('Nothing booked yet. Book a flight, a table, a room or movie tickets in a business’s chat, and it shows here.')}</T>;
   return (
     <>
       {all.map((booking) => <Row key={booking.code} booking={booking} isPast={!isUpcoming(booking, now)} />)}

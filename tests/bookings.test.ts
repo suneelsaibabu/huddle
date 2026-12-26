@@ -170,12 +170,11 @@ test('a business’s inbox shows samples worked out from its own rules', () => {
   assert.deepEqual([early.feeCents, early.refundCents], [0, 4800], 'cancelled early: free');
 });
 
-// Booking in the businesses' chats and the Together Tab
+// Booking in the businesses' chats
 
 import { AirlineChat, quoteCents } from '../src/core/airline.ts';
 import { ShopChat, shops } from '../src/core/shops.ts';
-import { applyEvent, emptyRoom, envelope, quoteFor, ticketBooking, totalCents, type MovieCard, type Room, type RoomEvent } from '../src/core/room.ts';
-import { posterFor, sampleLogos } from '../src/core/pictures.ts';
+import { sampleLogos } from '../src/core/pictures.ts';
 
 test('a flight is booked with the seat and meal picked, and lands in My bookings', () => {
   const at = new Date(2026, 11, 23, 10, 0);
@@ -227,36 +226,4 @@ test('a table is booked with food ordered ahead; cancelling in chat points to My
   drive.ask('2 cheeseburgers', 'en');
   drive.approve(drive.quotes.at(-1)!.id, 'en');
   assert.equal(booked.length, 1);
-});
-
-test('movie tickets with a friend: snacks before the yes, then only the payer changes or cancels, the same on both phones', () => {
-  const day = '2026-12-26';
-  const show = 'midnight-harbor/starline/7:15 PM';
-  const send = (room: Room, sender: string, event: RoomEvent, at = new Date('2026-12-23T12:00:00').getTime()) => applyEvent(room, envelope(sender, event, at));
-  let room = [
-    ['ana', { type: 'joined', name: 'Ana' }], ['ben', { type: 'joined', name: 'Ben' }],
-    ['ana', { type: 'openCard', cardID: 'c', movieID: 'midnight-harbor', day }], ['ana', { type: 'pickShow', cardID: 'c', showID: show }], ['ben', { type: 'pickShow', cardID: 'c', showID: show }],
-    ['ben', { type: 'changeSnack', cardID: 'c', snackID: 'popcorn', by: 1 }], ['ana', { type: 'changeSnack', cardID: 'c', snackID: 'drink', by: 1 }],
-  ].reduce((next, [sender, event]) => send(next, sender as string, event as RoomEvent), emptyRoom);
-  const movieCard = () => room.cards[0] as MovieCard;
-  const quote = quoteFor(movieCard())!;
-  assert.deepEqual(quote.snacks, [{ id: 'popcorn', count: 1 }, { id: 'drink', count: 1 }]);
-  assert.equal(totalCents(quote), 3200 + 750 + 450);
-  room = send(room, 'ben', { type: 'approveChoice', cardID: 'c', quote });
-  room = send(room, 'ana', { type: 'approvePayment', cardID: 'c', quote });
-  const booking = movieCard().booking!;
-  assert.equal(booking.paidCents, 4400);
-  const mine = ticketBooking(movieCard(), booking, { me: 'ana', payerName: 'Ana', sessionID: 's' });
-  assert.deepEqual([mine.kind, mine.people, mine.startsAt, mine.paidCents, mine.picture], ['movie', 2, new Date('2026-12-26T19:15:00').getTime(), 4400, posterFor('midnight-harbor')]);
-  // Ben didn't pay, so his change does nothing.
-  const moved = suggestSeats(mine, 'aisle')!;
-  room = send(room, 'ben', { type: 'changeTickets', cardID: 'c', seats: moved });
-  assert.deepEqual(movieCard().booking!.quote.seats, ['G7', 'G8']);
-  room = send(room, 'ana', { type: 'changeTickets', cardID: 'c', seats: moved });
-  assert.deepEqual(movieCard().booking!.quote.seats, [...moved].sort());
-  assert.match(JSON.stringify(room.messages.at(-1)!.body), /Seats changed/);
-  // Two days ahead, cancelling is free under the cinema's rules: the full amount comes back.
-  room = send(room, 'ana', { type: 'cancelTickets', cardID: 'c' });
-  const after = ticketBooking(movieCard(), movieCard().booking!, { me: 'ben', payerName: 'Ana', sessionID: 's' });
-  assert.deepEqual([after.status, after.paidCents, after.group?.paidByMe], ['cancelled', 0, false]);
 });

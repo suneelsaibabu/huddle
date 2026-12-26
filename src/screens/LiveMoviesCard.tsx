@@ -2,13 +2,12 @@
 import { useState } from 'react';
 import { Linking, Platform, Pressable, View } from 'react-native';
 import { t } from '../core/language.ts';
-import { mapLink, movieMessage, type LiveMovie, type LiveMovies } from '../core/liveMovies.ts';
+import { mapLink, movieMessage, type LiveMovies } from '../core/liveMovies.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Button, T, styles } from '../ui/kit.tsx';
+import { T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
-export function LiveMoviesCard({ found, share, planTogether, folds = false }: { found: LiveMovies; /** Sends one movie's times, such as to a friend. */ share?: (text: string) => void;
-  /** Opens a plan in the chat so friends pick a showtime and book together. */ planTogether?: (movie: LiveMovie) => void;
+export function LiveMoviesCard({ found, share, folds = false }: { found: LiveMovies; /** Sends one movie's times, such as to a friend. */ share?: (text: string) => void;
   /** Each movie shows its name only; a tap drops down its theaters and times, and another tap closes them. */ folds?: boolean }) {
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const toggle = (title: string) => setOpen((before) => { const next = new Set(before); if (next.has(title)) next.delete(title); else next.add(title); return next; });
@@ -36,7 +35,6 @@ export function LiveMoviesCard({ found, share, planTogether, folds = false }: { 
             )}
           </View>
           {isOpen && !!movie.about && <T size={13} tone={color.soft} numberOfLines={2}>{movie.about}</T>}
-          {isOpen && planTogether && <Button small finish="silver" label="Book together" icon="ticket" hint={movie.title} onPress={() => planTogether(movie)} />}
           {isOpen && movie.theaters.map((theater) => (
             <View key={theater.name} style={{ gap: 6, borderTopWidth: 1, borderColor: color.line, paddingTop: 8 }}>
               <View style={[styles.row, { gap: 8 }]}>

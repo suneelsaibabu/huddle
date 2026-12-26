@@ -25,7 +25,7 @@ export type SeatLayout = {
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => String(from + i));
 export const layouts: Record<LayoutID, SeatLayout> = {
   plane: { id: 'plane', rows: range(1, 20), columns: ['A', 'B', 'C', 'D', 'E', 'F'], aisleAfter: [2], windows: ['A', 'F'], extra: { rows: range(1, 4), cents: 2500, name: 'Extra legroom' } },
-  // The same seats the Together Tab shows for a movie.
+  // A cinema hall's seats, as a business's seat map shows them.
   cinema: { id: 'cinema', rows: seatRows, columns: range(1, seatsPerRow), aisleAfter: aislesAfter, windows: [] },
 };
 

@@ -1,5 +1,5 @@
-// Uber rides. Prices and pickup times are samples: real ones come from Uber's API, which needs Uber's approval.
-import { findCountry, localCents, regionIn, type Region } from './countries.ts';
+// Uber rides. Huddle can't book or price them, which needs Uber's approval, so it gives Uber's own link.
+import { regionIn, type Region } from './countries.ts';
 
 /** An empty pickup means wherever the payer's phone is. */
 export type Trip = {
@@ -9,53 +9,14 @@ export type Trip = {
   /** Where the trip is, when its rides and currency differ from the usual ones. */
   region?: Region;
 };
-export type Ride = { id: string; name: string; people: number; minutesAway: number; low: number; high: number; /** Dollars if missing. */ currency?: string };
 
 /** From Uber's developer dashboard. Uber expects it before a public release. */
 const uberClientID = '';
 
 export const placeLength = 100;
 
-const products = [
-  { id: 'uberx', name: 'UberX', people: 4, minutesAway: 4, base: 5, perMile: 1.6 },
-  { id: 'comfort', name: 'Comfort', people: 4, minutesAway: 6, base: 7, perMile: 2.1 },
-  { id: 'uberxl', name: 'UberXL', people: 6, minutesAway: 8, base: 9, perMile: 2.6 },
-];
-
-/** Uber's kinds of ride in India differ from the usual ones. */
-const indianProducts = [
-  { id: 'uber-go', name: 'Uber Go', people: 4, minutesAway: 4, base: 60, perMile: 22 },
-  { id: 'uber-auto', name: 'Uber Auto', people: 3, minutesAway: 3, base: 40, perMile: 17 },
-  { id: 'premier', name: 'Premier', people: 4, minutesAway: 6, base: 90, perMile: 30 },
-];
-
-/** The trip can be priced and booked: someone else's phone isn't where the payer's is, so their pickup is needed. */
+/** Uber can set the trip: someone else's phone isn't where this one is, so their pickup is needed. */
 export const isTripReady = ({ pickup, dropoff, rider }: Trip) => !!dropoff && (!rider || !!pickup);
-
-/** Sample estimates. The same trip gives the same answer on every phone. */
-export function ridesFor(trip: Trip): Ride[] {
-  const sum = [...`${trip.pickup}>${trip.dropoff}`.toLowerCase()].reduce((total, letter) => total + letter.charCodeAt(0), 0);
-  const miles = 2 + (sum % 9);
-  const country = findCountry(trip.region);
-  const isIndia = trip.region === 'IN';
-  const local = (dollars: number) => (isIndia ? dollars : Math.round(localCents(dollars * 100, trip.region) / 100));
-  return (isIndia ? indianProducts : products).map(({ base, perMile, minutesAway, ...ride }) => {
-    const low = Math.round(base + perMile * miles);
-    return { ...ride, minutesAway: minutesAway + (sum % 3), low: local(low), high: local(low + (isIndia ? 40 : 3)), ...(country && { currency: country.sign }) };
-  });
-}
-
-export const rideSteps = ['finding', 'coming', 'riding', 'done'] as const;
-/** A sample ride, sped up to under two minutes. Real tracking needs Uber's updates. */
-export function rideAt(bookedAt: number, now: number): { step: (typeof rideSteps)[number]; /** Of the drive now under way, from 0 to 1. */ progress: number; minutesLeft: number } {
-  const [coming, riding, done] = [5, 50, 105];
-  const seconds = Math.max(0, now - bookedAt) / 1000;
-  if (seconds < coming) return { step: 'finding', progress: 0, minutesLeft: 0 };
-  if (seconds >= done) return { step: 'done', progress: 1, minutesLeft: 0 };
-  const isRiding = seconds >= riding;
-  const progress = isRiding ? (seconds - riding) / (done - riding) : (seconds - coming) / (riding - coming);
-  return { step: isRiding ? 'riding' : 'coming', progress, minutesLeft: Math.max(1, Math.ceil((isRiding ? 18 : 5) * (1 - progress))) };
-}
 
 export const isRideAsk = (text: string) =>
   /\b(uber|taxi|cab)\b/i.test(text) || /\b(get|book|find|need|call|order)\b.*\ba ride\b/i.test(text);
@@ -85,7 +46,6 @@ export function tripFrom(request: string): Trip {
 
 export const tidyPlace = (text: string) => text.trim().slice(0, placeLength);
 export const pickupLabel = (trip: Trip) => trip.pickup || (trip.rider ? 'Pickup needed' : "Payer's current location");
-export const priceLabel = (ride: { low: number; high: number; currency?: string }) => `${ride.currency ?? '$'}${ride.low.toLocaleString('en-US')}–${ride.high.toLocaleString('en-US')}`;
 
 /**
  * Uber's documented link: it opens the Uber app, or Uber's site without the app.
