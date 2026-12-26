@@ -4,7 +4,11 @@ import { makeServer } from './server.mjs';
 import { cleanName, cleanText, makeTalk } from './talk.mjs';
 
 // A stand-in for Huddle's AI server: it knows passes that start with "pass-".
-const ai = Object.assign(async () => ({ status: 404, body: {} }), { knowsPhone: (pass) => pass.startsWith('pass-') });
+// Its AI calls a message with "scam" in it against the rules, and isn't sure about one with "hmm".
+const ai = Object.assign(async () => ({ status: 404, body: {} }), {
+  knowsPhone: (pass) => pass.startsWith('pass-'),
+  judgeTalk: async (words) => (/scam/i.test(words) ? 'breaks' : /hmm/i.test(words) ? undefined : 'fine'),
+});
 const passOf = (user) => `pass-${user}-0123456789abcdefghij`;
 
 async function withTalk(run, options = {}) {
@@ -19,7 +23,7 @@ async function withTalk(run, options = {}) {
   const get = (path, user) => fetch(`${base}/${path}`, { headers: auth(user) }).then(json);
   const say = (room, user, id, text, name = user) => fetch(`${base}/${room}`, { method: 'POST', headers: auth(user), body: JSON.stringify({ id, name, text }) });
   const report = (room, user, messageId) => fetch(`${base}/${room}/report`, { method: 'POST', headers: auth(user), body: JSON.stringify({ messageId }) });
-  try { await run({ read, say, report, post, get, tick: (ms) => { clock += ms; } }); } finally { server.closeAllConnections(); server.close(); }
+  try { await run({ read, say, report, post, get, server, base, tick: (ms) => { clock += ms; } }); } finally { server.closeAllConnections(); server.close(); }
 }
 
 test('a movie talk room has no member limit, and everyone sees the same messages', () => withTalk(async ({ read, say, tick }) => {
@@ -175,4 +179,119 @@ test('chat requests are limited to 5 an hour', () => withTalk(async ({ post, tic
   assert.equal((await post('requests', 'ana', { to: 'someone9', toName: 'X', room: 'movies-telugu' }, 'Ana')).status, 429);
   tick(3_600_001);
   assert.equal((await post('requests', 'ana', { to: 'someone9', toName: 'X', room: 'movies-telugu' }, 'Ana')).status, 200);
+}));
+
+const settle = () => new Promise((done) => setTimeout(done, 20));
+
+test('a reported message AI finds against the rules is hidden, and its writer is blocked 24 hours, then a week', () => withTalk(async ({ read, post, report, tick }) => {
+  await post('movies-telugu', 'ana', { id: 's1', name: 'Ana', text: 'cheap tickets scam link' });
+  await report('movies-telugu', 'ben', 's1');
+  await settle();
+  const seen = await read('movies-telugu', 'cat');
+  assert.equal(seen.messages[0].isHidden, true);
+  assert.equal(seen.messages[0].text, '');
+  // Blocked everywhere: rooms and chat requests, for 24 hours.
+  assert.equal((await post('movies-hindi', 'ana', { id: 's2', name: 'Ana', text: 'hello' })).status, 403);
+  assert.equal((await post('requests', 'ana', { to: 'someone', toName: 'X', room: 'movies-telugu' }, 'Ana')).status, 403);
+  tick(24 * 3_600_000 + 1000);
+  assert.equal((await post('movies-hindi', 'ana', { id: 's3', name: 'Ana', text: 'scam again' })).status, 200);
+  await report('movies-hindi', 'ben', 's3');
+  await settle();
+  tick(3 * 24 * 3_600_000);
+  assert.equal((await post('movies-hindi', 'ana', { id: 's4', name: 'Ana', text: 'still blocked?' })).status, 403);
+  tick(4 * 24 * 3_600_000 + 1000);
+  assert.equal((await post('movies-hindi', 'ana', { id: 's5', name: 'Ana', text: 'back' })).status, 200);
+}));
+
+test('a report AI finds fine keeps the message; one AI isn’t sure about waits for the owner', () => withTalk(async ({ read, post, report, tick }) => {
+  await post('movies-tamil', 'ana', { id: 'f1', name: 'Ana', text: 'this film was awful lol' });
+  await post('movies-tamil', 'dev', { id: 'f2', name: 'Dev', text: 'hmm you know what' });
+  await report('movies-tamil', 'ben', 'f1');
+  await report('movies-tamil', 'ben', 'f2');
+  await settle();
+  assert.ok((await read('movies-tamil', 'cat')).messages.every((m) => !m.isHidden));
+  tick(2000);
+  assert.equal((await post('movies-tamil', 'ana', { id: 'f3', name: 'Ana', text: 'still here' })).status, 200);
+}));
+
+test('the review page opens only on this computer, by the name localhost, and the owner can block or keep', async () => {
+  const { makeTalk } = await import('./talk.mjs');
+  const { makeReview } = await import('./review.mjs');
+  const talk = makeTalk({ knows: () => true, judge: async () => undefined });
+  const review = makeReview({ talk, isBehindProxy: false });
+  const replies = [];
+  const fake = (address, host, headers = {}) => ({ socket: { remoteAddress: address }, headers: { host, ...headers }, method: 'GET' });
+  const res = () => ({ writeHead: (status) => replies.push(status), end: () => {} });
+  const reply = (_res, status) => replies.push(status);
+  await review(fake('192.168.1.5', '192.168.1.2:8787'), res(), new URL('http://x/review'), { reply });
+  await review(fake('127.0.0.1', 'evil.example:8787'), res(), new URL('http://x/review'), { reply });
+  await review(fake('127.0.0.1', 'localhost:8787', { 'x-forwarded-for': '1.2.3.4' }), res(), new URL('http://x/review'), { reply });
+  await review(fake('127.0.0.1', 'localhost:8787'), res(), new URL('http://x/review'), { reply });
+  assert.deepEqual(replies, [404, 404, 404, 200]);
+  // Pressing a button needs the page's own secret.
+  const post = { ...fake('127.0.0.1', 'localhost:8787'), method: 'POST' };
+  await review(post, res(), new URL('http://x/review/decide'), { reply, bodyOf: async () => ({ json: {} }) });
+  assert.equal(replies.at(-1), 403);
+});
+
+test('GIF search: signed-in only, off without a GIPHY key, and only GIPHY’s own picture links come back', async () => {
+  const answer = { data: [
+    { id: 'a', title: 'Clap', images: { fixed_width: { url: 'https://media1.giphy.com/media/a/200w.gif', width: '200', height: '150' }, fixed_width_small: { url: 'https://media1.giphy.com/media/a/100w.gif' } } },
+    { id: 'b', title: 'Bad', images: { fixed_width: { url: 'https://evil.example/b.gif', width: '200', height: '150' } } },
+  ] };
+  const asked = [];
+  const fetcher = async (address) => { asked.push(String(address)); return { ok: true, json: async () => answer }; };
+  for (const [key, expect] of [[undefined, 503], ['test-giphy-key', 200]]) {
+    const server = makeServer({ ai, giphyKey: key, gifFetcher: fetcher });
+    await new Promise((done) => server.listen(0, '127.0.0.1', done));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    try {
+      assert.equal((await fetch(`${base}/gifs?q=clap`)).status, 401);
+      const found = await fetch(`${base}/gifs?q=clap`, { headers: { authorization: `Bearer ${passOf('ana')}` } });
+      assert.equal(found.status, expect);
+      if (expect === 200) {
+        const { gifs } = await found.json();
+        assert.deepEqual(gifs.map((gif) => gif.id), ['a']);
+        assert.match(asked[0], /rating=pg/);
+      }
+    } finally { server.closeAllConnections(); server.close(); }
+  }
+});
+
+test('stickers and GIFs can be sent in a room; GIFs only from GIPHY', () => withTalk(async ({ read, post, tick }) => {
+  assert.equal((await post('movies-telugu', 'ana', { id: 'k1', name: 'Ana', text: '', sticker: 'popcorn' })).status, 200);
+  tick(2000);
+  assert.equal((await post('movies-telugu', 'ana', { id: 'k2', name: 'Ana', text: '', gif: { url: 'https://media2.giphy.com/media/x/200w.gif', width: 200, height: 120, title: 'Wow' } })).status, 200);
+  tick(2000);
+  assert.equal((await post('movies-telugu', 'ana', { id: 'k3', name: 'Ana', text: '', gif: { url: 'https://evil.example/x.gif', width: 200, height: 120 } })).status, 400);
+  const { messages } = await read('movies-telugu', 'ben');
+  assert.equal(messages[0].sticker, 'popcorn');
+  assert.equal(messages[1].gif.url, 'https://media2.giphy.com/media/x/200w.gif');
+}));
+
+test('a private chat no one writes in for 30 days is deleted, and says so in its last 2 days', () => withTalk(async ({ read, post, get, tick }) => {
+  const ben = (await read('movies-telugu', 'ben', 0, 0, 'Ben')).you;
+  const { request } = await post('requests', 'ana', { to: ben, toName: 'Ben', room: 'movies-telugu' }, 'Ana');
+  const { chat } = await post(`requests/${request}`, 'ben', { answer: 'accept' }, 'Ben');
+  await post(`chats/${chat}`, 'ana', { id: 'q1', name: 'Ana', text: 'hi' });
+  tick(20 * 24 * 3_600_000);
+  await post(`chats/${chat}`, 'ben', { id: 'q2', name: 'Ben', text: 'hey' });
+  tick(29 * 24 * 3_600_000);
+  const near = await read(`chats/${chat}`, 'ana');
+  assert.equal(near.status, 200);
+  assert.ok(near.endsAt - (1_000_000 + 49 * 24 * 3_600_000) <= 2 * 24 * 3_600_000);
+  tick(2 * 24 * 3_600_000);
+  assert.equal((await read(`chats/${chat}`, 'ana')).status, 404);
+  assert.equal((await get('inbox', 'ben')).chats.length, 0);
+}));
+
+test('delete my data: the person’s room messages, private chats and requests are gone', () => withTalk(async ({ read, post, get, tick }) => {
+  const ben = (await read('movies-telugu', 'ben', 0, 0, 'Ben')).you;
+  await post('movies-telugu', 'ana', { id: 'd1', name: 'Ana', text: 'my words' });
+  const { request } = await post('requests', 'ana', { to: ben, toName: 'Ben', room: 'movies-telugu' }, 'Ana');
+  await post(`requests/${request}`, 'ben', { answer: 'accept' }, 'Ben');
+  tick(2000);
+  assert.equal((await post('forget', 'ana', {})).status, 200);
+  assert.equal((await read('movies-telugu', 'ben')).messages.length, 0);
+  assert.equal((await get('inbox', 'ben')).chats.length, 0);
 }));

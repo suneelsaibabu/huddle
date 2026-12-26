@@ -1,6 +1,7 @@
 // A chat is an ordered list of events. Every phone replays the same list through `applyEvent`,
 // so both friends always see the same chat.
 // AI suggestions are never events until the person taps Share.
+import { stickerOf, tidyGif } from './stickers.ts';
 import { tidyPoll, vote, type Poll } from './polls.ts';
 import { tidyEvent, type LiveEvent } from './events.ts';
 import { tidyPlaceCard, type Place } from './places.ts';
@@ -15,6 +16,9 @@ export type RoomEvent =
   | { type: 'voiceNote'; audio: string; seconds: number; bars: number[] }
   /** A photo to the friend, as base64 jpeg in the event, for the test server. */
   | { type: 'photo'; image: string; width: number; height: number }
+  /** One of Huddle's own stickers, or a GIF from GIPHY, as in WhatsApp. */
+  | { type: 'sticker'; sticker: string }
+  | { type: 'gif'; url: string; width: number; height: number; title?: string }
   /** The sender's location, once, or live for some minutes. */
   | { type: 'location'; latitude: number; longitude: number; label?: string; liveMinutes?: number }
   /** A live location moved, or its sender stopped sharing it. Only the sender's own message changes. */
@@ -40,6 +44,8 @@ export type MessageBody =
   | { kind: 'poll'; pollID: string }
   | { kind: 'voice'; audio: string; seconds: number; bars: number[] }
   | { kind: 'photo'; image: string; width: number; height: number }
+  | { kind: 'sticker'; sticker: string }
+  | { kind: 'gif'; url: string; width: number; height: number; title?: string }
   /** Where the sender is. A live one moves with them until `liveUntil`, or until they stop it. */
   | { kind: 'location'; latitude: number; longitude: number; label?: string; liveUntil?: number; updatedAt?: number; stoppedAt?: number }
   | { kind: 'place'; place: Place }
@@ -192,6 +198,14 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
     case 'photo': {
       const photo = tidyPhoto(event);
       if (photo) post({ kind: 'photo', ...photo });
+      break;
+    }
+    case 'sticker':
+      if (stickerOf(event.sticker)) post({ kind: 'sticker', sticker: event.sticker });
+      break;
+    case 'gif': {
+      const gif = tidyGif(event);
+      if (gif) post({ kind: 'gif', ...gif });
       break;
     }
     case 'sharedAnswer':

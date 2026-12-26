@@ -1,3 +1,5 @@
+import { StickerArt, GifView } from './StickerPicker.tsx';
+import { stickerOf } from '../core/stickers.ts';
 import { DictateButton } from './Dictate.tsx';
 import { localeOf, nameOf, t, translate, type Values } from '../core/language.ts';
 import { languageOf } from '../core/understand.ts';
@@ -190,6 +192,16 @@ function Bubble({ session, message, isMine, scrollTo }: { session: ChatSession; 
   const onRight = isMine !== app.myMessagesLeft;
   const ticks = isMine ? <T size={11} bold={seen} tone={seen ? seenBlue : '#AEAEB2'} accessibilityLabel={t(seen ? 'Seen' : 'Delivered')}>{' ✓✓'}</T> : null;
   const time = <T size={11} tone={isMine ? '#C7C7CC' : color.label2}>{`  ${message.editedAt ? `${t('Edited')} · ` : ''}${timeLabel(message.sentAt).replace(/ /g, '\u00A0')}`}{ticks}</T>;
+  // A sticker or GIF stands on its own, with no bubble, as in WhatsApp.
+  if (body.kind === 'sticker' || body.kind === 'gif') return (
+    <View style={{ alignSelf: onRight ? 'flex-end' : 'flex-start', alignItems: onRight ? 'flex-end' : 'flex-start', gap: 3 }}>
+      {!!message.replyTo && <View style={{ maxWidth: 240 }}><Quote session={session} id={message.replyTo} /></View>}
+      {body.kind === 'sticker' ? <StickerArt id={body.sticker} size={128} /> : <GifView gif={body} />}
+      <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 9, backgroundColor: '#00000099' }}>
+        <T size={11} tone="#C7C7CC">{timeLabel(message.sentAt)}{ticks}</T>
+      </View>
+    </View>
+  );
   const content = (
     <View style={{
       alignSelf: onRight ? 'flex-end' : 'flex-start', maxWidth: wide ? '92%' : '78%', width: wide ? '92%' : body.kind === 'place' || body.kind === 'event' || body.kind === 'doc' || body.kind === 'location' ? 274 : undefined, paddingHorizontal: body.kind === 'photo' ? 4 : 12, paddingVertical: body.kind === 'photo' ? 4 : 8, borderRadius: 16, borderWidth: 1,
@@ -237,7 +249,7 @@ function Quote({ session, id }: { session: ChatSession; id: string }) {
   const quoted = session.room.messages.find((message) => message.id === id);
   if (!quoted) return null;
   const body = quoted.body;
-  const words = body.kind === 'text' || body.kind === 'sharedAnswer' ? body.text : body.kind === 'voice' ? `🎤 ${t('Voice message')}` : body.kind === 'photo' ? `📷 ${t('Photo')}` : body.kind === 'location' ? `📍 ${t('Location')}` : t('Message');
+  const words = body.kind === 'text' || body.kind === 'sharedAnswer' ? body.text : body.kind === 'voice' ? `🎤 ${t('Voice message')}` : body.kind === 'photo' ? `📷 ${t('Photo')}` : body.kind === 'location' ? `📍 ${t('Location')}` : body.kind === 'sticker' ? `${stickerOf(body.sticker)?.emoji ?? ''} ${t('Sticker')}` : body.kind === 'gif' ? t('GIF') : t('Message');
   return (
     <Pressable role="button" accessibilityLabel={t('Go to the message this answers')} onPress={() => session.jumpTo(id)}
       style={{ marginTop: 2, marginBottom: 4, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, borderLeftWidth: 3, borderLeftColor: '#AEAEB2', backgroundColor: '#FFFFFF12' }}>

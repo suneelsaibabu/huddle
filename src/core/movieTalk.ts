@@ -9,6 +9,7 @@ export type TalkMessage = {
   /** Changes when a reaction is added, so the newer copy wins. */ rev?: number;
   /** The message it answers, quoted short. */ replyTo?: { id: string; name: string; text: string };
   /** How many added each emoji, and which ones this phone added. */ reactions?: Record<string, number>; mine?: string[];
+  /** One of Huddle's stickers, or a GIF from GIPHY. */ sticker?: string; gif?: { url: string; width: number; height: number; title?: string };
 };
 /** Someone in a room right now: only their profile name, and the room's id for them. */
 export type TalkPerson = { userId: string; name: string };
@@ -17,13 +18,15 @@ export type TalkInbox = {
   epoch: string; you: string;
   incoming: { id: string; fromId: string; name: string; room: string; at: number }[];
   outgoing: { id: string; toId: string; name: string; room: string; status: 'waiting' | 'declined'; at: number }[];
-  chats: { id: string; withId: string; name: string; room: string; at: number; last?: { text: string; sentAt: number; isMine: boolean } }[];
+  chats: { id: string; withId: string; name: string; room: string; at: number; endsAt?: number; last?: { text: string; sentAt: number; isMine: boolean; kind?: 'sticker' | 'gif' } }[];
 };
 /** The language of a room, such as Telugu for movies-telugu. */
 export const languageOfRoom = (room: string) => talkLanguages.find((language) => talkRoomOf(language) === room) ?? 'English';
 export type TalkBatch = { epoch: string; next: number; online: number; messages: TalkMessage[]; people?: TalkPerson[]; typing?: TalkPerson[];
   /** This phone's writer id in the room, made by the server from its pass. */ you: string;
-  /** How long the server keeps messages. */ keepHours: number };
+  /** How long the server keeps messages. */ keepHours: number;
+  /** A private chat: when it's deleted if no one writes. */ endsAt?: number;
+  /** This person broke the rules: they can read, but not write, until then. */ blockedUntil?: number };
 
 /** The movie languages that each have a room, as in Reviews. */
 export const talkLanguages = ['Telugu', 'Hindi', 'English', 'Tamil', 'Malayalam', 'Kannada', 'Korean', 'Spanish', 'Japanese'] as const;

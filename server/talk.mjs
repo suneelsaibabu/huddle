@@ -7,11 +7,15 @@
 // - Others see a person's profile name, their words and the time. Nothing else: no phone number, account or pass. Each
 //   person has an id made from their pass, with a secret that changes each start, so it can't be turned back into it.
 // - Room messages are deleted after a few hours (HUDDLE_TALK_HOURS, 3 by default). A reported message is held apart, out
-//   of sight, for a week (HUDDLE_TALK_REPORT_DAYS) so it can be checked, then deleted too. Private chats keep a week.
+//   of sight, for a week (HUDDLE_TALK_REPORT_DAYS) so it can be checked, then deleted too.
+// - A private chat no one has written in for 30 days is deleted, with a notice in it 2 days before.
 // - A private chat opens only when the other person accepts. They can decline, or block: someone blocked can't send
 //   them another request, and an open chat between them closes.
 // - Limits against spam: 500 characters; one message every 1.5 seconds and 15 a minute per person; 5 chat requests an
 //   hour; three reports hide a message for everyone.
+// - A reported message is checked by AI against the rules. If it breaks them, it's hidden for everyone and its writer
+//   can't write or send chat requests anywhere in CineChat for 24 hours; a second time within 90 days, for a week. Never
+//   for life. When AI can't say, the owner decides on the review page, which only this computer can open.
 import { createHash, randomUUID } from 'node:crypto';
 
 const KEEP = 300; // the most messages kept per room or chat
@@ -24,6 +28,13 @@ const TYPING_MS = 6_000;
 const HIDDEN_AFTER = 3; // reports from different people that hide a message
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
+const QUIET_DAYS = 30; // a private chat with no messages for this long is deleted
+const STRIKE_DAYS = 90; // a second strike within this long gets the longer block
+/** How long a writer is blocked from CineChat: 24 hours the first time, a week after that. */
+export const blockFor = (strikes) => (strikes <= 1 ? DAY : 7 * DAY);
+/** GIFs come only from GIPHY's own picture servers, over https. */
+export const isGifURL = (url) => typeof url === 'string' && url.length < 400 && /^https:\/\/(media\d?\.giphy\.com|i\.giphy\.com)\/[\w./?=&%-]+$/.test(url);
+const isSticker = (id) => typeof id === 'string' && /^[a-z0-9-]{1,30}$/.test(id);
 /** The reactions people can add. */
 export const talkReactions = ['❤️', '😂', '🔥', '👍', '😮', '😢'];
 
@@ -45,7 +56,8 @@ const newChannel = () => ({ rev: 1, n: 1, messages: [], ids: new Set(), seen: ne
  * `knows(pass)` says whether a pass belongs to a phone signed in to Huddle's server.
  * `keepHours` and `reportDays` say how long room messages, and reported ones, are kept.
  */
-export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false, keepHours = 3, reportDays = 7 } = {}) {
+/** `judge(words)` is AI's verdict on a reported message: 'breaks', 'fine', or undefined when it can't say. */
+export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false, keepHours = 3, reportDays = 7, judge = async () => undefined } = {}) {
   const epoch = randomUUID();
   const rooms = new Map();
   const threads = new Map(); // private chats, by id
@@ -53,9 +65,13 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
   const blocked = new Map(); // person → the people they blocked
   const asked = new Map(); // person → when they sent requests, for the hourly limit
   const held = []; // reported messages, out of sight
+  const cases = new Map(); // reported messages, by id, with AI's verdict and what was done, for the review page
+  const strikes = new Map(); // person → when their messages were found to break the rules
+  const blockedUntil = new Map(); // person → when they can write again
+  const reportsAgainst = new Map(); // person → everyone who reported them
   const keepMs = Math.max(0.1, Number(keepHours) || 3) * HOUR;
   const holdMs = Math.max(1, Number(reportDays) || 7) * DAY;
-  const threadMs = 7 * DAY;
+  const threadMs = QUIET_DAYS * DAY;
   // A different secret each start, so ids can't be matched up with anything else.
   const salt = randomUUID();
   const idOf = (pass) => createHash('sha256').update(`talk:${salt}:${pass}`).digest('base64url').slice(0, 16);
@@ -86,13 +102,14 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
     .filter(([user, { at }]) => user !== me && now() - at < TYPING_MS && !blocks(me, user)).slice(0, 4).map(([userId, { name }]) => ({ userId, name }));
   /** What a phone is shown: the words, name, time, the message it answers and its reactions. A hidden one has no words. */
   const shown = (message, me) => {
-    const isHidden = (message.reports?.size ?? 0) >= HIDDEN_AFTER;
+    const isHidden = message.removed || (message.reports?.size ?? 0) >= HIDDEN_AFTER;
     const reactions = {};
     const mine = [];
     for (const [emoji, people] of message.reactions ?? []) if (people.size) { reactions[emoji] = people.size; if (people.has(me)) mine.push(emoji); }
     return {
       n: message.n, rev: message.rev, id: message.id, userId: message.userId, name: message.name, text: isHidden ? '' : message.text, sentAt: message.sentAt,
       ...(isHidden && { isHidden: true }), ...(message.replyTo && !isHidden && { replyTo: message.replyTo }),
+      ...(message.sticker && !isHidden && { sticker: message.sticker }), ...(message.gif && !isHidden && { gif: message.gif }),
       ...(Object.keys(reactions).length && { reactions, mine }),
     };
   };
@@ -118,7 +135,8 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
       const answer = () => {
         tidy(channel, lasts);
         reply(res, 200, {
-          epoch, you: me, keepHours: lasts / HOUR, next: channel.rev, online: here(channel, me).length, people: here(channel, me), typing: typingIn(channel, me),
+          epoch, you: me, keepHours: lasts / HOUR, ...(channel.thread && { endsAt: channel.thread.lastAt + threadMs }),
+          ...((blockedUntil.get(me) ?? 0) > now() && { blockedUntil: blockedUntil.get(me) }), next: channel.rev, online: here(channel, me).length, people: here(channel, me), typing: typingIn(channel, me),
           messages: channel.messages.filter((message) => message.rev >= after && !blocks(me, message.userId)).map((message) => shown(message, me)),
         });
       };
@@ -146,7 +164,11 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
       if (me !== found.userId) {
         const before = found.reports?.size ?? 0;
         (found.reports ??= new Set()).add(me);
+        reportsAgainst.set(found.userId, new Set([...(reportsAgainst.get(found.userId) ?? []), me]));
         if (before < HIDDEN_AFTER && found.reports.size >= HIDDEN_AFTER) changed(channel, found);
+        // The first report has AI check the message; the answer comes later, so the reporter doesn't wait.
+        if (!before) void review(channel, found, roomName);
+        else { const one = cases.get(found.id); if (one) one.reports = found.reports.size; }
       }
       return reply(res, 200, {});
     }
@@ -163,30 +185,67 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
 
     const words = cleanText(sent.text);
     const person = cleanName(sent.name);
-    if (!isId(sent.id) || !person || !words || words.length > MOST_TEXT) return reply(res, 400, { error: 'Bad request' });
+    // A sticker from Huddle's own set, or a GIF from GIPHY, with or without words.
+    const sticker = isSticker(sent.sticker) ? sent.sticker : undefined;
+    const gif = sent.gif && isGifURL(sent.gif.url) && Number.isInteger(sent.gif.width) && Number.isInteger(sent.gif.height) && sent.gif.width > 0 && sent.gif.height > 0 && sent.gif.width < 4000 && sent.gif.height < 4000
+      ? { url: sent.gif.url, width: sent.gif.width, height: sent.gif.height, ...(typeof sent.gif.title === 'string' && { title: cleanName(sent.gif.title).slice(0, 40) }) } : undefined;
+    if (!isId(sent.id) || !person || (!words && !sticker && !gif) || words.length > MOST_TEXT) return reply(res, 400, { error: 'Bad request' });
     if (channel.ids.has(sent.id)) return reply(res, 200, { you: me });
+    const until = blockedUntil.get(me) ?? 0;
+    if (until > now()) return reply(res, 403, { error: 'blocked', until });
     if (!mayPost(channel, me)) return reply(res, 429, { error: 'Slow down a little.' });
     const answering = isId(sent.replyTo) ? message(sent.replyTo) : undefined;
     channel.ids.add(sent.id);
-    const made = { n: channel.n++, id: sent.id, userId: me, name: person, text: words, sentAt: now(),
+    const made = { n: channel.n++, id: sent.id, userId: me, name: person, text: words, sentAt: now(), ...(sticker && { sticker }), ...(gif && { gif }),
       ...(answering && { replyTo: { id: answering.id, name: answering.name, text: (answering.reports?.size ?? 0) >= HIDDEN_AFTER ? '' : answering.text.slice(0, 90) } }) };
     channel.messages.push(made);
     channel.typing.delete(me);
     if (roomName) channel.seen.set(me, { at: now(), name: person });
     changed(channel, made);
     tidy(channel, lasts);
+    if (channel.thread) channel.thread.lastAt = now();
     return reply(res, 200, { you: me });
   };
 
+  /** Blocks a writer from all of CineChat for 24 hours, or a week if they broke the rules before within 90 days. */
+  const strike = (user) => {
+    const recent = (strikes.get(user) ?? []).filter((at) => now() - at < STRIKE_DAYS * DAY);
+    recent.push(now());
+    strikes.set(user, recent);
+    const until = now() + blockFor(recent.length);
+    blockedUntil.set(user, Math.max(blockedUntil.get(user) ?? 0, until));
+    return until;
+  };
+  /** AI checks a reported message. Breaking the rules hides it for everyone and blocks the writer for a while. */
+  const review = async (channel, message, roomName) => {
+    const one = { id: message.id, userId: message.userId, name: message.name, text: message.text || message.gif?.title || '', where: roomName ?? 'a private chat',
+      sentAt: message.sentAt, reports: message.reports?.size ?? 1, status: 'checking', at: now() };
+    cases.set(message.id, one);
+    if (cases.size > 2000) cases.delete(cases.keys().next().value);
+    let verdict;
+    try { verdict = await judge(one.text); } catch { verdict = undefined; }
+    one.verdict = verdict ?? 'unsure';
+    if (verdict === 'breaks') {
+      message.removed = true;
+      changed(channel, message);
+      one.status = 'blocked';
+      one.until = strike(message.userId);
+    } else one.status = verdict === 'fine' ? 'kept' : 'waiting';
+  };
+
   /** A person's chat requests and private chats, for the Live tab. */
+  /** A private chat no one has written in for 30 days goes, with everything in it. */
+  const dropQuiet = () => { for (const [id, thread] of threads) if (now() - thread.lastAt > threadMs) threads.delete(id); };
   const inboxOf = (me) => {
+    dropQuiet();
     const open = (request) => request.status === 'waiting' && now() - request.at < 7 * DAY;
     const all = [...requests.values()];
     const chats = [...threads.values()].filter((thread) => thread.people.includes(me)).map((thread) => {
       const other = thread.people.find((person) => person !== me);
       tidy(thread.channel, threadMs);
       const last = thread.channel.messages.at(-1);
-      return { id: thread.id, withId: other, name: thread.names[other], room: thread.room, ...(last && { last: { text: last.text, sentAt: last.sentAt, isMine: last.userId === me } }), at: last?.sentAt ?? thread.at };
+      return { id: thread.id, withId: other, name: thread.names[other], room: thread.room, endsAt: thread.lastAt + threadMs,
+        ...(last && { last: { text: last.text, sentAt: last.sentAt, isMine: last.userId === me, ...(last.sticker && { kind: 'sticker' }), ...(last.gif && { kind: 'gif' }) } }), at: last?.sentAt ?? thread.at };
     }).sort((a, b) => b.at - a.at);
     return {
       epoch, you: me,
@@ -225,6 +284,7 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
       if (!body) return true;
       const { to, toName, room } = body.json ?? {};
       if (!isId(to) || to === me || !isTalkRoom(room) || !name) { reply(res, 400, { error: 'Bad request' }); return true; }
+      if ((blockedUntil.get(me) ?? 0) > now()) { reply(res, 403, { error: 'blocked', until: blockedUntil.get(me) }); return true; }
       const times = (asked.get(me) ?? []).filter((at) => now() - at < HOUR);
       if (times.length >= 5) { reply(res, 429, { error: 'You’ve sent a lot of chat requests. Try again later.' }); return true; }
       const already = [...requests.values()].find((request) => request.status === 'waiting' && ((request.from === me && request.to === to) || (request.from === to && request.to === me)));
@@ -255,7 +315,8 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
       if (answer === 'decline') { request.status = 'declined'; reply(res, 200, {}); return true; }
       if (threads.size >= MAX_THREADS) { reply(res, 507, { error: 'Too many chats right now.' }); return true; }
       request.status = 'accepted';
-      const thread = { id: randomUUID(), people: [request.from, me], names: { [request.from]: request.fromName, [me]: name || request.toName }, room: request.room, at: now(), channel: newChannel() };
+      const thread = { id: randomUUID(), people: [request.from, me], names: { [request.from]: request.fromName, [me]: name || request.toName }, room: request.room, at: now(), lastAt: now(), channel: newChannel() };
+      thread.channel.thread = thread;
       threads.set(thread.id, thread);
       reply(res, 200, { chat: thread.id });
       return true;
@@ -273,7 +334,25 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
       return true;
     }
 
+    // Deleting everything CineChat has from this person: their room messages, private chats and requests. A reported
+    // message stays held for its week, and a block for its time, so deleting can't be used to dodge them.
+    if (path === 'forget' && req.method === 'POST') {
+      for (const room of rooms.values()) {
+        room.messages = room.messages.filter((message) => message.userId !== me || message.reports?.size);
+        room.ids = new Set(room.messages.map((message) => message.id));
+        room.seen.delete(me); room.typing.delete(me); room.rev++;
+        wake(room);
+      }
+      for (const [id, thread] of threads) if (thread.people.includes(me)) threads.delete(id);
+      for (const [id, request] of requests) if (request.from === me || request.to === me) requests.delete(id);
+      blocked.delete(me);
+      asked.delete(me);
+      reply(res, 200, {});
+      return true;
+    }
+
     // A private chat: only its two people.
+    dropQuiet();
     const chatMatch = path.match(/^chats\/([\w-]{8,80})(?:\/(typing|report|react))?$/);
     if (chatMatch) {
       const thread = threads.get(chatMatch[1]);
@@ -292,5 +371,26 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
   };
   /** For whoever reviews reports: what's held now. Not reachable from the internet. */
   talk.heldReports = () => held.map((message) => ({ ...message }));
+  /** The review page: every reported message, newest first, with how often its writer was reported and whether they're blocked. */
+  talk.cases = () => [...cases.values()].reverse().map((one) => ({ ...one, reportsAgainst: reportsAgainst.get(one.userId)?.size ?? 0,
+    strikes: (strikes.get(one.userId) ?? []).filter((at) => now() - at < STRIKE_DAYS * DAY).length, blockedUntil: (blockedUntil.get(one.userId) ?? 0) > now() ? blockedUntil.get(one.userId) : undefined }));
+  /** The owner's decision on a case: block the writer (24 hours, or a week for a repeat), keep the message, or lift a block. */
+  talk.decide = (id, decision) => {
+    const one = cases.get(id);
+    if (!one) return false;
+    const found = [...rooms.values(), ...[...threads.values()].map((thread) => thread.channel)].map((channel) => [channel, channel.messages.find((message) => message.id === id)]).find(([, message]) => message);
+    if (decision === 'block') {
+      if (found) { found[1].removed = true; changed(found[0], found[1]); }
+      one.until = strike(one.userId);
+      one.status = 'blocked';
+    } else if (decision === 'keep') {
+      one.status = 'kept';
+    } else if (decision === 'lift') {
+      blockedUntil.delete(one.userId);
+      one.status = 'lifted';
+    } else return false;
+    one.decidedBy = 'owner';
+    return true;
+  };
   return talk;
 }

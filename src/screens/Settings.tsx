@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Linking, Pressable, ScrollView, View } from 'react-native';
 import { Policy, type PolicyPage } from './Policy.tsx';
+import { ForgetCineChat } from './Live.tsx';
 import { HomeCountry } from './HomeCountry.tsx';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
@@ -26,6 +27,7 @@ const facts = () => [
 export function Settings() {
   const insets = useSafeAreaInsets();
   const [reading, setReading] = useState<PolicyPage>();
+  const [isForgetting, setForgetting] = useState(false);
   return (
     <View style={{ flex: 1 }}>
       <View style={[styles.row, { gap: 12, paddingTop: insets.top + 12, paddingHorizontal: 16, paddingBottom: 8 }]}>
@@ -70,7 +72,9 @@ export function Settings() {
         <View style={[styles.box, { paddingVertical: 4 }]}>
           <PolicyRow label="Privacy policy" onPress={() => setReading('privacy')} />
           <PolicyRow label="Community rules" onPress={() => setReading('rules')} />
+          <PolicyRow label="Delete my CineChat data" onPress={() => setForgetting(true)} />
         </View>
+        {isForgetting && <ForgetCineChat close={() => setForgetting(false)} />}
         {!!reading && <Policy page={reading} close={() => setReading(undefined)} />}
       </ScrollView>
     </View>

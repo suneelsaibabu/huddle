@@ -12,6 +12,7 @@ import {
 } from '../core/movieTalk.ts';
 import { serverURL } from '../storage.ts';
 import { Policy } from './Policy.tsx';
+import { GifView, StickerArt, StickerPicker } from './StickerPicker.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { Avatar, GrowingInput, KeyboardScreen, T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
@@ -65,6 +66,8 @@ function useChannel(path: string) {
   const [online, setOnline] = useState(0);
   const [you, setYou] = useState<string>();
   const [keepHours, setKeepHours] = useState(3);
+  const [endsAt, setEndsAt] = useState<number>();
+  const [blockedUntil, setBlockedUntil] = useState<number>();
   // Without Huddle's server there's nothing to connect to. A private chat that was blocked or closed has ended.
   const [status, setStatus] = useState<'connecting' | 'live' | 'offline' | 'ended'>(serverURL && app.aiServer ? 'connecting' : 'offline');
   useEffect(() => {
@@ -95,6 +98,8 @@ function useChannel(path: string) {
           setTyping(batch.typing ?? []);
           setYou(batch.you);
           setKeepHours(batch.keepHours);
+          setEndsAt(batch.endsAt);
+          setBlockedUntil(batch.blockedUntil);
           // Messages older than the room keeps are gone from the server, so they go here too.
           const oldest = Date.now() - batch.keepHours * 3_600_000;
           setMessages((shown) => withTalk(shown, batch.messages).filter((message) => message.sentAt >= oldest));
@@ -116,7 +121,7 @@ function useChannel(path: string) {
     const timer = setTimeout(() => setTyping([]), 7000);
     return () => clearTimeout(timer);
   }, [typing]);
-  return { messages, people, typing, online, status, you, keepHours };
+  return { messages, people, typing, online, status, you, keepHours, endsAt, blockedUntil, setBlockedUntil };
 }
 
 export type PrivateChat = { kind: 'chat'; id: string; withId: string; name: string; language: string };
@@ -130,7 +135,12 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
   const isRoom = channel.kind === 'room';
   const path = isRoom ? talkRoomOf(channel.language) : `chats/${channel.id}`;
   const me = app.profile;
-  const { messages, people, typing, online, status, you, keepHours } = useChannel(path);
+  const { messages, people, typing, online, status, you, keepHours, endsAt, blockedUntil, setBlockedUntil } = useChannel(path);
+  const [isPickingSticker, setPickingSticker] = useState(false);
+  const [now] = useState(Date.now);
+  const isBlocked = !!blockedUntil && blockedUntil > now;
+  // A private chat no one has written in for 28 days says it will soon be deleted.
+  const endsSoon = !!endsAt && endsAt - now < 2 * 86_400_000;
   const userId = you ?? 'me';
   const [isReading, setReading] = useState<'privacy' | 'rules'>();
   const [draft, setDraft] = useState('');
@@ -171,25 +181,29 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
       void talkPost(`${path}/typing`, {}).catch(() => {});
     }
   };
-  const send = async () => {
-    const text = talkText(draft);
-    if (!text || !me) return;
+  const send = async (extra?: { sticker: string } | { gif: NonNullable<TalkMessage['gif']> }) => {
+    const text = extra ? '' : talkText(draft);
+    if ((!text && !extra) || !me) return;
     counter.current += 1;
     const answering = replyTo && { id: replyTo.id, name: replyTo.name, text: replyTo.text.slice(0, 90) };
-    const message: TalkMessage = { n: Number.MAX_SAFE_INTEGER, id: `${userId}-${Date.now().toString(36)}-${counter.current}`, userId, name: me.name, text, sentAt: Date.now(), ...(answering && { replyTo: answering }) };
-    setDraft('');
-    setBeforeFix(undefined);
+    const message: TalkMessage = { n: Number.MAX_SAFE_INTEGER, id: `${userId}-${Date.now().toString(36)}-${counter.current}`, userId, name: me.name, text: text ?? '', sentAt: Date.now(), ...(answering && { replyTo: answering }), ...extra };
+    if (!extra) { setDraft(''); setBeforeFix(undefined); }
     setReplyTo(undefined);
     setProblem(undefined);
     setPending((all) => [...all, message]);
     list.current?.scrollToOffset({ offset: 0, animated: true });
     try {
       // Only the words, the profile name and the message it answers go: the server works out who sent it from the phone's pass.
-      const response = await talkPost(path, { id: message.id, name: me.name, text, ...(answering && { replyTo: answering.id }) });
+      const response = await talkPost(path, { id: message.id, name: me.name, text: message.text, ...(answering && { replyTo: answering.id }), ...extra });
+      if (response.status === 403) {
+        const { until } = (await response.json()) as { until?: number };
+        if (until) setBlockedUntil(until);
+        throw new Error('Not sent.');
+      }
       if (!response.ok) throw new Error(response.status === 429 ? 'Slow down a little.' : response.status === 404 ? 'This chat has ended.' : 'Not sent. Try again.');
     } catch (error) {
       setPending((all) => all.filter((one) => one.id !== message.id));
-      setDraft(text);
+      if (text) setDraft(text);
       setProblem(error instanceof Error && error.message !== 'Network request failed' ? error.message : 'Not sent. Try again.');
     }
   };
@@ -214,6 +228,7 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
     setChosen(undefined);
     void talkPost(`${path}/react`, { messageId: message.id, emoji }).catch(() => {});
   };
+  const until = blockedUntil ? new Date(blockedUntil).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '';
   const report = (message: TalkMessage) => {
     app.reportTalk(message.id);
     void talkPost(`${path}/report`, { messageId: message.id }).catch(() => {});
@@ -284,11 +299,16 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
               const isUp = nativeEvent.contentOffset.y > 320;
               if (isUp !== isScrolledUp) { setScrolledUp(isUp); setSeenCount(shown.length); }
             }}
+            ListHeaderComponent={endsSoon && endsAt ? (
+              <View style={{ alignSelf: 'center', maxWidth: '90%', marginVertical: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: '#FF9F0A1F', borderWidth: 1, borderColor: '#FF9F0A55' }}>
+                <T size={12} tone="#FFB340" style={{ textAlign: 'center' }}>{t('No one has written here for almost 30 days. This chat will be deleted on {date} unless someone writes.', { date: new Date(endsAt).toLocaleDateString([], { month: 'short', day: 'numeric' }) })}</T>
+              </View>
+            ) : undefined}
             ListFooterComponent={(
               <View style={{ alignItems: 'center', gap: 6, paddingVertical: 18, paddingHorizontal: 24 }}>
                 <T bold size={13} tone={color.soft}>{channel.kind === 'room' ? t('Welcome to {language} CineChat', { language: roomName }) : t('You and {name} are chatting privately', { name: channel.name })}</T>
                 <T size={12} tone={color.faint} style={{ textAlign: 'center' }}>
-                  {isRoom ? t('Everyone here sees your profile name. Be kind, no spoilers without a warning. Hold a message to reply, react or report.') : t('Only the two of you see this chat. Messages are deleted after 7 days.')}
+                  {isRoom ? t('Everyone here sees your profile name. Be kind, no spoilers without a warning. Hold a message to reply, react or report.') : t('Only the two of you see this chat. It’s deleted if no one writes for 30 days.')}
                 </T>
                 {isRoom && <T size={12} tone={color.faint} style={{ textAlign: 'center' }}>{t('Messages are deleted after {hours} hours.', { hours: keepHours })}</T>}
                 <View style={[styles.row, { gap: 14 }]}>
@@ -339,7 +359,7 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
             <View style={[styles.row, { gap: 10, paddingLeft: 12, paddingRight: 4, paddingVertical: 6, borderRadius: 14, backgroundColor: '#1C1C1E', borderLeftWidth: 3, borderLeftColor: colorOfName(replyTo.userId) }]}>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <T bold size={12} tone={colorOfName(replyTo.userId)}>{replyTo.userId === userId ? t('Replying to yourself') : t('Replying to {name}', { name: replyTo.name })}</T>
-                <T size={13} tone={color.muted} numberOfLines={1}>{replyTo.text}</T>
+                <T size={13} tone={color.muted} numberOfLines={1}>{replyTo.text || t('Sticker or GIF')}</T>
               </View>
               <Pressable role="button" accessibilityLabel={t('Cancel reply')} hitSlop={8} onPress={() => setReplyTo(undefined)} style={[styles.center, { width: 36, height: 36 }]}>
                 <Icon name="close" size={16} color={color.soft} />
@@ -352,13 +372,27 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
             </Pressable>
           )}
           {!me ? <T size={13} tone={color.muted} style={{ textAlign: 'center', paddingVertical: 10 }}>{t('Sign in to talk with others.')}</T>
+            : isBlocked ? (
+              <View style={{ gap: 4, padding: 12, borderRadius: 16, backgroundColor: '#FF453A1F', borderWidth: 1, borderColor: '#FF453A55' }}>
+                <T bold size={14} tone="#FF6961">{t('You can’t write in CineChat until {time}', { time: until })}</T>
+                <T size={12} tone={color.soft}>{t('A message of yours was reported and broke the community rules. You can still read. A first time is 24 hours; again within 90 days, a week.')}</T>
+                <Pressable role="link" hitSlop={8} onPress={() => setReading('rules')}><T bold size={12} tone={color.accent}>{t('Community rules')}</T></Pressable>
+              </View>
+            )
             : status === 'ended' ? <T size={13} tone={color.muted} style={{ textAlign: 'center', paddingVertical: 10 }}>{t('This chat has ended.')}</T> : (
               <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
-                <View style={{ flex: 1, minWidth: 0, borderRadius: 22, backgroundColor: color.surface, borderWidth: 1, borderColor: color.edge }}>
+                <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-end', borderRadius: 22, backgroundColor: color.surface, borderWidth: 1, borderColor: color.edge }}>
+                  {/* Stickers and GIFs, at the box's left edge as in WhatsApp. */}
+                  <Pressable role="button" accessibilityLabel={t('Stickers and GIFs')} hitSlop={4} onPress={() => setPickingSticker(true)}
+                    style={({ pressed }) => [styles.center, { width: 38, height: 44, marginLeft: 4, opacity: pressed ? 0.6 : 1 }]}>
+                    <Icon name="smile" size={21} color={color.soft} />
+                  </Pressable>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                   <GrowingInput shortest={44} tallest={132} value={draft} onChangeText={type} maxLength={mostTalkText} keyboardAppearance="dark"
                     placeholder={isRoom ? t('Say something about a movie…') : t('Message')} placeholderTextColor={color.faint}
                     accessibilityLabel={isRoom ? t('Message to {language} CineChat', { language: roomName }) : t('Message')}
-                    style={{ borderRadius: 22, paddingHorizontal: 16, paddingVertical: 12, fontSize: 16, color: color.white }} />
+                    style={{ borderRadius: 22, paddingHorizontal: 4, paddingRight: 16, paddingVertical: 12, fontSize: 16, color: color.white }} />
+                  </View>
                 </View>
                 {/* ✦ fixes the spelling and grammar in place; nothing is sent. */}
                 {(canFix || isFixing) && (
@@ -378,6 +412,7 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
         {/* The first time in any room: the rules, and what others see, before writing. */}
         {isRoom && !app.talkAgreed && !!me && <JoinRules language={roomName} keepHours={keepHours} agree={() => app.agreeToTalk()} leave={close} read={setReading} />}
         {!!isReading && <Policy page={isReading} close={() => setReading(undefined)} />}
+        {isPickingSticker && <StickerPicker close={() => setPickingSticker(false)} sendSticker={(sticker) => void send({ sticker })} sendGif={(gif) => void send({ gif })} />}
         {showsPeople && (
           <PeopleSheet title={title} people={here} you={userId} close={() => setShowsPeople(false)}
             open={(person) => { setShowsPeople(false); openProfile(person); }} />
@@ -437,12 +472,14 @@ function Bubble({ message, isMine, first, isPending, namesMe, hold, openProfile,
           {!!message.replyTo && (
             <View style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 10, backgroundColor: '#FFFFFF10', borderLeftWidth: 3, borderLeftColor: color.accent }}>
               <T bold size={11} tone={color.soft} numberOfLines={1}>{message.replyTo.name}</T>
-              <T size={12} tone={color.muted} numberOfLines={2}>{message.replyTo.text || t('Hidden after reports')}</T>
+              <T size={12} tone={color.muted} numberOfLines={2}>{message.replyTo.text || t('Sticker or GIF')}</T>
             </View>
           )}
+          {!message.isHidden && !!message.sticker && <StickerArt id={message.sticker} size={112} />}
+          {!message.isHidden && !!message.gif && <GifView gif={message.gif} most={210} />}
           {message.isHidden
             ? <T size={14} tone={color.faint} style={{ fontStyle: 'italic' }}>{t('Hidden after reports')}</T>
-            : <T size={15} selectable style={{ lineHeight: 20 }}>{mentionParts(message.text).map((part, i) => part.isMention
+            : !!message.text && <T size={15} selectable style={{ lineHeight: 20 }}>{mentionParts(message.text).map((part, i) => part.isMention
               ? <T key={i} bold size={15} tone={color.accent}>{part.text}</T>
               : part.text)}</T>}
           <T size={10} tone={color.faint} style={{ alignSelf: 'flex-end' }}>{isPending ? t('Sending…') : new Date(message.sentAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</T>

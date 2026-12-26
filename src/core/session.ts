@@ -405,6 +405,12 @@ export class ChatSession {
   }
 
   /** Sends a photo to the friend. */
+  sendSticker(sticker: string) {
+    return this.perform({ type: 'sticker', sticker });
+  }
+  sendGif(gif: { url: string; width: number; height: number; title?: string }) {
+    return this.perform({ type: 'gif', ...gif });
+  }
   sendPhoto(photo: { image: string; width: number; height: number }) {
     return this.perform({ type: 'photo', ...photo });
   }

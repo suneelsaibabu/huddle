@@ -120,6 +120,12 @@ class AppModel {
   talkReported: string[] = [];
   /** Agreed to CineChat's rules, once. */
   talkAgreed = false;
+  /** After the server deleted this person's CineChat data: what this phone kept about it goes too. */
+  forgetTalk() {
+    this.talkHidden = []; this.talkReported = []; this.talkAgreed = false; this.liveInbox = undefined;
+    save('talkHidden', []); save('talkReported', []); save('talkAgreed', false);
+    this.changed();
+  }
   agreeToTalk() { this.talkAgreed = true; save('talkAgreed', true); this.changed(); }
   hideTalker(userId: string) { this.talkHidden = [...new Set([...this.talkHidden, userId])].slice(-500); save('talkHidden', this.talkHidden); this.changed(); }
   reportTalk(messageId: string) { this.talkReported = [...new Set([...this.talkReported, messageId])].slice(-500); save('talkReported', this.talkReported); this.changed(); }

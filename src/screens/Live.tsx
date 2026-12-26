@@ -2,7 +2,7 @@
 // more categories can join `liveCategories` later, and a picker shows once there's more than one.
 import { Image } from 'expo-image';
 import { useContext, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Rect } from 'react-native-svg';
 import { app, useApp } from '../appModel.ts';
@@ -13,7 +13,7 @@ import { serverURL } from '../storage.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, T, TabBarSpace, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
-import { Gradient, MovieTalkRoom, lookOf, talkFetch, talkPost, type PrivateChat } from './MovieTalk.tsx';
+import { BigButton, Gradient, MovieTalkRoom, lookOf, talkFetch, talkPost, type PrivateChat } from './MovieTalk.tsx';
 import { Policy } from './Policy.tsx';
 
 /** What Live holds. Each has its own page; with only one, Live is that page. */
@@ -180,7 +180,7 @@ function CineChat({ categories }: { categories: React.ReactNode }) {
                       <T bold size={16} numberOfLines={1} style={{ flex: 1 }}>{one.name}</T>
                       <T size={12} tone={color.faint}>{new Date(one.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</T>
                     </View>
-                    <T size={14} tone={color.muted} numberOfLines={1}>{one.last ? `${one.last.isMine ? `${t('You')}: ` : ''}${one.last.text}` : t('Say hi to {name}', { name: one.name })}</T>
+                    <T size={14} tone={color.muted} numberOfLines={1}>{one.last ? `${one.last.isMine ? `${t('You')}: ` : ''}${one.last.kind === 'sticker' ? t('Sticker') : one.last.kind === 'gif' ? t('GIF') : one.last.text}` : t('Say hi to {name}', { name: one.name })}</T>
                   </View>
                 </Pressable>
               ))}
@@ -282,5 +282,41 @@ function FilmArt() {
       <Rect x="0" y="0" width="100%" height="16" fill="#00000055" />
       {Array.from({ length: 14 }, (_, i) => <Rect key={i} x={`${i * 7.4 + 1.5}%`} y="4" width="12" height="8" rx="2" fill="#FFFFFF" opacity={0.35} />)}
     </Svg>
+  );
+}
+
+/** Settings › Delete my CineChat data: removes this person's room messages, private chats and requests from the server. */
+export function ForgetCineChat({ close }: { close: () => void }) {
+  const [state, setState] = useState<'ask' | 'deleting' | 'done' | 'failed'>('ask');
+  const forget = async () => {
+    setState('deleting');
+    try {
+      const response = await talkPost('forget', {});
+      if (!response.ok) throw new Error('forget');
+      app.forgetTalk();
+      setState('done');
+    } catch {
+      setState('failed');
+    }
+  };
+  return (
+    <Modal transparent visible animationType="fade" onRequestClose={close}>
+      <Pressable aria-hidden onPress={close} style={{ flex: 1, justifyContent: 'flex-end', padding: 12, backgroundColor: '#000000B3' }}>
+        <Pressable style={{ gap: 12, padding: 20, borderRadius: 26, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: color.edge }}>
+          <T bold size={20}>{t(state === 'done' ? 'Your CineChat data is deleted' : 'Delete my CineChat data?')}</T>
+          <T size={14} tone={color.soft} style={{ lineHeight: 20 }}>
+            {t(state === 'done' ? 'Your room messages, private chats and chat requests are gone from Huddle’s server.'
+              : 'This removes your room messages, private chats and chat requests from Huddle’s server now. A message already reported stays held for its week, and a block stays for its time.')}
+          </T>
+          {state === 'failed' && <T size={13} tone={color.dangerText}>{t('Couldn’t reach Huddle’s server. Try again.')}</T>}
+          {state === 'done' ? <BigButton icon="check" label="Done" onPress={close} /> : (
+            <>
+              <BigButton icon="trash" label={state === 'deleting' ? 'Deleting…' : 'Delete'} disabled={state === 'deleting'} onPress={() => void forget()} />
+              <BigButton icon="close" label="Cancel" quiet onPress={close} />
+            </>
+          )}
+        </Pressable>
+      </Pressable>
+    </Modal>
   );
 }

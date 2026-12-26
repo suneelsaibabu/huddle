@@ -1,3 +1,4 @@
+import { stickerOf } from '../core/stickers.ts';
 import { useContext, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -194,6 +195,8 @@ function preview(session: ChatSession): string {
   if (body.kind === 'voice') return `${t('Voice message')} · ${clockOf(body.seconds)}`;
   if (body.kind === 'location') return `📍 ${t(body.liveUntil ? 'Live location' : 'Location')}`;
   if (body.kind === 'photo') return t('Photo');
+  if (body.kind === 'sticker') return `${stickerOf(body.sticker)?.emoji ?? ''} ${t('Sticker')}`;
+  if (body.kind === 'gif') return t('GIF');
   if (body.kind === 'poll') return `${t('Poll')}: ${session.room.polls?.find((poll) => poll.id === body.pollID)?.question ?? ''}`;
   if (body.kind === 'text' || body.kind === 'sharedAnswer') {
     const line = plainLine(body.text);

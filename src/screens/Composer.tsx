@@ -13,6 +13,7 @@ import { SendDoc } from './SendDoc.tsx';
 import { NewPoll } from './Polls.tsx';
 import { recordVoiceNote, type NoteRecording } from '../recorder';
 import { DictateButton } from './Dictate.tsx';
+import { StickerPicker } from './StickerPicker.tsx';
 import { pickChatPhoto } from '../pictureFiles.ts';
 import { clockOf, shortName } from '../core/room.ts';
 import { color } from '../ui/theme.ts';
@@ -34,6 +35,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
   const canPolish = !isEmpty && !session.isAsking && !session.isChangingAnswer && text.trim().length > 3 && !!app.aiServer;
   const [isSendingDoc, setSendingDoc] = useState(false);
   const [showsAdd, setShowsAdd] = useState(false);
+  const [isPickingSticker, setPickingSticker] = useState(false);
   const [note, setNote] = useState<NoteRecording>();
   const [noteProblem, setNoteProblem] = useState<string>();
   const [, tick] = useState(0);
@@ -134,12 +136,22 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
           onLongPress={start} onPressOut={stop} />
         <NeonFrame on={isAsking} radius={22} style={{
           flex: 1, minWidth: 0, backgroundColor: color.surface, ...(!isAsking && { borderWidth: 1, borderColor: color.edge }),
+          flexDirection: 'row', alignItems: 'flex-end',
         }}>
+        {/* Stickers and GIFs, at the box's left edge as in WhatsApp, beside the words and never over them. */}
+        {!isAsking && (
+          <Pressable role="button" accessibilityLabel={t('Stickers and GIFs')} hitSlop={4} onPress={() => { setShowsAdd(false); setPickingSticker(true); }}
+            style={({ pressed }) => [styles.center, { width: 38, height: 44, marginLeft: 4, opacity: pressed ? 0.6 : 1 }]}>
+            <Icon name="smile" size={21} color={color.soft} />
+          </Pressable>
+        )}
+        <View style={{ flex: 1, minWidth: 0 }}>
         <GrowingInput ref={input} shortest={44} tallest={tallest} accessibilityLabel={t('Message')} placeholder={session.isChangingAnswer ? t('How should AI change it? Such as add my education') : isAsking ? t('Ask Huddle AI · only you see this') : t('Message {who}', { who: session.friendName })} placeholderTextColor={color.faint}
           value={text} onChangeText={(next) => { clearProblem(); type(next); }} editable={!isListening}
           onFocus={() => { setShowsAdd(false); setTyping(true); }} onBlur={() => setTyping(false)} keyboardAppearance="dark"
           // Normal-size words in a box that grows taller a line at a time, to a third of the screen, so long messages are easy to read and edit.
-          style={{ borderRadius: 22, paddingHorizontal: 16, paddingVertical: 12, fontSize: 16, color: color.white }} />
+          style={{ borderRadius: 22, paddingHorizontal: isAsking ? 16 : 4, paddingRight: 16, paddingVertical: 12, fontSize: 16, color: color.white }} />
+        </View>
         </NeonFrame>
         {/* Beside the box, never over the words: ✦ fixes the spelling and grammar in place, nothing is sent. */}
         {canPolish && (
@@ -161,6 +173,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
       {isAsking && !isListening && <T size={11} tone={color.faint} style={{ textAlign: 'center' }}>{t('Type, or tap the mic and speak. Your words appear in the box to check before sending.')}</T>}
       {isSendingDoc && <SendDoc session={session} close={() => setSendingDoc(false)} />}
       {isMakingPoll && <NewPoll session={session} close={() => setMakingPoll(false)} />}
+      {isPickingSticker && <StickerPicker close={() => setPickingSticker(false)} sendSticker={(id) => void session.sendSticker(id)} sendGif={(gif) => void session.sendGif(gif)} />}
     </View>
   );
 }

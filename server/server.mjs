@@ -4,6 +4,8 @@ import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { makeTalk } from './talk.mjs';
+import { makeReview } from './review.mjs';
+import { makeGifs } from './gifs.mjs';
 import { confirm, hold, isPerson, isSeatKey, isSeatName, maxSeatsAtOnce, newBook, release, viewFor } from '../src/core/seatHolds.ts';
 
 // Room for a shared doc or sheet of a few hundred rows.
@@ -12,12 +14,15 @@ const MAX_EVENTS = 10_000;
 const MAX_ROOMS = 200;
 const MAX_SEAT_BOOKS = 5_000;
 
-export function makeServer({ waitMs = 25_000, ai, isBehindProxy = false, now = Date.now, talkHours, talkReportDays } = {}) {
+export function makeServer({ waitMs = 25_000, ai, isBehindProxy = false, now = Date.now, talkHours, talkReportDays, giphyKey, gifFetcher } = {}) {
   const epoch = randomUUID(); // tells phones when a restart has wiped the rooms
   const rooms = new Map();
-  // Movie talk rooms, open to everyone: see talk.mjs.
-  // Only phones with a pass from Huddle's server may join; messages last `talkHours`, reported ones `talkReportDays`.
-  const talk = makeTalk({ now, waitMs, knows: (pass) => !!ai?.knowsPhone?.(pass), keepHours: talkHours, reportDays: talkReportDays });
+  // CineChat rooms and private chats: see talk.mjs. Only phones with a pass from Huddle's server may join; messages last
+  // `talkHours`, reported ones `talkReportDays`. AI checks reported messages; the owner decides the rest on /review.
+  const knows = (pass) => !!ai?.knowsPhone?.(pass);
+  const talk = makeTalk({ now, waitMs, knows, keepHours: talkHours, reportDays: talkReportDays, judge: (words) => ai?.judgeTalk?.(words) });
+  const review = makeReview({ talk, isBehindProxy });
+  const gifs = makeGifs({ key: giphyKey, knows, now, ...(gifFetcher && { fetcher: gifFetcher }) });
   // Who has which seat, by show or trip. Test version: kept in memory, so a restart frees every seat.
   const seatBooks = new Map();
   const bookFor = (key, isMaking) => {
@@ -101,6 +106,8 @@ export function makeServer({ waitMs = 25_000, ai, isBehindProxy = false, now = D
         return reply(res, booked.ok ? 200 : 409, { ...viewFor(book, by, now()), ...(!booked.ok && { expired: true }) });
       }
       if (url.pathname.startsWith('/talk/') && await talk(req, res, url, { bodyOf, reply })) return;
+      if (url.pathname.startsWith('/review') && await review(req, res, url, { bodyOf, reply })) return;
+      if (url.pathname === '/gifs' && await gifs(req, res, url, { reply })) return;
       const code = url.pathname.match(/^\/rooms\/([a-z0-9-]{4,40})\/events$/)?.[1];
       if (!code) return reply(res, 404, { error: 'Not found' });
 
@@ -161,8 +168,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     });
   }
   // How long movie talk keeps messages, and reported ones, can be changed in server/.env.
-  makeServer({ ai, isBehindProxy: HUDDLE_BEHIND_PROXY === '1', talkHours: process.env.HUDDLE_TALK_HOURS, talkReportDays: process.env.HUDDLE_TALK_REPORT_DAYS }).listen(port, host, () => {
+  makeServer({ ai, isBehindProxy: HUDDLE_BEHIND_PROXY === '1', talkHours: process.env.HUDDLE_TALK_HOURS, talkReportDays: process.env.HUDDLE_TALK_REPORT_DAYS, giphyKey: process.env.GIPHY_API_KEY }).listen(port, host, () => {
     console.log(`Huddle test server on http://${host}:${port}`);
+    console.log(`CineChat reports: open http://localhost:${port}/review on this computer. GIF search: ${process.env.GIPHY_API_KEY ? 'on' : 'off, no GIPHY_API_KEY'}.`);
     console.log(ai ? `Huddle AI is on, up to $${Number(HUDDLE_AI_DAILY_USD || 2)} a day. Real places: ${GOOGLE_PLACES_KEY ? 'on' : 'off, no Google key'}. Real events: ${TICKETMASTER_KEY ? 'on' : 'off, no Ticketmaster key'}. Movie posters and trailers from TMDB: ${TMDB_API_KEY ? 'on' : 'off, no TMDB key'}. Google image search: ${GOOGLE_SEARCH_KEY && GOOGLE_SEARCH_ID ? 'on' : 'off, no GOOGLE_SEARCH_KEY and GOOGLE_SEARCH_ID'}. Talking in Expo Go: ${OPENAI_API_KEY ? 'on' : 'off, no OpenAI key'}. Pretend businesses: on.${HUDDLE_NO_LIMITS === '1' ? ' Testing (HUDDLE_NO_LIMITS=1): no answer limits, no daily dollar limit, test purchases on.' : ''}` : 'Huddle AI is off: server/.env has no ANTHROPIC_API_KEY.');
   });
 }
