@@ -287,7 +287,7 @@ function ReviewsCard() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 10 }}>
           {rest.map((item) => (
             <Pressable key={item.id} role="button" accessibilityLabel={item.title} onPress={() => app.openReviews(item.id)} style={({ pressed }) => ({ width: 112, gap: 5, opacity: pressed ? 0.75 : 1 })}>
-              <Picture item={item} width={112} height={132} radius={14} />
+              <Picture item={item} width={112} height={132} radius={14} whole />
               <T bold size={13} numberOfLines={2}>{item.title}</T>
               <T bold size={12} tone={item.ratingCount ? color.star : tintOf[item.category]}>{rating(item)}</T>
             </Pressable>
@@ -348,7 +348,7 @@ function ReviewsCard() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 10 }}>
             {gifts.map((item) => (
               <Pressable key={item.id} role="button" accessibilityLabel={item.title} onPress={() => app.openReviews(item.id)} style={({ pressed }) => ({ width: 130, gap: 5, opacity: pressed ? 0.75 : 1 })}>
-                <Picture item={item} width={130} height={110} radius={14} />
+                <Picture item={item} width={130} height={110} radius={14} whole />
                 <T bold size={13} numberOfLines={2}>{item.title}</T>
                 <BuyChip item={item} />
               </Pressable>

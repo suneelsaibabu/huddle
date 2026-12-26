@@ -5,8 +5,8 @@ import { Image as WebImage } from 'expo-image';
 import type { LiveMovies } from '../core/liveMovies.ts';
 import { LiveMoviesCard } from './LiveMoviesCard.tsx';
 import { recall, remember } from '../ui/remember.ts';
-import { ActivityIndicator, RefreshControl, TextInput, Linking, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, RefreshControl, TextInput, Linking, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { localeOf, t } from '../core/language.ts';
 import { brandsOf, chipsMatching, forYou, likedChipsIn, searchItems, buyLinkOf, videoLinkOf, buyWhere, isBuyable, photosLinkOf, designPollOf, hotToday, isUpcoming, itemsIn, pollIn, looksFake, pollPercents, repliesOf, reviewCategories, reviewLimits, sortReviews, type Review, type ReviewCategory, type ReviewItem, type ReviewPoll } from '../core/reviews.ts';
@@ -73,7 +73,7 @@ export function Reviews() {
   useApp();
   const insets = useSafeAreaInsets();
   const [category, setShown] = useState<ReviewCategory>(app.reviewCategory);
-  const setCategory = (next: ReviewCategory) => { setShown(next); app.reviewCategory = next; app.reviewChip = undefined; };
+  const setCategory = (next: ReviewCategory) => { setShown(next); app.reviewCategory = next; app.reviewChip = undefined; void app.findMissingPictures(); };
   const item = app.reviews.items.find((entry) => entry.id === app.reviewItemID);
   const back = (label: string) => (
     <Pressable role="button" accessibilityLabel={t('Back')} hitSlop={10} onPress={() => app.closeReviews()} style={[styles.row, { gap: 2, alignSelf: 'flex-start', paddingVertical: 6 }]}>
@@ -481,15 +481,6 @@ export function BuyChip({ item }: { item: ReviewItem }) {
 }
 
 /** Over a tile with no photo yet: a link to see what it looks like. */
-function SeePhotos({ item }: { item: ReviewItem }) {
-  return (
-    <Pressable role="link" accessibilityLabel={t('See photos of {item}', { item: item.title })} onPress={() => void Linking.openURL(photosLinkOf(item))}
-      style={{ position: 'absolute', bottom: 10, left: 10, right: 10, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.45)' }}>
-      <T bold size={12}>{t('See photos')}</T>
-    </Pressable>
-  );
-}
-
 /** Anyone can suggest a gift idea for everyone to rate. */
 function SuggestGift() {
   const [isOpen, setOpen] = useState(false);
@@ -540,7 +531,7 @@ function ComingSoon({ item }: { item: ReviewItem }) {
 const monthText = (value: string) => new Date(`${value}T12:00:00`).toLocaleDateString(localeOf(app.language), { month: 'short', year: 'numeric' });
 
 const Section = ({ title }: { title: string }) => <Text role="heading" style={{ fontSize: 22, lineHeight: 28, fontWeight: '700', color: ui.label, marginTop: 4 }}>{t(title)}</Text>;
-const openItem = (item: ReviewItem) => { app.openReviews(item.id); void app.summarizeReviews(item.id); };
+const openItem = (item: ReviewItem) => { app.openReviews(item.id, item.category); void app.summarizeReviews(item.id); };
 
 export function PollBox({ poll, compact }: { poll: ReviewPoll; /** Inside another card, with no box of its own. */ compact?: boolean }) {
   const mine = app.profile && poll.voters[app.profile.id];
@@ -572,13 +563,67 @@ export function PollBox({ poll, compact }: { poll: ReviewPoll; /** Inside anothe
   );
 }
 
-export function Picture({ item, width, height = width, radius = 12 }: { item: ReviewItem; width: number; height?: number; radius?: number }) {
-  // A photo that won't load shows the category's colored tile, never an empty space.
+export function Picture({ item, width, height = width, radius = 12, whole }: { item: ReviewItem; width: number; height?: number; radius?: number;
+  /** Shows all of the picture, whatever its shape, over a soft blurred copy of it, instead of filling the tile and cutting the edges. */ whole?: boolean }) {
+  // A photo that won't load shows the item's name and kind, never an empty space.
   const [failed, setFailed] = useState<string>();
-  // expo-image shrinks each web photo to the size shown and keeps it cached, so big pictures don't stall scrolling.
-  return item.image && failed !== item.image ? <WebImage source={item.image} recyclingKey={item.id} cachePolicy="memory-disk" transition={120} contentFit="cover"
-    onError={() => setFailed(item.image)} style={{ width, height, borderRadius: radius, backgroundColor: '#2C2C2E' }} accessibilityIgnoresInvertColors />
-    : <View style={[styles.center, { width, height, borderRadius: radius, backgroundColor: tintOf[item.category] }]}><Icon name={categoryIcons[item.category]} size={Math.min(width, height) * 0.4} color={ui.label} /></View>;
+  const [isZoomed, setZoomed] = useState(false);
+  if (item.image && failed !== item.image) {
+    // expo-image shrinks each web photo to the size shown and keeps it cached, so big pictures don't stall scrolling.
+    return (
+      <>
+        {/* A tap opens the photo full screen, with Close to come back. */}
+        <Pressable role="button" accessibilityLabel={t('See {item} full screen', { item: item.title })} onPress={() => setZoomed(true)}>
+          {whole ? (
+            <View style={{ width, height, borderRadius: radius, overflow: 'hidden', backgroundColor: '#2C2C2E' }}>
+              <WebImage source={item.image} recyclingKey={`${item.id}-back`} cachePolicy="memory-disk" contentFit="cover" blurRadius={18} aria-hidden style={[StyleSheet.absoluteFill, { opacity: 0.55 }]} />
+              <WebImage source={item.image} recyclingKey={item.id} cachePolicy="memory-disk" transition={120} contentFit="contain"
+                onError={() => setFailed(item.image)} style={{ width, height }} accessibilityIgnoresInvertColors />
+            </View>
+          ) : (
+            <WebImage source={item.image} recyclingKey={item.id} cachePolicy="memory-disk" transition={120} contentFit="cover"
+              onError={() => setFailed(item.image)} style={{ width, height, borderRadius: radius, backgroundColor: '#2C2C2E' }} accessibilityIgnoresInvertColors />
+          )}
+        </Pressable>
+        {isZoomed && <FullPicture item={item} close={() => setZoomed(false)} />}
+      </>
+    );
+  }
+  // No picture yet: the category's color, its icon, and on a big enough tile the item's name and kind.
+  const showsName = width >= 80 && height >= 80;
+  return (
+    <View accessibilityLabel={`${item.title} · ${t(item.category)}`}
+      style={{ width, height, borderRadius: radius, overflow: 'hidden', backgroundColor: '#1C1C1E', borderWidth: StyleSheet.hairlineWidth, borderColor: `${tintOf[item.category]}88`,
+        alignItems: showsName ? 'flex-start' : 'center', justifyContent: showsName ? 'space-between' : 'center', padding: showsName ? Math.min(14, width * 0.08) : 0 }}>
+      <View aria-hidden style={[StyleSheet.absoluteFill, { backgroundColor: tintOf[item.category], opacity: 0.22 }]} />
+      <Icon name={categoryIcons[item.category]} size={showsName ? Math.min(28, width * 0.2) : Math.min(width, height) * 0.42} color={ui.label} />
+      {showsName && (
+        <View style={{ gap: 3, alignSelf: 'stretch' }}>
+          <T bold size={Math.max(12, Math.min(18, width / 10))} numberOfLines={height > 150 ? 4 : 2}>{item.title}</T>
+          <T size={11} tone={ui.second} numberOfLines={1}>{[t(item.category), item.brand || item.language].filter(Boolean).join(' · ')}</T>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** A Reviews photo across the whole screen, with its name, and Close to go back. Close sits below the status bar and notch. */
+function FullPicture({ item, close }: { item: ReviewItem; close: () => void }) {
+  return (
+    <Modal visible animationType="fade" onRequestClose={close} statusBarTranslucent supportedOrientations={['portrait', 'landscape']}>
+      {/* Measured inside the full-screen view itself, so the top bar always clears the notch. */}
+      <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: '#000' }}>
+        <View style={[styles.row, { gap: 12, paddingLeft: 16, paddingRight: 12, paddingVertical: 8, minHeight: 56 }]}>
+          <T bold size={16} numberOfLines={1} style={{ flex: 1 }}>{item.title}</T>
+          <Pressable role="button" accessibilityLabel={t('Close')} onPress={close} hitSlop={12}
+            style={({ pressed }) => [styles.center, { width: 44, height: 44, borderRadius: 22, backgroundColor: pressed ? '#636366' : 'rgba(60,60,67,0.85)' }]}>
+            <Icon name="close" size={20} color={ui.label} />
+          </Pressable>
+        </View>
+        <WebImage source={item.image} cachePolicy="memory-disk" contentFit="contain" style={{ flex: 1 }} accessibilityLabel={item.title} accessibilityIgnoresInvertColors />
+      </SafeAreaView>
+    </Modal>
+  );
 }
 
 /** A tall card with the picture, for swiping through what's trending. */
@@ -589,7 +634,6 @@ const BigCard = memo(function BigCard({ item, isHot }: { item: ReviewItem; isHot
       <View>
         <Picture item={item} width={168} height={210} radius={16} />
         {isHot && <View style={{ position: 'absolute', top: 10, left: 10, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: ui.red }}><T bold size={11} tone={ui.label}>🔥 {t('Hot today')}</T></View>}
-        {!item.image && <SeePhotos item={item} />}
       </View>
       <T bold size={15} numberOfLines={2}>{item.title}</T>
       <DealPrice item={item} size={13} />

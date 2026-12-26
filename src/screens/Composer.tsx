@@ -12,6 +12,7 @@ import { GrowingInput, useQuickText, NeonFrame, RoundButton, T, styles } from '.
 import { SendDoc } from './SendDoc.tsx';
 import { NewPoll } from './Polls.tsx';
 import { recordVoiceNote, type NoteRecording } from '../recorder';
+import { DictateButton } from './Dictate.tsx';
 import { pickChatPhoto } from '../pictureFiles.ts';
 import { clockOf, shortName } from '../core/room.ts';
 import { color } from '../ui/theme.ts';
@@ -138,7 +139,9 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
           value={text} onChangeText={(next) => { clearProblem(); type(next); }} editable={!isListening}
           onFocus={() => { setShowsAdd(false); setTyping(true); }} onBlur={() => setTyping(false)} keyboardAppearance="dark"
           // Normal-size words in a box that grows taller a line at a time, to a third of the screen, so long messages are easy to read and edit.
-          style={{ borderRadius: 22, paddingHorizontal: 16, paddingRight: canPolish ? 46 : 16, paddingVertical: 12, fontSize: 16, color: color.white }} />
+          style={{ borderRadius: 22, paddingHorizontal: 16, paddingRight: (canPolish ? 40 : 0) + (isAsking ? 16 : 46), paddingVertical: 12, fontSize: 16, color: color.white }} />
+        {/* The mic in the box: speak, and the words appear here to check before sending. AI mode has its own, beside the box. */}
+        {!isAsking && <DictateButton text={text} setText={(next) => session.setDraft(next)} style={{ position: 'absolute', right: canPolish ? 45 : 7, bottom: 7 }} />}
         {/* A small ✦ in the box fixes the spelling and grammar in place, as in other 2026 apps. Nothing is sent. */}
         {canPolish && (
           <Pressable role="button" accessibilityLabel={t(session.isPolishing ? 'AI is fixing your message' : 'Fix my message with AI')} hitSlop={8}

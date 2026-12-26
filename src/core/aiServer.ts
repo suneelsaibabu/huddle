@@ -38,7 +38,7 @@ const problems: Record<string, string> = {
   topics: "That's enough new topics for today. Try again tomorrow.",
   off: "Huddle AI isn't set up on the server yet.",
   'doc-size': 'This doc is too long for AI to change. Edit it by hand, or ask about a shorter one.',
-  'hear-off': 'In Expo Go, talking to AI needs a speech key on Huddle’s server. You can type instead.',
+  'hear-off': 'Speaking to type uses the phone’s own speech recognition, which Expo Go doesn’t include. It works in Huddle’s own app build. You can type instead.',
   hear: 'Couldn’t turn that into text. Try again, or type instead.',
   'hear-limit': 'That’s enough talking for today. You can type instead.',
 };

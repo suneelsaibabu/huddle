@@ -225,6 +225,20 @@ test('items without a picture are looked up again, and found pictures fill only 
   assert.deepEqual(missingPictures(data), []);
 });
 
+test('every item without a picture gets its turn: the open one and the shown category first, then ones not tried lately', async () => {
+  const { withWebItems, missingPictures } = await import('../src/core/reviews.ts');
+  let data = withWebItems({ items: [], reviews: [], replies: [], polls: [] }, 'Movies', [{ title: 'Old Film', releaseDate: '2026-11-01' }, { title: 'New Film', releaseDate: '2026-12-20' }], now);
+  data = withWebItems(data, 'Beauty', [{ title: 'Glow Serum', brand: 'Acme', releaseDate: '2026-12-01' }], now);
+  const ids = Object.fromEntries(data.items.map((item) => [item.title, item.id]));
+  const titles = (options?: Parameters<typeof missingPictures>[2], most = 8) => missingPictures(data, most, { now, ...options }).map((item) => item.title);
+  assert.deepEqual(titles(), ['New Film', 'Glow Serum', 'Old Film']);
+  assert.deepEqual(titles({ first: 'Beauty' }), ['Glow Serum', 'New Film', 'Old Film']);
+  assert.deepEqual(titles({ open: ids['Old Film'] }, 1), ['Old Film']);
+  // Tried a minute ago, the newest waits, so the older ones are asked next.
+  assert.deepEqual(titles({ triedAt: { [ids['New Film']!]: now - 60_000 } }), ['Glow Serum', 'Old Film']);
+  assert.deepEqual(titles({ triedAt: { [ids['New Film']!]: now - 31 * 60_000 } }), ['New Film', 'Glow Serum', 'Old Film']);
+});
+
 test('a fresh movie search replaces what was in theaters; reviewed movies stay', async () => {
   const { withWebItems, itemsIn, addReview } = await import('../src/core/reviews.ts');
   let data = withWebItems({ items: [], reviews: [], replies: [], polls: [] }, 'Movies', [

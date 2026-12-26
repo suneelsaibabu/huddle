@@ -47,7 +47,7 @@ export function listen(language: Language, events: VoiceEvents, _sample?: string
     if (!recognizer) {
       problem = options.transcribe
         ? 'Talking needs the microphone, which this version of Huddle can’t use. You can type instead.'
-        : 'In Expo Go, talking to AI needs Huddle’s server. You can type instead.';
+        : 'Speaking to type uses the phone’s own speech recognition, which Expo Go doesn’t include. It works in Huddle’s own app build. You can type instead.';
       return finish();
     }
     const { granted } = await recognizer.requestPermissionsAsync();

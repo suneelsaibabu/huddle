@@ -1,3 +1,4 @@
+import { DictateButton } from './Dictate.tsx';
 import { localeOf, nameOf, t, translate, type Values } from '../core/language.ts';
 import { languageOf } from '../core/understand.ts';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
@@ -356,6 +357,8 @@ function EditInPlace({ text, save, cancel, scrollTo, rewrite }: { text: string; 
             style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: how.trim() ? '#F5F5F7' : '#151516', borderWidth: 1, borderColor: '#2C2C2E' }}>
             <Icon name="sparkle" size={16} color={how.trim() ? '#000000' : color.muted} />
           </Pressable>
+          {/* Say how to change it, in any language. */}
+          <DictateButton text={how} setText={setHow} size={38} />
         </View>
         {(isRewriting || before) && (
           <View style={[styles.row, { gap: 10 }]} aria-live="polite">

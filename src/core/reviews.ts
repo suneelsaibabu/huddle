@@ -439,9 +439,14 @@ export const videoLinkOf = (item: ReviewItem) => item.video
 /** Picture libraries that name exactly what a picture is of. */
 export const isTrustedPicture = (link?: string) => !!link && /^https:\/\/((upload|thumb)\.wikimedia\.org|image\.tmdb\.org|resizing\.flixster\.com|[a-z0-9-]+\.mzstatic\.com)\//.test(link);
 
-/** Items still with no picture, newest first, to look up again. */
-export const missingPictures = (data: ReviewData, most = 8) => data.items.filter((item) => !item.image && !item.isSample && !item.isArchived && !item.suggestedBy)
-  .sort((a, b) => b.releaseDate.localeCompare(a.releaseDate)).slice(0, most);
+/**
+ * Items still with no picture, to look up again: the one open and the category on screen first, then the newest.
+ * One tried in the last half hour waits, so every item gets its turn instead of the same few each time.
+ */
+export const missingPictures = (data: ReviewData, most = 8, { first, open, triedAt = {}, now = Date.now() }: { first?: ReviewCategory; open?: string; triedAt?: Record<string, number>; now?: number } = {}) =>
+  data.items.filter((item) => !item.image && !item.isSample && !item.isArchived && !item.suggestedBy && (item.id === open || now - (triedAt[item.id] ?? 0) > 30 * 60_000))
+    .sort((a, b) => Number(b.id === open) - Number(a.id === open) || Number(b.category === first) - Number(a.category === first) || b.releaseDate.localeCompare(a.releaseDate))
+    .slice(0, most);
 /** Puts found pictures on their items. Only https pictures. */
 export function withPictures(data: ReviewData, pictures: Record<string, string>): ReviewData {
   const found = Object.entries(pictures).filter(([, link]) => /^https:\/\/\S+$/.test(link));

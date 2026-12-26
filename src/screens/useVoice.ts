@@ -17,7 +17,8 @@ export function useVoice({ begin, heard, submit }: { begin(): void; heard(text: 
     setProblem(undefined);
     setListening(true);
     begin();
-    voice.current = listen(app.language, {
+    // In the language chosen to speak in (hold a mic to change it), which may differ from Huddle's own.
+    voice.current = listen(app.speechLanguage ?? app.language, {
       heard: (words) => { text = words; heard(words); },
       done: (issue) => {
         voice.current = undefined;
@@ -25,7 +26,7 @@ export function useVoice({ begin, heard, submit }: { begin(): void; heard(text: 
         if (text) submit(text);
         else setProblem(issue);
       },
-    }, undefined, { transcribe: app.transcribe });
+    }, undefined, { transcribe: app.speechTranscribe });
   };
   return { isListening, problem, start, stop: () => voice.current?.stop(), clearProblem: () => setProblem(undefined) };
 }

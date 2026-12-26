@@ -104,6 +104,11 @@ class AppModel {
   translatesChats = false;
   /** Which side the person's own messages sit on: the right, as in WhatsApp, unless they switch it. */
   myMessagesLeft = false;
+  /** The language the person speaks to type in, such as 'te' or 'ta-IN'. Until chosen, Huddle's own language. */
+  speechLanguage?: string;
+  setSpeechLanguage(language: string) { this.speechLanguage = language; save('speechLanguage', language); this.changed(); }
+  /** For phones without a recognizer: Huddle's server writes out the recording, in the language chosen to speak in. */
+  get speechTranscribe() { return this.aiServer ? (audio: string, format: string) => this.aiServer!.hear(audio, format, this.speechLanguage ?? this.language) : undefined; }
   /** An area, city or ZIP code typed for showtimes; empty means near the phone. */
   movieArea = '';
   setMovieArea(area: string) { this.movieArea = area.trim().slice(0, 80); save('movieArea', this.movieArea); this.changed(); }
@@ -240,6 +245,7 @@ class AppModel {
     this.chatDoodles = (await load<boolean>('chatDoodles')) ?? true;
     this.translatesChats = (await load<boolean>('translatesChats')) ?? false;
     this.myMessagesLeft = (await load<boolean>('myMessagesLeft.v2')) ?? false;
+    this.speechLanguage = (await load<string>('speechLanguage')) ?? undefined;
     this.movieArea = (await load<string>('movieArea')) ?? '';
     this.savedReferral = await load<Referral>('referral');
     this.savedDates = (await load<SavedDate[]>('savedDates')) ?? [];
@@ -643,28 +649,22 @@ class AppModel {
     return undefined;
   }
 
-  /** Changes the language, or does what a request such as "unarchive Maya" asks, in any of the app's languages. Returns false if the text isn't one. */
+  /**
+   * Changes the language, or does what a request such as "unarchive Maya" asks, in any of the app's languages. Returns false if the text isn't one.
+   * Asked inside a chat with a friend (`currentID`), it never opens a business's chat, Groups or any other page: AI's answer stays in that chat.
+   */
   runChatCommand(text: string, currentID?: string): boolean {
     if (this.runLanguageRequest(text)) return true;
-    const newGroup = currentID ? groupRequestIn(text) : undefined;
-    if (newGroup !== undefined) {
-      this.set({ showsGroups: true, groupStart: { create: newGroup } });
-      return true;
-    }
-    const business = currentID && businessFor(text);
-    if (business) {
-      this.set({ businessID: business });
-      this.askBusiness(text);
-      return true;
-    }
     const command = commandIn(text, this.language);
     if (command) this.doChatCommand(command, currentID, languageOf(text, this.language));
     return !!command;
   }
 
   doChatCommand(command: ChatCommand, currentID: string | undefined, language: Language) {
+    // From inside a chat the person stays on it: the request is done and said, but the screen never changes.
+    const staysHere = currentID !== undefined;
     const say = (note: string, screen: { openChatID?: undefined; showsArchived?: boolean } = {}, who = '') =>
-      this.set({ note: translate(language, note, { who }), ...screen });
+      this.set({ note: translate(language, note, { who }), ...(staysHere ? {} : screen) });
     if (command.action === 'help') {
       return say('Hold a chat, or tap the dots beside it, to mute or archive it. Archived chats are in the Archived row at the top of Chats. You can also just ask me.');
     }
@@ -697,7 +697,9 @@ class AppModel {
         return say('{who} is back in Chats.', list, who);
       case 'share_location':
         // The chat opens with the choice of sharing once or live; nothing is sent until the person picks.
-        this.set({ tab: 'chats', openChatID: chat.id, showsArchived: false, call: undefined });
+        // From another friend's chat, it only says where to do it, and doesn't leave this one.
+        if (staysHere && chat.id !== currentID) return say('Open your chat with {who} to share your location there.', {}, who);
+        if (!staysHere) this.set({ tab: 'chats', openChatID: chat.id, showsArchived: false, call: undefined });
         chat.showLocation();
         return say('Choose how to share your location with {who}.', {}, who);
       case 'find':
@@ -1114,21 +1116,28 @@ class AppModel {
     // Fresh releases and deals on a schedule while Huddle is open: each category loads again once its window passes.
     clearInterval(this.reviewRefresh);
     this.reviewRefresh = setInterval(() => { void this.loadAllReviewItems('Deals'); }, 30 * 60_000);
-    // Every 5 minutes, items still without a picture are looked up again. It uses no AI, so it costs nothing.
+    // Every 2 minutes, items still without a picture are looked up again, a few at a time. It uses no AI, so it costs nothing.
     clearInterval(this.pictureRefresh);
-    this.pictureRefresh = setInterval(() => void this.findMissingPictures(), 5 * 60_000);
+    this.pictureRefresh = setInterval(() => void this.findMissingPictures(), 2 * 60_000);
     setTimeout(() => void this.findMissingPictures(), 20_000);
   }
   private reviewTimer?: ReturnType<typeof setInterval>;
   private reviewRefresh?: ReturnType<typeof setInterval>;
   private pictureRefresh?: ReturnType<typeof setInterval>;
+  /** When each item was last looked up for a picture, so the next look-up takes others. */
+  private pictureTriedAt: Record<string, number> = {};
+  private isFindingPictures = false;
   async findMissingPictures() {
-    const missing = missingPictures(this.reviews);
+    if (this.isFindingPictures) return;
+    const missing = missingPictures(this.reviews, 8, { first: this.showsReviews ? this.reviewCategory : undefined, open: this.reviewItemID, triedAt: this.pictureTriedAt });
     if (!this.aiServer || !missing.length) return;
+    const at = Date.now();
+    for (const item of missing) this.pictureTriedAt[item.id] = at;
+    this.isFindingPictures = true;
     try {
       const found = await this.aiServer.reviewPictures(missing);
       if (Object.keys(found).length) this.keepReviews(await this.reviewSource.addPictures(found));
-    } catch { /* Tried again in 5 minutes. */ }
+    } catch { /* Tried again in 2 minutes. */ } finally { this.isFindingPictures = false; }
   }
   async cleanUpReviews(now = Date.now()) { this.keepReviews(await this.reviewSource.cleanUp(now)); }
   private keepReviews(data: ReviewData) { if (data !== this.reviews) { this.reviews = data; this.changed(); } }
@@ -1140,7 +1149,7 @@ class AppModel {
     for (const category of [first, ...reviewCategories.filter((name) => name !== first)]) await this.loadReviewItems(category);
   }
   leaveReviews() { this.showsReviews = false; this.reviewItemID = undefined; this.changed(); }
-  openReviews(itemID?: string, category?: ReviewCategory) { this.showsReviews = true; this.reviewItemID = itemID; this.reviewCategory = category ?? 'Movies'; this.changed(); }
+  openReviews(itemID?: string, category?: ReviewCategory) { this.showsReviews = true; this.reviewItemID = itemID; this.reviewCategory = category ?? 'Movies'; this.changed(); void this.findMissingPictures(); }
   closeReviews() { if (this.reviewItemID) this.reviewItemID = undefined; else this.showsReviews = false; this.changed(); }
   /** Whether the person booked or bought it through Huddle. */
   bookedThroughHuddle(item: ReviewItem) {
