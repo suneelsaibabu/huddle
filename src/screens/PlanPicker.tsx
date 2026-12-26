@@ -190,7 +190,7 @@ function Picker({ plan, seatKey, title, subtitle, count = maxSeatsAtOnce, close,
         <RoundButton icon="close" label="Close seat map" onPress={close} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <T bold size={16} numberOfLines={1}>{title}</T>
-          {subtitle && <T size={12} tone={color.muted} numberOfLines={1}>{subtitle}</T>}
+          {!!subtitle && <T size={12} tone={color.muted} numberOfLines={1}>{subtitle}</T>}
         </View>
       </View>
 
@@ -227,7 +227,7 @@ function Picker({ plan, seatKey, title, subtitle, count = maxSeatsAtOnce, close,
                 {!!shownSeats.length && <T bold size={15}>{dollars(cents)}</T>}
               </View>
               {isHeld && <T size={13} tone={color.soft} aria-live="polite">{t('Held for you for {time}. Book before it runs out.', { time: clock(view.until! - now) })}</T>}
-              {problem && <T size={13} tone={color.dangerText} aria-live="polite">{t(problem)}</T>}
+              {!!problem && <T size={13} tone={color.dangerText} aria-live="polite">{t(problem)}</T>}
               {isHeld ? (
                 <View style={styles.row}>
                   <Button label={t('Book for {price}', { price: dollars(cents) })} disabled={isBusy} onPress={() => void book()} style={{ flex: 1 }} />

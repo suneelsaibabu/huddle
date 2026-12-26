@@ -20,7 +20,7 @@ export function EventDetails({ event }: { event: LiveEvent }) {
       <T bold size={15}>{name}</T>
       <T size={13} tone={color.soft}>{whenOf(event)}</T>
       {!!whereOf(event) && <T size={13} tone={color.soft} selectable>{whereOf(event)}</T>}
-      {price && <T size={13} tone={color.soft}>{t('Tickets from {price}', { price })}</T>}
+      {!!price && <T size={13} tone={color.soft}>{t('Tickets from {price}', { price })}</T>}
       {isMoved && <T bold size={13}>{t('The date was changed. Check it before you buy.')}</T>}
       {isSample ? <T size={12} tone={color.muted}>{t('Sample, not a real event')}</T> : (
         <>
@@ -44,7 +44,7 @@ export function Events({ answer, say }: { answer: Extract<Answer, { kind: 'event
   return (
     <View style={{ gap: 10 }}>
       <T>{!events.length ? say('No events found. Try another city or date. Ticketmaster doesn’t cover every country.') : title.charAt(0).toUpperCase() + title.slice(1)}</T>
-      {days && <T size={13} tone={color.soft}>{days}</T>}
+      {!!days && <T size={13} tone={color.soft}>{days}</T>}
       {events.slice(0, 5).map((event) => (
         <View key={event.id} style={[styles.box, { padding: 12, gap: 8 }]}>
           <EventDetails event={event} />

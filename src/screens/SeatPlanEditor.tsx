@@ -113,7 +113,7 @@ function Editor({ plan: start, save, close }: { plan?: SeatPlan; save: (plan: Se
           {!!used.length && <T size={12} tone={color.muted}>{used.map((kind) => (plan.prices[kind] !== undefined ? `${t(seatKindNames[kind])} ${dollars(plan.prices[kind]!)}` : '')).filter(Boolean).join(' · ')}</T>}
         </View>
 
-        {problem && <T size={13} tone={color.dangerText} aria-live="polite">{t(problem)}</T>}
+        {!!problem && <T size={13} tone={color.dangerText} aria-live="polite">{t(problem)}</T>}
         <View style={styles.row}>
           <Button label="Save seat map" disabled={!!problem} onPress={() => { save(plan); close(); }} style={{ flex: 1 }} />
           <Button label="Preview" finish="graphite" disabled={!!problem} onPress={() => setPreviews(true)} />

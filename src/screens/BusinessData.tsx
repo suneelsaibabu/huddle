@@ -105,7 +105,7 @@ export function BusinessData() {
             <T size={12} tone={color.muted}>{t('Test version: links aren’t read. A live link updates sample prices and stock, to show how it works.')}</T>
           </>
         )}
-        {problem && <T size={13} tone={color.dangerText} aria-live="polite">{t(problem)}</T>}
+        {!!problem && <T size={13} tone={color.dangerText} aria-live="polite">{t(problem)}</T>}
         {notes.map((note, i) => <T key={i} size={13} tone={color.dangerText}>{t(note.text, note.values)}</T>)}
       </Section>
 
@@ -239,7 +239,7 @@ function TryIt({ listing }: { listing: Listing }) {
     <Section title={t('Ask like a customer')}>
       <Field label="Such as: are you open now? Any deals?" value={question} onChangeText={(value) => { setQuestion(value); setAnswer(undefined); }} maxLength={200} onSubmitEditing={ask} />
       <Button small label="Ask" finish="graphite" disabled={!question.trim()} onPress={ask} />
-      {answer && <T size={14} aria-live="polite">{answer}</T>}
+      {!!answer && <T size={14} aria-live="polite">{answer}</T>}
     </Section>
   );
 }
@@ -406,7 +406,7 @@ function SeatMaps({ plans, keep }: { plans: SeatPlan[]; keep: (plans: SeatPlan[]
           <Button small label="Remove" finish="graphite" onPress={() => keep(plans.filter((other) => other.id !== plan.id))} />
         </View>
       ))}
-      {saved && <T size={13} tone={color.soft} aria-live="polite">{t('Saved {name}. Tap Edit to change it any time.', { name: saved })}</T>}
+      {!!saved && <T size={13} tone={color.soft} aria-live="polite">{t('Saved {name}. Tap Edit to change it any time.', { name: saved })}</T>}
       <Button small label="Add a seat map" finish="graphite" onPress={() => { setSaved(undefined); setEditing('new'); }} />
       {editing && <SeatPlanEditor plan={editing === 'new' ? undefined : editing} close={() => setEditing(undefined)}
         save={(plan) => { keep(plans.some((other) => other.id === plan.id) ? plans.map((other) => (other.id === plan.id ? plan : other)) : [...plans, plan]); setSaved(plan.name); }} />}

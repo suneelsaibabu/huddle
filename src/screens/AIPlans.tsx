@@ -53,7 +53,7 @@ export function AIPlans() {
             <T size={14} tone={color.muted}>{t('Rides, food, movies and events don’t use up answers. {count} place searches left this month.', { count: placesLeft(use) })}</T>
           </View>
 
-          {problem && <T size={14} tone={color.dangerText} aria-live="polite">{t(problem)}</T>}
+          {!!problem && <T size={14} tone={color.dangerText} aria-live="polite">{t(problem)}</T>}
           <Option title={t('Free')} detail={t('{count} answers a day, {first} a day in your first week, and {places} place searches a month', { count: freePlan.answers, first: freePlan.firstWeek, places: freePlan.places })}>
             {!left && <Button small label="I'll wait" finish="graphite" onPress={close} />}
           </Option>
@@ -99,7 +99,7 @@ function Option({ title, detail, price, children }: { title: string; detail: str
       <View style={{ gap: 3 }}>
         <View style={[styles.row, { justifyContent: 'space-between' }]}>
           <T bold size={16} style={{ flexShrink: 1 }}>{title}</T>
-          {price && <T bold size={14} tone={color.soft}>{price}</T>}
+          {!!price && <T bold size={14} tone={color.soft}>{price}</T>}
         </View>
         <T size={13} tone={color.muted}>{detail}</T>
       </View>
@@ -114,7 +114,7 @@ function PeriodChoice({ label, price, note, isChosen, onPress }: { label: string
       style={{ flex: 1, padding: 12, gap: 2, borderRadius: 14, borderWidth: 1.5, borderColor: isChosen ? color.bright : color.line, backgroundColor: color.field }}>
       <T bold size={14}>{label}</T>
       <T size={13} tone={color.soft}>{price}</T>
-      {note && <T bold size={12} tone={color.bright}>{note}</T>}
+      {!!note && <T bold size={12} tone={color.bright}>{note}</T>}
     </Pressable>
   );
 }

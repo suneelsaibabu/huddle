@@ -34,7 +34,7 @@ export function Invite({ close }: { close: () => void }) {
               onChangeText={(text) => { setTyped(text); setProblem(undefined); }} style={{ flex: 1 }} />
             <Button small label="Use" disabled={!typed.trim()} onPress={() => setProblem(app.useInviteCode(typed))} />
           </View>
-          {problem && <T size={13} tone={color.dangerText} aria-live="polite">{t(problem)}</T>}
+          {!!problem && <T size={13} tone={color.dangerText} aria-live="polite">{t(problem)}</T>}
         </View>
       )}
     </Sheet>

@@ -60,7 +60,7 @@ function Header({ title, detail, back }: { title: string; detail?: string; back:
       <RoundButton icon="back" label="Back" onPress={back} />
       <View style={{ flex: 1 }}>
         <Title size={22}>{title}</Title>
-        {detail && <T size={13} tone={color.muted}>{detail}</T>}
+        {!!detail && <T size={13} tone={color.muted}>{detail}</T>}
       </View>
     </View>
   );

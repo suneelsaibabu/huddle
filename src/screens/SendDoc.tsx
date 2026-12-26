@@ -47,7 +47,7 @@ export function SendDoc({ session, close }: { session: ChatSession; close: () =>
           </Pressable>
         ))}
       </View>
-      {problem && <T size={14} tone={color.dangerText} aria-live="polite">{t(problem)}</T>}
+      {!!problem && <T size={14} tone={color.dangerText} aria-live="polite">{t(problem)}</T>}
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Button finish="graphite" label="New doc" style={{ flex: 1 }} onPress={() => void create('doc')} />
         <Button label="New sheet" style={{ flex: 1 }} onPress={() => void create('sheet')} />

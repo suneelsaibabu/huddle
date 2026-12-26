@@ -82,8 +82,8 @@ export function Chat({ session }: { session: ChatSession }) {
         <PlainButton icon="video" label="Video call" onPress={() => app.set({ call: { session, name: session.friendName, isVideo: true } })} style={{ minWidth: 40 }} />
         <PlainButton icon="phone" label="Voice call" onPress={() => app.set({ call: { session, name: session.friendName, isVideo: false } })} style={{ minWidth: 40, marginLeft: -4 }} />
       </View>
-      {session.offline && <Banner text={`Not connected: ${session.offline}`} />}
-      {session.sendProblem && <Banner text={`Not sent: ${session.sendProblem}`} onClose={() => session.clearProblem()} />}
+      {!!session.offline && <Banner text={`Not connected: ${session.offline}`} />}
+      {!!session.sendProblem && <Banner text={`Not sent: ${session.sendProblem}`} onClose={() => session.clearProblem()} />}
 
       {session.missed >= catchUpAfter && !session.hasPanel && (
         <Pressable role="button" onPress={() => void session.catchUp()} style={[styles.chip, { alignSelf: 'center', marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
@@ -107,7 +107,7 @@ export function Chat({ session }: { session: ChatSession }) {
         ])}
       </ScrollView>
 
-      {app.note && <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}><AINote /></View>}
+      {!!app.note && <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}><AINote /></View>}
       {/* While a message is edited in its bubble, the bubble gets the room. */}
       {!session.editingID && <AIPanel session={session} />}
       {!session.editingID && <Composer key={session.id} session={session} setTyping={setTyping} />}
@@ -137,7 +137,7 @@ function Translation({ session, id, text }: { session: ChatSession; id: string; 
   return (
     <View style={{ gap: 2, borderTopWidth: 1, borderColor: color.line, paddingTop: 4, marginTop: 2 }}>
       <T size={11} tone={color.muted}>{t(found.isLoading ? 'Translating…' : found.problem ?? 'Translated')}</T>
-      {found.text && <T selectable size={14} tone={color.soft}>{found.text}</T>}
+      {!!found.text && <T selectable size={14} tone={color.soft}>{found.text}</T>}
     </View>
   );
 }
@@ -194,9 +194,9 @@ function Bubble({ session, message, isMine, scrollTo }: { session: ChatSession; 
     }}>
       <Metal finish={isMine ? 'bubble' : 'theirs'} />
       {message.forwarded && <T size={12} tone={color.muted} style={{ fontStyle: 'italic' }}>{`↪ ${t('Forwarded')}`}</T>}
-      {message.replyTo && <Quote session={session} id={message.replyTo} />}
+      {!!message.replyTo && <Quote session={session} id={message.replyTo} />}
       {/* Something AI wrote and the person sent reads as their own message. Only an @AI answer, asked in the chat, says so. */}
-      {body.kind === 'sharedAnswer' && body.question && <T bold size={12} tone={color.soft}>✦ {t('@AI · {question}', { question: body.question })}</T>}
+      {!!(body.kind === 'sharedAnswer' && body.question) && <T bold size={12} tone={color.soft}>✦ {t('@AI · {question}', { question: body.question })}</T>}
       {/* Lists, tables and code keep their shape, whether shared from AI or pasted in. Long ones fold. */}
       {isText && (shaped || isLong(body.text) ? <><MessageText text={body.text} /><T>{time}</T></> : <T style={{ lineHeight: 20 }}>{linked(body.text)}{time}</T>)}
       {body.kind === 'voice' && <VoiceNoteBubble id={message.id} audio={body.audio} seconds={body.seconds} bars={body.bars} isMine={isMine} />}
@@ -473,8 +473,8 @@ function AIPanel({ session }: { session: ChatSession }) {
         )}
         {panel.question !== '' && <T size={12} tone={color.muted} numberOfLines={2}>{say('You asked: {text}', { text: panel.question })}</T>}
         {panel.isThinking && <T size={14} tone={color.soft}>{say(app.aiStep ?? 'Looking…')}</T>}
-        {panel.problem && <T size={14} tone={color.soft}>{panel.problem}</T>}
-        {panel.answer && (
+        {!!panel.problem && <T size={14} tone={color.soft}>{panel.problem}</T>}
+        {!!panel.answer && (
           <>
             <ScrollView keyboardDismissMode={dismissMode} style={{ maxHeight: tall, flexGrow: 0 }}><RichText text={panel.answer} size={14} /></ScrollView>
             <ChangeAnswer changing={panel.changing} change={(instruction) => void session.refineAnswer(instruction)} typeChange={() => session.setChangingAnswer(true)} />
@@ -488,7 +488,7 @@ function AIPanel({ session }: { session: ChatSession }) {
             ))}
           </View>
         )}
-        {panel.placesLink && <><T size={14}>{say(placesOver)}</T><AppLink label={say('Open in Google Maps')} url={panel.placesLink} /></>}
+        {!!panel.placesLink && <><T size={14}>{say(placesOver)}</T><AppLink label={say('Open in Google Maps')} url={panel.placesLink} /></>}
         {panel.places && !panel.places.length && <T size={14}>{say('No places found. Try another area or word.')}</T>}
         {!!panel.places?.length && (
           <ScrollView keyboardDismissMode={dismissMode} style={{ maxHeight: tall, flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>

@@ -227,7 +227,7 @@ export function CreateAd() {
           {!video && <T size={13} tone={color.muted}>{t('30 seconds or less. Tall videos look best.')}</T>}
         </>
       )}
-      {problem && <T role="alert" size={13} tone={color.dangerText}>{t(problem)}</T>}
+      {!!problem && <T role="alert" size={13} tone={color.dangerText}>{t(problem)}</T>}
       {isPaid && (
         <>
           <T bold size={13} tone={color.muted}>{t('Show first to people who like')}</T>
@@ -260,7 +260,7 @@ export function CreateAd() {
             <Avatar name={name} size={36} />
             <View style={{ flex: 1 }}><T bold size={15}>{name}</T>{isPaid && <T size={12} tone={color.muted}>{t('Sponsored')}</T>}</View>
           </View>
-          {isVideo && video && <AdVideo key={video} ad={{ video, isMine: true }} />}
+          {!!(isVideo && video) && <AdVideo key={video} ad={{ video, isMine: true }} />}
           <Words ad={words} />
         </View>
       )}

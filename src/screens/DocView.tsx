@@ -80,7 +80,7 @@ function DocScreen({ session, doc }: { session: ChatSession; doc: SharedDoc }) {
         </View>
         <PlainButton icon="download" label={Platform.OS === 'web' ? (isSheet ? 'Download as Excel' : 'Download as Word') : (isSheet ? 'Open in Excel' : 'Open in Word')} onPress={() => void download()} />
       </View>
-      {problem && <T size={13} tone={color.dangerText} style={{ paddingHorizontal: 16, paddingTop: 6 }} aria-live="polite">{t(problem)}</T>}
+      {!!problem && <T size={13} tone={color.dangerText} style={{ paddingHorizontal: 16, paddingTop: 6 }} aria-live="polite">{t(problem)}</T>}
 
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12, gap: 4 }} keyboardShouldPersistTaps="handled">
         {isSheet ? (
@@ -166,7 +166,7 @@ function DocScreen({ session, doc }: { session: ChatSession; doc: SharedDoc }) {
         ) : (
           <PrivateBox label="Ask AI to change this. Only you see it until you save." onClose={docAsk ? () => session.clearDocAsk() : undefined}>
             {docAsk?.isThinking && <T size={14} tone={color.soft}>{t('Looking…')}</T>}
-            {docAsk?.problem && <T size={14} tone={color.soft}>{t(docAsk.problem)}</T>}
+            {!!docAsk?.problem && <T size={14} tone={color.soft}>{t(docAsk.problem)}</T>}
             {proposal && (
               <View style={{ gap: 8 }} aria-live="polite">
                 <T bold size={14}>{proposal.summary}</T>

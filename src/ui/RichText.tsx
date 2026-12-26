@@ -87,7 +87,7 @@ export function RichText({ text, size = 15 }: { text: string; size?: number }) {
           }
           case 'code': return (
             <View key={i} style={{ borderRadius: 10, borderWidth: 1, borderColor: '#48484A', backgroundColor: '#2C2C2E', overflow: 'hidden' }}>
-              {block.language && <T size={11} tone={color.muted} style={{ paddingHorizontal: 10, paddingTop: 6 }}>{block.language}</T>}
+              {!!block.language && <T size={11} tone={color.muted} style={{ paddingHorizontal: 10, paddingTop: 6 }}>{block.language}</T>}
               <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator directionalLockEnabled contentContainerStyle={{ padding: 10 }}>
                 <Text onStartShouldSetResponder={() => true} selectable style={{ fontFamily: mono, fontSize: size - 2, lineHeight: (size - 2) * 1.45, color: color.white }}>{block.text}</Text>
               </ScrollView>

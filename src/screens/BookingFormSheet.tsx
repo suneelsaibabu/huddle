@@ -40,7 +40,7 @@ export function BookingFormSheet({ form, businessName, close, book, preview, off
         <T size={14} tone={color.soft}>{t('{business} takes bookings on its own site.', { business: businessName })}</T>
         <Button label={t('Book on their site')} icon="share" onPress={openSite} />
         <T size={12} tone={color.muted}>{form.siteLink}</T>
-        {problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
+        {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
       </Sheet>
     );
   }
@@ -83,7 +83,7 @@ export function BookingFormSheet({ form, businessName, close, book, preview, off
       </View>
 
       {missing && <T size={13} tone={color.soft} aria-live="polite">{t(missing.text, missing.values)}</T>}
-      {problem && <T size={13} tone={color.dangerText} aria-live="polite">{t(problem)}</T>}
+      {!!problem && <T size={13} tone={color.dangerText} aria-live="polite">{t(problem)}</T>}
       {isConfirming && !missing ? (
         <View style={[styles.box, { gap: 8, padding: 14 }]}>
           <T bold size={15}>{t('Book with {business} on {day}?', { business: businessName, day: dayName(answers.day) })}</T>
@@ -99,7 +99,7 @@ export function BookingFormSheet({ form, businessName, close, book, preview, off
           </View>
         </View>
       ) : <Button label="Continue" disabled={!!missing} onPress={() => setConfirming(true)} />}
-      {form.siteLink && <Button small label="Or book on their site" icon="share" finish="graphite" onPress={openSite} />}
+      {!!form.siteLink && <Button small label="Or book on their site" icon="share" finish="graphite" onPress={openSite} />}
     </Sheet>
   );
 }

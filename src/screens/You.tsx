@@ -43,11 +43,11 @@ export function You() {
           <T size={13} tone={color.muted}>{app.profile?.phone}</T>
           <View style={[styles.row, { gap: 14, marginTop: 4 }]}>
             <PlainButton text={app.profile?.photo ? 'Change picture' : 'Add a picture'} label={app.profile?.photo ? 'Change picture' : 'Add a picture'} tone={color.bright} onPress={() => void changePhoto()} />
-            {app.profile?.photo && <PlainButton text="Remove" label="Remove picture" tone={color.muted} onPress={() => app.setProfilePhoto(undefined)} />}
+            {!!app.profile?.photo && <PlainButton text="Remove" label="Remove picture" tone={color.muted} onPress={() => app.setProfilePhoto(undefined)} />}
           </View>
         </View>
       </View>
-      {photoProblem && <T size={13} tone={color.dangerText}>{t(photoProblem)}</T>}
+      {!!photoProblem && <T size={13} tone={color.dangerText}>{t(photoProblem)}</T>}
       <Pressable role="button" onPress={() => app.set({ showsPlans: true })} style={[styles.box, styles.row, { padding: 14 }]}>
         <Icon name="sparkle" size={18} />
         <T bold size={16} style={{ flex: 1 }}>Huddle AI</T>
@@ -104,7 +104,7 @@ export function You() {
           <T size={13} tone={color.muted}>Start the chat server on your computer, then enter its address and the same room code on both phones. For testing only: anyone with the code can join.</T>
           <Field label="Server address" placeholder="http://192.168.1.20:8787" value={server} onChangeText={setServer} keyboardType="url" autoCapitalize="none" autoCorrect={false} />
           <Field label="Room code" value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} />
-          {problem && <T size={13} tone={color.dangerText}>{problem}</T>}
+          {!!problem && <T size={13} tone={color.dangerText}>{problem}</T>}
           <Button label="Join room" onPress={() => setProblem(app.joinRoom(server, code))} />
         </>
       )}

@@ -33,14 +33,14 @@ export function PlaceDetails({ place }: { place: Place }) {
           {!!facts && <T size={13} tone={color.soft}>{facts}</T>}
           {isOpen !== undefined && <T bold size={13} tone={isOpen ? color.bright : color.dangerText}>{t(isOpen ? 'Open now' : 'Closed now')}</T>}
           {!!address && <T size={13} tone={color.soft} selectable>{address}</T>}
-          {phone && <T size={13} tone={color.soft} selectable>{phone}</T>}
+          {!!phone && <T size={13} tone={color.soft} selectable>{phone}</T>}
         </View>
       </View>
       {isSample ? <T size={12} tone={color.muted}>{t('Sample, not a real place')}</T> : (
         <View style={[styles.row, { gap: 6, flexWrap: 'wrap' }]}>
-          {phone && <AppLink isQuiet label={t('Call')} url={`tel:${phone.replace(/[^\d+]/g, '')}`} />}
+          {!!phone && <AppLink isQuiet label={t('Call')} url={`tel:${phone.replace(/[^\d+]/g, '')}`} />}
           <AppLink isQuiet label={t('Directions')} url={placeLink(place)} />
-          {place.website && <AppLink isQuiet label={t('Website')} url={place.website} />}
+          {!!place.website && <AppLink isQuiet label={t('Website')} url={place.website} />}
         </View>
       )}
     </View>

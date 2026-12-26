@@ -81,7 +81,7 @@ function NewDate({ close }: { close: () => void }) {
       <T size={12} tone={color.muted}>{t('It goes out at 12:00 AM on their day, in their time.')}</T>
       <Field label="Something AI can use (optional)" placeholder={t('Such as turning 60, or loves cricket')} value={note} maxLength={dateLimits.note} onChangeText={setNote} />
       <Choice label={t('Ask me first')} value={askFirst} onChange={setAskFirst} />
-      {problem && <T size={13} tone={color.dangerText} aria-live="polite">{t(problem)}</T>}
+      {!!problem && <T size={13} tone={color.dangerText} aria-live="polite">{t(problem)}</T>}
       <View style={styles.row}>
         <Button small label="Save date" style={{ flex: 1 }} onPress={save} />
         {app.savedDates.length > 0 && <Button small label="Cancel" finish="graphite" onPress={close} />}

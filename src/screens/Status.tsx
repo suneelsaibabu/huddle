@@ -72,7 +72,7 @@ export function Status() {
         <Field label="Post an update" placeholder="What's happening?" value={text} onChangeText={setText} maxLength={140} onSubmitEditing={postText} style={{ flex: 1, minWidth: 0 }} />
         <Button label="Post" disabled={!text.trim()} onPress={postText} />
       </View>
-      {mediaProblem && <T size={13} tone={color.dangerText}>{t(mediaProblem)}</T>}
+      {!!mediaProblem && <T size={13} tone={color.dangerText}>{t(mediaProblem)}</T>}
       {media && <NewStatus media={media} cancel={() => setMedia(undefined)} share={(caption) => { app.post(caption, undefined, media); setMedia(undefined); }} />}
       {sponsored.length > 0 && <Pager pages={sponsored.map((ad) => ({ id: ad.ad.id, content: <SponsoredCard shown={ad} /> }))} names={sponsored.map((ad) => ad.ad.name)} />}
       {isEditing ? <TopicEditor close={() => { setEditing(false); setCard(0); }} /> : (
@@ -387,8 +387,8 @@ function News({ topic, post, isNear }: { topic: string; post: (text: string, sou
       {news && <T size={13} tone={color.muted}>{[t('Summarized by AI at {time}. It can make mistakes, so check the source.', { time: timeLabel(news.at) }), caution && t(caution)].filter(Boolean).join(' ')}</T>}
       <View aria-live="polite" style={{ gap: 10 }}>
         {!news && !problem && <T tone={color.soft}>{t('Getting the latest news…')}</T>}
-        {problem && <T tone={color.soft}>{t(problem)}</T>}
-        {problem && <Button small label="Try again" finish="graphite" onPress={() => void app.loadNews(topic, true)} />}
+        {!!problem && <T tone={color.soft}>{t(problem)}</T>}
+        {!!problem && <Button small label="Try again" finish="graphite" onPress={() => void app.loadNews(topic, true)} />}
         {news && !news.stories.length && <T tone={color.soft}>{t('No recent news on this.')}</T>}
       </View>
       {news?.stories.map((story) => <Item key={story.url} story={story} post={post} topic={topic} />)}
@@ -436,12 +436,12 @@ function Item({ story, post, topic }: { story: Story; post: (text: string, sourc
           : <Thumb icon={pictureFor(topic)} size={52} />}
         <View style={{ flex: 1, gap: 2 }}>
           <T bold>{story.headline}</T>
-          {story.summary && <T size={14} tone={color.soft}>{story.summary}</T>}
+          {!!story.summary && <T size={14} tone={color.soft}>{story.summary}</T>}
           <T size={12} tone={color.muted}>{[story.source, story.date].filter(Boolean).join(' · ')}</T>
         </View>
         {!story.url && postIt}
       </View>
-      {story.url && (
+      {!!story.url && (
         <View style={[styles.row, { gap: 6 }]}>
           <AppLink isQuiet label={t('Read the article')} url={story.url} />
           {postIt}

@@ -98,7 +98,7 @@ function Viewer({ people, start, close, remove }: ViewerProps) {
         {(item.kind !== 'text' && item.text) || item.url ? (
           <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 20, paddingBottom: insets.bottom + 20, gap: 12, backgroundColor: 'rgba(0, 0, 0, 0.45)' }}>
             {item.kind !== 'text' && !!item.text && <T size={16} style={{ textAlign: 'center' }}>{item.text}</T>}
-            {item.url && <Button label="Open the article" icon="share" onPress={() => void Linking.openURL(item.url!).catch(() => {})} />}
+            {!!item.url && <Button label="Open the article" icon="share" onPress={() => void Linking.openURL(item.url!).catch(() => {})} />}
           </View>
         ) : null}
 
@@ -187,7 +187,7 @@ function StillContent({ item, paused, finished }: { item: StoryItem; paused: boo
   return (
     <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', padding: 32, backgroundColor: color.surface }]}>
       <T bold size={26} style={{ textAlign: 'center', lineHeight: 36 }}>{item.text}</T>
-      {item.source && <T size={13} tone={color.muted} style={{ marginTop: 14 }}>{item.source}</T>}
+      {!!item.source && <T size={13} tone={color.muted} style={{ marginTop: 14 }}>{item.source}</T>}
     </View>
   );
 }
@@ -216,15 +216,15 @@ function CardContent({ card }: { card: PostCard }) {
         ? <Image source={{ uri: card.image }} accessibilityIgnoresInvertColors resizeMode="cover" style={{ width: side, height: side, borderRadius: 24, backgroundColor: color.raised }} />
         : <View style={{ width: side, height: side * 0.6, borderRadius: 24, backgroundColor: color.raised }} />}
       <T bold size={24} style={{ textAlign: 'center' }}>{card.title}</T>
-      {card.price && (
+      {!!card.price && (
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10 }}>
           <T bold size={28} tone="#32D74B">{card.price}</T>
-          {card.wasPrice && <Text style={{ fontSize: 18, color: color.label2, textDecorationLine: 'line-through' }}>{card.wasPrice}</Text>}
-          {card.store && <T size={15} tone={color.label2}>{card.store}</T>}
+          {!!card.wasPrice && <Text style={{ fontSize: 18, color: color.label2, textDecorationLine: 'line-through' }}>{card.wasPrice}</Text>}
+          {!!card.store && <T size={15} tone={color.label2}>{card.store}</T>}
         </View>
       )}
       {stars > 0 && <Text accessibilityLabel={t('{count} stars', { count: stars })} style={{ fontSize: 26, letterSpacing: 3, color: color.star }}>{'★'.repeat(stars)}<Text style={{ color: color.starEmpty }}>{'★'.repeat(5 - stars)}</Text></Text>}
-      {card.review && <T size={17} style={{ textAlign: 'center', lineHeight: 24 }}>“{card.review}”</T>}
+      {!!card.review && <T size={17} style={{ textAlign: 'center', lineHeight: 24 }}>“{card.review}”</T>}
     </View>
   );
 }

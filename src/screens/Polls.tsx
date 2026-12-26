@@ -53,7 +53,7 @@ export function NewPoll({ session, close }: { session: ChatSession; close: () =>
           </Pressable>
         ))}
       </View>
-      {problem && <T size={13} tone={color.soft}>{t(problem)}</T>}
+      {!!problem && <T size={13} tone={color.soft}>{t(problem)}</T>}
       <Button label="Send poll" disabled={!canSend} onPress={send} />
     </Sheet>
   );

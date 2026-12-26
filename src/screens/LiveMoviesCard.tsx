@@ -54,7 +54,7 @@ export function LiveMoviesCard({ found, share, folds = false }: { found: LiveMov
                     <T bold size={13}>{time}</T>
                   </Pressable>
                 ))}
-                {!theater.times.length && theater.tickets && (
+                {!!(!theater.times.length && theater.tickets) && (
                   <Pressable role="link" onPress={() => void Linking.openURL(theater.tickets)} style={[styles.chip, { minHeight: 32 }]}><T bold size={13}>{t('See times')}</T></Pressable>
                 )}
               </View>

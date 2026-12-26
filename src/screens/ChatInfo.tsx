@@ -79,7 +79,7 @@ export function ChatInfo({ session, close }: { session: ChatSession; close: () =
         )}
 
         {/* AI's summary of the chat, after a tap on Summary. */}
-        {(summary.text || summary.isLoading || summary.problem) && (
+        {!!(summary.text || summary.isLoading || summary.problem) && (
           <View style={[card, { padding: 14, gap: 8 }]}>
             <View style={[styles.row, { gap: 6 }]}><Icon name="sparkle" size={14} color={color.accent} /><T bold size={13} tone={color.accent}>{t('AI summary')}</T></View>
             {summary.isLoading ? <T size={14} tone={color.muted}>{t('Summing up the chat…')}</T>
@@ -143,7 +143,7 @@ export function ChatInfo({ session, close }: { session: ChatSession; close: () =
           <Choice label={t('My messages on the left')} value={app.myMessagesLeft} onChange={(isOn) => app.setMyMessagesLeft(isOn)} />
         </View>
       </ScrollView>
-      {photo && (
+      {!!photo && (
         <Modal visible animationType="fade" presentationStyle="fullScreen" onRequestClose={() => setPhoto(undefined)} statusBarTranslucent>
           <SafeAreaProvider><FullPhoto uri={photo} close={() => setPhoto(undefined)} /></SafeAreaProvider>
         </Modal>

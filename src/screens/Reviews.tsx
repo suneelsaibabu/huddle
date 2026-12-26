@@ -5,7 +5,7 @@ import { Image as WebImage } from 'expo-image';
 import type { LiveMovies } from '../core/liveMovies.ts';
 import { LiveMoviesCard } from './LiveMoviesCard.tsx';
 import { recall, remember } from '../ui/remember.ts';
-import { ActivityIndicator, RefreshControl, TextInput, Linking, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Animated, RefreshControl, TextInput, Linking, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { localeOf, t } from '../core/language.ts';
@@ -563,8 +563,9 @@ export function PollBox({ poll, compact }: { poll: ReviewPoll; /** Inside anothe
   );
 }
 
-export function Picture({ item, width, height = width, radius = 12, whole }: { item: ReviewItem; width: number; height?: number; radius?: number;
-  /** Shows all of the picture, whatever its shape, over a soft blurred copy of it, instead of filling the tile and cutting the edges. */ whole?: boolean }) {
+export function Picture({ item, width, height = width, radius = 12, whole, zoomable }: { item: ReviewItem; width: number; height?: number; radius?: number;
+  /** Shows all of the picture, whatever its shape, over a soft blurred copy of it, instead of filling the tile and cutting the edges. */ whole?: boolean;
+  /** Only on the item's own page: a tap opens the picture full screen. Elsewhere a tap opens the item's page. */ zoomable?: boolean }) {
   // A photo that won't load shows the item's name and kind, never an empty space.
   const [failed, setFailed] = useState<string>();
   const [isZoomed, setZoomed] = useState(false);
@@ -572,8 +573,8 @@ export function Picture({ item, width, height = width, radius = 12, whole }: { i
     // expo-image shrinks each web photo to the size shown and keeps it cached, so big pictures don't stall scrolling.
     return (
       <>
-        {/* A tap opens the photo full screen, with Close to come back. */}
-        <Pressable role="button" accessibilityLabel={t('See {item} full screen', { item: item.title })} onPress={() => setZoomed(true)}>
+        {/* On the item's page a tap opens the photo full screen, with Close or a swipe down to come back. */}
+        <Pressable role={zoomable ? 'button' : undefined} accessibilityLabel={zoomable ? t('See {item} full screen', { item: item.title }) : undefined} disabled={!zoomable} onPress={() => setZoomed(true)}>
           {whole ? (
             <View style={{ width, height, borderRadius: radius, overflow: 'hidden', backgroundColor: '#2C2C2E' }}>
               <WebImage source={item.image} recyclingKey={`${item.id}-back`} cachePolicy="memory-disk" contentFit="cover" blurRadius={18} aria-hidden style={[StyleSheet.absoluteFill, { opacity: 0.55 }]} />
@@ -609,18 +610,32 @@ export function Picture({ item, width, height = width, radius = 12, whole }: { i
 
 /** A Reviews photo across the whole screen, with its name, and Close to go back. Close sits below the status bar and notch. */
 function FullPicture({ item, close }: { item: ReviewItem; close: () => void }) {
+  // Swiping down pulls the picture with the finger and fades the screen; far or fast enough, it closes.
+  const [drop] = useState(() => new Animated.Value(0));
+  const [swipe] = useState(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, move) => move.dy > 8 && Math.abs(move.dy) > Math.abs(move.dx),
+    onPanResponderMove: (_, move) => drop.setValue(Math.max(0, move.dy)),
+    onPanResponderRelease: (_, move) => {
+      if (move.dy > 120 || move.vy > 1) Animated.timing(drop, { toValue: 900, duration: 160, useNativeDriver: true }).start(close);
+      else Animated.spring(drop, { toValue: 0, useNativeDriver: true }).start();
+    },
+    onPanResponderTerminate: () => Animated.spring(drop, { toValue: 0, useNativeDriver: true }).start(),
+  }));
   return (
-    <Modal visible animationType="fade" onRequestClose={close} statusBarTranslucent supportedOrientations={['portrait', 'landscape']}>
+    <Modal visible transparent animationType="fade" onRequestClose={close} statusBarTranslucent supportedOrientations={['portrait', 'landscape']}>
+      <Animated.View aria-hidden style={[StyleSheet.absoluteFill, { backgroundColor: '#000', opacity: drop.interpolate({ inputRange: [0, 400], outputRange: [1, 0.3], extrapolate: 'clamp' }) }]} />
       {/* Measured inside the full-screen view itself, so the top bar always clears the notch. */}
-      <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: '#000' }}>
+      <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={{ flex: 1 }}>
         <View style={[styles.row, { gap: 12, paddingLeft: 16, paddingRight: 12, paddingVertical: 8, minHeight: 56 }]}>
           <T bold size={16} numberOfLines={1} style={{ flex: 1 }}>{item.title}</T>
-          <Pressable role="button" accessibilityLabel={t('Close')} onPress={close} hitSlop={12}
+          <Pressable role="button" accessibilityLabel={t('Close')} accessibilityHint={t('Or swipe down')} onPress={close} hitSlop={12}
             style={({ pressed }) => [styles.center, { width: 44, height: 44, borderRadius: 22, backgroundColor: pressed ? '#636366' : 'rgba(60,60,67,0.85)' }]}>
             <Icon name="close" size={20} color={ui.label} />
           </Pressable>
         </View>
-        <WebImage source={item.image} cachePolicy="memory-disk" contentFit="contain" style={{ flex: 1 }} accessibilityLabel={item.title} accessibilityIgnoresInvertColors />
+        <Animated.View {...swipe.panHandlers} style={{ flex: 1, transform: [{ translateY: drop }] }}>
+          <WebImage source={item.image} cachePolicy="memory-disk" contentFit="contain" style={{ flex: 1 }} accessibilityLabel={item.title} accessibilityIgnoresInvertColors />
+        </Animated.View>
       </SafeAreaView>
     </Modal>
   );
@@ -686,7 +701,7 @@ function ItemView({ item }: { item: ReviewItem }) {
   if (isUpcoming(item, now)) {
     return (
       <>
-        <Picture item={item} width={screenWidth - 32} height={220} radius={20} />
+        <Picture item={item} width={screenWidth - 32} height={220} radius={20} zoomable />
         <ItemName item={item} />
         <T bold size={14} tone={tintOf[item.category]}>{t('Coming {date}', { date: monthText(item.releaseDate) })}{item.brand ? ` · ${item.brand}` : ''}</T>
         {!!item.about && <T selectable size={15} style={{ lineHeight: 21 }}>{item.about}</T>}
@@ -701,7 +716,7 @@ function ItemView({ item }: { item: ReviewItem }) {
   return (
     <>
       <View style={[styles.row, { gap: 16, alignItems: 'flex-start' }]}>
-        <Picture item={item} width={110} height={140} radius={16} />
+        <Picture item={item} width={110} height={140} radius={16} zoomable />
         <View style={{ flex: 1, gap: 4 }}>
           <ItemName item={item} />
           <T size={13} tone={ui.second}>{t(item.category)} · {t('Released {date}', { date: dateText(item.releaseDate) })}</T>
@@ -743,7 +758,7 @@ function ItemView({ item }: { item: ReviewItem }) {
         }) : <T size={15} tone={ui.second}>{all.length ? t('Summing up the reviews…') : t('No reviews yet, so there’s nothing to sum up.')}</T>}
         {item.isArchived && <T size={12} tone={ui.second}>{t('Reviews for this were deleted after their keep time. The final rating and summary stay.')}</T>}
       </View>
-      {(videoLinkOf(item) || isBuyable(item) || !item.image) && (
+      {!!(videoLinkOf(item) || isBuyable(item) || !item.image) && (
         <View style={[styles.row, { gap: 10, flexWrap: 'wrap' }]}>
           {isBuyable(item) && <Pill label={item.price ? 'Get this deal' : buyWhere(item) ? t('Buy at {store}', { store: buyWhere(item)! }) : 'Find where to buy'} icon="tag" filled onPress={() => void Linking.openURL(buyLinkOf(item))} style={{ flexGrow: 1 }} />}
           {!!videoLinkOf(item) && <Pill label="Watch video" icon="play" onPress={() => void Linking.openURL(videoLinkOf(item)!)} style={{ flexGrow: 1 }} />}
@@ -763,7 +778,7 @@ function ItemView({ item }: { item: ReviewItem }) {
       {!sorted.length && <T size={15} tone={ui.second}>{item.isArchived ? t('Only the final rating is kept now.') : t('Be the first to review it.')}</T>}
       {sorted.map((review) => <ReviewCard key={review.id} review={review} isFriend={app.reviewFriends.has(review.userId)} isFlagged={flagged.has(review.id)} open={() => setOpenReview(review.id)} />)}
       {isWriting && <WriteReview item={item} close={() => setWriting(false)} />}
-      {openReview && <RepliesSheet reviewId={openReview} close={() => setOpenReview(undefined)} />}
+      {!!openReview && <RepliesSheet reviewId={openReview} close={() => setOpenReview(undefined)} />}
     </>
   );
 }

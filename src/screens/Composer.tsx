@@ -104,7 +104,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
           <T size={12} tone={color.muted}>{t(leftText(app.aiUse), { count: answersLeft(app.aiUse) })}</T>
         </View>
       )}
-      {noteProblem && <T size={12} tone={color.dangerText} aria-live="polite">{t(noteProblem)}</T>}
+      {!!noteProblem && <T size={12} tone={color.dangerText} aria-live="polite">{t(noteProblem)}</T>}
       {showsAdd && !isAsking && (
         <View style={[styles.box, { padding: 6, gap: 2, borderRadius: 18 }]}>
           <AddRow icon="image" label="Photo" onPress={() => void addPhoto()} />

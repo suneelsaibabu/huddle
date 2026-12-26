@@ -123,7 +123,7 @@ function Detail({ booking }: { booking: MyBooking }) {
       {booking.history.some((line) => line.text === 'Booked on their site') && (
         <View style={{ gap: 6 }}>
           <T size={13} tone={color.muted}>{t('Booked on {business}’s own site. Change or cancel it there.', { business: booking.businessName })}</T>
-          {booking.siteLink && <Button label="Open their site" icon="globe" finish="graphite" onPress={() => void Linking.openURL(booking.siteLink!)} />}
+          {!!booking.siteLink && <Button label="Open their site" icon="globe" finish="graphite" onPress={() => void Linking.openURL(booking.siteLink!)} />}
         </View>
       )}
       <ExtrasPicker menu={booking.menu.filter((extra) => booking.extras.some((line) => line.id === extra.id))} lines={booking.extras} title="Food and extras" />

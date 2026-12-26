@@ -90,7 +90,7 @@ export function AskAI() {
             <Shortcut icon="ticket" label="Book something" hint={t('Starts a booking question to AI')} onPress={() => aiChat.setDraft(`${t('Book')} `)} />
           </View>
         )}
-        {aiChat.editingID && (
+        {!!aiChat.editingID && (
           <View style={[styles.row, { gap: 8 }]}>
             <Icon name="compose" size={13} color={color.soft} />
             <T bold size={12} tone={color.soft} style={{ flex: 1 }}>{t('Editing your question. Send asks it again.')}</T>
@@ -138,8 +138,8 @@ function Turn({ turn }: { turn: AITurn }) {
         {answer?.kind === 'listings' && <Listings reply={answer.reply} say={say} />}
         {answer?.kind === 'booking' && (
           <View style={{ gap: 8 }}>
-            {answer.text && <T>{t(answer.text, answer.values)}</T>}
-            {answer.proposalID && <ProposalCard id={answer.proposalID} />}
+            {!!answer.text && <T>{t(answer.text, answer.values)}</T>}
+            {!!answer.proposalID && <ProposalCard id={answer.proposalID} />}
             {answer.showsList && app.bookings.all.slice(0, 4).map((booking) => <BookingRow key={booking.code} booking={booking} isPast={booking.status === 'cancelled' || booking.startsAt < Date.now()} />)}
             <Button small label="Open My bookings" icon="ticket" finish="graphite" onPress={() => app.openBookings()} />
           </View>

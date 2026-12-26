@@ -109,7 +109,7 @@ export function ShareLocation({ session }: { session: ChatSession }) {
             </View>
           </View>
           {isSending && <T size={13} tone={color.muted}>{t('Finding where you are…')}</T>}
-          {session.locationProblem && <T size={13} tone={color.dangerText}>{t(session.locationProblem)}</T>}
+          {!!session.locationProblem && <T size={13} tone={color.dangerText}>{t(session.locationProblem)}</T>}
           <Pressable role="button" onPress={() => session.showLocation(false)} style={{ alignSelf: 'center', padding: 8 }}><T bold size={15} tone={color.soft}>{t('Cancel')}</T></Pressable>
         </Pressable>
       </Pressable>

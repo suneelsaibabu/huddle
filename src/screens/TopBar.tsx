@@ -34,7 +34,7 @@ export function TopBar({ hidesAI }: { hidesAI?: boolean }) {
       {app.languageNote && (
         <View aria-live="polite" style={[styles.row, { backgroundColor: color.surface, paddingLeft: 20, paddingRight: 6, paddingVertical: 6, minHeight: 48 }]}>
           <T size={14} style={{ flex: 1 }}>{app.languageNote.text}</T>
-          {app.languageNote.previous && (
+          {!!app.languageNote.previous && (
             // In the earlier language, for someone who can't read the new one.
             <Pressable role="button" onPress={() => app.undoLanguage()} style={[styles.center, { minHeight: 44, paddingHorizontal: 8 }]}>
               <T bold size={14} tone={color.bright}>{translate(app.languageNote.previous, 'Undo')}</T>

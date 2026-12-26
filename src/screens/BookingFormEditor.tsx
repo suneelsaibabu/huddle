@@ -84,7 +84,7 @@ function Editor({ form: start, kind, businessName, save, close }: Props) {
           <Choice label={t('Customers book only on my site')} value={!!form.siteOnly} onChange={(siteOnly) => setForm({ ...form, siteOnly })} />
         </View>
 
-        {problem && <T size={13} tone={color.dangerText} aria-live="polite">{t(problem, { field: named?.label ?? '' })}</T>}
+        {!!problem && <T size={13} tone={color.dangerText} aria-live="polite">{t(problem, { field: named?.label ?? '' })}</T>}
         <View style={styles.row}>
           <Button label="Save booking form" disabled={!!problem} onPress={keep} style={{ flex: 1 }} />
           <Button label="Preview" finish="graphite" disabled={!!problem} onPress={() => setPreviews(true)} />

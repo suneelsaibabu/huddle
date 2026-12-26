@@ -123,7 +123,7 @@ export function LocationCard({ match, showsName = true, isNearest }: { match: Li
       {!!items.length && <T size={13} tone={color.muted}>{items.map((item) => `${item.name} $${item.price}`).join(' · ')}</T>}
       {match.isMine ? <T size={12} tone={color.faint}>{t('Your business. Only you see it until Huddle checks it’s yours.')}</T> : (
         <View style={[styles.row, { gap: 8, marginTop: 4 }]}>
-          {match.chatID && <Button small label="Chat" icon="chats" onPress={() => chatAt(match.chatID!, location.id)} style={{ flex: 1 }} />}
+          {!!match.chatID && <Button small label="Chat" icon="chats" onPress={() => chatAt(match.chatID!, location.id)} style={{ flex: 1 }} />}
           <Button small label="Call" icon="phone" finish="graphite" onPress={() => call(match)} style={{ flex: 1 }} />
         </View>
       )}
@@ -174,7 +174,7 @@ function OfferBadge({ chatID }: { chatID: string }) {
       <Icon name="sparkle" size={18} />
       <View style={{ flex: 1 }}>
         <T bold size={15}>{t('{percent}% off for Huddle users', { percent: offer.percent })}</T>
-        {offer.note && <T size={13} tone={color.muted}>{offer.note}</T>}
+        {!!offer.note && <T size={13} tone={color.muted}>{offer.note}</T>}
       </View>
     </View>
   );
@@ -345,7 +345,7 @@ function CheckCard({ chat, id }: { chat: AnyBusinessChat; id: string }) {
       <View style={styles.row}><Icon name="lock" size={16} color={color.soft} /><T bold size={15}>{t('Confirm it’s you')}</T></View>
       <T size={13} tone={color.muted}>{t('Enter the code for your phone ending in {digits}, or your booking or order number.', { digits: chat.phone.slice(-2) })}</T>
       <Field label="Code or booking number" value={answer} onChangeText={setAnswer} onSubmitEditing={() => void confirm()} autoCapitalize="characters" autoCorrect={false} autoComplete="one-time-code" maxLength={12} />
-      {problem && <T aria-live="polite" size={13} tone={color.dangerText}>{t(problem)}</T>}
+      {!!problem && <T aria-live="polite" size={13} tone={color.dangerText}>{t(problem)}</T>}
       {!!check.code && <T size={12} tone={color.muted}>{t('Test version: no text was sent. Your code is {code}.', { code: check.code })}</T>}
       <View style={styles.row}>
         <Button small label="Confirm" disabled={!answer.trim()} onPress={() => void confirm()} style={{ flex: 1 }} />

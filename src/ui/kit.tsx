@@ -254,7 +254,7 @@ export function PlainButton({ icon, label, text, onPress, tone = color.white, st
   return (
     <Pressable role="button" accessibilityLabel={t(label)} onPress={onPress} style={({ pressed }) => [styles.plain, { opacity: pressed ? 0.6 : 1 }, style]}>
       {icon && <Icon name={icon} color={tone} size={text ? 16 : 22} />}
-      {text && <T bold size={13} tone={tone}>{t(text)}</T>}
+      {!!text && <T bold size={13} tone={tone}>{t(text)}</T>}
     </Pressable>
   );
 }

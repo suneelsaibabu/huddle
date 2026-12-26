@@ -41,7 +41,7 @@ function Picker({ layout, seatKey, picked, current = [], onTap, title, subtitle,
           {picture && <Picture picture={picture} size={30} tall={layout.id === 'cinema'} label={t('Poster for {title}', { title })} />}
           <View style={{ flex: 1, minWidth: 0 }}>
             <T bold size={16} numberOfLines={1}>{title}</T>
-            {subtitle && <T size={12} tone={color.muted} numberOfLines={1}>{subtitle}</T>}
+            {!!subtitle && <T size={12} tone={color.muted} numberOfLines={1}>{subtitle}</T>}
           </View>
         </View>
 
