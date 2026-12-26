@@ -65,22 +65,26 @@ export function Chat({ session }: { session: ChatSession }) {
   return (
     <KeyboardScreen>
       <Wallpaper doodles={app.chatDoodles} />
-      <View style={{ paddingTop: insets.top + 4, paddingLeft: 4, paddingRight: 2, paddingBottom: 8, gap: 4, backgroundColor: color.black, borderBottomWidth: 1, borderColor: '#1F2024', flexDirection: 'row', alignItems: 'center' }}>
+      {/* The top bar: the back arrow, then the friend's picture, name, video and call in one rounded bar, the same shape as the message box. */}
+      <View style={{ paddingTop: insets.top + 6, paddingLeft: 4, paddingRight: 10, paddingBottom: 8, gap: 4, flexDirection: 'row', alignItems: 'center' }}>
         <PlainButton icon="back" label="Back to chats" onPress={() => app.set({ openChatID: undefined })} style={{ minWidth: 36 }} />
-        {/* Tapping the friend's picture or name opens their page: search, summary, and what's been shared. */}
-        <Pressable role="button" accessibilityLabel={t('Contact info for {who}', { who: session.friendName })} onPress={() => setShowsInfo(true)}
-          style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' }}>
-        {width >= 340 && <Avatar name={session.friendName} size={38} />}
-        <View style={{ flex: 1, minWidth: 0, marginLeft: 6, gap: 1 }}>
-          <View style={[styles.row, { gap: 5 }]}>
-            <T bold size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{shortName(session.friendName, 14)}</T>
-            {app.isMuted(session.id) && <View accessibilityLabel={t('Muted')}><Icon name="muted" size={14} color={color.muted} /></View>}
-          </View>
-          <T size={12} tone={color.muted} numberOfLines={1}>{session.offline ? t('not connected') : session.friend ? t('online') : t('waiting to join')}</T>
+        <View style={{ flex: 1, minWidth: 0, height: 54, flexDirection: 'row', alignItems: 'center', paddingLeft: 6, paddingRight: 4, borderRadius: 27,
+          backgroundColor: color.surface, borderWidth: 1, borderColor: color.edge }}>
+          {/* Tapping the friend's picture or name opens their page: search, summary, and what's been shared. */}
+          <Pressable role="button" accessibilityLabel={t('Contact info for {who}', { who: session.friendName })} onPress={() => setShowsInfo(true)}
+            style={({ pressed }) => ({ flex: 1, minWidth: 0, height: '100%', flexDirection: 'row', alignItems: 'center', opacity: pressed ? 0.7 : 1 })}>
+            {width >= 340 && <Avatar name={session.friendName} size={40} />}
+            <View style={{ flex: 1, minWidth: 0, marginLeft: 10, gap: 1 }}>
+              <View style={[styles.row, { gap: 5 }]}>
+                <T bold size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{shortName(session.friendName, 14)}</T>
+                {app.isMuted(session.id) && <View accessibilityLabel={t('Muted')}><Icon name="muted" size={14} color={color.muted} /></View>}
+              </View>
+              <T size={12} tone={color.muted} numberOfLines={1}>{session.offline ? t('not connected') : session.friend ? t('online') : t('waiting to join')}</T>
+            </View>
+          </Pressable>
+          <PlainButton icon="video" label="Video call" onPress={() => app.set({ call: { session, name: session.friendName, isVideo: true } })} style={{ minWidth: 42 }} />
+          <PlainButton icon="phone" label="Voice call" onPress={() => app.set({ call: { session, name: session.friendName, isVideo: false } })} style={{ minWidth: 42 }} />
         </View>
-        </Pressable>
-        <PlainButton icon="video" label="Video call" onPress={() => app.set({ call: { session, name: session.friendName, isVideo: true } })} style={{ minWidth: 40 }} />
-        <PlainButton icon="phone" label="Voice call" onPress={() => app.set({ call: { session, name: session.friendName, isVideo: false } })} style={{ minWidth: 40, marginLeft: -4 }} />
       </View>
       {!!session.offline && <Banner text={`Not connected: ${session.offline}`} />}
       {!!session.sendProblem && <Banner text={`Not sent: ${session.sendProblem}`} onClose={() => session.clearProblem()} />}
