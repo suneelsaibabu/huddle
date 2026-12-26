@@ -42,6 +42,8 @@ export const iconPaths = {
   food: 'M7 3v18M4 3v5a3 3 0 006 0V3M17 21v-7M17 14c-3 0-3-11 0-11z',
   car: `M3 16v-4l2-6h14l2 6v4zM3 12h18${circle(7, 17.5, 1.8)}${circle(17, 17.5, 1.8)}`,
   store: 'M4 10v10h16V10M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0M10 20v-5h4v5',
+  /** Speaking to type: a sound wave, lines of different heights. */
+  wave: 'M5 10.5v3M9 7.5v9M13 4.5v15M17 8.5v7M21 11v2',
   mic: 'M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM5 11a7 7 0 0014 0M12 18v3',
   /** Talking with AI: a small spark with sound waves, so it's never mistaken for a voice note. */
   aiVoice: 'M8 4l1.4 4.1L13.5 9.5l-4.1 1.4L8 15l-1.4-4.1L2.5 9.5l4.1-1.4zM16 8.5v7M19 6.5v11M22 10v3',

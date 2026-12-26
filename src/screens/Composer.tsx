@@ -139,23 +139,23 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
           value={text} onChangeText={(next) => { clearProblem(); type(next); }} editable={!isListening}
           onFocus={() => { setShowsAdd(false); setTyping(true); }} onBlur={() => setTyping(false)} keyboardAppearance="dark"
           // Normal-size words in a box that grows taller a line at a time, to a third of the screen, so long messages are easy to read and edit.
-          style={{ borderRadius: 22, paddingHorizontal: 16, paddingRight: (canPolish ? 40 : 0) + (isAsking ? 16 : 46), paddingVertical: 12, fontSize: 16, color: color.white }} />
-        {/* The mic in the box: speak, and the words appear here to check before sending. AI mode has its own, beside the box. */}
-        {!isAsking && <DictateButton text={text} setText={(next) => session.setDraft(next)} style={{ position: 'absolute', right: canPolish ? 45 : 7, bottom: 7 }} />}
-        {/* A small ✦ in the box fixes the spelling and grammar in place, as in other 2026 apps. Nothing is sent. */}
+          style={{ borderRadius: 22, paddingHorizontal: 16, paddingVertical: 12, fontSize: 16, color: color.white }} />
+        </NeonFrame>
+        {/* Beside the box, never over the words: ✦ fixes the spelling and grammar in place, nothing is sent. */}
         {canPolish && (
-          <Pressable role="button" accessibilityLabel={t(session.isPolishing ? 'AI is fixing your message' : 'Fix my message with AI')} hitSlop={8}
+          <Pressable role="button" accessibilityLabel={t(session.isPolishing ? 'AI is fixing your message' : 'Fix my message with AI')} hitSlop={6}
             disabled={session.isPolishing} onPress={() => void session.polishDraft()}
-            style={({ pressed }) => [styles.center, { position: 'absolute', right: 7, bottom: 7, width: 32, height: 32, borderRadius: 16, backgroundColor: pressed || session.isPolishing ? '#FFFFFF' : '#3A3A3C' }]}>
-            {({ pressed }) => session.isPolishing ? <ActivityIndicator size="small" color="#000000" /> : <Icon name="sparkle" size={15} color={pressed ? '#000000' : color.white} />}
+            style={({ pressed }) => [styles.center, { width: 44, height: 44, borderRadius: 14, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed || session.isPolishing ? '#FFFFFF' : color.surface }]}>
+            {({ pressed }) => session.isPolishing ? <ActivityIndicator size="small" color="#000000" /> : <Icon name="sparkle" size={17} color={pressed ? '#000000' : color.white} />}
           </Pressable>
         )}
-        </NeonFrame>
+        {/* With nothing typed: speak to type (the sound wave), then the voice note. */}
+        {!isAsking && isEmpty && <DictateButton text={text} setText={(next) => session.setDraft(next)} size={44} />}
         {!isEmpty && !isListening
           ? <RoundButton plain={isAsking} icon="send" label={isAsking ? 'Ask AI' : 'Send'} finish="silver" onPress={() => void session.submitDraft()} />
-          : isAsking || !hasFriend || isListening
-            ? <RoundButton plain={isAsking} icon="aiVoice" label={isListening ? 'Stop listening' : 'Speak to type'} hint="Turns what you say into text to check before sending." finish="silver" selected={isListening} onPress={isListening ? stop : start} />
-            : <RoundButton icon="mic" label="Record a voice note" hint="Sends to your friend when you tap send." finish="silver" onPress={() => void startNote()} />}
+          : isAsking || isListening
+            ? <RoundButton plain={isAsking} icon="wave" label={isListening ? 'Stop listening' : 'Speak to type'} hint="Turns what you say into text to check before sending." finish="silver" selected={isListening} onPress={isListening ? stop : start} />
+            : hasFriend ? <RoundButton icon="mic" label="Record a voice note" hint="Sends to your friend when you tap send." finish="silver" onPress={() => void startNote()} /> : null}
       </View>
       )}
       {isAsking && !isListening && <T size={11} tone={color.faint} style={{ textAlign: 'center' }}>{t('Type, or tap the mic and speak. Your words appear in the box to check before sending.')}</T>}

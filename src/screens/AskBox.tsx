@@ -22,7 +22,7 @@ export function AskBox({ text: outside, setText: push, submit, voice }: { text: 
         style={{ borderRadius: 24, paddingHorizontal: 16, paddingVertical: 14, fontSize: 16, color: color.white }} />
       </NeonFrame>
       {voice.isListening || !text.trim()
-        ? <RoundButton icon="mic" label={voice.isListening ? 'Stop listening' : 'Speak to type'} hint="Hold to change the language." finish="silver" selected={voice.isListening}
+        ? <RoundButton icon="wave" label={voice.isListening ? 'Stop listening' : 'Speak to type'} hint="Hold to change the language." finish="silver" selected={voice.isListening}
             onPress={voice.isListening ? voice.stop : voice.start} onLongPress={() => { voice.stop(); setChoosing(true); }} />
         : <RoundButton icon="send" label="Ask AI" finish="silver" onPress={() => submit(text)} />}
       {isChoosing && <SpeechLanguagePicker close={() => setChoosing(false)} />}

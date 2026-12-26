@@ -90,8 +90,8 @@ export function DictateButton({ text, setText, size = 32, style, onStart }: {
       <Pressable role="button" aria-pressed={isListening} hitSlop={8}
         accessibilityLabel={t(isListening ? 'Stop listening' : 'Speak to type')} accessibilityHint={t('Speaking in {language}. Hold to change the language.', { language: nameOfSpoken(spokenIn()) })}
         onPress={() => { if (!isListening) onStart?.(); dictation.toggle(); }} onLongPress={() => { dictation.stop(); setChoosing(true); }} delayLongPress={450}
-        style={({ pressed }) => [styles.center, { width: size, height: size, borderRadius: size / 2, backgroundColor: isListening ? '#FF453A' : pressed ? '#FFFFFF' : '#3A3A3C' }]}>
-        {({ pressed }) => <Icon name="mic" size={size * 0.47} color={pressed && !isListening ? '#000000' : color.white} />}
+        style={({ pressed }) => [styles.center, { width: size, height: size, borderRadius: Math.round(size * 0.32), backgroundColor: isListening ? '#FF453A' : pressed ? '#FFFFFF' : '#3A3A3C' }]}>
+        {({ pressed }) => <Icon name="wave" size={size * 0.5} color={pressed && !isListening ? '#000000' : color.white} />}
       </Pressable>
       {!!(isListening || problem) && (
         <View pointerEvents="none" aria-live="polite" style={{ position: 'absolute', bottom: size + 8, right: 0, width: 230, padding: 8, borderRadius: 10, backgroundColor: '#2C2C2E' }}>
