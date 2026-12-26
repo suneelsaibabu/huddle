@@ -788,7 +788,8 @@ function ItemView({ item }: { item: ReviewItem }) {
       <Pill label={posted ? 'Posted to your Status ✓' : 'Post to Status'} icon="status" disabled={posted} onPress={() => { app.postReviewItem(item.id); setPosted(true); }} />
       {/* Sends it to a friend as a message; booking stays on each business's own page. */}
       <SendTo label="Send to a friend" icon="share" isQuiet message={() => shareText(item)}
-        pick={(session) => { void session.perform({ type: 'message', text: shareText(item) }); app.leaveReviews(); app.openChat(session); }} />      <Section title="Reviews" />
+        pick={(session) => { void session.perform({ type: 'message', text: shareText(item) }); app.leaveReviews(); app.openChat(session); }} />
+      <Section title="Reviews" />
       {!sorted.length && <T size={15} tone={ui.second}>{item.isArchived ? t('Only the final rating is kept now.') : t('Be the first to review it.')}</T>}
       {sorted.map((review) => <ReviewCard key={review.id} review={review} isFriend={app.reviewFriends.has(review.userId)} isFlagged={flagged.has(review.id)} open={() => setOpenReview(review.id)} />)}
       {!!isWriting && <WriteReview item={item} close={() => setWriting(false)} />}
