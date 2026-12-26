@@ -5,7 +5,7 @@ import { Image as WebImage } from 'expo-image';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { MovieTalkCard, MovieTalkRoom } from './MovieTalk.tsx';
+import { MovieTalkRoom } from './MovieTalk.tsx';
 import { talkLanguages } from '../core/movieTalk.ts';
 import { recall, remember } from '../ui/remember.ts';
 import { ActivityIndicator, RefreshControl, TextInput, Linking, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -353,9 +353,8 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
           <T size={13} tone={ui.second}>{brand ? t('Huddle is searching for the newest from {brand}…', { brand }) : t('Huddle is searching for the newest releases…')}</T>
         </View>
       )}
-      {/* Movies: what's on near the person, with theaters and times, right in the list; a language chip narrows it. */}
-      {/* Live rooms where people talk about films, the language picked here first. */}
-      {category === 'Movies' && <MovieTalkCard key={brand ?? 'all'} language={brand} />}
+      {/* A language picked under Movies: its CineChat room is one tap away. The rooms themselves live in the Live tab. */}
+      {category === 'Movies' && !!brand && (talkLanguages as readonly string[]).includes(brand) && <JoinRoom language={brand} />}
       <Section title={category === 'Movies' ? 'Now in theaters' : isNewest ? 'Latest releases' : 'Trending now'} />
       {trending.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginHorizontal: -16 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 16 }}>
@@ -386,13 +385,34 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
 }
 
 /** A small Buy button under a card: the store page, or a shopping search for it. */
-/** On a movie's page: its language's live talk room, to ask how it is or say what you thought. */
+/** Under Movies with a language picked: a slim row into that language's CineChat. */
+function JoinRoom({ language }: { language: string }) {
+  const [isOpen, setOpen] = useState(false);
+  return (
+    <>
+      <Pressable role="button" onPress={() => setOpen(true)}
+        style={({ pressed }) => [styles.row, { gap: 10, minHeight: 52, paddingHorizontal: 14, borderRadius: 16, backgroundColor: pressed ? '#2C2C2E' : ui.card }]}>
+        <View style={[styles.center, { width: 32, height: 32, borderRadius: 10, backgroundColor: '#FF453A26' }]}><Icon name="live" size={17} color="#FF6961" /></View>
+        <View style={{ flex: 1 }}>
+          <T bold size={15}>{t('{language} CineChat', { language: t(language) })}</T>
+          <T size={12} tone={ui.second}>{t('Talk {language} movies live with other fans', { language: t(language) })}</T>
+        </View>
+        <View style={[styles.row, { gap: 4, height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: '#F5F5F7' }]}>
+          <T bold size={13} tone="#000000">{t('Join')}</T>
+        </View>
+      </Pressable>
+      {isOpen && <MovieTalkRoom language={language} close={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/** On a movie's page: its language's CineChat room, to ask how it is or say what you thought. */
 function TalkAboutIt({ item }: { item: ReviewItem }) {
   const [isOpen, setOpen] = useState(false);
   const language = (talkLanguages as readonly string[]).includes(item.language ?? '') ? item.language! : 'English';
   return (
     <>
-      <Pill label={t('Talk about it in {language} movie talk', { language: t(language) })} icon="chats" onPress={() => setOpen(true)} />
+      <Pill label={t('Talk about it in {language} CineChat', { language: t(language) })} icon="chats" onPress={() => setOpen(true)} />
       {isOpen && <MovieTalkRoom language={language} close={() => setOpen(false)} />}
     </>
   );

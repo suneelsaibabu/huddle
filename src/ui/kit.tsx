@@ -76,7 +76,8 @@ export function GrowingInput({ value, shortest, tallest, style, ref, ...props }:
   return (
     <View style={{ height }}>
       <Text aria-hidden onLayout={(event) => setMeasured(event.nativeEvent.layout.height)}
-        style={[layout, { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0, fontSize: style.fontSize, lineHeight: Math.round(style.fontSize * 1.3) }]}>{copy}</Text>
+        // The same line height as the box itself (the phone's own), so each new line adds exactly one line and the words stay centered.
+        style={[layout, { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0, fontSize: style.fontSize }]}>{copy}</Text>
       <TextInput ref={ref} {...props} value={value} multiline scrollEnabled={measured > tallest}
         style={[layout, { height, color: ink, textAlignVertical: 'top' }]} />
     </View>

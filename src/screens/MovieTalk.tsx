@@ -1,19 +1,22 @@
-// Movie talk: a live chat room for each movie language, where people talk about films under their own profile names.
-// The card in Reviews opens the rooms; a room fills the screen like a chat, and updates as people write.
+// CineChat rooms and private chats: a live chat for each movie language, where people talk about films under their own
+// profile names, and one-to-one chats that open once someone accepts a chat request. The Live tab lists them.
 import { useEffect, useId, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { app, useApp } from '../appModel.ts';
 import { t } from '../core/language.ts';
-import { colorOfName, mostTalkText, startsGroup, talkLanguages, talkRoomOf, talkText, visibleTalk, withTalk, type TalkBatch, type TalkMessage } from '../core/movieTalk.ts';
+import {
+  colorOfName, mentionAt, mentionChoices, mentionParts, mentions, mostTalkText, startsGroup, talkReactions, talkRoomOf, talkText,
+  typingLine, visibleTalk, withMention, withTalk, type TalkBatch, type TalkMessage, type TalkPerson,
+} from '../core/movieTalk.ts';
 import { serverURL } from '../storage.ts';
 import { Policy } from './Policy.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
-import { Avatar, KeyboardScreen, T, styles } from '../ui/kit.tsx';
+import { Avatar, GrowingInput, KeyboardScreen, T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
-/** Each room's name in its own script, and two colors for its tile. */
+/** Each room's name in its own script, and two colors for its artwork. */
 const look: Record<string, { name: string; from: string; to: string }> = {
   Telugu: { name: 'తెలుగు', from: '#FF9F0A', to: '#FF375F' },
   Hindi: { name: 'हिन्दी', from: '#FF6482', to: '#BF5AF2' },
@@ -25,37 +28,45 @@ const look: Record<string, { name: string; from: string; to: string }> = {
   Spanish: { name: 'Español', from: '#FF375F', to: '#FFD60A' },
   Japanese: { name: '日本語', from: '#FF6482', to: '#FF453A' },
 };
-const lookOf = (language: string) => look[language] ?? { name: language, from: '#5E5CE6', to: '#0A84FF' };
+export const lookOf = (language: string) => look[language] ?? { name: language, from: '#5E5CE6', to: '#0A84FF' };
 
-function Gradient({ from, to, radius }: { from: string; to: string; radius: number }) {
+export function Gradient({ from, to, radius, vertical }: { from: string; to: string; radius: number; vertical?: boolean }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   return (
     <Svg aria-hidden width="100%" height="100%" style={StyleSheet.absoluteFill}>
-      <Defs><LinearGradient id={id} x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor={from} /><Stop offset="1" stopColor={to} /></LinearGradient></Defs>
+      <Defs><LinearGradient id={id} x1="0" y1="0" x2={vertical ? '0' : '1'} y2="1"><Stop offset="0" stopColor={from} /><Stop offset="1" stopColor={to} /></LinearGradient></Defs>
       <Rect width="100%" height="100%" rx={radius} fill={`url(#${id})`} />
     </Svg>
   );
 }
 
-const talkURL = (room: string, report = false) => `${serverURL!.replace(/\/+$/, '')}/talk/${room}${report ? '/report' : ''}`;
-/** Sends to a room with this phone's pass from Huddle's server; a pass the server forgot is renewed once. */
-async function talkFetch(path: string, init: RequestInit = {}) {
+export const talkURL = (path: string) => `${serverURL!.replace(/\/+$/, '')}/talk/${path}`;
+/**
+ * Sends to CineChat with this phone's pass from Huddle's server; a pass the server forgot is renewed once. The profile name
+ * goes along so others in the room can see who's here; never the phone number or photo.
+ */
+export async function talkFetch(path: string, init: RequestInit = {}) {
   const server = app.aiServer;
-  if (!server || !serverURL) throw new Error('Movie talk needs Huddle’s server, which isn’t connected right now.');
-  const go = async (isNew: boolean) => fetch(path, { ...init, headers: { 'content-type': 'application/json', authorization: `Bearer ${await server.talkPass(isNew)}` } });
+  if (!server || !serverURL) throw new Error('CineChat needs Huddle’s server, which isn’t connected right now.');
+  const go = async (isNew: boolean) => fetch(talkURL(path), { ...init, headers: {
+    'content-type': 'application/json', authorization: `Bearer ${await server.talkPass(isNew)}`,
+    ...(app.profile?.name && { 'x-talk-name': encodeURIComponent(app.profile.name) }),
+  } });
   const first = await go(false);
   return first.status === 401 ? go(true) : first;
 }
+export const talkPost = (path: string, body: object) => talkFetch(path, { method: 'POST', body: JSON.stringify(body) });
 
-/** Follows one room while it's open: what's been said, how many are here, and whether it's connected. */
-function useTalkRoom(room: string) {
+/** Follows one room or private chat while it's open: what's been said, who's here and typing, and whether it's connected. */
+function useChannel(path: string) {
   const [messages, setMessages] = useState<TalkMessage[]>([]);
+  const [people, setPeople] = useState<TalkPerson[]>([]);
+  const [typing, setTyping] = useState<TalkPerson[]>([]);
   const [online, setOnline] = useState(0);
-  // Which writer is this phone, as the server knows it, and how long messages last.
   const [you, setYou] = useState<string>();
   const [keepHours, setKeepHours] = useState(3);
-  // Without Huddle's server there's nothing to connect to.
-  const [status, setStatus] = useState<'connecting' | 'live' | 'offline'>(serverURL && app.aiServer ? 'connecting' : 'offline');
+  // Without Huddle's server there's nothing to connect to. A private chat that was blocked or closed has ended.
+  const [status, setStatus] = useState<'connecting' | 'live' | 'offline' | 'ended'>(serverURL && app.aiServer ? 'connecting' : 'offline');
   useEffect(() => {
     if (!serverURL || !app.aiServer) return;
     const stop = new AbortController();
@@ -69,8 +80,9 @@ function useTalkRoom(room: string) {
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(), 40_000);
           stop.signal.addEventListener('abort', () => controller.abort(), { once: true });
-          const response = await talkFetch(`${talkURL(room)}?after=${next}&wait=${isLive ? 1 : 0}`, { signal: controller.signal });
+          const response = await talkFetch(`${path}?after=${next}&wait=${isLive ? 1 : 0}`, { signal: controller.signal });
           clearTimeout(timer);
+          if (response.status === 404) { setStatus('ended'); return; }
           if (!response.ok) throw new Error('talk');
           const batch = (await response.json()) as TalkBatch;
           if (stop.signal.aborted) return;
@@ -79,6 +91,8 @@ function useTalkRoom(room: string) {
           epoch = batch.epoch;
           next = batch.next;
           setOnline(batch.online);
+          setPeople(batch.people ?? []);
+          setTyping(batch.typing ?? []);
           setYou(batch.you);
           setKeepHours(batch.keepHours);
           // Messages older than the room keeps are gone from the server, so they go here too.
@@ -95,195 +109,303 @@ function useTalkRoom(room: string) {
       }
     })();
     return () => stop.abort();
-  }, [room]);
-  return { messages, online, status, you, keepHours };
+  }, [path]);
+  // "Typing…" fades out on its own if no news comes.
+  useEffect(() => {
+    if (!typing.length) return;
+    const timer = setTimeout(() => setTyping([]), 7000);
+    return () => clearTimeout(timer);
+  }, [typing]);
+  return { messages, people, typing, online, status, you, keepHours };
 }
 
-/** In Reviews, at the top of Movies: a tile for each language's room. The language picked in Reviews comes first. */
-export function MovieTalkCard({ language }: { language?: string }) {
-  const [open, setOpen] = useState<string>();
-  const languages = language && (talkLanguages as readonly string[]).includes(language) ? [language, ...talkLanguages.filter((one) => one !== language)] : [...talkLanguages];
-  return (
-    <View style={{ gap: 10 }}>
-      <View style={[styles.row, { gap: 8 }]}>
-        <View style={[styles.center, { width: 28, height: 28, borderRadius: 9, backgroundColor: '#2C2C2E' }]}><Icon name="chats" size={15} color={color.white} /></View>
-        <View style={{ flex: 1 }}>
-          <T bold size={17}>{t('Movie talk')}</T>
-          <T size={12} tone={color.muted}>{t('Live rooms where fans talk about the latest films')}</T>
-        </View>
-        <View style={[styles.row, { gap: 5, paddingHorizontal: 8, height: 22, borderRadius: 11, backgroundColor: '#FF453A26' }]}>
-          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#FF453A' }} />
-          <T bold size={11} tone="#FF6961">{t('LIVE')}</T>
-        </View>
-      </View>
-      <FlatList horizontal data={languages} keyExtractor={(one) => one} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}
-        renderItem={({ item, index }) => {
-          const { name, from, to } = lookOf(item);
-          const isBig = index === 0;
-          return (
-            <Pressable role="button" accessibilityLabel={t('Join {language} movie talk', { language: t(item) })} onPress={() => setOpen(item)}
-              style={({ pressed }) => ({ width: isBig ? 168 : 128, height: 112, borderRadius: 20, padding: 12, justifyContent: 'space-between', overflow: 'hidden', transform: [{ scale: pressed ? 0.97 : 1 }] })}>
-              <Gradient from={from} to={to} radius={20} />
-              <View aria-hidden style={[StyleSheet.absoluteFill, { backgroundColor: '#00000026' }]} />
-              <View style={[styles.row, { justifyContent: 'space-between' }]}>
-                <Icon name="film" size={18} color={color.white} />
-                <View style={[styles.row, { gap: 4, paddingHorizontal: 8, height: 22, borderRadius: 11, backgroundColor: '#00000040' }]}>
-                  <T bold size={11} tone={color.white}>{t('Join')}</T>
-                  <Icon name="next" size={11} color={color.white} />
-                </View>
-              </View>
-              <View>
-                <T bold size={isBig ? 20 : 17} tone={color.white} numberOfLines={1}>{name}</T>
-                <T size={12} tone="#FFFFFFD9" numberOfLines={1}>{t('{language} movies', { language: t(item) })}</T>
-              </View>
-            </Pressable>
-          );
-        }} />
-      {!!open && <MovieTalkRoom language={open} close={() => setOpen(undefined)} />}
-    </View>
-  );
-}
+export type PrivateChat = { kind: 'chat'; id: string; withId: string; name: string; language: string };
+type ChannelOf = { kind: 'room'; language: string } | PrivateChat;
 
-/** One language's room, across the whole screen. */
-export function MovieTalkRoom({ language, close }: { language: string; close: () => void }) {
+/** A room across the whole screen, or a private chat. */
+export function MovieTalkRoom(props: { language: string; close: () => void } | { chat: PrivateChat; close: () => void }) {
   useApp();
+  const channel: ChannelOf = 'chat' in props ? props.chat : { kind: 'room', language: props.language };
+  const { close } = props;
+  const isRoom = channel.kind === 'room';
+  const path = isRoom ? talkRoomOf(channel.language) : `chats/${channel.id}`;
   const me = app.profile;
-  const { messages, online, status, you, keepHours } = useTalkRoom(talkRoomOf(language));
+  const { messages, people, typing, online, status, you, keepHours } = useChannel(path);
   const userId = you ?? 'me';
   const [isReading, setReading] = useState<'privacy' | 'rules'>();
   const [draft, setDraft] = useState('');
+  const [beforeFix, setBeforeFix] = useState<string>();
+  const [isFixing, setFixing] = useState(false);
   const [pending, setPending] = useState<TalkMessage[]>([]);
   const [problem, setProblem] = useState<string>();
   const [chosen, setChosen] = useState<TalkMessage>();
+  const [replyTo, setReplyTo] = useState<TalkMessage>();
+  const [profileOf, setProfileOf] = useState<TalkPerson>();
+  const [showsPeople, setShowsPeople] = useState(false);
+  const [isScrolledUp, setScrolledUp] = useState(false);
+  const [seenCount, setSeenCount] = useState(0);
+  const list = useRef<FlatList<TalkMessage>>(null);
   const counter = useRef(0);
-  const { name, from, to } = lookOf(language);
+  const lastTyping = useRef(0);
+  const { name: roomName, from, to } = lookOf(channel.language);
+  const title = isRoom ? t('{language} CineChat', { language: roomName }) : channel.name;
   // Sent messages show at once, faded, until the room gives them back.
   const arrived = new Set(messages.map((message) => message.id));
   const shown = visibleTalk([...messages, ...pending.filter((message) => !arrived.has(message.id))], app.talkHidden, app.talkReported);
   const newestFirst = [...shown].reverse();
+  const here = people.filter((person) => !app.talkHidden.includes(person.userId));
+  // Everyone here, and anyone who wrote, can be mentioned.
+  const writers = [...here, ...[...messages].reverse().map((message) => ({ userId: message.userId, name: message.name }))];
+  const mentioning = isRoom ? mentionAt(draft) : undefined;
+  const choices = mentioning === undefined ? [] : mentionChoices(writers.filter((person) => !app.talkHidden.includes(person.userId)), mentioning, userId);
+  const typingNow = typingLine(typing.filter((person) => !app.talkHidden.includes(person.userId)));
+  const unseen = isScrolledUp ? Math.max(0, shown.length - seenCount) : 0;
+  const canFix = !!app.aiServer && draft.trim().length > 3;
 
+  const type = (next: string) => {
+    setDraft(next);
+    setBeforeFix(undefined);
+    // Others see "typing…", sent at most every 3 seconds.
+    if (next.trim() && Date.now() - lastTyping.current > 3000) {
+      lastTyping.current = Date.now();
+      void talkPost(`${path}/typing`, {}).catch(() => {});
+    }
+  };
   const send = async () => {
     const text = talkText(draft);
     if (!text || !me) return;
     counter.current += 1;
-    const message: TalkMessage = { n: Number.MAX_SAFE_INTEGER, id: `${userId}-${Date.now().toString(36)}-${counter.current}`, userId, name: me.name, text, sentAt: Date.now() };
+    const answering = replyTo && { id: replyTo.id, name: replyTo.name, text: replyTo.text.slice(0, 90) };
+    const message: TalkMessage = { n: Number.MAX_SAFE_INTEGER, id: `${userId}-${Date.now().toString(36)}-${counter.current}`, userId, name: me.name, text, sentAt: Date.now(), ...(answering && { replyTo: answering }) };
     setDraft('');
+    setBeforeFix(undefined);
+    setReplyTo(undefined);
     setProblem(undefined);
     setPending((all) => [...all, message]);
+    list.current?.scrollToOffset({ offset: 0, animated: true });
     try {
-      // Only the words and the profile name go: the server works out who sent it from the phone's pass.
-      const response = await talkFetch(talkURL(talkRoomOf(language)), { method: 'POST', body: JSON.stringify({ id: message.id, name: me.name, text }) });
-      if (!response.ok) throw new Error(response.status === 429 ? 'Slow down a little.' : 'Not sent. Try again.');
+      // Only the words, the profile name and the message it answers go: the server works out who sent it from the phone's pass.
+      const response = await talkPost(path, { id: message.id, name: me.name, text, ...(answering && { replyTo: answering.id }) });
+      if (!response.ok) throw new Error(response.status === 429 ? 'Slow down a little.' : response.status === 404 ? 'This chat has ended.' : 'Not sent. Try again.');
     } catch (error) {
       setPending((all) => all.filter((one) => one.id !== message.id));
       setDraft(text);
       setProblem(error instanceof Error && error.message !== 'Network request failed' ? error.message : 'Not sent. Try again.');
     }
   };
+  const fix = async () => {
+    const text = draft;
+    setFixing(true);
+    setProblem(undefined);
+    try {
+      const fixed = await app.polishText(text.trim());
+      // Only if the person hasn't changed the words meanwhile.
+      if (fixed && fixed !== text.trim()) {
+        setDraft((now) => (now === text ? fixed : now));
+        setBeforeFix(text);
+      }
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'AI couldn’t fix it this time.');
+    } finally {
+      setFixing(false);
+    }
+  };
+  const react = (message: TalkMessage, emoji: string) => {
+    setChosen(undefined);
+    void talkPost(`${path}/react`, { messageId: message.id, emoji }).catch(() => {});
+  };
   const report = (message: TalkMessage) => {
     app.reportTalk(message.id);
-    void talkFetch(talkURL(talkRoomOf(language), true), { method: 'POST', body: JSON.stringify({ messageId: message.id }) }).catch(() => {});
+    void talkPost(`${path}/report`, { messageId: message.id }).catch(() => {});
     setChosen(undefined);
   };
+  const tagOf = (person: TalkPerson) => `@${person.name.replace(/\s+/g, '_')} `;
+  const mention = (person: TalkPerson) => setDraft((now) => (mentionAt(now) !== undefined ? withMention(now, person.name) : `${now}${now && !now.endsWith(' ') ? ' ' : ''}${tagOf(person)}`));
+  const openProfile = (person: TalkPerson) => { if (person.userId !== userId) setProfileOf(person); };
+  const subtitle = typingNow ? t(typingNow.text, typingNow.names)
+    : status === 'ended' ? t('This chat has ended.')
+      : status === 'live' ? (channel.kind === 'room' ? t('{count} here now', { count: Math.max(1, online) }) : people.some((person) => person.userId === channel.withId) ? t('Here now') : t('Private chat'))
+        : status === 'offline' ? t('Not connected') : t('Connecting…');
 
   return (
     <Modal visible animationType="slide" onRequestClose={close} presentationStyle="fullScreen">
       <KeyboardScreen style={{ backgroundColor: color.black }}>
-        <SafeAreaView edges={['top']} style={{ paddingHorizontal: 10, paddingBottom: 8 }}>
-          {/* The top bar, the same rounded shape as the chat's. */}
+        <SafeAreaView edges={['top']} style={{ paddingHorizontal: 10, paddingBottom: 6, gap: 10 }}>
+          {/* The top bar, the same rounded shape as the chat's. Tapping it shows who's here. */}
           <View style={[styles.row, { gap: 4 }]}>
             <Pressable role="button" accessibilityLabel={t('Back')} onPress={close} hitSlop={8} style={[styles.center, { width: 36, height: 44 }]}>
               <Icon name="back" size={22} color={color.white} />
             </Pressable>
-            <View style={[styles.row, { flex: 1, minWidth: 0, height: 54, gap: 10, paddingHorizontal: 8, borderRadius: 27, backgroundColor: color.surface, borderWidth: 1, borderColor: color.edge }]}>
-              <View style={[styles.center, { width: 40, height: 40, borderRadius: 13, overflow: 'hidden' }]}>
-                <Gradient from={from} to={to} radius={13} />
-                <Icon name="film" size={19} color={color.white} />
-              </View>
+            <Pressable role="button" accessibilityLabel={isRoom ? t('See who’s here') : t('See {name}’s profile', { name: title })}
+              onPress={() => (channel.kind === 'room' ? setShowsPeople(true) : setProfileOf({ userId: channel.withId, name: channel.name }))}
+              style={({ pressed }) => [styles.row, { flex: 1, minWidth: 0, height: 54, gap: 10, paddingHorizontal: 8, borderRadius: 27, backgroundColor: pressed ? '#2C2C2E' : color.surface, borderWidth: 1, borderColor: color.edge }]}>
+              {isRoom ? (
+                <View style={[styles.center, { width: 40, height: 40, borderRadius: 13, overflow: 'hidden' }]}>
+                  <Gradient from={from} to={to} radius={13} />
+                  <Icon name="film" size={19} color={color.white} />
+                </View>
+              ) : <Avatar name={title} size={40} />}
               <View style={{ flex: 1, minWidth: 0 }}>
-                <T bold size={16} numberOfLines={1}>{t('{language} movie talk', { language: name })}</T>
+                <T bold size={16} numberOfLines={1}>{title}</T>
                 <View style={[styles.row, { gap: 5 }]}>
-                  <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: status === 'live' ? '#30D158' : status === 'offline' ? '#FF453A' : color.faint }} />
-                  <T size={12} tone={color.muted} numberOfLines={1}>
-                    {status === 'live' ? t('{count} here now', { count: Math.max(1, online) }) : status === 'offline' ? t('Not connected') : t('Connecting…')}
-                  </T>
+                  <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: status === 'live' ? '#30D158' : status === 'connecting' ? color.faint : '#FF453A' }} />
+                  <T size={12} tone={typingNow ? '#30D158' : color.muted} numberOfLines={1}>{subtitle}</T>
                 </View>
               </View>
-            </View>
+              {isRoom && (
+                <View style={[styles.row, { gap: 4, paddingHorizontal: 10, height: 30, borderRadius: 15, backgroundColor: '#2C2C2E' }]}>
+                  <Icon name="person" size={14} color={color.soft} />
+                  <T bold size={12} tone={color.soft}>{Math.max(1, online)}</T>
+                </View>
+              )}
+            </Pressable>
           </View>
+          {/* Who's in the room now: their faces in a row, as in live apps. Tap one for their profile. */}
+          {isRoom && here.length > 0 && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 10, paddingHorizontal: 6 }}>
+              {here.slice(0, 24).map((person) => (
+                <Pressable key={person.userId} role="button" accessibilityLabel={person.userId === userId ? t('You') : t('See {name}’s profile', { name: person.name })}
+                  onPress={() => openProfile(person)} style={{ alignItems: 'center', gap: 3, width: 56 }}>
+                  <View>
+                    <Avatar name={person.name} size={44} isMe={person.userId === userId} />
+                    <View style={{ position: 'absolute', right: 1, bottom: 1, width: 12, height: 12, borderRadius: 6, backgroundColor: '#30D158', borderWidth: 2, borderColor: color.black }} />
+                  </View>
+                  <T size={11} tone={color.soft} numberOfLines={1}>{person.userId === userId ? t('You') : person.name.split(' ')[0]}</T>
+                </Pressable>
+              ))}
+            </ScrollView>
+          )}
         </SafeAreaView>
 
-        <FlatList inverted data={newestFirst} keyExtractor={(message) => message.id} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 10, gap: 3 }}
-          keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled"
-          ListFooterComponent={(
-            <View style={{ alignItems: 'center', gap: 6, paddingVertical: 18, paddingHorizontal: 24 }}>
-              <T bold size={13} tone={color.soft}>{t('Welcome to {language} movie talk', { language: name })}</T>
-              <T size={12} tone={color.faint} style={{ textAlign: 'center' }}>{t('Everyone here sees your profile name. Be kind, no spoilers without a warning. Hold a message to report it or hide someone.')}</T>
-              <T size={12} tone={color.faint} style={{ textAlign: 'center' }}>{t('Messages are deleted after {hours} hours.', { hours: keepHours })}</T>
-              <View style={[styles.row, { gap: 14 }]}>
-                <Pressable role="link" hitSlop={8} onPress={() => setReading('rules')}><T bold size={12} tone={color.soft}>{t('Community rules')}</T></Pressable>
-                <Pressable role="link" hitSlop={8} onPress={() => setReading('privacy')}><T bold size={12} tone={color.soft}>{t('Privacy policy')}</T></Pressable>
+        <View style={{ flex: 1 }}>
+          <FlatList ref={list} inverted data={newestFirst} keyExtractor={(message) => message.id} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 10, gap: 3 }}
+            keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" scrollEventThrottle={100}
+            onScroll={({ nativeEvent }) => {
+              const isUp = nativeEvent.contentOffset.y > 320;
+              if (isUp !== isScrolledUp) { setScrolledUp(isUp); setSeenCount(shown.length); }
+            }}
+            ListFooterComponent={(
+              <View style={{ alignItems: 'center', gap: 6, paddingVertical: 18, paddingHorizontal: 24 }}>
+                <T bold size={13} tone={color.soft}>{channel.kind === 'room' ? t('Welcome to {language} CineChat', { language: roomName }) : t('You and {name} are chatting privately', { name: channel.name })}</T>
+                <T size={12} tone={color.faint} style={{ textAlign: 'center' }}>
+                  {isRoom ? t('Everyone here sees your profile name. Be kind, no spoilers without a warning. Hold a message to reply, react or report.') : t('Only the two of you see this chat. Messages are deleted after 7 days.')}
+                </T>
+                {isRoom && <T size={12} tone={color.faint} style={{ textAlign: 'center' }}>{t('Messages are deleted after {hours} hours.', { hours: keepHours })}</T>}
+                <View style={[styles.row, { gap: 14 }]}>
+                  <Pressable role="link" hitSlop={8} onPress={() => setReading('rules')}><T bold size={12} tone={color.soft}>{t('Community rules')}</T></Pressable>
+                  <Pressable role="link" hitSlop={8} onPress={() => setReading('privacy')}><T bold size={12} tone={color.soft}>{t('Privacy policy')}</T></Pressable>
+                </View>
               </View>
-            </View>
-          )}
-          ListEmptyComponent={status === 'connecting' ? <ActivityIndicator color={color.soft} style={{ marginTop: 40 }} /> : (
-            <View style={{ alignItems: 'center', gap: 6, marginTop: 40 }}>
-              <T size={30}>🎬</T>
-              <T bold size={15}>{t('No one has said anything yet')}</T>
-              <T size={13} tone={color.muted}>{t('Start the talk: what did you watch this week?')}</T>
-            </View>
-          )}
-          renderItem={({ item, index }) => {
-            const all = shown;
-            const at = all.length - 1 - index;
-            const isMine = item.userId === userId;
-            const first = startsGroup(all, at);
-            const isPending = item.n === Number.MAX_SAFE_INTEGER;
-            return (
-              <View style={{ flexDirection: 'row', justifyContent: isMine ? 'flex-end' : 'flex-start', gap: 8, marginTop: first ? 10 : 0, opacity: isPending ? 0.6 : 1 }}>
-                {!isMine && <View style={{ width: 30 }}>{first && <Avatar name={item.name} size={30} />}</View>}
-                <Pressable onLongPress={() => !isMine && !item.isHidden && setChosen(item)} delayLongPress={350} accessibilityHint={isMine ? undefined : t('Hold to report or hide')}
-                  style={{ maxWidth: '78%', paddingHorizontal: 12, paddingVertical: 8, gap: 2, borderRadius: 18,
-                    borderTopLeftRadius: !isMine && first ? 6 : 18, borderTopRightRadius: isMine && first ? 6 : 18,
-                    backgroundColor: isMine ? '#2C2C2E' : color.mine, borderWidth: 1, borderColor: isMine ? '#3A3A3C' : color.theirsLine + '66' }}>
-                  {!isMine && first && <T bold size={12} tone={colorOfName(item.userId)} numberOfLines={1}>{item.name}</T>}
-                  {item.isHidden
-                    ? <T size={14} tone={color.faint} style={{ fontStyle: 'italic' }}>{t('Hidden after reports')}</T>
-                    : <T size={15} selectable style={{ lineHeight: 20 }}>{item.text}</T>}
-                  <T size={10} tone={color.faint} style={{ alignSelf: 'flex-end' }}>{isPending ? t('Sending…') : new Date(item.sentAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</T>
-                </Pressable>
+            )}
+            ListEmptyComponent={status === 'connecting' ? <ActivityIndicator color={color.soft} style={{ marginTop: 40 }} /> : (
+              <View style={{ alignItems: 'center', gap: 6, marginTop: 40 }}>
+                <T size={30}>🎬</T>
+                <T bold size={15}>{channel.kind === 'room' ? t('No one has said anything yet') : t('Say hi to {name}', { name: channel.name })}</T>
+                {isRoom && <T size={13} tone={color.muted}>{t('Start the talk: what did you watch this week?')}</T>}
               </View>
-            );
-          }} />
+            )}
+            renderItem={({ item, index }) => (
+              <Bubble message={item} isMine={item.userId === userId} first={startsGroup(shown, shown.length - 1 - index)} isPending={item.n === Number.MAX_SAFE_INTEGER}
+                namesMe={item.userId !== userId && mentions(item.text, me?.name)} hold={() => { if (!item.isHidden) setChosen(item); }}
+                openProfile={() => openProfile({ userId: item.userId, name: item.name })} react={(emoji) => react(item, emoji)} />
+            )} />
+          {/* Scrolled up to read: one tap back to the newest, with how many came in meanwhile. */}
+          {isScrolledUp && (
+            <Pressable role="button" accessibilityLabel={t('Jump to newest')} onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
+              style={[styles.row, { position: 'absolute', right: 14, bottom: 12, gap: 6, height: 40, minWidth: 40, paddingHorizontal: unseen ? 14 : 0, justifyContent: 'center', borderRadius: 20, backgroundColor: '#2C2C2E', borderWidth: 1, borderColor: color.edge }]}>
+              {unseen > 0 && <T bold size={13}>{t('{count} new', { count: unseen })}</T>}
+              <Icon name="down" size={18} color={color.white} />
+            </Pressable>
+          )}
+        </View>
 
-        {/* Writing: a rounded box with the send button beside it, as in the chats. */}
-        <SafeAreaView edges={['bottom']} style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6, gap: 6, borderTopWidth: StyleSheet.hairlineWidth, borderColor: color.line }}>
+        {/* Writing: the box with ✦ and send beside it, as in the chats. */}
+        <SafeAreaView edges={['bottom']} style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6, gap: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: color.line }}>
           {!!problem && <T size={12} tone={color.dangerText} aria-live="polite">{t(problem)}</T>}
-          {!me ? <T size={13} tone={color.muted} style={{ textAlign: 'center', paddingVertical: 10 }}>{t('Sign in to talk with others.')}</T> : (
-            <View style={[styles.row, { gap: 8, alignItems: 'flex-end' }]}>
-              <Avatar name={me.name} isMe size={34} />
-              <TextInput value={draft} onChangeText={setDraft} multiline maxLength={mostTalkText} placeholder={t('Say something about a movie…')} placeholderTextColor={color.faint}
-                accessibilityLabel={t('Message to {language} movie talk', { language: name })} keyboardAppearance="dark"
-                style={{ flex: 1, maxHeight: 120, minHeight: 44, borderRadius: 22, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, fontSize: 16, color: color.white, backgroundColor: color.surface, borderWidth: 1, borderColor: color.edge }} />
-              <Pressable role="button" accessibilityLabel={t('Send')} disabled={!talkText(draft) || status === 'offline'} onPress={() => void send()}
-                style={({ pressed }) => [styles.center, { width: 44, height: 44, borderRadius: 22, backgroundColor: talkText(draft) ? (pressed ? '#C7C7CC' : '#F5F5F7') : '#2C2C2E' }]}>
-                <Icon name="send" size={18} color={talkText(draft) ? '#000000' : color.faint} />
+          {/* @ typed: the people who can be named. */}
+          {choices.length > 0 && (
+            <View style={{ borderRadius: 16, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: color.edge, overflow: 'hidden' }}>
+              {choices.map((person) => (
+                <Pressable key={person.userId} role="button" accessibilityLabel={t('Mention {name}', { name: person.name })} onPress={() => setDraft((now) => withMention(now, person.name))}
+                  style={({ pressed }) => [styles.row, { gap: 10, minHeight: 46, paddingHorizontal: 12, backgroundColor: pressed ? '#2C2C2E' : undefined }]}>
+                  <Avatar name={person.name} size={28} />
+                  <T bold size={15} numberOfLines={1} style={{ flex: 1 }}>{person.name}</T>
+                  {here.some((one) => one.userId === person.userId) && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#30D158' }} />}
+                </Pressable>
+              ))}
+            </View>
+          )}
+          {!!replyTo && (
+            <View style={[styles.row, { gap: 10, paddingLeft: 12, paddingRight: 4, paddingVertical: 6, borderRadius: 14, backgroundColor: '#1C1C1E', borderLeftWidth: 3, borderLeftColor: colorOfName(replyTo.userId) }]}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <T bold size={12} tone={colorOfName(replyTo.userId)}>{replyTo.userId === userId ? t('Replying to yourself') : t('Replying to {name}', { name: replyTo.name })}</T>
+                <T size={13} tone={color.muted} numberOfLines={1}>{replyTo.text}</T>
+              </View>
+              <Pressable role="button" accessibilityLabel={t('Cancel reply')} hitSlop={8} onPress={() => setReplyTo(undefined)} style={[styles.center, { width: 36, height: 36 }]}>
+                <Icon name="close" size={16} color={color.soft} />
               </Pressable>
             </View>
           )}
+          {!!beforeFix && (
+            <Pressable role="button" onPress={() => { setDraft(beforeFix); setBeforeFix(undefined); }} hitSlop={6} style={[styles.row, { gap: 6, alignSelf: 'flex-start' }]}>
+              <Icon name="sparkle" size={12} color={color.soft} /><T size={12} tone={color.soft}>{t('Fixed by AI · tap to undo')}</T>
+            </Pressable>
+          )}
+          {!me ? <T size={13} tone={color.muted} style={{ textAlign: 'center', paddingVertical: 10 }}>{t('Sign in to talk with others.')}</T>
+            : status === 'ended' ? <T size={13} tone={color.muted} style={{ textAlign: 'center', paddingVertical: 10 }}>{t('This chat has ended.')}</T> : (
+              <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+                <View style={{ flex: 1, minWidth: 0, borderRadius: 22, backgroundColor: color.surface, borderWidth: 1, borderColor: color.edge }}>
+                  <GrowingInput shortest={44} tallest={132} value={draft} onChangeText={type} maxLength={mostTalkText} keyboardAppearance="dark"
+                    placeholder={isRoom ? t('Say something about a movie…') : t('Message')} placeholderTextColor={color.faint}
+                    accessibilityLabel={isRoom ? t('Message to {language} CineChat', { language: roomName }) : t('Message')}
+                    style={{ borderRadius: 22, paddingHorizontal: 16, paddingVertical: 12, fontSize: 16, color: color.white }} />
+                </View>
+                {/* ✦ fixes the spelling and grammar in place; nothing is sent. */}
+                {(canFix || isFixing) && (
+                  <Pressable role="button" accessibilityLabel={t(isFixing ? 'AI is fixing your message' : 'Fix my message with AI')} hitSlop={6} disabled={isFixing} onPress={() => void fix()}
+                    style={({ pressed }) => [styles.center, { width: 44, height: 44, borderRadius: 14, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed || isFixing ? '#FFFFFF' : color.surface }]}>
+                    {({ pressed }) => isFixing ? <ActivityIndicator size="small" color="#000000" /> : <Icon name="sparkle" size={17} color={pressed ? '#000000' : color.white} />}
+                  </Pressable>
+                )}
+                <Pressable role="button" accessibilityLabel={t('Send')} disabled={!talkText(draft) || status === 'offline'} onPress={() => void send()}
+                  style={({ pressed }) => [styles.center, { width: 44, height: 44, borderRadius: 22, backgroundColor: talkText(draft) ? (pressed ? '#C7C7CC' : '#F5F5F7') : '#2C2C2E' }]}>
+                  <Icon name="send" size={18} color={talkText(draft) ? '#000000' : color.faint} />
+                </Pressable>
+              </View>
+            )}
         </SafeAreaView>
 
         {/* The first time in any room: the rules, and what others see, before writing. */}
-        {!app.talkAgreed && !!me && <JoinRules language={name} keepHours={keepHours} agree={() => app.agreeToTalk()} leave={close} read={setReading} />}
+        {isRoom && !app.talkAgreed && !!me && <JoinRules language={roomName} keepHours={keepHours} agree={() => app.agreeToTalk()} leave={close} read={setReading} />}
         {!!isReading && <Policy page={isReading} close={() => setReading(undefined)} />}
-        {/* Holding someone's message: report it, or hide everything they write. */}
+        {showsPeople && (
+          <PeopleSheet title={title} people={here} you={userId} close={() => setShowsPeople(false)}
+            open={(person) => { setShowsPeople(false); openProfile(person); }} />
+        )}
+        {!!profileOf && (
+          <ProfileCard person={profileOf} isHere={people.some((person) => person.userId === profileOf.userId)} language={channel.language}
+            isPrivate={!isRoom} close={() => setProfileOf(undefined)} mention={isRoom ? () => { mention(profileOf); setProfileOf(undefined); } : undefined}
+            ended={isRoom ? undefined : close} />
+        )}
+        {/* Holding a message: react, reply, mention, or report it and hide the person. */}
         {!!chosen && (
           <Modal transparent visible animationType="fade" onRequestClose={() => setChosen(undefined)}>
             <Pressable aria-hidden onPress={() => setChosen(undefined)} style={{ flex: 1, justifyContent: 'flex-end', padding: 12, backgroundColor: '#000000AA' }}>
               <View style={{ gap: 2, padding: 8, borderRadius: 22, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: color.edge }}>
                 <T size={13} tone={color.muted} numberOfLines={2} style={{ padding: 10 }}>{chosen.name}: {chosen.text}</T>
-                <SheetRow icon="flag" label="Report this message" danger onPress={() => report(chosen)} />
-                <SheetRow icon="eyeOff" label={t('Hide {name}', { name: chosen.name })} onPress={() => { app.hideTalker(chosen.userId); setChosen(undefined); }} />
+                <View style={[styles.row, { justifyContent: 'space-around', paddingVertical: 6 }]}>
+                  {talkReactions.map((emoji) => (
+                    <Pressable key={emoji} role="button" accessibilityLabel={t('React with {emoji}', { emoji })} onPress={() => react(chosen, emoji)}
+                      style={({ pressed }) => [styles.center, { width: 46, height: 46, borderRadius: 23, backgroundColor: chosen.mine?.includes(emoji) ? '#3A3A3C' : pressed ? '#2C2C2E' : undefined }]}>
+                      <T size={26}>{emoji}</T>
+                    </Pressable>
+                  ))}
+                </View>
+                <SheetRow icon="reply" label="Reply" onPress={() => { setReplyTo(chosen); setChosen(undefined); }} />
+                {chosen.userId !== userId && isRoom && <SheetRow icon="smile" label={t('Mention {name}', { name: chosen.name })} onPress={() => { mention(chosen); setChosen(undefined); }} />}
+                {chosen.userId !== userId && <SheetRow icon="person" label={t('See {name}’s profile', { name: chosen.name })} onPress={() => { openProfile(chosen); setChosen(undefined); }} />}
+                {chosen.userId !== userId && <SheetRow icon="flag" label="Report this message" danger onPress={() => report(chosen)} />}
+                {chosen.userId !== userId && isRoom && <SheetRow icon="eyeOff" label={t('Hide {name}', { name: chosen.name })} onPress={() => { app.hideTalker(chosen.userId); setChosen(undefined); }} />}
                 <SheetRow icon="close" label="Cancel" onPress={() => setChosen(undefined)} />
               </View>
             </Pressable>
@@ -294,7 +416,172 @@ export function MovieTalkRoom({ language, close }: { language: string; close: ()
   );
 }
 
-function SheetRow({ icon, label, onPress, danger }: { icon: 'flag' | 'eyeOff' | 'close'; label: string; onPress: () => void; danger?: boolean }) {
+/** One message: the name over the first of a group, the message it answers, @names in color, and its reactions. */
+function Bubble({ message, isMine, first, isPending, namesMe, hold, openProfile, react }: {
+  message: TalkMessage; isMine: boolean; first: boolean; isPending: boolean; namesMe: boolean; hold: () => void; openProfile: () => void; react: (emoji: string) => void;
+}) {
+  const reactions = Object.entries(message.reactions ?? {});
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: isMine ? 'flex-end' : 'flex-start', gap: 8, marginTop: first ? 10 : 0, opacity: isPending ? 0.6 : 1 }}>
+      {!isMine && (
+        <View style={{ width: 30 }}>
+          {first && <Pressable role="button" accessibilityLabel={t('See {name}’s profile', { name: message.name })} onPress={openProfile}><Avatar name={message.name} size={30} /></Pressable>}
+        </View>
+      )}
+      <View style={{ maxWidth: '78%', alignItems: isMine ? 'flex-end' : 'flex-start' }}>
+        <Pressable onLongPress={hold} delayLongPress={300} accessibilityHint={t('Hold to reply, react or report')}
+          style={{ paddingHorizontal: 12, paddingVertical: 8, gap: 3, borderRadius: 18,
+            borderTopLeftRadius: !isMine && first ? 6 : 18, borderTopRightRadius: isMine && first ? 6 : 18,
+            backgroundColor: isMine ? '#2C2C2E' : color.mine, borderWidth: 1, borderColor: namesMe ? color.accent : isMine ? '#3A3A3C' : color.theirsLine + '66' }}>
+          {!isMine && first && <T bold size={12} tone={colorOfName(message.userId)} numberOfLines={1}>{message.name}</T>}
+          {!!message.replyTo && (
+            <View style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 10, backgroundColor: '#FFFFFF10', borderLeftWidth: 3, borderLeftColor: color.accent }}>
+              <T bold size={11} tone={color.soft} numberOfLines={1}>{message.replyTo.name}</T>
+              <T size={12} tone={color.muted} numberOfLines={2}>{message.replyTo.text || t('Hidden after reports')}</T>
+            </View>
+          )}
+          {message.isHidden
+            ? <T size={14} tone={color.faint} style={{ fontStyle: 'italic' }}>{t('Hidden after reports')}</T>
+            : <T size={15} selectable style={{ lineHeight: 20 }}>{mentionParts(message.text).map((part, i) => part.isMention
+              ? <T key={i} bold size={15} tone={color.accent}>{part.text}</T>
+              : part.text)}</T>}
+          <T size={10} tone={color.faint} style={{ alignSelf: 'flex-end' }}>{isPending ? t('Sending…') : new Date(message.sentAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</T>
+        </Pressable>
+        {reactions.length > 0 && (
+          <View style={[styles.row, { gap: 4, marginTop: -6, paddingHorizontal: 6, flexWrap: 'wrap' }]}>
+            {reactions.map(([emoji, count]) => {
+              const isMineToo = !!message.mine?.includes(emoji);
+              return (
+                <Pressable key={emoji} role="button" accessibilityLabel={t('{emoji} {count}, tap to change yours', { emoji, count })} onPress={() => react(emoji)}
+                  style={[styles.row, { gap: 3, height: 24, paddingHorizontal: 7, borderRadius: 12, backgroundColor: isMineToo ? '#0A84FF33' : '#1C1C1E', borderWidth: 1, borderColor: isMineToo ? color.accent : color.edge }]}>
+                  <T size={12}>{emoji}</T>
+                  {count > 1 && <T bold size={11} tone={color.soft}>{count}</T>}
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+/** Everyone in the room right now. */
+function PeopleSheet({ title, people, you, close, open }: { title: string; people: TalkPerson[]; you: string; close: () => void; open: (person: TalkPerson) => void }) {
+  return (
+    <Modal transparent visible animationType="slide" onRequestClose={close}>
+      <Pressable aria-hidden onPress={close} style={{ flex: 1, backgroundColor: '#000000AA' }} />
+      <View style={{ maxHeight: '70%', paddingTop: 8, paddingBottom: 30, borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: color.edge }}>
+        <View style={{ alignSelf: 'center', width: 38, height: 5, borderRadius: 3, backgroundColor: '#48484A' }} />
+        <View style={{ paddingHorizontal: 18, paddingVertical: 12 }}>
+          <T bold size={18}>{t('Here now · {count}', { count: people.length })}</T>
+          <T size={12} tone={color.muted}>{title}</T>
+        </View>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 8 }}>
+          {people.map((person) => (
+            <Pressable key={person.userId} role="button" onPress={() => open(person)} disabled={person.userId === you}
+              style={({ pressed }) => [styles.row, { gap: 12, minHeight: 58, paddingHorizontal: 10, borderRadius: 14, backgroundColor: pressed ? '#2C2C2E' : undefined }]}>
+              <View>
+                <Avatar name={person.name} size={40} isMe={person.userId === you} />
+                <View style={{ position: 'absolute', right: 0, bottom: 0, width: 12, height: 12, borderRadius: 6, backgroundColor: '#30D158', borderWidth: 2, borderColor: '#1C1C1E' }} />
+              </View>
+              <T bold size={16} numberOfLines={1} style={{ flex: 1 }}>{person.userId === you ? t('{name} (you)', { name: person.name }) : person.name}</T>
+              {person.userId !== you && <Icon name="next" size={16} color={color.faint} />}
+            </Pressable>
+          ))}
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
+/**
+ * A small profile: only the name and face others already see. From here: mention them, ask to chat privately, hide or block.
+ * A private chat opens only once they accept.
+ */
+function ProfileCard({ person, isHere, language, isPrivate, close, mention, ended }: {
+  person: TalkPerson; isHere: boolean; language: string; isPrivate: boolean; close: () => void; mention?: () => void; ended?: () => void;
+}) {
+  useApp();
+  const inbox = app.liveInbox;
+  const chat = inbox?.chats.find((one) => one.withId === person.userId);
+  const asked = inbox?.outgoing.find((one) => one.toId === person.userId);
+  const [state, setState] = useState<string>('idle');
+  const [openChat, setOpenChat] = useState<PrivateChat>();
+  const first = person.name.split(' ')[0] ?? person.name;
+  const ask = async () => {
+    setState('sending');
+    try {
+      const response = await talkPost('requests', { to: person.userId, toName: person.name, room: talkRoomOf(language) });
+      const answer = (await response.json()) as { chat?: string; error?: string };
+      if (!response.ok) throw new Error(answer.error ?? 'Couldn’t send. Try again.');
+      if (answer.chat) { setOpenChat({ kind: 'chat', id: answer.chat, withId: person.userId, name: person.name, language }); setState('idle'); return; }
+      setState('sent');
+    } catch (error) {
+      setState(error instanceof Error && error.message !== 'Network request failed' ? error.message : 'Couldn’t send. Try again.');
+    }
+  };
+  const block = () => {
+    app.hideTalker(person.userId);
+    void talkPost('block', { who: person.userId }).catch(() => {});
+    if (ended) { close(); ended(); } else setState('blocked');
+  };
+  const isWaiting = state === 'sent' || asked?.status === 'waiting';
+  const problem = !['idle', 'sending', 'sent', 'blocked'].includes(state) ? state : undefined;
+  return (
+    <Modal transparent visible animationType="fade" onRequestClose={close}>
+      <Pressable aria-hidden onPress={close} style={{ flex: 1, justifyContent: 'flex-end', padding: 12, backgroundColor: '#000000B3' }}>
+        <Pressable style={{ alignItems: 'center', gap: 12, padding: 20, borderRadius: 26, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: color.edge }}>
+          <View>
+            <Avatar name={person.name} size={84} />
+            {isHere && <View style={{ position: 'absolute', right: 4, bottom: 4, width: 18, height: 18, borderRadius: 9, backgroundColor: '#30D158', borderWidth: 3, borderColor: '#1C1C1E' }} />}
+          </View>
+          <View style={{ alignItems: 'center', gap: 2 }}>
+            <T bold size={22} numberOfLines={1}>{person.name}</T>
+            <T size={13} tone={isHere ? '#30D158' : color.muted}>{isHere ? t('In {language} CineChat now', { language: lookOf(language).name }) : t('Was here recently')}</T>
+          </View>
+          {state === 'blocked' ? <T size={14} tone={color.soft} style={{ textAlign: 'center' }}>{t('Blocked. You won’t see them or get chat requests from them.')}</T> : (
+            <View style={{ alignSelf: 'stretch', gap: 8 }}>
+              {!isPrivate && (chat
+                ? <BigButton icon="chats" label="Open private chat" onPress={() => setOpenChat({ kind: 'chat', id: chat.id, withId: person.userId, name: person.name, language })} />
+                : isWaiting
+                  ? <Note text={t('Request sent · waiting for {name}', { name: first })} />
+                  : asked?.status === 'declined'
+                    ? <Note text={t('{name} didn’t accept', { name: first })} />
+                    : <BigButton icon="chats" label={state === 'sending' ? 'Sending…' : 'Ask to chat privately'} onPress={() => void ask()} disabled={state === 'sending'} />)}
+              {!!mention && <BigButton icon="smile" label={t('Mention {name}', { name: first })} quiet onPress={mention} />}
+              <View style={[styles.row, { gap: 8 }]}>
+                {!isPrivate && <View style={{ flex: 1 }}><BigButton icon="eyeOff" label="Hide" quiet onPress={() => { app.hideTalker(person.userId); close(); }} /></View>}
+                <View style={{ flex: 1 }}><BigButton icon="close" label="Block" quiet danger onPress={block} /></View>
+              </View>
+              {!!problem && <T size={12} tone={color.dangerText} style={{ textAlign: 'center' }}>{t(problem)}</T>}
+            </View>
+          )}
+          <T size={11} tone={color.faint} style={{ textAlign: 'center' }}>{t('Only profile names are shown. Huddle never shares phone numbers. A private chat starts only if they accept.')}</T>
+        </Pressable>
+      </Pressable>
+      {!!openChat && <MovieTalkRoom chat={openChat} close={() => { setOpenChat(undefined); close(); }} />}
+    </Modal>
+  );
+}
+
+const Note = ({ text }: { text: string }) => (
+  <View style={[styles.center, { height: 48, borderRadius: 24, backgroundColor: '#2C2C2E', paddingHorizontal: 12 }]}><T bold size={14} tone={color.soft} numberOfLines={1}>{text}</T></View>
+);
+
+export function BigButton({ icon, label, onPress, quiet, danger, disabled }: { icon: IconName; label: string; onPress: () => void; quiet?: boolean; danger?: boolean; disabled?: boolean }) {
+  const ink = quiet ? (danger ? color.dangerText : color.white) : '#000000';
+  return (
+    <Pressable role="button" onPress={onPress} disabled={disabled}
+      style={({ pressed }) => [styles.row, { justifyContent: 'center', gap: 8, height: 48, borderRadius: 24, opacity: disabled ? 0.6 : 1,
+        backgroundColor: quiet ? (pressed ? '#3A3A3C' : '#2C2C2E') : pressed ? '#C7C7CC' : '#F5F5F7' }]}>
+      <Icon name={icon} size={17} color={ink} />
+      <T bold size={15} tone={ink}>{t(label)}</T>
+    </Pressable>
+  );
+}
+
+function SheetRow({ icon, label, onPress, danger }: { icon: IconName; label: string; onPress: () => void; danger?: boolean }) {
   return (
     <Pressable role="button" onPress={onPress} style={({ pressed }) => [styles.row, { gap: 12, minHeight: 50, paddingHorizontal: 12, borderRadius: 14, backgroundColor: pressed ? '#2C2C2E' : undefined }]}>
       <Icon name={icon} size={19} color={danger ? color.dangerText : color.white} />
@@ -303,11 +590,12 @@ function SheetRow({ icon, label, onPress, danger }: { icon: 'flag' | 'eyeOff' | 
   );
 }
 
-/** Before someone first writes in movie talk: what's shown to others, how long it lasts, and the rules. */
+/** Before someone first writes in CineChat: what's shown to others, how long it lasts, and the rules. */
 function JoinRules({ language, keepHours, agree, leave, read }: { language: string; keepHours: number; agree: () => void; leave: () => void; read: (page: 'privacy' | 'rules') => void }) {
   const points: [IconName, string][] = [
     ['person', 'Everyone in the room sees your profile name and what you write. Never your phone number.'],
     ['archive', 'Messages are deleted after {hours} hours. Reported ones are kept out of sight for up to 7 days so they can be checked.'],
+    ['chats', 'Anyone can ask you to chat privately. It only opens if you accept, and you can decline or block.'],
     ['heart', 'Be kind. No hate, threats, spam or sharing anyone’s personal details. Warn before spoilers.'],
     ['flag', 'Hold any message to report it or hide that person.'],
   ];
@@ -315,7 +603,7 @@ function JoinRules({ language, keepHours, agree, leave, read }: { language: stri
     <Modal transparent visible animationType="fade" onRequestClose={leave}>
       <View style={{ flex: 1, justifyContent: 'flex-end', padding: 12, backgroundColor: '#000000B3' }}>
         <View style={{ gap: 14, padding: 20, borderRadius: 26, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: color.edge }}>
-          <T bold size={20}>{t('Before you join {language} movie talk', { language })}</T>
+          <T bold size={20}>{t('Before you join {language} CineChat', { language })}</T>
           {points.map(([icon, text]) => (
             <View key={text} style={[styles.row, { gap: 12, alignItems: 'flex-start' }]}>
               <View style={[styles.center, { width: 32, height: 32, borderRadius: 10, backgroundColor: '#2C2C2E' }]}><Icon name={icon} size={16} color={color.white} /></View>

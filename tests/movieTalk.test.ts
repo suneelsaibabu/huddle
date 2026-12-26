@@ -31,3 +31,28 @@ test('a name keeps its color, and only real words are sent', () => {
   assert.equal(talkText('   '), undefined);
   assert.equal(talkText('x'.repeat(501)), undefined);
 });
+
+test('@ mentions: suggest people by any part of their name, fill in the tag, and spot when someone names you', async () => {
+  const { mentionAt, mentionChoices, withMention, mentions, mentionParts } = await import('../src/core/movieTalk.ts');
+  assert.equal(mentionAt('so good @Ra'), 'Ra');
+  assert.equal(mentionAt('hi @'), '');
+  assert.equal(mentionAt('mail me a@b'), undefined);
+  const people = [{ userId: '1', name: 'Ravi Kumar' }, { userId: '2', name: 'Anu' }, { userId: '1', name: 'Ravi Kumar' }, { userId: '9', name: 'Me Myself' }];
+  assert.deepEqual(mentionChoices(people, 'ku', '9').map((p) => p.name), ['Ravi Kumar']);
+  assert.deepEqual(mentionChoices(people, '', '9').map((p) => p.name), ['Ravi Kumar', 'Anu']);
+  assert.equal(withMention('so good @Ra', 'Ravi Kumar'), 'so good @Ravi_Kumar ');
+  assert.ok(mentions('hey @ravi_kumar watch it', 'Ravi Kumar'));
+  assert.ok(mentions('@Ravi!', 'Ravi Kumar'));
+  assert.ok(!mentions('@Ravindra', 'Ravi Kumar'));
+  assert.deepEqual(mentionParts('yo @Anu see').map((p) => p.isMention), [false, true, false]);
+});
+
+test('typing line and reactions: newer copies of a message win', async () => {
+  const { typingLine, withTalk } = await import('../src/core/movieTalk.ts');
+  assert.equal(typingLine([]), undefined);
+  assert.equal(typingLine([{ userId: 'a', name: 'Ben' }])?.text, '{name} is typing…');
+  assert.equal(typingLine([{ userId: 'a', name: 'B' }, { userId: 'b', name: 'C' }, { userId: 'c', name: 'D' }])?.names.count, 3);
+  const old = { n: 1, id: 'm', userId: 'u', name: 'U', text: 'hi', sentAt: 1, rev: 1 };
+  assert.deepEqual(withTalk([old], [{ ...old, rev: 4, reactions: { '🔥': 2 } }])[0]!.reactions, { '🔥': 2 });
+  assert.equal(withTalk([{ ...old, rev: 4 }], [{ ...old, rev: 2, text: 'stale' }])[0]!.text, 'hi');
+});

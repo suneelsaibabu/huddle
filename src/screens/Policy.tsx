@@ -1,4 +1,4 @@
-// The privacy policy and movie talk's community rules. A DRAFT for Huddle's owner to review, ideally with a lawyer,
+// The privacy policy and CineChat's community rules. A DRAFT for Huddle's owner to review, ideally with a lawyer,
 // before launch: it describes what this version of the app does, and must be kept true as the app changes.
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -15,12 +15,13 @@ type Section = { title: string; points: string[] };
 const privacy: Section[] = [
   { title: 'What stays on your phone', points: [
     'Your profile: your name, phone number, country and photo. Your photo is never sent to Huddle’s server.',
-    'Your chats, reviews, settings, and the people you hid or messages you reported in movie talk.',
+    'Your chats, reviews, settings, and the people you hid or messages you reported in CineChat.',
   ] },
   { title: 'What goes through Huddle’s server', points: [
     'Private chats: messages, photos, voice notes and docs pass through the server to the person you’re chatting with. In this version the server keeps them in memory only, and they are lost when it restarts. They aren’t end-to-end encrypted yet, so don’t send anything sensitive.',
-    'Movie talk: what you write and your profile name, shown to everyone in that room. Messages are deleted after 3 hours. A reported message is kept out of sight for up to 7 days so it can be checked, then deleted.',
-    'A random pass made for your phone, so the server can count your daily AI use and know who wrote a movie talk message. In movie talk others see only a room id made from it, never the pass.',
+    'CineChat rooms, in the Live tab: what you write, your reactions and your profile name, shown to everyone in that room, and your name in the room’s “here now” list while you’re in it. Messages are deleted after 3 hours. A reported message is kept out of sight for up to 7 days so it can be checked, then deleted.',
+    'CineChat private chats: they open only when the other person accepts your request. Only the two of you see them, and they’re deleted after 7 days. People you block can’t send you requests, and an open chat with them closes.',
+    'A random pass made for your phone, so the server can count your daily AI use and know who wrote a CineChat message. In CineChat others see only an id made from it, never the pass.',
     'Bookings with a business: your name, phone number and what you booked, sent to that business so it can confirm.',
   ] },
   { title: 'AI and other services', points: [
@@ -32,7 +33,7 @@ const privacy: Section[] = [
     'Only when you allow it: to find places near you, or to share your location with a friend you choose. Live sharing stops when its time ends or you tap Stop sharing.',
   ] },
   { title: 'What Huddle doesn’t do', points: [
-    'Huddle doesn’t sell your information, and doesn’t show your phone number to people in movie talk.',
+    'Huddle doesn’t sell your information, and doesn’t show your phone number to people in CineChat.',
   ] },
   { title: 'Your choices', points: [
     'You can turn off location, the microphone and photos in your phone’s settings at any time.',
@@ -41,8 +42,9 @@ const privacy: Section[] = [
 ];
 
 const rules: Section[] = [
-  { title: 'Movie talk is for fans', points: [
+  { title: 'CineChat is for fans', points: [
     'Talk about films: what you watched, what you thought, what’s coming. Anyone signed in to Huddle can read the room.',
+    'Ask someone to chat privately only if you have a reason to. Accept only people you want to talk to; you can decline or block anyone.',
   ] },
   { title: 'Be kind and safe', points: [
     'No hate, harassment, threats or bullying.',
@@ -52,7 +54,7 @@ const rules: Section[] = [
     'Warn before spoilers.',
   ] },
   { title: 'If something’s wrong', points: [
-    'Hold a message to report it or hide that person. A message reported by three people is hidden for everyone.',
+    'Hold a message to report it or hide that person, or block them from their profile. A message reported by three people is hidden for everyone.',
   ] },
 ];
 

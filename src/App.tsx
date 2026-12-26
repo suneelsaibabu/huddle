@@ -28,6 +28,7 @@ import { SignIn } from './screens/SignIn.tsx';
 import { Status } from './screens/Status.tsx';
 import { TalkBar } from './screens/TalkBar.tsx';
 import { TopBar } from './screens/TopBar.tsx';
+import { Live, useLiveInbox } from './screens/Live.tsx';
 import { You } from './screens/You.tsx';
 import { Icon, type IconName } from './ui/icons.tsx';
 import { T, TabBarSpace, styles } from './ui/kit.tsx';
@@ -70,6 +71,7 @@ function Page() {
 const tabs: { id: Tab; label: string; icon: IconName; Screen: () => React.ReactNode }[] = [
   { id: 'status', label: 'Status', icon: 'status', Screen: Status },
   { id: 'chats', label: 'Chats', icon: 'chats', Screen: Chats },
+  { id: 'live', label: 'Live', icon: 'live', Screen: Live },
   { id: 'calls', label: 'Calls', icon: 'phone', Screen: Calls },
   { id: 'ai', label: 'AI', icon: 'sparkle', Screen: AskAI },
   { id: 'you', label: 'You', icon: 'person', Screen: You },
@@ -141,6 +143,7 @@ function Screens() {
     return () => subscription.remove();
   }, []);
 
+  useLiveInbox();
   if (!app.profile) return <SignIn />;
   if (app.call) return <Call {...app.call} />;
   const page = openPage();
@@ -163,7 +166,15 @@ function Screens() {
             return (
               <Pressable key={tab.id} role="tab" aria-selected={isActive} onPress={() => app.set({ tab: tab.id })}
                 style={[styles.center, { flex: 1, minHeight: 52, gap: 2, borderRadius: 30 }, isActive && { backgroundColor: 'rgba(10, 132, 255, 0.16)' }]}>
-                <Icon name={tab.icon} color={tone} />
+                <View>
+                  <Icon name={tab.icon} color={tone} />
+                  {/* New chat requests in Live. */}
+                  {tab.id === 'live' && !!app.liveInbox?.incoming.length && (
+                    <View style={[styles.center, { position: 'absolute', top: -4, right: -10, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, backgroundColor: color.accent }]}>
+                      <T bold size={11}>{app.liveInbox.incoming.length}</T>
+                    </View>
+                  )}
+                </View>
                 <T bold size={11} tone={tone}>{t(tab.label)}</T>
               </Pressable>
             );

@@ -1,3 +1,4 @@
+import type { TalkInbox } from './core/movieTalk.ts';
 import type { LiveMovies } from './core/liveMovies.ts';
 import { buyLinkOf, cleanUpEveryMs, missingPictures, withoutUncheckedPictures, withoutUnreleasedBuys, likedChipsIn, noLikes, type ReviewLikes, needsSummary, refreshSlot, reviewCategories, summaryAsk, summaryFrom, type ReviewCategory, type ReviewData, type ReviewItem } from './core/reviews.ts';
 import { LocalReviewSource, withoutSamples, type ReviewSource } from './core/reviewSource.ts';
@@ -14,7 +15,7 @@ import { AirlineChat, flightBooking } from './core/airline.ts';
 import { Bookings, bookingAskIn, isProposal, type InboxEntry, type MyBooking } from './core/bookings.ts';
 import { useSyncExternalStore } from 'react';
 import type { Region } from './core/countries.ts';
-import { AIChat } from './core/aiChat.ts';
+import { AIChat, polishAsk } from './core/aiChat.ts';
 import { huddleAssistant, localAnswer, withFinders, type Answer } from './core/assistant.ts';
 import { answersLeft, count, countsFor, pricesIn, topUpAnswers, usageToday, type AIUse, type CountryPrices, type Period } from './core/aiLimit.ts';
 import { businessChats, businessFor, type AnyBusinessChat, type BusinessAccount } from './core/directory.ts';
@@ -44,7 +45,7 @@ import { deletePhoto, photoURI } from './postMedia.ts';
 import { showMyPhoto } from './ui/myPhoto.ts';
 import { deleteMedia, type Media } from './postMedia.ts';
 
-export type Tab = 'chats' | 'status' | 'calls' | 'ai' | 'you';
+export type Tab = 'chats' | 'live' | 'status' | 'calls' | 'ai' | 'you';
 /** `country` is where the person said they're from. It sets the prices they see. */
 export type Profile = { id: string; name: string; phone: string; country?: string; /** The person's own picture, a file in the app's folder. */ photo?: string };
 export type LiveRoom = { server: string; code: string };
@@ -104,10 +105,20 @@ class AppModel {
   translatesChats = false;
   /** Which side the person's own messages sit on: the right, as in WhatsApp, unless they switch it. */
   myMessagesLeft = false;
-  /** Movie talk: people the person hid, and messages they reported, so neither shows again on this phone. */
+  /** CineChat chat requests and private chats, as the server last said; the Live tab shows them and counts new requests. */
+  liveInbox?: TalkInbox;
+  setLiveInbox(inbox: TalkInbox | undefined) { this.liveInbox = inbox; this.changed(); }
+  /** Fixes the spelling and grammar of words typed outside a chat, such as in CineChat. Nothing is sent. */
+  async polishText(text: string): Promise<string | undefined> {
+    const answer = await this.sessionSettings.assistant().ask(polishAsk(text), [], this.language);
+    this.sessionSettings.answered?.(answer);
+    const fixed = answer.kind === 'text' ? answer.text.trim().replace(/^<message>\s*|\s*<\/message>$/g, '') : '';
+    return fixed || undefined;
+  }
+  /** CineChat: people the person hid, and messages they reported, so neither shows again on this phone. */
   talkHidden: string[] = [];
   talkReported: string[] = [];
-  /** Agreed to movie talk's rules, once. */
+  /** Agreed to CineChat's rules, once. */
   talkAgreed = false;
   agreeToTalk() { this.talkAgreed = true; save('talkAgreed', true); this.changed(); }
   hideTalker(userId: string) { this.talkHidden = [...new Set([...this.talkHidden, userId])].slice(-500); save('talkHidden', this.talkHidden); this.changed(); }

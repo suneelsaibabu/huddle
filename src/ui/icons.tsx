@@ -47,6 +47,7 @@ export const iconPaths = {
   /** Hiding someone: an eye crossed out. */
   eyeOff: 'M3 3l18 18M10.6 6.1A9.8 9.8 0 0112 6c5 0 8.5 4 9.5 6a12.6 12.6 0 01-3.2 4M6.2 7.8A12.8 12.8 0 002.5 12c1 2 4.5 6 9.5 6a9.5 9.5 0 004.1-.9M9.9 9.9a3 3 0 004.2 4.2',
   /** Speaking to type: a sound wave, lines of different heights. */
+  live: 'M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14',
   wave: 'M5 10.5v3M9 7.5v9M13 4.5v15M17 8.5v7M21 11v2',
   mic: 'M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM5 11a7 7 0 0014 0M12 18v3',
   /** Talking with AI: a small spark with sound waves, so it's never mistaken for a voice note. */

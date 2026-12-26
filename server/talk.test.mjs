@@ -13,10 +13,13 @@ async function withTalk(run, options = {}) {
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   const base = `http://127.0.0.1:${server.address().port}/talk`;
   const auth = (user) => (user ? { authorization: `Bearer ${user.startsWith('raw:') ? user.slice(4) : passOf(user)}` } : {});
-  const read = (room, user, after = 0, wait = 0) => fetch(`${base}/${room}?after=${after}&wait=${wait}`, { headers: auth(user) }).then(async (r) => ({ status: r.status, ...(await r.json()) }));
+  const json = async (r) => ({ status: r.status, ...(await r.json()) });
+  const read = (room, user, after = 0, wait = 0, name) => fetch(`${base}/${room}?after=${after}&wait=${wait}`, { headers: { ...auth(user), ...(name && { 'x-talk-name': encodeURIComponent(name) }) } }).then(json);
+  const post = (path, user, body, name = user) => fetch(`${base}/${path}`, { method: 'POST', headers: { ...auth(user), 'x-talk-name': encodeURIComponent(name ?? '') }, body: JSON.stringify(body) }).then(json);
+  const get = (path, user) => fetch(`${base}/${path}`, { headers: auth(user) }).then(json);
   const say = (room, user, id, text, name = user) => fetch(`${base}/${room}`, { method: 'POST', headers: auth(user), body: JSON.stringify({ id, name, text }) });
   const report = (room, user, messageId) => fetch(`${base}/${room}/report`, { method: 'POST', headers: auth(user), body: JSON.stringify({ messageId }) });
-  try { await run({ read, say, report, tick: (ms) => { clock += ms; } }); } finally { server.closeAllConnections(); server.close(); }
+  try { await run({ read, say, report, post, get, tick: (ms) => { clock += ms; } }); } finally { server.closeAllConnections(); server.close(); }
 }
 
 test('a movie talk room has no member limit, and everyone sees the same messages', () => withTalk(async ({ read, say, tick }) => {
@@ -40,7 +43,7 @@ test('the server says who wrote it: a phone cannot write as someone else, and no
   const [message] = ben.messages;
   assert.equal(message.userId, ana.you);
   assert.notEqual(message.userId, ben.you);
-  assert.deepEqual(Object.keys(message).sort(), ['id', 'n', 'name', 'sentAt', 'text', 'userId']);
+  assert.deepEqual(Object.keys(message).sort(), ['id', 'n', 'name', 'rev', 'sentAt', 'text', 'userId']);
   assert.ok(!JSON.stringify(ben).includes('pass-'));
 }));
 
@@ -112,4 +115,64 @@ test('names and words are cleaned; empty, too long or other rooms are turned awa
   assert.equal((await say('movies-telugu', 'ana', 'e2', 'x'.repeat(501))).status, 400);
   assert.equal((await say('movies-telugu', 'ana', 'e3', 'hi', '​')).status, 400);
   assert.equal((await read('private-room', 'ana')).status, 404);
+}));
+
+test('a room lists who is in it now, by profile name, and who is typing', () => withTalk(async ({ read, post, tick }) => {
+  await read('movies-telugu', 'ana', 0, 0, 'Ana');
+  await read('movies-telugu', 'ben', 0, 0, 'Ben');
+  await post('movies-telugu/typing', 'ben', {}, 'Ben');
+  const seen = await read('movies-telugu', 'ana', 0, 0, 'Ana');
+  assert.deepEqual(seen.people.map((p) => p.name).sort(), ['Ana', 'Ben']);
+  assert.deepEqual(seen.typing.map((p) => p.name), ['Ben']);
+  assert.ok(seen.people.every((p) => Object.keys(p).sort().join() === 'name,userId'));
+  tick(61_000);
+  assert.equal((await read('movies-telugu', 'ana', 0, 0, 'Ana')).people.length, 1);
+}));
+
+test('replies quote the message they answer, and reactions toggle and count', () => withTalk(async ({ read, say, post }) => {
+  await say('movies-tamil', 'ana', 'a1', 'Anyone seen it?', 'Ana');
+  await post('movies-tamil', 'ben', { id: 'b1', name: 'Ben', text: '@Ana yes, loved it', replyTo: 'a1' });
+  await post('movies-tamil/react', 'ben', { messageId: 'a1', emoji: '🔥' });
+  await post('movies-tamil/react', 'cat', { messageId: 'a1', emoji: '🔥' });
+  await post('movies-tamil/react', 'cat', { messageId: 'a1', emoji: '🔥' });
+  assert.equal((await post('movies-tamil/react', 'cat', { messageId: 'a1', emoji: 'nope' })).status, 400);
+  const { messages } = await read('movies-tamil', 'ben');
+  assert.deepEqual(messages.find((m) => m.id === 'b1').replyTo, { id: 'a1', name: 'Ana', text: 'Anyone seen it?' });
+  const first = messages.find((m) => m.id === 'a1');
+  assert.deepEqual(first.reactions, { '🔥': 1 });
+  assert.deepEqual(first.mine, ['🔥']);
+}));
+
+test('a private chat opens only when the other person accepts, and only the two can read it', () => withTalk(async ({ read, post, get }) => {
+  const ben = (await read('movies-telugu', 'ben', 0, 0, 'Ben')).you;
+  const { request } = await post('requests', 'ana', { to: ben, toName: 'Ben', room: 'movies-telugu' }, 'Ana');
+  assert.ok(request);
+  assert.equal((await get('inbox', 'ana')).chats.length, 0);
+  const inbox = await get('inbox', 'ben');
+  assert.deepEqual(inbox.incoming.map((r) => r.name), ['Ana']);
+  const { chat } = await post(`requests/${request}`, 'ben', { answer: 'accept' }, 'Ben');
+  assert.equal((await post(`chats/${chat}`, 'ana', { id: 'p1', name: 'Ana', text: 'hi Ben' })).status, 200);
+  assert.deepEqual((await read(`chats/${chat}`, 'ben')).messages.map((m) => m.text), ['hi Ben']);
+  assert.equal((await read(`chats/${chat}`, 'cat')).status, 404);
+  const list = await get('inbox', 'ben');
+  assert.deepEqual(list.chats.map((c) => [c.name, c.last.text]), [['Ana', 'hi Ben']]);
+}));
+
+test('declining or blocking: the sender only sees not accepted, and a blocked person cannot ask again', () => withTalk(async ({ read, post, get }) => {
+  const ben = (await read('movies-hindi', 'ben', 0, 0, 'Ben')).you;
+  const first = await post('requests', 'ana', { to: ben, toName: 'Ben', room: 'movies-hindi' }, 'Ana');
+  await post(`requests/${first.request}`, 'ben', { answer: 'block' }, 'Ben');
+  assert.deepEqual((await get('inbox', 'ana')).outgoing.map((r) => r.status), ['declined']);
+  await post('requests', 'ana', { to: ben, toName: 'Ben', room: 'movies-hindi' }, 'Ana');
+  assert.equal((await get('inbox', 'ben')).incoming.length, 0);
+  // Ana's messages no longer show for Ben in rooms either.
+  await post('movies-hindi', 'ana', { id: 'x1', name: 'Ana', text: 'hello?' });
+  assert.equal((await read('movies-hindi', 'ben')).messages.length, 0);
+}));
+
+test('chat requests are limited to 5 an hour', () => withTalk(async ({ post, tick }) => {
+  for (let i = 0; i < 5; i++) assert.equal((await post('requests', 'ana', { to: `someone${i}`, toName: 'X', room: 'movies-telugu' }, 'Ana')).status, 200);
+  assert.equal((await post('requests', 'ana', { to: 'someone9', toName: 'X', room: 'movies-telugu' }, 'Ana')).status, 429);
+  tick(3_600_001);
+  assert.equal((await post('requests', 'ana', { to: 'someone9', toName: 'X', room: 'movies-telugu' }, 'Ana')).status, 200);
 }));
