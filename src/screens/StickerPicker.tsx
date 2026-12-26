@@ -78,8 +78,10 @@ export function StickerPicker({ close, sendSticker, sendGif }: { close: () => vo
   const [query, setQuery] = useState('');
   const { width, height } = useWindowDimensions();
   const { gifs, state } = useGifSearch(tab === 'gifs' ? query : '');
-  const cell = (width - 16 * 2 - 10 * 3) / 4;
-  const gifWidth = (width - 16 * 2 - 8) / 2;
+  // The sheet's 1-point border takes 2 points of the width, and sizes are rounded down, so four stickers always fit a row.
+  const inside = width - 2;
+  const cell = Math.floor((inside - 16 * 2 - 10 * 3) / 4);
+  const gifWidth = Math.floor((inside - 16 * 2 - 8) / 2);
   // GIFs in two columns that each fill from the top, as in WhatsApp.
   const columns: Found[][] = [[], []];
   const heights = [0, 0];

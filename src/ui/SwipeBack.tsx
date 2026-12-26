@@ -25,7 +25,8 @@ export function SwipeBack({ close, children, edgeOnly = false }: {
   // If going back only closed something over this page, such as a booking code, the page comes back into place.
   const finish = () => { close(); shift.value = 0; };
   const swipe = usePanGesture({
-    ...(edgeOnly && { hitSlop: { left: 0, width: edge } }),
+    // A page with its own sideways drags only listens along the left edge; the others, across the whole page.
+    hitSlop: edgeOnly ? { left: 0, width: edge } : undefined,
     activeOffsetX: edgeOnly ? 10 : 18,
     failOffsetX: -12,
     failOffsetY: [-14, 14],
