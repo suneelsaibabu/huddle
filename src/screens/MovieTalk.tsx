@@ -35,15 +35,21 @@ export const lookOf = (language: string) => look[language] ?? { name: language, 
  * A color fade filling whatever it sits in. It measures that space first and draws to its exact size: drawn by percentages,
  * the phone sometimes sized it before the space was laid out, leaving it short or missing.
  */
+/** A color such as #000000F0 split into its color and how see-through it is: the phone's drawing ignores the last two digits. */
+function stopOf(hex: string) {
+  if (/^#[0-9a-f]{8}$/i.test(hex)) return { stopColor: hex.slice(0, 7), stopOpacity: parseInt(hex.slice(7), 16) / 255 };
+  return { stopColor: hex, stopOpacity: 1 };
+}
+
 export function Gradient({ from, to, radius, vertical }: { from: string; to: string; radius: number; vertical?: boolean }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   const [size, setSize] = useState<{ width: number; height: number }>();
   return (
-    <View aria-hidden pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden', backgroundColor: from === '#00000000' ? undefined : from }]}
+    <View aria-hidden pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden', backgroundColor: /^#[0-9a-f]{8}$/i.test(from) ? undefined : from }]}
       onLayout={({ nativeEvent }) => { const { width, height } = nativeEvent.layout; if (width !== size?.width || height !== size?.height) setSize({ width, height }); }}>
       {!!size && (
         <Svg width={size.width} height={size.height}>
-          <Defs><LinearGradient id={id} x1="0" y1="0" x2={vertical ? '0' : '1'} y2="1"><Stop offset="0" stopColor={from} /><Stop offset="1" stopColor={to} /></LinearGradient></Defs>
+          <Defs><LinearGradient id={id} x1="0" y1="0" x2={vertical ? '0' : '1'} y2="1"><Stop offset="0" {...stopOf(from)} /><Stop offset="1" {...stopOf(to)} /></LinearGradient></Defs>
           <Rect x={0} y={0} width={size.width} height={size.height} fill={`url(#${id})`} />
         </Svg>
       )}

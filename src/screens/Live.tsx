@@ -147,15 +147,30 @@ function CineChat({ categories }: { categories: React.ReactNode }) {
           {categories}
         </View>
 
-        {/* CineChat: its name and what it is, in one clean row. */}
-        <View style={[styles.row, { gap: 14, alignItems: 'flex-start', padding: 16, borderRadius: 22, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: color.edge }]}>
-          <View style={[styles.center, { width: 48, height: 48, borderRadius: 15, overflow: 'hidden' }]}>
-            <Gradient from="#FF375F" to="#BF5AF2" radius={15} />
-            <Icon name="film" size={24} color={color.white} />
+        {/* CineChat's banner: a glowing color fade, a strip of the rooms' places, then its name. The words sit inside, wrapping as needed. */}
+        <View style={{ borderRadius: 26, overflow: 'hidden', borderWidth: 1, borderColor: '#FFFFFF1A' }}>
+          <Gradient from="#3A0F45" to="#0B1F4D" radius={26} />
+          <View aria-hidden pointerEvents="none" style={{ position: 'absolute', width: 220, height: 220, borderRadius: 110, right: -70, top: -90, backgroundColor: '#FF375F38' }} />
+          <View aria-hidden pointerEvents="none" style={{ position: 'absolute', width: 160, height: 160, borderRadius: 80, left: -50, bottom: -80, backgroundColor: '#5E5CE640' }} />
+          <View aria-hidden style={{ flexDirection: 'row', gap: 6, paddingHorizontal: 14, paddingTop: 14 }}>
+            {Object.values(places).slice(0, 5).map((one) => (
+              <Image key={one.image} source={{ uri: one.image }} cachePolicy="memory-disk" contentFit="cover" transition={200}
+                style={{ flex: 1, aspectRatio: 1, borderRadius: 12, borderWidth: 1, borderColor: '#FFFFFF33', backgroundColor: '#FFFFFF14' }} />
+            ))}
           </View>
-          <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-            <T bold size={20} style={{ lineHeight: 26 }}>CineChat</T>
-            <T size={14} tone={color.soft} style={{ lineHeight: 20 }}>{t('Talk movies live with fans in your language. Tap someone to see their profile or ask to chat privately.')}</T>
+          <View style={{ padding: 16, gap: 6 }}>
+            <View style={[styles.row, { gap: 10 }]}>
+              <View style={[styles.center, { width: 38, height: 38, borderRadius: 12, overflow: 'hidden' }]}>
+                <Gradient from="#FF375F" to="#BF5AF2" radius={12} />
+                <Icon name="film" size={20} color={color.white} />
+              </View>
+              <T bold size={24} style={{ flex: 1, lineHeight: 30 }}>CineChat</T>
+              <View style={[styles.row, { gap: 5, paddingHorizontal: 9, height: 24, borderRadius: 12, backgroundColor: '#00000059' }]}>
+                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#30D158' }} />
+                <T bold size={11} tone={color.white} style={{ lineHeight: 14 }}>{t('{count} rooms', { count: rooms.length })}</T>
+              </View>
+            </View>
+            <T size={14} tone="#FFFFFFD9" style={{ lineHeight: 20 }}>{t('Talk movies live with fans in your language. Tap someone to see their profile or ask to chat privately.')}</T>
           </View>
         </View>
 
