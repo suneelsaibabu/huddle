@@ -2,11 +2,11 @@
 // more categories can join `liveCategories` later, and a picker shows once there's more than one.
 import { Image } from 'expo-image';
 import { useContext, useEffect, useState } from 'react';
-import { Linking, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { t } from '../core/language.ts';
-import { languageOfRoom, roomsFor, talkRoomOf, type TalkInbox } from '../core/movieTalk.ts';
+import { findCountries, flagOf, languageOfRoom, roomsFor, talkCountries, talkRoomOf, type TalkInbox } from '../core/movieTalk.ts';
 import { countryOf } from '../core/aiLimit.ts';
 import { isUnder, type ReviewItem } from '../core/reviews.ts';
 import { serverURL } from '../storage.ts';
@@ -121,8 +121,12 @@ function CineChat({ categories }: { categories: React.ReactNode }) {
   // The room photos load ahead, so the tiles show them at once.
   useEffect(() => { void Image.prefetch(Object.values(places).map((one) => one.image), 'memory-disk').catch(() => {}); }, []);
   // Their own country's languages and English show; other countries' rooms wait behind More languages.
-  const { first: rooms, more } = roomsFor(countryOfPerson(), app.tasteLanguages);
+  // The country picked above the rooms, else the person's own. Picking another shows that country's rooms.
+  const [country, setCountry] = useState(countryOfPerson);
+  const [isPickingCountry, setPickingCountry] = useState(false);
+  const { first: rooms, more } = roomsFor(country, country === countryOfPerson() ? app.tasteLanguages : []);
   const [showsMore, setShowsMore] = useState(false);
+  const countryName = talkCountries.find((one) => one.id === country)?.name;
   const tile = (width - 40 - 12) / 2;
   const isConnected = !!serverURL && !!app.aiServer;
   const answer = async (id: string, how: 'accept' | 'decline' | 'block', request: TalkInbox['incoming'][number]) => {
@@ -232,7 +236,16 @@ function CineChat({ categories }: { categories: React.ReactNode }) {
 
         {/* The rooms: a real poster of the language's newest film when Reviews has one, and its own artwork otherwise. */}
         <View style={{ gap: 10 }}>
-          <SectionTitle title="Rooms" />
+          <View style={[styles.row, { gap: 10 }]}>
+            <View style={{ flex: 1 }}><SectionTitle title="Rooms" /></View>
+            {/* Which country's rooms show. Tap to pick another, typing to find it. */}
+            <Pressable role="button" accessibilityLabel={t('Rooms for {country}. Tap to pick a country', { country: countryName ?? t('Everywhere') })} onPress={() => setPickingCountry(true)}
+              style={({ pressed }) => [styles.row, { gap: 6, paddingLeft: 12, paddingRight: 10, height: 36, borderRadius: 18, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#2C2C2E' : color.surface }]}>
+              <T size={16} style={{ lineHeight: 20 }}>{country ? flagOf(country) : '🌍'}</T>
+              <T bold size={14} numberOfLines={1} style={{ maxWidth: 150, lineHeight: 18 }}>{countryName ?? t('Everywhere')}</T>
+              <Icon name="down" size={14} color={color.soft} />
+            </Pressable>
+          </View>
           <View style={[styles.row, { flexWrap: 'wrap', gap: 12 }]}>
             {[...rooms, ...(showsMore ? more : [])].map((language) => <RoomTile key={language} language={language} size={tile} online={counts[talkRoomOf(language)]?.online ?? 0} open={() => setRoom(language)} />)}
           </View>
@@ -252,6 +265,7 @@ function CineChat({ categories }: { categories: React.ReactNode }) {
         </View>
       </ScrollView>
       {showsCredits && <PhotoCredits close={() => setShowsCredits(false)} />}
+      {isPickingCountry && <CountryPicker shown={country} close={() => setPickingCountry(false)} pick={(id) => { setCountry(id); setShowsMore(false); setPickingCountry(false); }} />}
       {!!room && <MovieTalkRoom language={room} close={() => setRoom(undefined)} />}
       {!!chat && <MovieTalkRoom chat={chat} close={() => { setChat(undefined); void refreshInbox(); }} />}
       {!!reading && <Policy page={reading} close={() => setReading(undefined)} />}
@@ -325,6 +339,45 @@ function RoomTile({ language, size, online, open }: { language: string; size: nu
         </View>
       </View>
     </Pressable>
+  );
+}
+
+/** A list of countries to pick from, with a box on top to type and find one. */
+function CountryPicker({ shown, pick, close }: { shown?: string; pick: (id: string) => void; close: () => void }) {
+  const [typed, setTyped] = useState('');
+  const found = findCountries(typed);
+  return (
+    <Modal transparent visible animationType="slide" onRequestClose={close}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
+        <Pressable aria-hidden onPress={close} style={{ flex: 1, backgroundColor: '#000000AA' }} />
+        <View style={{ height: '75%', paddingTop: 8, borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: color.edge }}>
+          <View style={{ alignSelf: 'center', width: 38, height: 5, borderRadius: 3, backgroundColor: '#48484A' }} />
+          <T bold size={18} style={{ paddingHorizontal: 18, paddingTop: 12, paddingBottom: 10 }}>{t('Pick a country')}</T>
+          <View style={[styles.row, { marginHorizontal: 18, marginBottom: 8, gap: 8, paddingHorizontal: 12, height: 44, borderRadius: 14, backgroundColor: '#2C2C2E' }]}>
+            <Icon name="search" size={17} color={color.faint} />
+            <TextInput value={typed} onChangeText={setTyped} placeholder={t('Type a country')} placeholderTextColor={color.faint} autoCorrect={false} keyboardAppearance="dark"
+              accessibilityLabel={t('Type a country')} returnKeyType="done" onSubmitEditing={() => { if (found[0]) pick(found[0].id); }}
+              style={{ flex: 1, fontSize: 16, color: color.white, paddingVertical: 10 }} />
+          </View>
+          <FlatList data={found} keyExtractor={(one) => one.id} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 10, paddingBottom: 30 }}
+            ListEmptyComponent={<T size={14} tone={color.muted} style={{ padding: 18, textAlign: 'center' }}>{t('No country by that name')}</T>}
+            renderItem={({ item }) => {
+              const { first } = roomsFor(item.id);
+              return (
+                <Pressable role="button" onPress={() => pick(item.id)} accessibilityLabel={item.name}
+                  style={({ pressed }) => [styles.row, { gap: 12, paddingHorizontal: 10, paddingVertical: 10, borderRadius: 14, backgroundColor: pressed || item.id === shown ? '#2C2C2E' : undefined }]}>
+                  <T size={24} style={{ lineHeight: 30 }}>{flagOf(item.id)}</T>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <T bold size={15}>{item.name}</T>
+                    <T size={12} tone={color.muted} numberOfLines={1}>{first.map((language) => lookOf(language).name).join(' · ')}</T>
+                  </View>
+                  {item.id === shown && <Icon name="check" size={18} color={color.bright} />}
+                </Pressable>
+              );
+            }} />
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
   );
 }
 

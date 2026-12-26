@@ -34,11 +34,34 @@ export const talkLanguages = ['Telugu', 'Hindi', 'English', 'Tamil', 'Malayalam'
 /** The rooms of each country's own languages, by its two-letter code. A country not listed has English, which everyone has. */
 const countryRooms: Record<string, string[]> = {
   IN: ['Telugu', 'Hindi', 'Tamil', 'Malayalam', 'Kannada'],
+  // Countries with many people from India.
+  AE: ['Hindi', 'Malayalam', 'Tamil', 'Telugu'], SA: ['Hindi', 'Malayalam'], QA: ['Malayalam', 'Hindi'], KW: ['Malayalam', 'Hindi'], OM: ['Malayalam', 'Hindi'],
+  BH: ['Malayalam', 'Hindi'], NP: ['Hindi'], LK: ['Tamil'], SG: ['Tamil'], MY: ['Tamil'],
   PK: ['Hindi'],
   ES: ['Spanish'], MX: ['Spanish'], AR: ['Spanish'], CO: ['Spanish'], CL: ['Spanish'], PE: ['Spanish'],
   KR: ['Korean'],
   JP: ['Japanese'],
 };
+
+/** Countries to pick from on Live, by two-letter code, with their names as people type them. */
+export const talkCountries: { id: string; name: string }[] = [
+  ['IN', 'India'], ['US', 'United States'], ['GB', 'United Kingdom'], ['CA', 'Canada'], ['AU', 'Australia'], ['NZ', 'New Zealand'],
+  ['IE', 'Ireland'], ['SG', 'Singapore'], ['MY', 'Malaysia'], ['AE', 'United Arab Emirates'], ['SA', 'Saudi Arabia'], ['QA', 'Qatar'],
+  ['KW', 'Kuwait'], ['OM', 'Oman'], ['BH', 'Bahrain'], ['PK', 'Pakistan'], ['BD', 'Bangladesh'], ['LK', 'Sri Lanka'], ['NP', 'Nepal'],
+  ['KR', 'South Korea'], ['JP', 'Japan'], ['ES', 'Spain'], ['MX', 'Mexico'], ['AR', 'Argentina'], ['CO', 'Colombia'], ['CL', 'Chile'],
+  ['PE', 'Peru'], ['BR', 'Brazil'], ['IT', 'Italy'], ['FR', 'France'], ['DE', 'Germany'], ['NL', 'Netherlands'], ['PH', 'Philippines'],
+  ['ID', 'Indonesia'], ['NG', 'Nigeria'], ['KE', 'Kenya'], ['ZA', 'South Africa'],
+].map(([id, name]) => ({ id: id!, name: name! }));
+
+/** The countries whose name or code begins a word with what was typed, such as "kor" for South Korea or "us". */
+export function findCountries(typed: string) {
+  const words = typed.trim().toLowerCase();
+  if (!words) return talkCountries;
+  return talkCountries.filter((country) => country.id.toLowerCase() === words || country.name.toLowerCase().split(/\s+/).some((word) => word.startsWith(words)) || country.name.toLowerCase().startsWith(words));
+}
+
+/** A country's flag, made from its two letters. */
+export const flagOf = (id: string) => String.fromCodePoint(...[...id.toUpperCase()].map((letter) => 0x1f1a5 + letter.charCodeAt(0)));
 
 /**
  * Which rooms show first and which wait behind More languages. First come the movie languages the person picked, then their

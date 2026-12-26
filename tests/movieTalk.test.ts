@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { roomsFor, colorOfName, startsGroup, talkRoomOf, talkText, visibleTalk, withTalk, type TalkMessage } from '../src/core/movieTalk.ts';
+import { findCountries, flagOf, roomsFor, colorOfName, startsGroup, talkRoomOf, talkText, visibleTalk, withTalk, type TalkMessage } from '../src/core/movieTalk.ts';
 
 const message = (n: number, userId: string, text = `m${n}`, sentAt = n * 1000): TalkMessage => ({ n, id: `id${n}`, userId, name: userId, text, sentAt });
 
@@ -78,4 +78,15 @@ test('CineChat shows the person\'s country\'s rooms and English first, the rest 
   // Languages the person picked come first, even from elsewhere.
   assert.deepEqual(roomsFor('US', ['Japanese', 'Klingon']).first, ['Japanese', 'English']);
   assert.equal(roomsFor('IN').first.length + roomsFor('IN').more.length, 9);
+});
+
+test('typing a country finds it, by any word of its name or its code', () => {
+  assert.deepEqual(findCountries('kor').map((one) => one.id), ['KR']);
+  assert.ok(findCountries('ind').some((one) => one.id === 'IN'));
+  assert.deepEqual(findCountries('us').map((one) => one.id), ['US']);
+  assert.ok(findCountries('united').length >= 3);
+  assert.equal(findCountries('zzz').length, 0);
+  assert.equal(findCountries('').length > 30, true);
+  assert.equal(flagOf('IN'), '🇮🇳');
+  assert.deepEqual(roomsFor('AE').first, ['Hindi', 'Malayalam', 'Tamil', 'Telugu', 'English']);
 });
