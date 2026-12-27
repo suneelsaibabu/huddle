@@ -246,7 +246,7 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
       const other = thread.people.find((person) => person !== me);
       tidy(thread.channel, threadMs);
       const last = thread.channel.messages.at(-1);
-      return { id: thread.id, withId: other, name: thread.names[other], room: thread.room, endsAt: thread.lastAt + threadMs,
+      return { id: thread.id, withId: other, name: thread.names[other], room: thread.room, endsAt: thread.lastAt + threadMs, ...(thread.room === 'dating' && { photo: dating.mainPhotoOf(other) }),
         ...(last && { last: { text: last.text, sentAt: last.sentAt, isMine: last.userId === me, ...(last.sticker && { kind: 'sticker' }), ...(last.gif && { kind: 'gif' }) } }), at: last?.sentAt ?? thread.at };
     }).sort((a, b) => b.at - a.at);
     return {
@@ -501,6 +501,8 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
     return isDone;
   };
   talk.hasVideo = goLive.hasVideo;
+  talk.datingPhotos = () => dating.photoList();
+  talk.decideDatingPhoto = (id, decision) => dating.decidePhoto(id, decision);
   /** The review page: sign-ups to go live, waiting ones first, then the newest. */
   talk.applications = () => [...applications.values()].sort((a, b) => (a.status === 'waiting' ? 0 : 1) - (b.status === 'waiting' ? 0 : 1) || b.at - a.at)
     .map((one) => ({ ...one, age: ageOn(one.birth, new Date(now())) }));

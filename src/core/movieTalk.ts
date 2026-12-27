@@ -18,7 +18,7 @@ export type TalkInbox = {
   epoch: string; you: string;
   incoming: { id: string; fromId: string; name: string; room: string; at: number }[];
   outgoing: { id: string; toId: string; name: string; room: string; status: 'waiting' | 'declined'; at: number }[];
-  chats: { id: string; withId: string; name: string; room: string; at: number; endsAt?: number; last?: { text: string; sentAt: number; isMine: boolean; kind?: 'sticker' | 'gif' } }[];
+  chats: { id: string; withId: string; name: string; room: string; at: number; endsAt?: number; /** A dating match's main photo. */ photo?: string; last?: { text: string; sentAt: number; isMine: boolean; kind?: 'sticker' | 'gif' } }[];
 };
 /** The language of a room, such as Telugu for movies-telugu. */
 export const languageOfRoom = (room: string) => talkLanguages.find((language) => talkRoomOf(language) === room) ?? 'English';

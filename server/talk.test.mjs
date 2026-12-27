@@ -483,18 +483,31 @@ test('going live is open to anyone signed in, like Instagram Live; one-to-one ca
   assert.equal((await post(`live/watch/${live[0].id}`, 'fan', {})).live.viewers, 1);
 }));
 
-test('Dating: 18+, both must want each other, hearts make a match and a private chat, and a report blocks', () => withTalk(async ({ post, get }) => {
-  const profile = (name, gender, want, age = 25) => ({ name, age, gender, want, ageMin: 18, ageMax: 40, scope: 'world', bio: 'Hi' });
-  assert.match((await post('dating/profile', 'ana', { profile: { ...profile('Ana', 'f', 'm'), age: 17 } })).error, /18/);
-  assert.equal((await post('dating/profile', 'ana', { profile: profile('Ana', 'f', 'm') })).status, 200);
-  assert.equal((await post('dating/profile', 'ben', { profile: profile('Ben', 'm', 'f') })).status, 200);
-  assert.equal((await post('dating/profile', 'cat', { profile: profile('Cat', 'f', 'f') })).status, 200);
+test('Dating: 18+, both must want each other, hearts make a match and a private chat, and a report blocks', () => withTalk(async ({ post, get, base }) => {
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(800, 7)]).toString('base64');
+  const photo = async (user) => (await post('dating/photo', user, { image: jpeg })).id;
+  const profile = async (user, name, gender, want, age = 25) => post('dating/profile', user, { profile: { name, age, gender, want, ageMin: 18, ageMax: 40, scope: 'world', bio: 'Hi', photos: [await photo(user)] } });
+  assert.match((await post('dating/profile', 'ana', { profile: { name: 'Ana', age: 17, gender: 'f', want: 'm', ageMin: 18, ageMax: 40, scope: 'world', bio: '', photos: [await photo('ana')] } })).error, /18/);
+  assert.equal((await post('dating/profile', 'ana', { profile: { name: 'Ana', age: 25, gender: 'f', want: 'm', ageMin: 18, ageMax: 40, scope: 'world', bio: '', photos: [] } })).error, 'Add at least one photo.');
+  assert.equal((await profile('ana', 'Ana', 'f', 'm')).status, 200);
+  assert.equal((await profile('ben', 'Ben', 'm', 'f')).status, 200);
+  assert.equal((await profile('cat', 'Cat', 'f', 'f')).status, 200);
+  // Someone else's photo can't go on a profile.
+  const anas = (await get('dating/profile', 'ana')).profile.photos;
+  assert.equal((await post('dating/profile', 'ben', { profile: { name: 'Ben', age: 25, gender: 'm', want: 'f', ageMin: 18, ageMax: 40, scope: 'world', bio: '', photos: anas } })).status, 400);
   // Cat wants women, and Ben is a man: they never meet.
   assert.equal((await post('dating/find', 'cat', {})).date, null);
   assert.equal((await post('dating/find', 'ben', {})).date, null, 'Cat is looking, but they don’t fit');
   const date = (await post('dating/find', 'ana', {})).date;
   assert.equal(date.other.name, 'Ben');
+  assert.equal(date.other.photos.length, 1);
   assert.equal((await post('dating/find', 'ben', {})).date.id, date.id, 'Ben finds the same date');
+  // Photos only for signed-in phones.
+  const photoURL = `${base}/dating/photo/${date.other.photos[0]}`;
+  assert.equal((await fetch(photoURL)).status, 401);
+  const seen = await fetch(photoURL, { headers: { authorization: `Bearer ${passOf('ana')}` } });
+  assert.equal(seen.headers.get('content-type'), 'image/jpeg');
+  assert.equal((await seen.arrayBuffer()).byteLength, 804);
   // One heart isn't shown to the other; two make a match and a chat.
   await post('dating/like', 'ana', { date: date.id });
   assert.equal((await get('dating/date', 'ben')).date.matched, false);
@@ -504,9 +517,16 @@ test('Dating: 18+, both must want each other, hearts make a match and a private 
   assert.equal(chats.length, 1);
   assert.equal(chats[0].room, 'dating');
   assert.equal(chats[0].id, both.date.chat);
-  // A report ends the date, blocks, and goes to the review page; they don't meet again.
-  await post('dating/leave', 'ben', { date: date.id, how: 'report', why: 'Something else' });
-  assert.equal((await get('dating/date', 'ana')).date, null);
+  assert.equal(chats[0].photo, date.other.photos[0], 'the match shows with their main photo');
+  // Reporting a photo hides it at once; the report ends the date and blocks.
+  await post('dating/leave', 'ana', { date: date.id, how: 'report', why: 'Inappropriate photo' });
+  assert.equal((await get(`dating/photo/${date.other.photos[0]}`, 'ana')).status, 404);
+  assert.equal((await get('dating/date', 'ben')).date, null);
   assert.equal((await post('dating/find', 'ana', {})).date, null);
   assert.equal((await post('dating/find', 'ben', {})).date, null);
+  // Deleting the profile deletes its photos.
+  const cats = (await get('dating/profile', 'cat')).profile.photos;
+  await fetch(`${base}/dating/profile`, { method: 'DELETE', headers: { authorization: `Bearer ${passOf('cat')}` } });
+  assert.equal((await get('dating/profile', 'cat')).profile, null);
+  assert.equal((await get(`dating/photo/${cats[0]}`, 'cat')).status, 404);
 }));

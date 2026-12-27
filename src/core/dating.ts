@@ -17,19 +17,23 @@ export type DatingProfile = {
   scope: DatingScope;
   country?: string;
   bio: string;
+  /** Photo ids on Huddle's server, the main one first: 1 to 3. */
+  photos: string[];
 };
 
 export const datingAges = { min: 18, max: 99 } as const;
 /** The other person's video is blurred for the first seconds of a date. */
 export const datingBlurSeconds = 5;
 export const datingBioLength = 150;
+export const datingPhotoLimit = 3;
+const isPhotoID = (id: unknown) => typeof id === 'string' && /^[\w-]{8,80}$/.test(id);
 
 const offApp = /(\+?\d[\d\s-]{7,}\d)|@\w+\.\w|https?:|www\.|\b(insta|instagram|snap|snapchat|whatsapp|telegram|onlyfans)\b/i;
 
 /** Why a profile can't be saved, if it can't. */
 export function datingProblem(profile: Partial<DatingProfile> | undefined): string | undefined {
   if (!profile || typeof profile !== 'object') return 'Fill in your dating profile.';
-  const { name, age, gender, want, ageMin, ageMax, scope, bio } = profile;
+  const { name, age, gender, want, ageMin, ageMax, scope, bio, photos } = profile;
   if (typeof name !== 'string' || !name.trim()) return 'Add your first name.';
   if (typeof age !== 'number' || !Number.isInteger(age) || age < datingAges.min) return 'Dating is for people 18 and over.';
   if (age > datingAges.max) return 'Check your age.';
@@ -38,6 +42,8 @@ export function datingProblem(profile: Partial<DatingProfile> | undefined): stri
   if (!['my', 'world'].includes(scope ?? '')) return 'Pick where to meet people.';
   if (typeof ageMin !== 'number' || typeof ageMax !== 'number' || ageMin < datingAges.min || ageMax > datingAges.max || ageMin > ageMax) return 'Check the age range.';
   if (typeof bio !== 'string' || bio.length > datingBioLength) return 'Keep your bio short.';
+  if (!Array.isArray(photos) || photos.length === 0) return 'Add at least one photo.';
+  if (photos.length > datingPhotoLimit || !photos.every(isPhotoID) || new Set(photos).size !== photos.length) return 'Add up to 3 photos.';
   if (offApp.test(`${name} ${bio}`)) return 'Leave out phone numbers, links and other apps. Matches chat on Huddle.';
   return undefined;
 }
@@ -48,6 +54,7 @@ export const cleanDatingProfile = (profile: DatingProfile): DatingProfile => ({
   age: profile.age, gender: profile.gender, want: profile.want, ageMin: profile.ageMin, ageMax: profile.ageMax, scope: profile.scope,
   country: typeof profile.country === 'string' && /^[A-Z]{2}$/.test(profile.country) ? profile.country : undefined,
   bio: profile.bio.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, datingBioLength),
+  photos: [...profile.photos],
 });
 
 /** Whether `a` wants to meet `b`: who they are, their age, and their country if `a` stays in their own. */

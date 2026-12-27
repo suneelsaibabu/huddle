@@ -3,14 +3,17 @@
 // video is blurred for the first seconds. If both tap the heart, it's a match and a private chat opens for them.
 // No one is paid here: there are no paid calls in Dating.
 import { BlurView } from 'expo-blur';
+import { File, Paths } from 'expo-file-system';
+import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions, type ImageStyle, type StyleProp } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
-import { datingAges, datingBioLength, datingBlurSeconds, datingProblem, type DatingGender, type DatingProfile, type DatingScope, type DatingWant } from '../core/dating.ts';
+import { datingAges, datingBioLength, datingBlurSeconds, datingPhotoLimit, datingProblem, type DatingGender, type DatingProfile, type DatingScope, type DatingWant } from '../core/dating.ts';
 import { t } from '../core/language.ts';
 import { flagOf } from '../core/movieTalk.ts';
+import { pickDatingPhoto } from '../pictureFiles.ts';
 import { load, save, serverURL } from '../storage.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, T, styles } from '../ui/kit.tsx';
@@ -20,31 +23,85 @@ import { color } from '../ui/theme.ts';
 import { BottomBar, Glass, Message, Round, Searching, Spotlight, Stage, TopBar, VideoNote, clock, useNow } from './LiveCall.tsx';
 import { refreshInbox } from './Live.tsx';
 import { homeCountry } from './LiveConnect.tsx';
-import { MovieTalkRoom, talkFetch, type PrivateChat } from './MovieTalk.tsx';
+import { MovieTalkRoom, talkFetch, talkURL, type PrivateChat } from './MovieTalk.tsx';
 
 const datingTint = '#FF375F';
 const profileKey = 'huddle.datingProfile';
-const reportReasons = ['Nudity or sexual content', 'Asked for money or gifts', 'Not who they say they are', 'Looks under 18', 'Hate, bullying or threats', 'Something else'] as const;
+const reportReasons = ['Nudity or sexual content', 'Inappropriate photo', 'Asked for money or gifts', 'Not who they say they are', 'Looks under 18', 'Hate, bullying or threats', 'Something else'] as const;
 
-/** This person's dating profile: from the server, or the one this phone saved, sent again if the server lost it. */
+/** The phone keeps its own copy of each photo, in the profile's order, to send again if the server lost them. */
+const photoFilesKey = 'huddle.datingPhotoFiles';
+const photoFile = (name: string) => new File(Paths.document, name);
+async function keepPhotoFile(image: string) {
+  const name = `dating-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+  await photoFile(name).write(image, { encoding: 'base64' });
+  return name;
+}
+const dropPhotoFiles = (names: string[]) => { for (const name of names) { try { const file = photoFile(name); if (file.exists) file.delete(); } catch { /* already gone */ } } };
+/** Sends one photo to Huddle's server; its id there, or nothing if it didn't go. */
+async function uploadPhoto(image: string) {
+  const response = await talkFetch('dating/photo', { method: 'POST', body: JSON.stringify({ image }) });
+  return response.ok ? ((await response.json()) as { id: string }).id : undefined;
+}
+
+/**
+ * This person's dating profile: from the server, or the one this phone saved, sent again with its photos if the
+ * server lost it. `draft` is a saved profile the server wouldn't take, such as one from before photos, to fill the form.
+ */
 function useDatingProfile() {
   const [profile, setProfile] = useState<DatingProfile | null>();
+  const [files, setFiles] = useState<string[]>([]);
+  const [draft, setDraft] = useState<DatingProfile>();
   useEffect(() => {
     let isDone = false;
     void (async () => {
       const saved = await load<DatingProfile>(profileKey);
+      const names = (await load<string[]>(photoFilesKey)) ?? [];
+      if (!isDone) setFiles(names);
       try {
         const response = await talkFetch('dating/profile');
         const answer = (await response.json()) as { profile: DatingProfile | null };
-        if (answer.profile || !saved) { if (!isDone) setProfile(answer.profile); return; }
-        const again = await talkFetch('dating/profile', { method: 'POST', body: JSON.stringify({ profile: saved }) });
-        if (!isDone) setProfile(again.ok ? ((await again.json()) as { profile: DatingProfile }).profile : null);
-      } catch { if (!isDone) setProfile(saved ?? null); }
+        // A profile from before photos: the form opens with it filled in, to add a photo.
+        if (answer.profile && !answer.profile.photos?.length) { if (!isDone) { setDraft({ ...answer.profile, photos: [] }); setProfile(null); } return; }
+        if (answer.profile || !saved?.photos?.length) { if (!isDone) { if (!answer.profile && saved) setDraft({ ...saved, photos: [] }); setProfile(answer.profile); } return; }
+        // The server lost it, as the test server does on a restart: the photos go up again, then the profile.
+        const ids: string[] = [];
+        for (const name of names) { const file = photoFile(name); const id = file.exists ? await uploadPhoto(await file.base64()) : undefined; if (id) ids.push(id); }
+        const again = await talkFetch('dating/profile', { method: 'POST', body: JSON.stringify({ profile: { ...saved, photos: ids } }) });
+        if (isDone) return;
+        if (again.ok) { const next = ((await again.json()) as { profile: DatingProfile }).profile; setProfile(next); save(profileKey, next); }
+        else { setDraft({ ...saved, photos: [] }); setProfile(null); }
+      } catch { if (!isDone) setProfile(saved?.photos?.length ? saved : null); }
     })();
     return () => { isDone = true; };
   }, []);
-  const keep = (next: DatingProfile | null) => { setProfile(next); save(profileKey, next ?? undefined); };
-  return { profile, keep };
+  const keep = (next: DatingProfile | null, nextFiles: string[] = []) => {
+    dropPhotoFiles(files.filter((name) => !nextFiles.includes(name)));
+    setProfile(next); setFiles(nextFiles); setDraft(undefined);
+    save(profileKey, next ?? undefined); save(photoFilesKey, next ? nextFiles : undefined);
+  };
+  return { profile, files, draft, keep };
+}
+
+/** The pass for photos from Huddle's server, which shows them only to signed-in phones. */
+let photoPass: Promise<string> | undefined;
+function usePhotoHeaders() {
+  const [headers, setHeaders] = useState<Record<string, string>>();
+  useEffect(() => {
+    let isDone = false;
+    photoPass ??= app.aiServer?.talkPass();
+    void photoPass?.then((pass) => { if (!isDone) setHeaders({ authorization: `Bearer ${pass}` }); }).catch(() => { photoPass = undefined; });
+    return () => { isDone = true; };
+  }, []);
+  return headers;
+}
+
+/** A dating photo from Huddle's server, or from this phone while it's still going up. */
+function DatingPhoto({ id, file, style, blur }: { id?: string; file?: string; style: StyleProp<ImageStyle>; blur?: number }) {
+  const headers = usePhotoHeaders();
+  const source = file ? { uri: photoFile(file).uri } : id && headers ? { uri: talkURL(`dating/photo/${id}`), headers, cacheKey: `dating-${id}` } : undefined;
+  if (!source) return <View style={[style as object, { backgroundColor: color.surface }]} />;
+  return <Image source={source} style={style} contentFit="cover" blurRadius={blur} transition={150} />;
 }
 
 const wantText = (want: DatingWant) => (want === 'f' ? t('Women') : want === 'm' ? t('Men') : t('Everyone'));
@@ -52,7 +109,7 @@ const wantText = (want: DatingWant) => (want === 'f' ? t('Women') : want === 'm'
 export function LiveDating() {
   useApp();
   const insets = useSafeAreaInsets();
-  const { profile, keep } = useDatingProfile();
+  const { profile, files, draft, keep } = useDatingProfile();
   const [isEditing, setEditing] = useState(false);
   const [chat, setChat] = useState<PrivateChat>();
   const isConnected = !!serverURL && !!app.aiServer;
@@ -60,8 +117,8 @@ export function LiveDating() {
   useEffect(() => { void refreshInbox(); }, []);
 
   if (profile === null || isEditing) {
-    return <ProfileForm profile={profile ?? undefined} close={profile ? () => setEditing(false) : () => app.set({ livePage: undefined })}
-      saved={(next) => { keep(next); setEditing(false); }} removed={profile ? () => { keep(null); setEditing(false); } : undefined} />;
+    return <ProfileForm profile={profile ?? draft} files={profile ? files : []} isNew={!profile} close={profile ? () => setEditing(false) : () => app.set({ livePage: undefined })}
+      saved={(next, nextFiles) => { keep(next, nextFiles); setEditing(false); }} removed={profile ? () => { keep(null); setEditing(false); } : undefined} />;
   }
   return (
     <View style={{ flex: 1, backgroundColor: color.black }}>
@@ -72,7 +129,9 @@ export function LiveDating() {
         {/* Who they are, and who they want to meet. */}
         {profile && (
           <Pressable role="button" onPress={() => setEditing(true)} style={({ pressed }) => [styles.row, { gap: 14, paddingVertical: 6, opacity: pressed ? 0.7 : 1 }]}>
-            <View style={{ padding: 3, borderRadius: 40, borderWidth: 2, borderColor: datingTint }}><Avatar name={profile.name} size={64} /></View>
+            <View style={{ padding: 3, borderRadius: 40, borderWidth: 2, borderColor: datingTint }}>
+              {profile.photos?.[0] ? <DatingPhoto id={profile.photos[0]} file={files[0]} style={{ width: 64, height: 64, borderRadius: 32 }} /> : <Avatar name={profile.name} size={64} />}
+            </View>
             <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
               <T bold size={20} numberOfLines={1}>{`${profile.name}, ${profile.age}`}</T>
               <T size={13} tone={color.muted} numberOfLines={2}>{profile.bio || t('Add a few words about you')}</T>
@@ -104,7 +163,7 @@ export function LiveDating() {
           {matches.map((one, i) => (
             <Pressable key={one.id} role="button" onPress={() => setChat({ kind: 'chat', id: one.id, withId: one.withId, name: one.name, language: 'English' })}
               style={({ pressed }) => [styles.row, { gap: 12, minHeight: 68, backgroundColor: pressed ? '#FFFFFF0D' : undefined }]}>
-              <Avatar name={one.name} size={46} />
+              {one.photo ? <DatingPhoto id={one.photo} style={{ width: 46, height: 46, borderRadius: 23 }} /> : <Avatar name={one.name} size={46} />}
               <View style={{ flex: 1, minWidth: 0 }}>
                 <T bold size={16} numberOfLines={1}>{one.name}</T>
                 <T size={14} tone={color.muted} numberOfLines={1}>{one.last ? `${one.last.isMine ? `${t('You')}: ` : ''}${one.last.kind === 'sticker' ? t('Sticker') : one.last.kind === 'gif' ? t('GIF') : one.last.text}` : t('Say hi to {name}', { name: one.name })}</T>
@@ -160,8 +219,12 @@ function Rules() {
 }
 
 /** Making or changing the dating profile. */
-function ProfileForm({ profile, close, saved, removed }: { profile?: DatingProfile; close: () => void; saved: (profile: DatingProfile) => void; removed?: () => void }) {
+type Slot = { key: string; id?: string; file?: string; status: 'uploading' | 'done' | 'failed' };
+
+function ProfileForm({ profile, files, isNew, close, saved, removed }: { profile?: DatingProfile; files: string[]; isNew: boolean; close: () => void; saved: (profile: DatingProfile, files: string[]) => void; removed?: () => void }) {
   const insets = useSafeAreaInsets();
+  const [slots, setSlots] = useState<Slot[]>(() => (profile?.photos ?? []).map((id, i) => ({ key: id, id, file: files[i], status: 'done' })));
+  const [choosing, setChoosing] = useState<Slot>();
   const [name, setName] = useState(profile?.name ?? app.profile?.name.split(' ')[0] ?? '');
   const [age, setAge] = useState(profile ? String(profile.age) : '');
   const [gender, setGender] = useState<DatingGender | undefined>(profile?.gender);
@@ -170,10 +233,35 @@ function ProfileForm({ profile, close, saved, removed }: { profile?: DatingProfi
   const [ageMax, setAgeMax] = useState(profile?.ageMax ?? 35);
   const [scope, setScope] = useState<DatingScope>(profile?.scope ?? 'my');
   const [bio, setBio] = useState(profile?.bio ?? '');
-  const [agreed, setAgreed] = useState(!!profile);
+  const [agreed, setAgreed] = useState(!isNew);
   const [problem, setProblem] = useState<string>();
   const [isSaving, setSaving] = useState(false);
-  const form = { name, age: Number(age), gender, want, ageMin, ageMax, scope, bio, country: homeCountry() };
+  const photoIDs = slots.flatMap((one) => (one.status === 'done' && one.id ? [one.id] : []));
+  const isUploading = slots.some((one) => one.status === 'uploading');
+  const form = { name, age: Number(age), gender, want, ageMin, ageMax, scope, bio, country: homeCountry(), photos: photoIDs };
+
+  /** Picks a photo and sends it, in place of `replacing` or in the next free slot. */
+  const addPhoto = async (replacing?: Slot) => {
+    const picked = await pickDatingPhoto();
+    if (!picked) return;
+    if ('problem' in picked) { setProblem(t(picked.problem)); return; }
+    setProblem(undefined);
+    const file = await keepPhotoFile(picked.image).catch(() => undefined);
+    const key = file ?? `new-${picked.image.slice(-32)}`;
+    setSlots((all) => (replacing ? all.map((one) => (one.key === replacing.key ? { key, file, status: 'uploading' } : one)) : [...all, { key, file, status: 'uploading' }]));
+    await send1(key, picked.image);
+  };
+  /** Sends one slot's photo; a failed one shows Try again. */
+  const send1 = async (key: string, image: string) => {
+    setSlots((all) => all.map((one) => (one.key === key ? { ...one, status: 'uploading' } : one)));
+    const id = await uploadPhoto(image).catch(() => undefined);
+    setSlots((all) => all.map((one) => (one.key === key ? { ...one, id, status: id ? 'done' : 'failed' } : one)));
+  };
+  const retry = async (slot: Slot) => { if (slot.file && photoFile(slot.file).exists) await send1(slot.key, await photoFile(slot.file).base64()); else await addPhoto(slot); };
+  const makeMain = (slot: Slot) => setSlots((all) => [slot, ...all.filter((one) => one.key !== slot.key)]);
+  const removeSlot = (slot: Slot) => setSlots((all) => all.filter((one) => one.key !== slot.key));
+  /** Leaving without saving: photos picked here and not saved go from the phone. */
+  const leave = () => { dropPhotoFiles(slots.flatMap((one) => (one.file && !files.includes(one.file) ? [one.file] : []))); close(); };
   const pick = <V,>(set: (value: V) => void, value: V) => { void Haptics.selectionAsync(); set(value); };
 
   const send = async () => {
@@ -183,7 +271,12 @@ function ProfileForm({ profile, close, saved, removed }: { profile?: DatingProfi
     try {
       const response = await talkFetch('dating/profile', { method: 'POST', body: JSON.stringify({ profile: form }) });
       const answer = (await response.json()) as { profile?: DatingProfile; error?: string };
-      if (answer.profile) { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); saved(answer.profile); }
+      if (answer.profile) {
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        const kept = slots.filter((one) => one.status === 'done' && one.id).map((one) => one.file ?? '');
+        dropPhotoFiles(files.filter((name) => !kept.includes(name)));
+        saved(answer.profile, kept);
+      }
       else setProblem(answer.error ? t(answer.error) : t('Something went wrong. Try again.'));
     } catch { setProblem(t('Something went wrong. Try again.')); }
     setSaving(false);
@@ -195,15 +288,19 @@ function ProfileForm({ profile, close, saved, removed }: { profile?: DatingProfi
 
   return (
     <View style={{ flex: 1, backgroundColor: color.black }}>
-      <Header title={profile ? t('Your dating profile') : t('Dating')} back={close} />
+      <Header title={isNew ? t('Dating') : t('Your dating profile')} back={leave} />
       <ScrollView style={{ flex: 1 }} keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 30, gap: 22 }}>
-        {!profile && (
+        {isNew && (
           <View style={{ gap: 6 }}>
             <T bold size={26} style={{ lineHeight: 32 }}>{t('Meet someone on a video date')}</T>
             <T size={14} tone={color.muted} style={{ lineHeight: 20 }}>{t('Free, for people 18 and over. Only your first name, age and a few words show.')}</T>
           </View>
         )}
+        <Group label={t('Photos')}>
+          <PhotoSlots slots={slots} add={() => void addPhoto()} choose={(slot) => (slot.status === 'failed' ? void retry(slot) : setChoosing(slot))} />
+          <T size={12} tone={color.faint} style={{ lineHeight: 17 }}>{t('Add 1 to 3 photos. The first is your main photo. Your face, clearly: no nudity, no children alone, no one else, no contact details.')}</T>
+        </Group>
         <Group label={t('First name')}>
           <TextInput accessibilityLabel={t('First name')} value={name} onChangeText={setName} maxLength={30} keyboardAppearance="dark" returnKeyType="done" style={inputStyle} />
         </Group>
@@ -240,9 +337,10 @@ function ProfileForm({ profile, close, saved, removed }: { profile?: DatingProfi
         </Pressable>
 
         {!!problem && <T size={13} tone={color.dangerText}>{problem}</T>}
-        <Pressable role="button" disabled={isSaving} onPress={() => void send()}
-          style={({ pressed }) => [styles.center, { height: 54, borderRadius: 27, backgroundColor: pressed || isSaving ? '#C7C7CC' : '#F5F5F7' }]}>
-          <T bold size={16} tone="#000000">{profile ? t('Save') : t('Start dating')}</T>
+        {photoIDs.length === 0 && <T size={13} tone={color.muted} style={{ textAlign: 'center' }}>{isUploading ? t('Your photo is still uploading…') : t('Add at least one photo to start.')}</T>}
+        <Pressable role="button" disabled={isSaving || isUploading || photoIDs.length === 0} onPress={() => void send()}
+          style={({ pressed }) => [styles.center, { height: 54, borderRadius: 27, backgroundColor: photoIDs.length === 0 || isUploading ? color.surface : pressed || isSaving ? '#C7C7CC' : '#F5F5F7' }]}>
+          <T bold size={16} tone={photoIDs.length === 0 || isUploading ? color.faint : '#000000'}>{isNew ? t('Start dating') : t('Save')}</T>
         </Pressable>
         {!!removed && (
           <Pressable role="button" onPress={() => void remove()} style={[styles.center, { height: 44 }]}>
@@ -250,6 +348,65 @@ function ProfileForm({ profile, close, saved, removed }: { profile?: DatingProfi
           </Pressable>
         )}
       </ScrollView>
+      {!!choosing && (
+        <SwipeSheet close={() => setChoosing(undefined)} header={<View style={{ height: 4 }} />}>
+          <View style={{ paddingHorizontal: 14, paddingBottom: insets.bottom + 16, gap: 8 }}>
+            {[
+              { label: t('Replace'), icon: 'image' as const, run: () => void addPhoto(choosing) },
+              ...(slots[0]?.key !== choosing.key ? [{ label: t('Make main photo'), icon: 'star' as const, run: () => makeMain(choosing) }] : []),
+              { label: t('Remove'), icon: 'trash' as const, run: () => removeSlot(choosing), isDanger: true },
+            ].map((one) => (
+              <Pressable key={one.label} role="button" onPress={() => { setChoosing(undefined); one.run(); }}
+                style={({ pressed }) => [styles.row, { gap: 12, minHeight: 52, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#1C1D21' : color.card }]}>
+                <Icon name={one.icon} size={18} color={one.isDanger ? color.dangerText : color.white} />
+                <T bold size={15} tone={one.isDanger ? color.dangerText : color.white}>{one.label}</T>
+              </Pressable>
+            ))}
+          </View>
+        </SwipeSheet>
+      )}
+    </View>
+  );
+}
+
+/** The photo slots: a big main one and two small ones, each 4:5. An empty one adds a photo. */
+function PhotoSlots({ slots, add, choose }: { slots: Slot[]; add: () => void; choose: (slot: Slot) => void }) {
+  const { width } = useWindowDimensions();
+  const gap = 10;
+  const total = Math.min(width, 600) - 40;
+  const small = (total - gap) / 3;
+  const main = total - gap - small;
+  const height = main * 1.25;
+  const one = (index: number, w: number, h: number) => {
+    const slot = slots[index];
+    const canAdd = !slot && index === slots.length && slots.length < datingPhotoLimit;
+    return (
+      <Pressable key={index} role="button" accessibilityLabel={slot ? t('Photo {number}', { number: String(index + 1) }) : t('Add a photo')} disabled={!slot && !canAdd}
+        onPress={() => (slot ? choose(slot) : add())}
+        style={({ pressed }) => [styles.center, { width: w, height: h, borderRadius: 16, overflow: 'hidden', opacity: pressed ? 0.8 : 1,
+          borderWidth: slot ? 0 : 1, borderStyle: 'dashed', borderColor: canAdd ? color.soft : color.edge, backgroundColor: color.card }]}>
+        {slot ? (
+          <>
+            <DatingPhoto id={slot.id} file={slot.file} style={StyleSheet.absoluteFill} />
+            {slot.status === 'uploading' && <View style={[StyleSheet.absoluteFill, styles.center, { backgroundColor: '#00000080' }]}><ActivityIndicator color={color.white} /></View>}
+            {slot.status === 'failed' && (
+              <View style={[StyleSheet.absoluteFill, styles.center, { backgroundColor: '#000000B3', gap: 4 }]}>
+                <Icon name="up" size={18} color={color.white} /><T bold size={12}>{t('Try again')}</T>
+              </View>
+            )}
+            {index === 0 && slot.status === 'done' && <View style={{ position: 'absolute', left: 8, bottom: 8, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 9, backgroundColor: '#000000A6' }}><T bold size={11}>{t('Main')}</T></View>}
+          </>
+        ) : canAdd ? <Icon name="plus" size={index === 0 ? 30 : 22} color={color.soft} /> : null}
+      </Pressable>
+    );
+  };
+  return (
+    <View style={[styles.row, { gap, alignItems: 'flex-start' }]}>
+      {one(0, main, height)}
+      <View style={{ gap }}>
+        {one(1, small, (height - gap) / 2)}
+        {one(2, small, (height - gap) / 2)}
+      </View>
     </View>
   );
 }
@@ -295,7 +452,7 @@ function Stepper({ label, value, change }: { label: string; value: number; chang
   );
 }
 
-type DateView = { id: string; startedAt: number; liked: boolean; matched: boolean; chat?: string; other: { id: string; name: string; age: number; country?: string; bio: string }; video: VideoPass | null };
+type DateView = { id: string; startedAt: number; liked: boolean; matched: boolean; chat?: string; other: { id: string; name: string; age: number; country?: string; bio: string; photos: string[] }; video: VideoPass | null };
 type Ended = { id: string; how: 'me' | 'them'; matched: boolean; chat?: string };
 
 const backToDating = () => app.set({ livePage: 'dating' });
@@ -308,6 +465,7 @@ export function DatingDate() {
   const [problem, setProblem] = useState<string>();
   const [chat, setChat] = useState<PrivateChat>();
   const [isReporting, setReporting] = useState(false);
+  const [viewing, setViewing] = useState<number>();
   const skipped = useRef<string[]>([]);
   const current = useRef<DateView | null>(null);
   const now = useNow(!!date);
@@ -407,13 +565,14 @@ export function DatingDate() {
     );
   }
 
-  const other = date.other;
+  const other = { ...date.other, photos: date.other.photos ?? [] };
   const isBlurred = now - date.startedAt < datingBlurSeconds * 1000;
   return (
     <Stage tone="#101119">
-      <LiveVideo pass={date.video ?? undefined} sends fallback={<Spotlight name={other.name} />} />
+      <LiveVideo pass={date.video ?? undefined} sends fallback={other.photos[0] ? <DatingPhoto id={other.photos[0]} style={StyleSheet.absoluteFill} /> : <Spotlight name={other.name} />} />
       {isBlurred && (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.center]}>
+          {!!other.photos[0] && <DatingPhoto id={other.photos[0]} style={StyleSheet.absoluteFill} blur={30} />}
           <BlurView intensity={80} tint="dark" style={StyleSheet.absoluteFill} />
           <T bold size={22}>{t('Say hi')}</T>
           <T size={14} tone="#FFFFFFB3">{t('Video in {seconds}', { seconds: String(Math.max(1, Math.ceil((date.startedAt + datingBlurSeconds * 1000 - now) / 1000))) })}</T>
@@ -428,6 +587,15 @@ export function DatingDate() {
       </TopBar>
       <BottomBar column>
         <View style={{ gap: 2 }}>
+          {other.photos.length > 0 && (
+            <View style={[styles.row, { gap: 6, marginBottom: 6 }]}>
+              {other.photos.map((id, i) => (
+                <Pressable key={id} role="button" accessibilityLabel={t('See {name}’s photos', { name: other.name })} onPress={() => setViewing(i)}>
+                  <DatingPhoto id={id} style={{ width: 40, height: 50, borderRadius: 8, borderWidth: 1, borderColor: '#FFFFFF40' }} />
+                </Pressable>
+              ))}
+            </View>
+          )}
           <View style={[styles.row, { gap: 8 }]}>
             <T bold size={24} numberOfLines={1} style={{ flexShrink: 1 }}>{`${other.name}, ${other.age}`}</T>
             {!!other.country && <T size={18}>{flagOf(other.country)}</T>}
@@ -443,6 +611,7 @@ export function DatingDate() {
         </View>
       </BottomBar>
       {!canPlayVideo() && <VideoNote />}
+      {viewing !== undefined && <PhotoViewer photos={other.photos} first={viewing} close={() => setViewing(undefined)} />}
       {isReporting && (
         <SwipeSheet close={() => setReporting(false)} header={
           <View style={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: 10, gap: 4 }}>
@@ -466,6 +635,21 @@ export function DatingDate() {
         </SwipeSheet>
       )}
     </Stage>
+  );
+}
+
+/** Their photos, big, side by side to swipe through. Drag down to close. */
+function PhotoViewer({ photos, first, close }: { photos: string[]; first: number; close: () => void }) {
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const size = width - 28;
+  return (
+    <SwipeSheet close={close} header={<View style={{ height: 4 }} />}>
+      <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} contentOffset={{ x: first * size, y: 0 }} style={{ marginHorizontal: 14 }}>
+        {photos.map((id) => <DatingPhoto key={id} id={id} style={{ width: size, height: size * 1.25, borderRadius: 18 }} />)}
+      </ScrollView>
+      <View style={{ height: insets.bottom + 16 }} />
+    </SwipeSheet>
   );
 }
 

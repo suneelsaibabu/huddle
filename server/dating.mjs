@@ -1,11 +1,14 @@
 // Dating on Huddle's talk server: people looking for a date, video dates between two of them, hearts, and a private
 // chat when both tap the heart. Everything is in memory. Matching happens when someone asks to find a date: the
 // longest-waiting person who fits both ways, isn't skipped by either, and hasn't blocked either.
+import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
 import { cleanDatingProfile, datingFits, datingProblem } from '../src/core/dating.ts';
 
 const WAIT_MS = 15_000; // someone looking who hasn't asked again for 15 seconds has stopped looking
 const DATE_MS = 2 * 3_600_000; // a date is closed after two hours whatever happens
+const PHOTO_MAX = 400_000; // bytes; the phone sends about 150 KB
+const PHOTOS_EACH = 6; // kept per person: the 3 on the profile, and new ones not saved yet
 
 export function makeDating({ now = Date.now, blocks, block, isBlocked, passFor, addReport, startChat }) {
   /** Each person's dating profile, by id. */
@@ -14,6 +17,12 @@ export function makeDating({ now = Date.now, blocks, block, isBlocked, passFor, 
   const waiting = new Map();
   /** Dates between two people, by id. */
   const dates = new Map();
+  /** Dating photos, by id: who it's of, the JPEG, and whether it's hidden after a report. Only signed-in phones see them. */
+  const photos = new Map();
+  const photosOf = (owner) => [...photos.entries()].filter(([, one]) => one.owner === owner);
+  /** Removes someone's photos that aren't on their profile, or all of them. */
+  const dropPhotos = (owner, keep = []) => { for (const [id] of photosOf(owner)) if (!keep.includes(id)) photos.delete(id); };
+  const shownPhotos = (profile) => profile.photos.filter((id) => photos.has(id) && !photos.get(id).hidden);
 
   const dateOf = (id) => [...dates.values()].find((one) => !one.endedAt && one.people.includes(id) && now() - one.startedAt < DATE_MS);
   const end = (date, how, by) => { if (!date.endedAt) { date.endedAt = now(); date.how = how; date.endedBy = by; } };
@@ -22,7 +31,7 @@ export function makeDating({ now = Date.now, blocks, block, isBlocked, passFor, 
     const other = date.people.find((one) => one !== me);
     const profile = date.profiles[other];
     return { id: date.id, startedAt: date.startedAt, liked: date.likes.has(me), matched: date.likes.size === 2, chat: date.chat,
-      other: { id: other, name: profile.name, age: profile.age, country: profile.country, bio: profile.bio },
+      other: { id: other, name: profile.name, age: profile.age, country: profile.country, bio: profile.bio, photos: shownPhotos(profiles.get(other) ?? profile) },
       video: passFor(date.room, me, date.profiles[me].name, true) ?? null };
   };
 
@@ -37,15 +46,43 @@ export function makeDating({ now = Date.now, blocks, block, isBlocked, passFor, 
       if (!body) return true;
       const problem = datingProblem(body.json?.profile);
       if (problem) { reply(res, 400, { error: problem }); return true; }
-      profiles.set(me, cleanDatingProfile(body.json.profile));
-      reply(res, 200, { profile: profiles.get(me) });
+      const profile = cleanDatingProfile(body.json.profile);
+      if (!profile.photos.every((id) => photos.get(id)?.owner === me)) { reply(res, 400, { error: 'A photo didn’t upload. Add it again.' }); return true; }
+      dropPhotos(me, profile.photos);
+      profiles.set(me, profile);
+      reply(res, 200, { profile });
       return true;
     }
     if (path === 'dating/profile' && req.method === 'DELETE') {
-      profiles.delete(me); waiting.delete(me);
+      profiles.delete(me); waiting.delete(me); dropPhotos(me);
       const date = dateOf(me);
       if (date) end(date, 'end', me);
       reply(res, 200, {});
+      return true;
+    }
+
+    // A photo for the dating profile: a JPEG the phone made small. It shows on the profile once the profile is saved.
+    if (path === 'dating/photo' && req.method === 'POST') {
+      const body = await bodyOf(req, res);
+      if (!body) return true;
+      const image = body.json?.image;
+      const data = typeof image === 'string' && image.length < PHOTO_MAX * 1.4 ? Buffer.from(image, 'base64') : undefined;
+      if (!data || data.length < 500 || data.length > PHOTO_MAX || data[0] !== 0xff || data[1] !== 0xd8 || data[2] !== 0xff) { reply(res, 400, { error: 'Couldn’t use that photo. Try another one.' }); return true; }
+      const mine = photosOf(me).sort((a, b) => a[1].at - b[1].at);
+      const onProfile = profiles.get(me)?.photos ?? [];
+      // Too many unsaved: the oldest one not on the profile goes.
+      if (mine.length >= PHOTOS_EACH) { const oldest = mine.find(([id]) => !onProfile.includes(id)); if (oldest) photos.delete(oldest[0]); else { reply(res, 429, { error: 'Too many photos.' }); return true; } }
+      const id = randomUUID();
+      photos.set(id, { owner: me, data, at: now(), hidden: false, reported: false });
+      reply(res, 200, { id });
+      return true;
+    }
+    const photoMatch = path.match(/^dating\/photo\/([\w-]{8,80})$/);
+    if (photoMatch && req.method === 'GET') {
+      const photo = photos.get(photoMatch[1]);
+      if (!photo || (photo.hidden && photo.owner !== me)) { reply(res, 404, { error: 'Not found' }); return true; }
+      res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': photo.data.length, 'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff' });
+      res.end(photo.data);
       return true;
     }
 
@@ -112,6 +149,8 @@ export function makeDating({ now = Date.now, blocks, block, isBlocked, passFor, 
       if (how === 'block' || how === 'report') block(me, other);
       if (how === 'report') {
         const why = String(body.json?.why ?? '').replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim().slice(0, 300);
+        // A reported photo is hidden at once, until the owner looks at it on the review page.
+        if (why === 'Inappropriate photo') for (const id of profiles.get(other)?.photos ?? []) { const photo = photos.get(id); if (photo) { photo.hidden = true; photo.reported = true; } }
         addReport({ call: date.id, from: me, fromName: date.profiles[me].name, about: other, aboutName: date.profiles[other].name, topic: 'dating', why });
       }
       reply(res, 200, {});
@@ -123,6 +162,13 @@ export function makeDating({ now = Date.now, blocks, block, isBlocked, passFor, 
   return {
     handle,
     lookingCount,
+    /** Someone's main dating photo, for their match's chat list. */
+    mainPhotoOf: (id) => { const profile = profiles.get(id); return profile ? shownPhotos(profile)[0] : undefined; },
+    /** The newest photos for the review page, reported ones first. */
+    photoList: () => [...photos.entries()].sort((a, b) => Number(b[1].reported) - Number(a[1].reported) || b[1].at - a[1].at).slice(0, 60)
+      .map(([id, one]) => ({ id, name: profiles.get(one.owner)?.name ?? 'Not saved yet', at: one.at, hidden: one.hidden, reported: one.reported, jpeg: one.data.toString('base64') })),
+    /** The owner's decision on a photo: hide it for good, or show it again. */
+    decidePhoto: (id, decision) => { const photo = photos.get(id); if (!photo || !['hide', 'keep'].includes(decision)) return false; photo.hidden = decision === 'hide'; photo.reported = false; return true; },
     /** Someone blocked by the owner after a report stops being found. */
     drop: (id) => { waiting.delete(id); const date = dateOf(id); if (date) end(date, 'end', id); },
   };

@@ -32,3 +32,25 @@ export async function pickChatPhoto(): Promise<{ image: string; width: number; h
     return { problem: 'Couldn’t open that picture. Try another one.' };
   }
 }
+
+/**
+ * A dating photo: cropped to portrait (4:5), at most 1080 px wide and about 150 KB, so it loads fast on mobile data.
+ * Saving it again as a new JPEG leaves out where it was taken (GPS) and the other camera details.
+ */
+export async function pickDatingPhoto(): Promise<{ image: string } | { problem: string } | undefined> {
+  try {
+    const { assets } = await launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [4, 5], quality: 1, exif: false });
+    if (!assets?.length) return undefined;
+    const [{ uri, width, type }] = assets;
+    if (type && type !== 'image') return { problem: 'Couldn’t open that picture. Try another one.' };
+    const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
+    const scale = Math.min(1, 1080 / width);
+    for (const [shrink, compress] of [[scale, 0.7], [scale, 0.55], [scale * 0.8, 0.5], [scale * 0.6, 0.45]]) {
+      const made = await manipulateAsync(uri, shrink < 1 ? [{ resize: { width: Math.round(width * shrink) } }] : [], { compress, format: SaveFormat.JPEG, base64: true });
+      if (made.base64 && made.base64.length <= 280_000) return { image: made.base64 };
+    }
+    return { problem: 'That picture is too large. Try another one.' };
+  } catch {
+    return { problem: 'Couldn’t open that picture. Try another one.' };
+  }
+}

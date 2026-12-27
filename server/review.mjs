@@ -22,7 +22,9 @@ export function makeReview({ talk, isBehindProxy }) {
       const { id, decision, note } = body.json ?? {};
       const isSignUp = decision === 'approve' || decision === 'decline';
       const isCall = decision === 'call-block' || decision === 'call-keep';
-      const done = isSignUp ? talk.decideApplication(id, decision, note) : isCall ? talk.decideCallReport(id, decision.slice('call-'.length)) : talk.decide(id, decision);
+      const isPhoto = decision === 'photo-hide' || decision === 'photo-keep';
+      const done = isSignUp ? talk.decideApplication(id, decision, note) : isCall ? talk.decideCallReport(id, decision.slice('call-'.length))
+        : isPhoto ? talk.decideDatingPhoto(id, decision.slice('photo-'.length)) : talk.decide(id, decision);
       reply(res, done ? 200 : 400, {});
       return true;
     }
@@ -65,7 +67,14 @@ export function makeReview({ talk, isBehindProxy }) {
         ${one.until ? `<footer>blocked until ${escape(when(one.until))}</footer>` : ''}
         ${one.status === 'waiting' ? `<div class="buttons"><button data-id="${escape(one.id)}" data-decision="call-block">Block them (24 hours, a week if again)</button><button data-id="${escape(one.id)}" data-decision="call-keep">Keep, it’s fine</button></div>` : ''}
       </article>`).join('');
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'", 'x-frame-options': 'DENY' });
+    // Dating photos: reported ones first, then the newest. Until an automatic nudity check is connected, look here.
+    const datingPhotos = talk.datingPhotos().map((one) => `
+      <figure class="${one.reported ? 'waiting' : one.hidden ? 'blocked' : 'kept'}">
+        <img src="data:image/jpeg;base64,${one.jpeg}" alt="">
+        <figcaption><b>${escape(one.name)}</b> · ${escape(when(one.at))}${one.reported ? ' · <span class="tag">Reported, hidden</span>' : one.hidden ? ' · Hidden' : ''}</figcaption>
+        <div class="buttons">${!one.hidden || one.reported ? `<button data-id="${escape(one.id)}" data-decision="photo-hide">Hide</button>` : ''}${one.hidden ? `<button data-id="${escape(one.id)}" data-decision="photo-keep">Show again</button>` : ''}</div>
+      </figure>`).join('');
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'", 'x-frame-options': 'DENY' });
     res.end(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Huddle review</title>
 <style>
   body{font:15px/1.45 -apple-system,system-ui,sans-serif;background:#000;color:#f5f5f7;max-width:760px;margin:0 auto;padding:24px}
@@ -78,7 +87,9 @@ export function makeReview({ talk, isBehindProxy }) {
   p{margin:8px 0;white-space:pre-wrap;word-break:break-word} footer{color:#8e8e93;font-size:13px}
   .buttons{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
   button{font:inherit;font-weight:600;border:0;border-radius:18px;padding:8px 14px;background:#2c2c2e;color:#fff;cursor:pointer}
-  button[data-decision=block],button[data-decision=approve],button[data-decision=call-block]{background:#f5f5f7;color:#000} a{color:#9ec2ff}
+  button[data-decision=block],button[data-decision=approve],button[data-decision=call-block],button[data-decision=photo-hide]{background:#f5f5f7;color:#000} a{color:#9ec2ff}
+  .photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px} figure{margin:0;background:#1c1c1e;border:1px solid #2c2c2e;border-radius:16px;padding:8px}
+  figure.waiting{border-color:#ff9f0a} figure.blocked{opacity:.6} figure img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:10px} figcaption{font-size:13px;color:#aeaeb2;margin:6px 2px}
 </style></head><body>
 <h1>Live sign-ups</h1>
 <p class="note">People asking to go live on Live Connect or Star Live. They must be 18 or older. Until an ID check partner is connected, Huddle hasn’t checked their ID or face: approve only people you trust while testing.</p>
@@ -86,6 +97,9 @@ ${signUps || '<p class="note">No sign-ups yet.</p>'}
 <h1 style="margin-top:28px">Call reports</h1>
 <p class="note">Reports from Live Connect calls. ${talk.hasVideo ? 'Video is on.' : 'Live video is off until LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET are in server/.env.'}</p>
 ${callReports || '<p class="note">No call reports yet.</p>'}
+<h1 style="margin-top:28px">Dating photos</h1>
+<p class="note">Reported photos are hidden at once and show first. Hide anything with nudity, a child alone, someone else, or contact details. Before release, an automatic nudity check does this first.</p>
+${datingPhotos ? `<div class="photos">${datingPhotos}</div>` : '<p class="note">No dating photos yet.</p>'}
 <h1 style="margin-top:28px">CineChat reports</h1>
 <p class="note">AI checks each reported message. If it breaks the rules, it’s hidden and its writer can’t write in CineChat for 24 hours, or a week if it happens again within 90 days. When AI isn’t sure, you decide here. Only this computer can open this page. Everything resets when the server restarts.</p>
 ${rows || '<p class="note">No reports yet.</p>'}
