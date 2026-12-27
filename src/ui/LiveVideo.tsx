@@ -1,8 +1,12 @@
 // Live video through LiveKit. Expo Go can't run it (it needs native code), so LiveKit is loaded only in Huddle's own
 // build; in Expo Go, and when the server has no LiveKit keys, the call screens show the person's picture instead.
 import Constants, { ExecutionEnvironment } from 'expo-constants';
-import type { ReactNode } from 'react';
-import { View, type ViewStyle } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { useState, type ReactNode } from 'react';
+import { Pressable, View, type ViewStyle } from 'react-native';
+import type { LocalVideoTrack } from 'livekit-client';
+import { t } from '../core/language.ts';
+import { Icon } from './icons.tsx';
 
 type LiveKitNative = typeof import('@livekit/react-native');
 type LiveKitClient = typeof import('livekit-client');
@@ -53,15 +57,36 @@ function Tracks({ kit, sends, isSolo, fallback }: { kit: NonNullable<typeof load
   const { VideoTrack, isTrackReference } = kit.native;
   const theirs = tracks.find((track) => isTrackReference(track) && !track.participant.isLocal);
   const mine = tracks.find((track) => isTrackReference(track) && track.participant.isLocal);
+  // Front or back camera. Only the front one is shown mirrored, the way a mirror looks.
+  const [facing, setFacing] = useState<'user' | 'environment'>('user');
+  const [isFlipping, setFlipping] = useState(false);
+  const flip = async () => {
+    const track = mine && isTrackReference(mine) ? mine.publication.track as LocalVideoTrack | undefined : undefined;
+    if (!track || isFlipping) return;
+    const next = facing === 'user' ? 'environment' : 'user';
+    void Haptics.selectionAsync();
+    setFlipping(true);
+    try { await track.restartTrack({ facingMode: next }); setFacing(next); } catch { /* This phone has one camera, or it's busy: keep the one on. */ }
+    setFlipping(false);
+  };
+  const isMirrored = facing === 'user';
+  const flipButton = (
+    <Pressable role="button" accessibilityLabel={t('Flip camera')} hitSlop={8} disabled={isFlipping} onPress={() => void flip()}
+      style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? '#FFFFFF40' : '#00000073', borderWidth: 1, borderColor: '#FFFFFF33', opacity: isFlipping ? 0.5 : 1 })}>
+      <Icon name="flipCamera" size={20} color="#FFFFFF" />
+    </Pressable>
+  );
   return (
     <View style={{ flex: 1 }}>
-      {isSolo && mine && isTrackReference(mine) ? <VideoTrack trackRef={mine} objectFit="cover" mirror style={{ flex: 1 }} />
+      {isSolo && mine && isTrackReference(mine) ? <VideoTrack trackRef={mine} objectFit="cover" mirror={isMirrored} style={{ flex: 1 }} />
         : theirs && isTrackReference(theirs) ? <VideoTrack trackRef={theirs} objectFit="cover" style={{ flex: 1 }} /> : fallback}
       {sends && !isSolo && mine && isTrackReference(mine) && (
         <View style={{ position: 'absolute', right: 14, top: 120, width: 104, height: 150, borderRadius: 18, overflow: 'hidden', borderWidth: 1, borderColor: '#FFFFFF33', backgroundColor: '#111' }}>
-          <VideoTrack trackRef={mine} objectFit="cover" mirror style={{ flex: 1 }} />
+          <VideoTrack trackRef={mine} objectFit="cover" mirror={isMirrored} style={{ flex: 1 }} />
         </View>
       )}
+      {/* Flip camera: under your own small picture, or at the right when your camera fills the screen. */}
+      {sends && mine && isTrackReference(mine) && <View style={{ position: 'absolute', right: isSolo ? 16 : 46, top: isSolo ? 130 : 278 }}>{flipButton}</View>}
     </View>
   );
 }

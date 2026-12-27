@@ -7,6 +7,7 @@ const circle = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 
 export const iconPaths = {
   logo: 'M4 5h11a2 2 0 012 2v6a2 2 0 01-2 2H9l-4 3v-3H4a2 2 0 01-2-2V7a2 2 0 012-2zM19 9h1a2 2 0 012 2v5a2 2 0 01-2 2h-1v2l-3-2',
   back: 'M15 18l-6-6 6-6',
+  flipCamera: 'M4 8h3l2-3h6l2 3h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1zM8.5 12.5a3.5 3.5 0 016-2.2M15.5 13.5a3.5 3.5 0 01-6 2.2M14.5 8v2.5H12M9.5 18v-2.5H12',
   next: 'M9 6l6 6-6 6',
   up: 'M6 15l6-6 6 6',
   down: 'M6 9l6 6 6-6',
