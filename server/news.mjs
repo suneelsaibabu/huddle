@@ -3,8 +3,10 @@ import { nameOf } from '../src/core/language.ts';
 import { findCountry } from '../src/core/countries.ts';
 import { isPolitics } from '../src/core/news.ts';
 
-export const maxSearches = 2;
-const maxStories = 3;
+export const maxSearches = 3;
+export const maxStories = 6;
+/** Cards made before the card held 6 stories and searched wider when news was thin are made again. */
+export const newsVersion = 2;
 const string = { type: 'string' };
 
 /** The part of the request that depends on the topic. The topic is typed by a person, so it's only ever a topic. */
@@ -25,11 +27,12 @@ Write in your own words, not the article's.`,
         },
       },
     ],
-    messages: [{ role: 'user', content: `Today is ${new Date(now).toISOString().slice(0, 10)}. Search for the latest news on the topic in <topic>, from the last few days, then call show_news with up to ${maxStories} different stories.
+    messages: [{ role: 'user', content: `Today is ${new Date(now).toISOString().slice(0, 10)}. Search for the latest news on the topic in <topic>, from the last few days, then call show_news with ${maxStories} different stories if you can find them, and never fewer than 4 when there is any news on it at all.
 
 <topic>${topic.replace(/[<>]/g, ' ')}</topic>
 ${place && place.id !== 'OTHER' ? `The reader is in ${place.name}. Prefer news that matters there.\n` : ''}${isPolitics(topic) ? 'Use outlets with different political leanings, and say what each side argues without favoring one.\n' : ''}For each story give a headline under 12 words, a summary of one or two plain sentences, and the url exactly as in the search result it came from. Use a different outlet for each story.
-Write in ${nameOf(language)}. If there is no recent news, call show_news with an empty list.` }],
+If the last few days have fewer than 4 stories, search wider and add the most important news on it from the last month, newest first, so the reader always has something to read.
+Write in ${nameOf(language)}. Only if there is no news on it at all from the last month, call show_news with an empty list.` }],
   };
 }
 

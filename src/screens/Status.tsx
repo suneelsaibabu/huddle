@@ -408,9 +408,18 @@ function News({ topic, post, isNear }: { topic: string; post: (text: string, sou
         {!news && !problem && <T tone={color.soft}>{t('Getting the latest news…')}</T>}
         {!!problem && <T tone={color.soft}>{t(problem)}</T>}
         {!!problem && <Button small label="Try again" finish="graphite" onPress={() => void app.loadNews(topic, true)} />}
-        {news && !news.stories.length && <T tone={color.soft}>{t('No recent news on this.')}</T>}
+        {news && !news.stories.length && (
+          <View style={{ gap: 10 }}>
+            <T tone={color.soft}>{t('Nothing new on {topic} in the last month.', { topic: t(topic) })}</T>
+            <AppLink label={t('Search the web for {topic}', { topic: t(topic) })} url={`https://www.google.com/search?tbm=nws&q=${encodeURIComponent(t(topic))}`} />
+            <Button small label="Try again" finish="graphite" onPress={() => void app.loadNews(topic, true)} />
+          </View>
+        )}
       </View>
-      {news?.stories.map((story) => <Item key={story.url} story={story} post={post} topic={topic} />)}
+      {/* Up to 6 stories; the card scrolls when they don't all fit. */}
+      <ScrollView style={{ flex: 1, marginHorizontal: -16 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 12, paddingBottom: 8 }} showsVerticalScrollIndicator={false} nestedScrollEnabled>
+        {news?.stories.map((story) => <Item key={story.url} story={story} post={post} topic={topic} />)}
+      </ScrollView>
     </View>
   );
 }

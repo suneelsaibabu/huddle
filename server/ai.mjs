@@ -11,7 +11,7 @@ import { findCountry } from '../src/core/countries.ts';
 import { topicNameLength } from '../src/core/news.ts';
 import { cityIn, eventsFrom, geohash, searchFor } from './events.mjs';
 import { makeDesk } from './desk.mjs';
-import { maxSearches, newsRequest, storiesFrom, withPictures } from './news.mjs';
+import { maxSearches, newsRequest, newsVersion, storiesFrom, withPictures } from './news.mjs';
 import { isBuiltIn, nameOf } from '../src/core/language.ts';
 import { moreLanguages } from '../src/core/moreLanguages.ts';
 import { makeTranslator } from './words.mjs';
@@ -828,7 +828,9 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     const kept = saved.news[key];
     // Stories saved before pictures were looked up get theirs once.
     if (kept && !kept.pictured) { await withPictures(kept.stories, get); kept.pictured = true; }
-    if (kept && now() - kept.at < newsLastsMs) return { card: kept };
+    // A card from before the fuller, wider search is made again, and so is an empty one after half an hour.
+    const isCurrent = kept && kept.version === newsVersion && (kept.stories.length > 0 || now() - kept.at < 30 * 60_000);
+    if (isCurrent && now() - kept.at < newsLastsMs) return { card: kept };
     const old = kept && now() - kept.at < 86_400_000 ? kept : undefined;
     if (now() - (failed.get(key) ?? -Infinity) < retryNewsMs) { if (old) return { card: old }; throw new Problem(502, 'news'); }
     if (!writing.has(key)) {
@@ -858,7 +860,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
       try {
         const message = await callClaude(haiku, { ...newsRequest(about), output_config: { effort: 'low' } }, (dollars) => { cost = dollars; costs(dollars); });
         if (message.stop_reason !== 'tool_use') throw new Error(message.stop_reason);
-        const card = { at: about.now, stories: await withPictures(storiesFrom(message.content), get), pictured: true };
+        const card = { at: about.now, stories: await withPictures(storiesFrom(message.content), get), pictured: true, version: newsVersion };
         for (const [name, { at }] of Object.entries(saved.news)) if (now() - at > 86_400_000) delete saved.news[name];
         saved.news[key] = card;
         return card;
