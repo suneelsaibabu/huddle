@@ -265,9 +265,12 @@ export function CineChat() {
 
         {/* CineChat's banner: a cinema in the dark, the screen glowing over red seats, fading to black under the words. */}
         <View style={{ borderRadius: 26, overflow: 'hidden', borderWidth: 1, borderColor: '#FFFFFF1A', backgroundColor: '#05060A' }}>
-          <CinemaScene height={170} />
-          <Gradient vertical from="#00000000" to="#000000F2" radius={26} />
-          <View aria-hidden style={{ height: 118 }} />
+          <CinemaScene />
+          {/* Dark only at the bottom, under the words, so the carpet and lights show through the whole banner. */}
+          <View aria-hidden pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: '55%' }}>
+            <Gradient vertical from="#00000000" to="#000000D9" radius={0} />
+          </View>
+          <View aria-hidden style={{ height: 150 }} />
           <View style={{ padding: 16, gap: 6 }}>
             <View style={[styles.row, { gap: 10 }]}>
               <View style={[styles.center, { width: 38, height: 38, borderRadius: 12, overflow: 'hidden' }]}>

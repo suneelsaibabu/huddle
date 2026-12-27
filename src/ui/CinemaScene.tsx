@@ -49,10 +49,11 @@ function Flash({ x, y, size }: { x: number; y: number; size: number }) {
   );
 }
 
-export function CinemaScene({ height = 150 }: { height?: number }) {
+/** Fills whatever holds it, cropped to fit, so the scene runs edge to edge. */
+export function CinemaScene() {
   const bulbs = Array.from({ length: 13 }, (_, i) => 128 + i * 8.66);
   return (
-    <View aria-hidden pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height }}>
+    <View aria-hidden pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
       <Svg width="100%" height="100%" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice">
         <Defs>
           <LinearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
