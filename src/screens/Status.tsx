@@ -7,7 +7,7 @@ import { app } from '../appModel.ts';
 import { timeLabel } from '../core/catalog.ts';
 import { cardFor, cautionFor, maxTopics, tidyTopics, topicIdeas, topicNameLength, type Story, type Topic } from '../core/news.ts';
 import { makeID } from '../core/room.ts';
-import { Avatar, Button, Choice, Field, GrowingInput, Metal, Page, PlainButton, RoundButton, T, Thumb, Title, styles } from '../ui/kit.tsx';
+import { Avatar, Button, Choice, Field, GrowingInput, Metal, Page, PlainButton, T, Thumb, Title, styles } from '../ui/kit.tsx';
 import type { IconName } from '../ui/icons.tsx';
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { mediaURI, pickMedia, type Media } from '../postMedia.ts';
@@ -75,7 +75,11 @@ export function Status() {
     <Page title="Status">
       <People shown={shown} show={setShown} addMedia={() => void addMedia()} />
       <View style={[styles.row, { alignItems: 'flex-end' }]}>
-        <RoundButton icon="plus" label="Add a photo or video" onPress={() => void addMedia()} />
+        {/* The same gray as ✦ beside it, so the row matches. */}
+        <Pressable role="button" accessibilityLabel={t('Add a photo or video')} onPress={() => void addMedia()}
+          style={({ pressed }) => [styles.center, { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#F5F5F7' : color.surface }]}>
+          {({ pressed }) => <Icon name="plus" size={19} color={pressed ? '#000000' : color.white} />}
+        </Pressable>
         {/* Grows a line at a time as the status gets longer, as the chat box does, so all of it shows while typing. */}
         <View style={{ flex: 1, minWidth: 0, borderRadius: 14, backgroundColor: color.card2 }}>
           <GrowingInput shortest={50} tallest={160} value={text} onChangeText={setText} maxLength={140} keyboardAppearance="dark"
