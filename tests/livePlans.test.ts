@@ -35,7 +35,7 @@ test('the trial: unlimited until it starts, then 7 days, 10 skips a day and 5-mi
   assert.equal(later.canFollow, false);
   const planned = walletOf({ ...record, plan: { until: now + 8 * DAY, country: 'US' } }, now + 7 * DAY);
   assert.equal(planned.canCall && planned.canSkip && planned.canFollow, true);
-  assert.equal(planned.callMinutes, 60);
+  assert.equal(planned.callMinutes, undefined, 'no call time limit with Plus');
 });
 
 test('a purchase that would pass the monthly spending limit is stopped', () => {
@@ -43,4 +43,14 @@ test('a purchase that would pass the monthly spending limit is stopped', () => {
   const record: WalletRecord = { ...fresh(), limit: 5, currency: 'USD', history: [{ id: 'a', item: 'plan', amount: 4.99, currency: 'USD', at: now - 1000 }] };
   assert.match(purchaseProblem(record, 'coins-100', now, 'US') ?? '', /spending limit/);
   assert.equal(purchaseProblem({ ...record, history: [{ ...record.history[0], at: new Date(2026, 10, 30).getTime() }] }, 'coins-100', now, 'US'), undefined, 'last month doesn’t count');
+});
+
+test('bought skips count after the day’s free ones, and Plus calls have no time limit', () => {
+  const now = new Date(2026, 5, 10, 12).getTime();
+  const used: WalletRecord = { ...fresh(), trialStartedAt: now - DAY, skips: Array.from({ length: 10 }, (_, i) => now - i * 1000) };
+  assert.equal(walletOf(used, now).canSkip, false);
+  const bought = walletOf({ ...used, boughtSkips: 3 }, now);
+  assert.equal(bought.canSkip, true);
+  assert.equal(bought.trial.skipsLeft, 3);
+  assert.equal(walletOf({ ...fresh(), plan: { until: now + DAY, country: 'US' } }, now).callMinutes, undefined);
 });

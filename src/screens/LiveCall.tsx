@@ -8,7 +8,7 @@ import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, wi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { connectTopics, type ConnectScope, type ConnectTopic, type TalkWith } from '../core/liveConnect.ts';
-import { liveTrial } from '../core/livePlans.ts';
+import { callExtension, skipPack, type LiveWallet } from '../core/livePlans.ts';
 import { t } from '../core/language.ts';
 import { flagOf } from '../core/movieTalk.ts';
 import { Icon, type IconName } from '../ui/icons.tsx';
@@ -19,7 +19,7 @@ import { color } from '../ui/theme.ts';
 import { FollowButton } from './LiveFollow.tsx';
 import { Gradient, talkFetch } from './MovieTalk.tsx';
 import { topicIcons } from './LiveConnect.tsx';
-import { liveCountry } from './LivePlans.tsx';
+import { Coin, liveCountry, useLiveWallet } from './LivePlans.tsx';
 
 /** What the live screen is doing. */
 export type LiveCallStart =
@@ -68,6 +68,33 @@ function Connecting({ start }: { start: Extract<LiveCallStart, { kind: 'connect'
   const skipped = useRef<string[]>([]);
   const current = useRef<Call | null>(null);
   const now = useNow(!!call);
+  const { wallet, keep } = useLiveWallet();
+  const [isExtending, setExtending] = useState(false);
+  const [needsCoins, setNeedsCoins] = useState(false);
+  /** 10 more skips for coins, when today's free ones are gone. With too few coins, the plans page. */
+  const buySkips = async () => {
+    try {
+      const response = await talkFetch('live/skips', { method: 'POST', body: JSON.stringify({ country: liveCountry() }) });
+      const answer = (await response.json()) as { wallet?: LiveWallet };
+      if (answer.wallet) keep(answer.wallet);
+      if (response.ok) { setNeedsPlan(undefined); void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }
+      else app.set({ livePage: 'plans', liveCall: undefined });
+    } catch { /* the button stays */ }
+  };
+  /** 10 more minutes on this call, for coins. */
+  const extend = async () => {
+    const open = current.current;
+    if (!open || isExtending) return;
+    setExtending(true);
+    try {
+      const response = await talkFetch('connect/extend', { method: 'POST', body: JSON.stringify({ call: open.id, country: liveCountry() }) });
+      const answer = (await response.json()) as { call?: Call; wallet?: LiveWallet };
+      if (answer.wallet) keep(answer.wallet);
+      if (response.status === 402) { setNeedsCoins(true); void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); }
+      else if (response.ok && answer.call) { current.current = answer.call; setCall(answer.call); setNeedsCoins(false); void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }
+    } catch { /* the button stays */ }
+    setExtending(false);
+  };
   /** Looks for the next person. */
   const next = () => { setCall(null); setEndedBy(undefined); setProblem(undefined); setNeedsPlan(undefined); setRound((one) => one + 1); };
 
@@ -130,8 +157,10 @@ function Connecting({ start }: { start: Extract<LiveCallStart, { kind: 'connect'
   if (needsPlan && !(needsPlan === 'skips' && call)) {
     return (
       <Stage tone="#14233F">
-        <Message icon="sparkle" title={needsPlan === 'trial' ? t('Your free trial has ended') : t('Your {minutes} free minutes are up', { minutes: String(liveTrial.callMinutes) })}
-          note={t('Live Connect Plus gives unlimited skips and calls up to an hour.')} action={t('See plans')} onAction={() => app.set({ livePage: 'plans', liveCall: undefined })} />
+        <Message icon="sparkle" title={needsPlan === 'trial' ? t('Your free trial has ended') : t('Your call time is up')}
+          note={needsPlan === 'trial' ? t('Live Connect Plus gives unlimited skips and calls with no time limit.')
+            : t('Next time, tap +{minutes} min near the end to keep talking for {coins} coins. With Plus, calls have no time limit.', { minutes: String(callExtension.minutes), coins: String(callExtension.coins) })}
+          action={t('See plans')} onAction={() => app.set({ livePage: 'plans', liveCall: undefined })} />
       </Stage>
     );
   }
@@ -152,7 +181,7 @@ function Connecting({ start }: { start: Extract<LiveCallStart, { kind: 'connect'
       </Stage>
     );
   }
-  return <OnCall call={call} now={now} canSkip outOfSkips={needsPlan === 'skips'} onPlans={() => app.set({ livePage: 'plans', liveCall: undefined })} onSkip={() => void end('skip')} onEnd={() => void end('end')} onReport={(why) => void end('report', why)} onBlock={() => void end('block')} />;
+  return <OnCall call={call} now={now} coins={wallet?.coins} onExtend={() => void extend()} needsCoins={needsCoins} onBuySkips={() => void buySkips()} canSkip outOfSkips={needsPlan === 'skips'} onPlans={() => app.set({ livePage: 'plans', liveCall: undefined })} onSkip={() => void end('skip')} onEnd={() => void end('end')} onReport={(why) => void end('report', why)} onBlock={() => void end('block')} />;
 }
 
 /** A provider online for calls, or a star or provider on a group live. */
@@ -278,7 +307,7 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
 }
 
 /** A call: the other person's video full screen, who they are on top, and the buttons at the bottom. */
-function OnCall({ call, now, canSkip, outOfSkips, onPlans, onSkip, onEnd, onReport, onBlock }: { call: Call; now: number; canSkip?: boolean; outOfSkips?: boolean; onPlans?: () => void; onSkip?: () => void; onEnd: () => void; onReport: (why: string) => void; onBlock: () => void }) {
+function OnCall({ call, now, coins, onExtend, needsCoins, onBuySkips, canSkip, outOfSkips, onPlans, onSkip, onEnd, onReport, onBlock }: { call: Call; now: number; coins?: number; onExtend?: () => void; needsCoins?: boolean; onBuySkips?: () => void; canSkip?: boolean; outOfSkips?: boolean; onPlans?: () => void; onSkip?: () => void; onEnd: () => void; onReport: (why: string) => void; onBlock: () => void }) {
   const [isReporting, setReporting] = useState(false);
   const other = call.other;
   return (
@@ -290,7 +319,7 @@ function OnCall({ call, now, canSkip, outOfSkips, onPlans, onSkip, onEnd, onRepo
           <T bold size={13} style={{ fontVariant: ['tabular-nums'] }}>{clock(call.startedAt, now)}</T>
         </Glass>
         {!!call.topic && <Glass><Icon name={topicIcons[call.topic]} size={13} color={color.white} /><T bold size={13}>{topicTitle(call.topic)}</T></Glass>}
-        {!call.isProvider && !!call.endsAt && call.endsAt - call.startedAt <= liveTrial.callMinutes * 60_000 && (
+        {!call.isProvider && !!call.endsAt && (
           <Glass><Icon name="sparkle" size={12} color={call.endsAt - now < 60_000 ? '#F5C451' : color.white} /><T bold size={13} tone={call.endsAt - now < 60_000 ? '#F5C451' : color.white} style={{ fontVariant: ['tabular-nums'] }}>{t('{time} left', { time: clock(now, call.endsAt) })}</T></Glass>
         )}
       </TopBar>
@@ -308,11 +337,27 @@ function OnCall({ call, now, canSkip, outOfSkips, onPlans, onSkip, onEnd, onRepo
           </View>
           {!call.isProvider && <FollowButton id={other.id} name={other.name} />}
         </View>
+        {/* Near the end of a call with a time limit: keep talking for coins. */}
+        {!!onExtend && !!call.endsAt && call.endsAt - now < 2 * 60_000 && (
+          <Pressable role="button" onPress={needsCoins ? onPlans : onExtend}
+            style={({ pressed }) => [styles.row, { gap: 10, marginTop: 8, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 16, backgroundColor: pressed ? '#F5C45133' : '#F5C4511F', borderWidth: 1, borderColor: '#F5C45166' }]}>
+            <Coin size={22} />
+            <View style={{ flex: 1 }}>
+              <T bold size={14} tone="#F5C451">{needsCoins ? t('Not enough coins') : t('Keep talking: +{minutes} min', { minutes: String(callExtension.minutes) })}</T>
+              <T size={12} tone="#FFFFFFB3">{needsCoins ? t('Get coins, or Plus for no time limit') : t('{coins} coins · you have {count}', { coins: String(callExtension.coins), count: String(coins ?? 0) })}</T>
+            </View>
+            <Icon name={needsCoins ? 'next' : 'plus'} size={16} color="#F5C451" />
+          </Pressable>
+        )}
         {outOfSkips && (
-          <Pressable role="button" onPress={onPlans} style={[styles.row, { gap: 8, marginTop: 8, padding: 10, borderRadius: 14, backgroundColor: '#F5C4511F', borderWidth: 1, borderColor: '#F5C45155' }]}>
-            <Icon name="sparkle" size={14} color="#F5C451" />
-            <T size={13} tone="#F5C451" style={{ flex: 1 }}>{t('No free skips left today. Get Plus for unlimited skips.')}</T>
-            <Icon name="next" size={14} color="#F5C451" />
+          <Pressable role="button" onPress={(coins ?? 0) >= skipPack.coins ? onBuySkips : onPlans}
+            style={({ pressed }) => [styles.row, { gap: 10, marginTop: 8, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 16, backgroundColor: pressed ? '#F5C45133' : '#F5C4511F', borderWidth: 1, borderColor: '#F5C45166' }]}>
+            <Coin size={22} />
+            <View style={{ flex: 1 }}>
+              <T bold size={14} tone="#F5C451">{t('No free skips left today')}</T>
+              <T size={12} tone="#FFFFFFB3">{(coins ?? 0) >= skipPack.coins ? t('Get {skips} skips for {coins} coins · you have {count}', { skips: String(skipPack.skips), coins: String(skipPack.coins), count: String(coins ?? 0) }) : t('Get coins for more skips, or Plus for unlimited')}</T>
+            </View>
+            <Icon name={(coins ?? 0) >= skipPack.coins ? 'plus' : 'next'} size={16} color="#F5C451" />
           </Pressable>
         )}
         <View style={[styles.row, { justifyContent: 'space-evenly', marginTop: 10 }]}>

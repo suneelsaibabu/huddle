@@ -6,7 +6,7 @@
 // signed with LIVEKIT_API_SECRET. Without LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET in server/.env, calls
 // still match, skip and end, and the phone says video isn't set up. Test version: kept in memory.
 import { createHmac, randomUUID } from 'node:crypto';
-import { coinPacks, isPlanItem, planDays, priceOf, purchaseProblem, walletOf } from '../src/core/livePlans.ts';
+import { callExtension, coinPacks, skipPack, isPlanItem, planDays, priceOf, purchaseProblem, walletOf } from '../src/core/livePlans.ts';
 
 const ONLINE_MS = 60_000; // an online provider who hasn't checked in for a minute is gone
 const CALL_MS = 2 * 3_600_000; // a call is closed after two hours whatever happens
@@ -45,7 +45,7 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
   const fresh = (one) => one && now() - one.seenAt < ONLINE_MS;
   const callOf = (id) => {
     const call = [...calls.values()].find((one) => !one.endedAt && (one.provider === id || one.user === id) && now() - one.startedAt < CALL_MS);
-    // A call ends when its time is up: 5 minutes on the free trial.
+    // A call ends when its time is up: 5 minutes on the free trial, longer with coins, no limit with Plus.
     if (call && call.endsAt && now() >= call.endsAt) { endCall(call, 'time'); return undefined; }
     return call;
   };
@@ -130,11 +130,41 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
         .sort((a, b) => a.seenAt - b.seenAt)[0];
       if (!found) { reply(res, 200, { call: null, hasVideo }); return true; }
       record.trialStartedAt ??= now(); // the trial starts with the first call
+      const minutes = walletOf(record, now(), countryOf(country)).callMinutes;
       const call = { id: randomUUID(), room: `call-${randomUUID()}`, provider: found.id, user: me, userName: name, topic: found.topic, startedAt: now(),
-        endsAt: now() + walletOf(record, now(), countryOf(country)).callMinutes * 60_000 };
+        ...(minutes && { endsAt: now() + minutes * 60_000 }) };
       calls.set(call.id, call);
       if (calls.size > 20_000) calls.delete(calls.keys().next().value);
       reply(res, 200, { call: viewOf(call, me), hasVideo });
+      return true;
+    }
+
+    // More skips on the free trial: 10 for 20 coins.
+    if (path === 'live/skips' && req.method === 'POST') {
+      const body = await bodyOf(req, res);
+      if (!body) return true;
+      const record = recordOf(me);
+      const country = countryOf(body.json?.country);
+      if (record.coins < skipPack.coins) { reply(res, 402, { error: 'no-coins', wallet: walletOf(record, now(), country) }); return true; }
+      record.coins -= skipPack.coins;
+      record.boughtSkips = (record.boughtSkips ?? 0) + skipPack.skips;
+      reply(res, 200, { wallet: walletOf(record, now(), country) });
+      return true;
+    }
+
+    // More time on a call that has a time limit: 10 minutes for 30 coins, paid by the person who connected.
+    if (path === 'connect/extend' && req.method === 'POST') {
+      const body = await bodyOf(req, res);
+      if (!body) return true;
+      const call = callOf(me);
+      if (!call || call.id !== body.json?.call || call.user !== me) { reply(res, 404, { error: 'No such call' }); return true; }
+      const record = recordOf(me);
+      const country = countryOf(body.json?.country);
+      if (!call.endsAt) { reply(res, 200, { call: viewOf(call, me), wallet: walletOf(record, now(), country) }); return true; }
+      if (record.coins < callExtension.coins) { reply(res, 402, { error: 'no-coins', wallet: walletOf(record, now(), country) }); return true; }
+      record.coins -= callExtension.coins;
+      call.endsAt += callExtension.minutes * 60_000;
+      reply(res, 200, { call: viewOf(call, me), wallet: walletOf(record, now(), country) });
       return true;
     }
 
@@ -150,7 +180,9 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
         const record = recordOf(me);
         const wallet = walletOf(record, now(), countryOf(body.json?.country));
         if (!wallet.canSkip) { reply(res, 402, { error: 'no-skips', wallet }); return true; }
-        record.skips = [...record.skips.filter((at) => now() - at < 86_400_000 * 2), now()];
+        // Today's free skips go first, then bought ones.
+        if (!wallet.plan && wallet.trial.skipsLeft <= (record.boughtSkips ?? 0)) record.boughtSkips = Math.max(0, (record.boughtSkips ?? 0) - 1);
+        else record.skips = [...record.skips.filter((at) => now() - at < 86_400_000 * 2), now()];
       }
       endCall(call, how);
       if (how === 'block' || how === 'report') block(me, other);

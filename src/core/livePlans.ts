@@ -3,8 +3,11 @@
 
 /** The free trial: 7 days from the first call, 10 skips a day, calls up to 5 minutes. */
 export const liveTrial = { days: 7, skipsPerDay: 10, callMinutes: 5 } as const;
-/** With Plus, monthly or yearly: no skip limit, calls up to an hour, and following providers. */
-export const livePlanCallMinutes = 60;
+/** With Plus, monthly or yearly: no skip limit, no call time limit, and following providers. */
+/** On the free trial, a call can run longer with coins: 10 more minutes for 30 coins, as many times as they like. */
+export const callExtension = { minutes: 10, coins: 30 } as const;
+/** On the free trial, after the day's free skips: 10 more skips for 20 coins. Bought skips keep until used. */
+export const skipPack = { skips: 10, coins: 20 } as const;
 
 /** The monthly plan, the yearly plan (about two months free) and the price of 100 coins, in each country's money.
  * Countries not listed pay US prices. */
@@ -75,7 +78,8 @@ export function spendingLimitsIn(country?: string) {
 
 /** A person's Live Connect account: trial, plan, coins, what they bought, and their spending limit. */
 export type LiveWallet = {
-  trial: { startedAt?: number; endsAt?: number; isOver: boolean; skipsLeft: number };
+  /** `skipsLeft` counts today's free skips and bought ones; `boughtSkips` is only the bought ones. */
+  trial: { startedAt?: number; endsAt?: number; isOver: boolean; skipsLeft: number; boughtSkips: number };
   plan?: { until: number; country: string; item?: PlanItem };
   coins: number;
   /** Most recent first. */
@@ -85,7 +89,8 @@ export type LiveWallet = {
   spentThisMonth: number;
   currency: string;
   canCall: boolean;
-  callMinutes: number;
+  /** How long a call runs before it ends; none with Plus. */
+  callMinutes?: number;
   canSkip: boolean;
   canFollow: boolean;
 };
@@ -95,20 +100,21 @@ const startOfDay = (time: number) => { const day = new Date(time); day.setHours(
 const startOfMonth = (time: number) => { const day = new Date(time); day.setDate(1); day.setHours(0, 0, 0, 0); return day.getTime(); };
 
 /** The rules, on what's stored for one person: when the trial started, the plan, skips today and purchases. */
-export type WalletRecord = { trialStartedAt?: number; plan?: { until: number; country: string; item?: PlanItem }; coins: number; skips: number[]; history: LiveWallet['history']; limit?: number; currency?: string };
+export type WalletRecord = { trialStartedAt?: number; plan?: { until: number; country: string; item?: PlanItem }; coins: number; skips: number[]; boughtSkips?: number; history: LiveWallet['history']; limit?: number; currency?: string };
 
 export function walletOf(record: WalletRecord, now: number, country?: string): LiveWallet {
   const trialEnds = record.trialStartedAt ? record.trialStartedAt + liveTrial.days * DAY : undefined;
   const hasPlan = !!record.plan && record.plan.until > now;
   const isOver = !!trialEnds && now >= trialEnds;
   const skipsToday = record.skips.filter((at) => at >= startOfDay(now)).length;
+  const bought = record.boughtSkips ?? 0;
   const currency = record.currency ?? livePriceIn(country).currency;
   const spentThisMonth = Math.round(record.history.filter((one) => one.at >= startOfMonth(now) && one.currency === currency).reduce((sum, one) => sum + one.amount, 0) * 100) / 100;
   return {
-    trial: { startedAt: record.trialStartedAt, endsAt: trialEnds, isOver, skipsLeft: Math.max(0, liveTrial.skipsPerDay - skipsToday) },
+    trial: { startedAt: record.trialStartedAt, endsAt: trialEnds, isOver, skipsLeft: Math.max(0, liveTrial.skipsPerDay - skipsToday) + bought, boughtSkips: bought },
     plan: hasPlan ? record.plan : undefined, coins: record.coins, history: record.history.slice(0, 100), limit: record.limit, spentThisMonth, currency,
-    canCall: hasPlan || !isOver, callMinutes: hasPlan ? livePlanCallMinutes : liveTrial.callMinutes,
-    canSkip: hasPlan || (!isOver && skipsToday < liveTrial.skipsPerDay), canFollow: hasPlan || !isOver,
+    canCall: hasPlan || !isOver, callMinutes: hasPlan ? undefined : liveTrial.callMinutes,
+    canSkip: hasPlan || (!isOver && (skipsToday < liveTrial.skipsPerDay || bought > 0)), canFollow: hasPlan || !isOver,
   };
 }
 

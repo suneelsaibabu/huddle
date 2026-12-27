@@ -7,7 +7,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { localeOf, t } from '../core/language.ts';
-import { coinPacks, isPlanItem, liveTrial, livePlanCallMinutes, moneyText, priceOf, spendingLimitsIn, yearSavingIn, type LiveItem, type LiveWallet, type PlanItem } from '../core/livePlans.ts';
+import { callExtension, coinPacks, skipPack, isPlanItem, liveTrial, moneyText, priceOf, spendingLimitsIn, yearSavingIn, type LiveItem, type LiveWallet, type PlanItem } from '../core/livePlans.ts';
 import { serverURL } from '../storage.ts';
 import { Icon } from '../ui/icons.tsx';
 import { T, styles } from '../ui/kit.tsx';
@@ -131,7 +131,7 @@ export function LivePlans() {
             <View>
               <Line icon="forward" label={hasPlan ? t('Skips') : t('Skips left today')}
                 value={hasPlan ? t('Unlimited') : t('{left} of {all}', { left: String(isTrialOver ? 0 : wallet?.trial.skipsLeft ?? liveTrial.skipsPerDay), all: String(liveTrial.skipsPerDay) })} />
-              <Line icon="video" label={t('Each call')} value={t('Up to {count} min', { count: String(hasPlan ? livePlanCallMinutes : liveTrial.callMinutes) })} />
+              <Line icon="video" label={t('Each call')} value={hasPlan ? t('No time limit') : t('Up to {count} min', { count: String(liveTrial.callMinutes) })} />
               <Line icon="person" label={t('Following')} value={hasPlan || !isTrialOver ? t('On') : t('Off')} isLast />
             </View>
             {hasPlan && wallet?.plan && (
@@ -152,7 +152,9 @@ export function LivePlans() {
             {[
               [t('How long'), t('{days} days', { days: String(liveTrial.days) }), t('Until you cancel')],
               [t('Skips'), t('{count} a day', { count: String(liveTrial.skipsPerDay) }), t('Unlimited')],
-              [t('Each call'), t('{count} min', { count: String(liveTrial.callMinutes) }), t('1 hour')],
+              [t('Each call'), t('{count} min', { count: String(liveTrial.callMinutes) }), t('No limit')],
+              [t('More skips'), t('{skips} for {coins} coins', { skips: String(skipPack.skips), coins: String(skipPack.coins) }), t('Not needed')],
+              [t('More time on a call'), t('{minutes} min for {coins} coins', { minutes: String(callExtension.minutes), coins: String(callExtension.coins) }), t('Not needed')],
               [t('Follow people'), t('During trial'), t('Always')],
               [t('Coins and gifts'), t('Yes'), t('Yes')],
             ].map(([what, free, plus]) => (
@@ -194,7 +196,7 @@ export function LivePlans() {
                 {isYear ? t('Just {price} a month, paid once a year', { price: money(perMonth, plan.currency) }) : t('Paid every month')}
               </T>
             </View>
-            {[t('Unlimited skips'), t('Calls up to an hour'), t('Follow people and see when they go live'), t('Cancel any time')].map((perk) => (
+            {[t('Unlimited skips'), t('Calls with no time limit'), t('Follow people and see when they go live'), t('Cancel any time')].map((perk) => (
               <View key={perk} style={[styles.row, { gap: 10 }]}>
                 <View style={[styles.center, { width: 22, height: 22, borderRadius: 11, backgroundColor: '#3DD68C' }]}><Icon name="check" size={13} color="#000000" /></View>
                 <T size={15} style={{ flex: 1 }}>{perk}</T>

@@ -406,6 +406,9 @@ test('Live Connect trial: 10 skips a day, 5-minute calls, 7 days; then the plan,
   // The trial starts with the first call; a trial call ends after 5 minutes.
   const first = await find();
   assert.equal(first.call.endsAt - first.call.startedAt, 5 * 60_000);
+  // More time costs 30 coins for 10 minutes; with no coins it's refused.
+  assert.equal((await post('connect/extend', 'zed', { call: first.call.id })).error, 'no-coins');
+  assert.equal((await post('connect/extend', 'asha', { call: first.call.id })).status, 404, 'only the person who connected pays');
   tick(5 * 60_000);
   assert.equal((await get('connect/call', 'zed')).ended.how, 'time');
   // Ten skips a day, then no more until tomorrow.
@@ -432,7 +435,7 @@ test('Live Connect test purchases: the plan at the country’s price, coin packs
   const plan = await post('live/buy', 'zed', { item: 'plan', country: 'IN' });
   assert.equal(plan.wallet.history[0].amount, 99);
   assert.equal(plan.wallet.history[0].currency, 'INR');
-  assert.equal(plan.wallet.callMinutes, 60);
+  assert.equal(plan.wallet.callMinutes, undefined);
   assert.equal((await post('live/buy', 'zed', { item: 'plan', country: 'IN' })).status, 409, 'already has the plan');
   assert.equal((await post('live/buy', 'zed', { item: 'plan-year', country: 'IN' })).status, 409, 'already has a plan, so no yearly one too');
   const coins = await post('live/buy', 'zed', { item: 'coins-100', country: 'IN' });
@@ -445,6 +448,24 @@ test('Live Connect test purchases: the plan at the country’s price, coin packs
   await post('live/limit', 'zed', { limit: null, country: 'IN' });
   const big = await post('live/buy', 'zed', { item: 'coins-500', country: 'IN' });
   assert.equal(big.wallet.coins, 100 + 550);
+  // Plus calls have no time limit.
+  await approve(helpers, 'asha', {});
+  await post('live/online', 'asha', { mode: 'call', topic: 'motivation' });
+  const long = await post('connect/find', 'zed', { topic: 'motivation', country: 'IN' });
+  assert.equal(long.call.endsAt, undefined);
+  await post('connect/leave', 'zed', { call: long.call.id, how: 'end' });
+  // On the trial, coins buy 10 more minutes on a call.
+  await post('live/buy', 'kim', { item: 'coins-100', country: 'IN' });
+  await post('live/online', 'asha', { mode: 'call', topic: 'motivation' });
+  const short = await post('connect/find', 'kim', { topic: 'motivation', country: 'IN' });
+  const more = await post('connect/extend', 'kim', { call: short.call.id, country: 'IN' });
+  assert.equal(more.call.endsAt - short.call.endsAt, 10 * 60_000);
+  assert.equal(more.wallet.coins, 70);
+  // Bought skips: 10 for 20 coins, used after the day's free ones.
+  const skips = await post('live/skips', 'kim', { country: 'IN' });
+  assert.equal(skips.wallet.coins, 50);
+  assert.equal(skips.wallet.trial.skipsLeft, 20);
+  assert.equal(skips.wallet.trial.boughtSkips, 10);
   assert.equal((await get('live/wallet?country=IN', 'zed')).wallet.history.length, 3);
   // The yearly plan: ₹999, and it lasts a year.
   const year = await post('live/buy', 'amy', { item: 'plan-year', country: 'IN' });

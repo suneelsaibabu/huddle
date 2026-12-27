@@ -172,7 +172,7 @@ function TrialBanner({ wallet }: { wallet?: ReturnType<typeof useLiveWallet>['wa
   const daysLeft = wallet?.trial.endsAt ? Math.max(0, Math.ceil((wallet.trial.endsAt - now) / 86_400_000)) : liveTrial.days;
   const title = hasPlan ? t('Live Connect Plus') : isOver ? t('Your free trial has ended') : !wallet?.trial.startedAt ? t('{days} days free, starting with your first call', { days: String(liveTrial.days) })
     : daysLeft === 1 ? t('1 day left of your free trial') : t('{days} days left of your free trial', { days: String(daysLeft) });
-  const detail = hasPlan ? t('Unlimited skips · calls up to an hour') : isOver ? t('Get Plus to keep connecting')
+  const detail = hasPlan ? t('Unlimited skips · no call time limit') : isOver ? t('Get Plus to keep connecting')
     : t('{count} skips left today · calls up to {minutes} min', { count: String(wallet?.trial.skipsLeft ?? liveTrial.skipsPerDay), minutes: String(liveTrial.callMinutes) });
   return (
     <Pressable role="button" accessibilityLabel={`${title}. ${detail}`} onPress={() => app.set({ livePage: 'plans' })}
