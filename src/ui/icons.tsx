@@ -70,6 +70,8 @@ export const iconPaths = {
   // A lipstick.
   beauty: 'M9 21h6V11H9zM9 11l1-6 4-2v8M8 21h8',
   gift: 'M4 11h16v10H4zM2 7h20v4H2zM12 7v14M12 7C10 3 6 3 6 6s6 1 6 1M12 7c2-4 6-4 6-1s-6 1-6 1',
+  // A five-pointed star, for Star Live.
+  star: 'M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5l-5.3 2.9 1.2-6-4.5-4.1 6-.7z',
   music: `M9 17.5V5l11-2v12.5${circle(6.5, 17.5, 2.5)}${circle(17.5, 15.5, 2.5)}`,
 };
 export type IconName = keyof typeof iconPaths;

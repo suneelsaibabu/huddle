@@ -30,6 +30,7 @@ import { TalkBar } from './screens/TalkBar.tsx';
 import { TopBar } from './screens/TopBar.tsx';
 import { SwipeBack } from './ui/SwipeBack.tsx';
 import { LiveConnect } from './screens/LiveConnect.tsx';
+import { StarLive } from './screens/StarLive.tsx';
 import { CineChat, Live, useLiveInbox } from './screens/Live.tsx';
 import { You } from './screens/You.tsx';
 import { Icon, type IconName } from './ui/icons.tsx';
@@ -113,7 +114,7 @@ function openPage(): { key: string; view: ReactNode } | undefined {
   if (app.showsGroups) return { key: 'groups', view: <Groups /> };
   if (app.showsReviews) return { key: 'reviews', view: <Reviews /> };
   if (app.findsBusinesses) return { key: 'find', view: <FindBusinesses /> };
-  if (app.livePage && app.tab === 'live') return { key: `live-${app.livePage}`, view: app.livePage === 'connect' ? <LiveConnect /> : <CineChat /> };
+  if (app.livePage && app.tab === 'live') return { key: `live-${app.livePage}`, view: app.livePage === 'connect' ? <LiveConnect /> : app.livePage === 'stars' ? <StarLive /> : <CineChat /> };
   if (app.openSession && app.tab === 'chats') return { key: `chat-${app.openSession.id}`, view: <Chat session={app.openSession} /> };
   return undefined;
 }

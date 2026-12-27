@@ -21,3 +21,9 @@ test('Live Connect counts who is online by topic, gender and country', () => {
 test('Live Connect topics are about purpose, six to start', () => {
   assert.deepEqual(connectTopics.map((one) => one.id), ['motivation', 'friendship', 'travel', 'general', 'love', 'fitness']);
 });
+
+test('people who go live are followed in the same list as businesses, apart from them', async () => {
+  const { followedLiveIDs, liveFollowID } = await import('../src/core/liveConnect.ts');
+  assert.deepEqual(followedLiveIDs(['bluefern', liveFollowID('coach-1'), liveFollowID('star-9')]), ['coach-1', 'star-9']);
+  assert.deepEqual(followedLiveIDs([]), []);
+});

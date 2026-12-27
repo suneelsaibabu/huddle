@@ -257,8 +257,10 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
     };
   };
 
-  /** Live Connect providers online now, by their id: topic, gender, country, mode and when they were last seen. */
+  /** Live Connect providers online now, by their id: name, topic, gender, country, mode, and when they started and were last seen. */
   const connectOnline = new Map();
+  /** Verified stars live now, by their id: name, the live's title, viewers, and when it started and was last seen. */
+  const starsLive = new Map();
 
   /** Answers /talk/... and says whether it did. */
   const talk = async (req, res, url, helpers) => {
@@ -280,6 +282,31 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
       return true;
     }
     if (path === 'inbox' && req.method === 'GET') { reply(res, 200, inboxOf(me)); return true; }
+    // Which of the people this phone follows are live now: stars, and Live Connect providers in any topic.
+    // The phone sends the ids it follows and gets back only those live, so nobody's follow list is kept here.
+    if (path === 'live/followed' && req.method === 'POST') {
+      const body = await bodyOf(req, res);
+      if (!body) return true;
+      const ids = Array.isArray(body.json?.ids) ? body.json.ids.filter(isId).slice(0, 300) : [];
+      const live = [];
+      for (const id of ids) {
+        const star = starsLive.get(id);
+        if (star && now() - star.seenAt < 60_000) { live.push({ id, name: star.name, kind: 'star', title: star.title, startedAt: star.startedAt }); continue; }
+        const provider = connectOnline.get(id);
+        if (provider && now() - provider.seenAt < 60_000) live.push({ id, name: provider.name, kind: 'connect', topic: provider.topic, mode: provider.mode, startedAt: provider.startedAt });
+      }
+      reply(res, 200, { live: live.sort((a, b) => b.startedAt - a.startedAt) });
+      return true;
+    }
+    // Star Live: verified stars live with fans now, newest first. Stars get their tick on the Mac review page;
+    // until one is approved and goes live, it's empty.
+    if (path === 'stars/live' && req.method === 'GET') {
+      const live = [...starsLive.values()].filter((star) => now() - star.seenAt < 60_000)
+        .sort((a, b) => b.startedAt - a.startedAt).slice(0, 50)
+        .map(({ id, name, title, viewers, startedAt }) => ({ id, name, title, viewers, startedAt }));
+      reply(res, 200, { live });
+      return true;
+    }
     // Live Connect: how many verified providers are online, by topic, gender, country and way of talking.
     // Only counts, no names. Providers go online once sign-up and approval are built; until then it's empty.
     if (path === 'connect/online' && req.method === 'GET') {

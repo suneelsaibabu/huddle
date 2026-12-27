@@ -1,4 +1,4 @@
-// The Live tab, beside Chats: live places to talk with people. It opens on its categories, CineChat and Live Connect,
+// The Live tab, beside Chats: live places to talk with people. It opens on its categories, CineChat, Star Live and Live Connect,
 // and each opens as a page over it.
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
@@ -17,10 +17,12 @@ import { color } from '../ui/theme.ts';
 import { BigButton, Gradient, MovieTalkRoom, lookOf, talkFetch, talkPost, type PrivateChat } from './MovieTalk.tsx';
 import { Policy } from './Policy.tsx';
 import { homeCountry, topicIcons, useConnectOnline } from './LiveConnect.tsx';
-import { connectTopics, countOnline } from '../core/liveConnect.ts';
+import { useStarsLive } from './StarLive.tsx';
+import { useFollowedLive } from './LiveFollow.tsx';
+import { connectTopics, countOnline, type FollowedLive } from '../core/liveConnect.ts';
 import { SwipeSheet } from '../ui/SwipeSheet.tsx';
 
-/** The Live tab opens on what it holds: CineChat and Live Connect. Each opens as its own page, which swipes back here. */
+/** The Live tab opens on what it holds: CineChat, Star Live and Live Connect. Each opens as its own page, which swipes back here. */
 export function Live() {
   useApp();
   const insets = useSafeAreaInsets();
@@ -31,7 +33,9 @@ export function Live() {
   const inRooms = Object.values(counts).reduce((sum, room) => sum + room.online, 0);
   const connect = countOnline(online, { scope: 'my', country });
   const requests = app.liveInbox?.incoming.length ?? 0;
-  const open = (livePage: 'cinechat' | 'connect') => { void Haptics.selectionAsync(); app.set({ livePage }); };
+  const stars = useStarsLive();
+  const followed = useFollowedLive();
+  const open = (livePage: 'cinechat' | 'stars' | 'connect') => { void Haptics.selectionAsync(); app.set({ livePage }); };
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingTop: insets.top + 16, paddingBottom: barSpace + 24, gap: 14 }}>
       <View style={[styles.row, { gap: 10, paddingHorizontal: 4 }]}>
@@ -41,6 +45,7 @@ export function Live() {
           <T bold size={12} tone="#FF6961">{t('LIVE')}</T>
         </View>
       </View>
+      <FollowedLiveRow live={followed} open={open} />
       <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6, paddingHorizontal: 4 }}>{t('Categories').toUpperCase()}</T>
 
       <Pressable role="button" accessibilityLabel={t('Open CineChat')} onPress={() => open('cinechat')}
@@ -54,6 +59,18 @@ export function Live() {
           {requests > 0 && <T bold size={12} tone="#FF6961" style={{ lineHeight: 16 }}>{t('{count} new chat requests', { count: String(requests) })}</T>}
         </View>
         <OnlineCount count={inRooms} label={t('in rooms')} />
+      </Pressable>
+
+      <Pressable role="button" accessibilityLabel={t('Open Star Live')} onPress={() => open('stars')}
+        style={({ pressed }) => [styles.row, { gap: 12, padding: 14, borderRadius: 22, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#1C1D21' : color.card }]}>
+        <View style={[styles.center, { width: 56, height: 56, borderRadius: 16, backgroundColor: color.surface, borderWidth: 1, borderColor: color.edge }]}>
+          <Icon name="star" size={26} color={color.bright} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <T bold size={17} style={{ lineHeight: 22 }}>{t('Star Live')}</T>
+          <T size={13} tone={color.muted} style={{ lineHeight: 18 }}>{t('Verified stars live with fans')}</T>
+        </View>
+        <OnlineCount count={stars.live.length} label={t('live now')} />
       </Pressable>
 
       <Pressable role="button" accessibilityLabel={t('Open Live Connect')} onPress={() => open('connect')}
@@ -84,6 +101,41 @@ export function Live() {
         </View>
       </Pressable>
     </ScrollView>
+  );
+}
+
+/**
+ * People you follow who are live now, from Star Live or any Live Connect topic, in circles with a red ring and LIVE,
+ * as on Status. Under each: their topic, or Star. Tapping one opens where they're live; Find more opens Live Connect.
+ */
+function FollowedLiveRow({ live, open }: { live: FollowedLive[]; open: (page: 'stars' | 'connect') => void }) {
+  return (
+    <View style={{ gap: 8 }}>
+      <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6, paddingHorizontal: 4 }}>{t('Live now from people you follow').toUpperCase()}</T>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 14, paddingHorizontal: 4 }}>
+        {live.map((star) => (
+          <Pressable key={star.id} role="button" accessibilityLabel={t('{name} is live', { name: star.name })} onPress={() => open(star.kind === 'star' ? 'stars' : 'connect')} style={{ width: 72, alignItems: 'center', gap: 4 }}>
+            <View style={{ padding: 2.5, borderRadius: 34, backgroundColor: '#E5484D' }}>
+              <View style={{ padding: 2, borderRadius: 32, backgroundColor: color.black }}><Avatar name={star.name} size={56} /></View>
+            </View>
+            <View style={{ marginTop: -14, borderRadius: 6, paddingHorizontal: 6, backgroundColor: '#E5484D', borderWidth: 2, borderColor: color.black }}>
+              <T bold size={9} style={{ lineHeight: 13 }}>{t('LIVE')}</T>
+            </View>
+            <T size={12} tone={color.soft} numberOfLines={1}>{star.name.split(' ')[0]}</T>
+            <T size={10} tone={color.faint} numberOfLines={1} style={{ marginTop: -4 }}>
+              {star.kind === 'star' ? t('Star') : t(connectTopics.find((topic) => topic.id === star.topic)?.title ?? 'Live Connect')}{star.mode === 'group' ? ` · ${t('Group')}` : ''}
+            </T>
+          </Pressable>
+        ))}
+        <Pressable role="button" accessibilityLabel={t('Find people to follow')} onPress={() => open('connect')} style={{ width: 72, alignItems: 'center', gap: 6 }}>
+          <View style={[styles.center, { width: 65, height: 65, borderRadius: 33, borderWidth: 1.5, borderStyle: 'dashed', borderColor: color.lineStrong }]}>
+            <Icon name="plus" size={22} color={color.muted} />
+          </View>
+          <T size={12} tone={color.muted} numberOfLines={1}>{t('Find more')}</T>
+        </Pressable>
+      </ScrollView>
+      {live.length === 0 && <T size={12} tone={color.faint} style={{ paddingHorizontal: 4 }}>{t('People you follow show here when they go live.')}</T>}
+    </View>
   );
 }
 

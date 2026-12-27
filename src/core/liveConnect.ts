@@ -50,3 +50,13 @@ export function countOnline(counts: OnlineCounts, { topic, gender = 'any', scope
 export function countriesOnline(counts: OnlineCounts) {
   return new Set(Object.entries(counts).filter(([, n]) => n > 0).map(([key]) => key.split('|')[2])).size;
 }
+
+/**
+ * Following people who go live, stars and Live Connect providers alike, kept in the same follow list as businesses.
+ * A followed person shows in the circles at the top of Live whenever they're live.
+ */
+export const liveFollowID = (id: string) => `live:${id}`;
+export const followedLiveIDs = (follows: string[]) => follows.filter((one) => one.startsWith('live:')).map((one) => one.slice('live:'.length));
+
+/** Someone followed who's live now, from Huddle's server: a star, or a provider in a Live Connect topic. */
+export type FollowedLive = { id: string; name: string; kind: 'star' | 'connect'; title?: string; topic?: ConnectTopic; mode?: ConnectMode; startedAt: number };
