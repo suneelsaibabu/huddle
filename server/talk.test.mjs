@@ -331,3 +331,68 @@ test('signing up to go live: checked, 18+ only, no contact details, then the own
   assert.equal((await fetch(`${base}/live/me`, { method: 'DELETE', headers: { authorization: `Bearer ${passOf('ana')}` } })).status, 200);
   assert.equal((await get('live/me', 'ana')).application, null);
 }));
+
+/** Signs someone up to go live and approves them on the review page, as the owner would. */
+async function approve({ post, base }, user, form) {
+  const sent = await post('live/apply', user, { kind: 'connect', name: user, bio: 'Happy to talk about goals, travel and life in general.', topics: ['motivation'],
+    languages: ['English'], gender: 'f', country: 'IN', birth: '1940-05-02', agreed: true, ...form });
+  const root = base.replace(/\/talk$/, '');
+  const page = await (await fetch(`${root}/review`)).text();
+  const secret = /'x-review-secret': "([^"]+)"/.exec(page)[1];
+  await fetch(`${root}/review/decide`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-review-secret': secret }, body: JSON.stringify({ id: sent.application.id, decision: 'approve' }) });
+  return { root, secret };
+}
+
+test('going live: only approved providers go online; people connect, skip to the next, end, and report', () => withTalk(async (helpers) => {
+  const { post, get, tick } = helpers;
+  assert.equal((await post('live/online', 'asha', { mode: 'call' })).status, 403, 'not approved yet');
+  await approve(helpers, 'asha', {});
+  await approve(helpers, 'bela', {});
+  assert.equal((await post('live/online', 'asha', { mode: 'call', topic: 'motivation' })).status, 200);
+  assert.equal((await post('live/online', 'bela', { mode: 'call', topic: 'motivation' })).status, 200);
+  assert.equal((await get('connect/online', 'zed')).online['motivation|f|IN|call'], 2);
+
+  // Connecting finds the provider waiting longest; the provider sees the call.
+  const first = await post('connect/find', 'zed', { topic: 'motivation', gender: 'f', scope: 'my', country: 'IN' });
+  assert.equal(first.call.other.name, 'asha');
+  assert.equal(first.call.other.isOfficial, true);
+  assert.equal(first.call.video, undefined, 'no video pass without LiveKit');
+  assert.equal((await get('connect/call', 'asha')).call.other.name, 'zed');
+  // Someone else connecting now gets the free one; a filter for men finds no one.
+  assert.equal((await post('connect/find', 'yan', { topic: 'motivation', country: 'IN' })).call.other.name, 'bela');
+  assert.equal((await post('connect/find', 'xia', { topic: 'motivation', gender: 'm', country: 'IN' })).call, null);
+  // Skipping ends the call and goes on; one just skipped isn't found again.
+  await post('connect/leave', 'yan', { call: (await get('connect/call', 'yan')).call.id, how: 'skip' });
+  tick(1000);
+  const next = await post('connect/find', 'zed', { topic: 'motivation', country: 'IN', skipped: [first.call.other.id] });
+  assert.equal(next.call.other.name, 'bela');
+  assert.equal((await get('connect/call', 'asha')).ended.how, 'skip', 'the provider learns the call ended');
+  // Reporting ends the call, blocks them for each other, and goes to the review page.
+  await post('connect/leave', 'bela', { call: next.call.id, how: 'report', why: 'Asked for my phone number' });
+  assert.equal((await post('connect/find', 'zed', { topic: 'motivation', country: 'IN', skipped: [first.call.other.id] })).call, null);
+  const page = await (await fetch(`${helpers.base.replace(/\/talk$/, '')}/review`)).text();
+  assert.match(page, /Asked for my phone number/);
+  // Going offline takes them out of the counts.
+  await post('live/offline', 'asha', {});
+  await post('live/offline', 'bela', {});
+  assert.deepEqual((await get('connect/online', 'zed')).online, {});
+}));
+
+test('group lives and Star Live: an approved star goes live, viewers watch without a camera, and LiveKit passes are signed', () => withTalk(async (helpers) => {
+  const { post, get } = helpers;
+  await approve(helpers, 'ravi', { kind: 'star', knownFor: 'Film actor', topics: [], gender: undefined });
+  const online = await post('live/online', 'ravi', { title: 'Talking about my new film' });
+  assert.equal(online.online.mode, 'group');
+  assert.equal(typeof online.video.token, 'string');
+  const stars = await get('stars/live', 'fan');
+  assert.equal(stars.live[0].name, 'ravi');
+  assert.equal(stars.live[0].title, 'Talking about my new film');
+  const watch = await post(`live/watch/${stars.live[0].id}`, 'fan', {});
+  assert.equal(watch.live.viewers, 1);
+  // A viewer's pass may watch but not send video.
+  const claims = JSON.parse(Buffer.from(watch.video.token.split('.')[1], 'base64url').toString());
+  assert.equal(claims.video.canPublish, false);
+  assert.equal(claims.video.room, `group-${stars.live[0].id}`);
+  assert.equal(claims.iss, 'test-key');
+  assert.equal(watch.video.url, 'wss://test.livekit.cloud');
+}, { livekit: { url: 'wss://test.livekit.cloud', key: 'test-key', secret: 'test-secret-0123456789' } }));

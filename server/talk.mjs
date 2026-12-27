@@ -17,6 +17,7 @@
 //   can't write or send chat requests anywhere in CineChat for 24 hours; a second time within 90 days, for a week. Never
 //   for life. When AI can't say, the owner decides on the review page, which only this computer can open.
 import { createHash, randomUUID } from 'node:crypto';
+import { makeGoLive } from './golive.mjs';
 
 const KEEP = 300; // the most messages kept per room or chat
 const MAX_TALK_ROOMS = 40;
@@ -57,7 +58,7 @@ const newChannel = () => ({ rev: 1, n: 1, messages: [], ids: new Set(), seen: ne
  * `keepHours` and `reportDays` say how long room messages, and reported ones, are kept.
  */
 /** `judge(words)` is AI's verdict on a reported message: 'breaks', 'fine', or undefined when it can't say. */
-export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false, keepHours = 3, reportDays = 7, judge = async () => undefined } = {}) {
+export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false, keepHours = 3, reportDays = 7, judge = async () => undefined, livekit = {} } = {}) {
   const epoch = randomUUID();
   const rooms = new Map();
   const threads = new Map(); // private chats, by id
@@ -257,8 +258,6 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
     };
   };
 
-  /** Live Connect providers online now, by their id: name, topic, gender, country, mode, and when they started and were last seen. */
-  const connectOnline = new Map();
   /**
    * Sign-ups to go live: Live Connect providers and stars, by the person's id. Each waits for the owner on the review
    * page, who approves it (the Official badge, or a star's tick) or declines it with a reason. Kept in memory for now,
@@ -298,12 +297,13 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
     if (form.agreed !== true) return { problem: 'Agree to the rules to send it.' };
     return { form: { kind, name, bio, knownFor: kind === 'star' ? knownFor : undefined, link: kind === 'star' ? link : undefined, topics, languages, gender, country, birth: form.birth } };
   };
+  /** Going online, matching people with providers, and calls: see golive.mjs. */
+  const goLive = makeGoLive({ now, livekit, applicationOf: (id) => applications.get(id), blocks,
+    block: (me, who) => blocked.set(me, new Set([...(blocked.get(me) ?? []), who])), isBlocked: (id) => (blockedUntil.get(id) ?? 0) > now() });
+
   /** What the phone sees of its own sign-up. */
   const ownView = (one) => one && { id: one.id, kind: one.kind, name: one.name, bio: one.bio, knownFor: one.knownFor, link: one.link, topics: one.topics, languages: one.languages,
     gender: one.gender, country: one.country, birth: one.birth, agreed: true, status: one.status, note: one.note, at: one.at, decidedAt: one.decidedAt, idCheck: one.idCheck };
-
-  /** Verified stars live now, by their id: name, the live's title, viewers, and when it started and was last seen. */
-  const starsLive = new Map();
 
   /** Answers /talk/... and says whether it did. */
   const talk = async (req, res, url, helpers) => {
@@ -333,10 +333,8 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
       const ids = Array.isArray(body.json?.ids) ? body.json.ids.filter(isId).slice(0, 300) : [];
       const live = [];
       for (const id of ids) {
-        const star = starsLive.get(id);
-        if (star && now() - star.seenAt < 60_000) { live.push({ id, name: star.name, kind: 'star', title: star.title, startedAt: star.startedAt }); continue; }
-        const provider = connectOnline.get(id);
-        if (provider && now() - provider.seenAt < 60_000) live.push({ id, name: provider.name, kind: 'connect', topic: provider.topic, mode: provider.mode, startedAt: provider.startedAt });
+        const one = goLive.liveNow(id);
+        if (one) live.push({ id, name: one.name, kind: one.kind, title: one.title, topic: one.topic, mode: one.mode, startedAt: one.startedAt });
       }
       reply(res, 200, { live: live.sort((a, b) => b.startedAt - a.startedAt) });
       return true;
@@ -361,10 +359,11 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
       reply(res, 200, { application: ownView(one) });
       return true;
     }
+    if ((path.startsWith('live/') || path.startsWith('connect/')) && await goLive.handle(path, req, res, me, name, helpers)) return true;
     // Star Live: verified stars live with fans now, newest first. Stars get their tick on the Mac review page;
     // until one is approved and goes live, it's empty.
     if (path === 'stars/live' && req.method === 'GET') {
-      const live = [...starsLive.values()].filter((star) => now() - star.seenAt < 60_000)
+      const live = goLive.starsLive().filter((star) => !blocks(star.id, me))
         .sort((a, b) => b.startedAt - a.startedAt).slice(0, 50)
         .map(({ id, name, title, viewers, startedAt }) => ({ id, name, title, viewers, startedAt }));
       reply(res, 200, { live });
@@ -374,8 +373,7 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
     // Only counts, no names. Providers go online once sign-up and approval are built; until then it's empty.
     if (path === 'connect/online' && req.method === 'GET') {
       const online = {};
-      for (const provider of connectOnline.values()) {
-        if (now() - provider.seenAt > 60_000) continue;
+      for (const provider of goLive.connectOnline()) {
         const key = `${provider.topic}|${provider.gender}|${provider.country}|${provider.mode}`;
         online[key] = (online[key] ?? 0) + 1;
       }
@@ -479,6 +477,10 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
   /** The review page: every reported message, newest first, with how often its writer was reported and whether they're blocked. */
   talk.cases = () => [...cases.values()].reverse().map((one) => ({ ...one, reportsAgainst: reportsAgainst.get(one.userId)?.size ?? 0,
     strikes: (strikes.get(one.userId) ?? []).filter((at) => now() - at < STRIKE_DAYS * DAY).length, blockedUntil: (blockedUntil.get(one.userId) ?? 0) > now() ? blockedUntil.get(one.userId) : undefined }));
+  /** The review page: reports from calls, and the owner's decision on one. */
+  talk.callReports = () => goLive.reports();
+  talk.decideCallReport = (id, decision) => goLive.decideReport(id, decision, strike);
+  talk.hasVideo = goLive.hasVideo;
   /** The review page: sign-ups to go live, waiting ones first, then the newest. */
   talk.applications = () => [...applications.values()].sort((a, b) => (a.status === 'waiting' ? 0 : 1) - (b.status === 'waiting' ? 0 : 1) || b.at - a.at)
     .map((one) => ({ ...one, age: ageOn(one.birth, new Date(now())) }));

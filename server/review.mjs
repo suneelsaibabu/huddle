@@ -21,7 +21,9 @@ export function makeReview({ talk, isBehindProxy }) {
       if (!body) return true;
       const { id, decision, note } = body.json ?? {};
       const isSignUp = decision === 'approve' || decision === 'decline';
-      reply(res, (isSignUp ? talk.decideApplication(id, decision, note) : talk.decide(id, decision)) ? 200 : 400, {});
+      const isCall = decision === 'call-block' || decision === 'call-keep';
+      const done = isSignUp ? talk.decideApplication(id, decision, note) : isCall ? talk.decideCallReport(id, decision.slice('call-'.length)) : talk.decide(id, decision);
+      reply(res, done ? 200 : 400, {});
       return true;
     }
     const cases = talk.cases();
@@ -55,6 +57,14 @@ export function makeReview({ talk, isBehindProxy }) {
           ${one.status !== 'declined' ? `<button data-id="${escape(one.id)}" data-decision="decline" data-asks="1">${one.status === 'approved' ? 'Take the badge away' : 'Decline'}</button>` : ''}
         </div>
       </article>`).join('');
+    // Reports from Live Connect calls: who reported whom, and why. The reporter has already blocked them.
+    const callReports = talk.callReports().map((one) => `
+      <article class="${one.status === 'waiting' ? 'waiting' : one.status === 'blocked' ? 'blocked' : 'kept'}">
+        <header><b>${escape(one.fromName)}</b> reported <b>${escape(one.aboutName)}</b> · ${escape(topicNames[one.topic] ?? one.topic ?? 'a call')} · ${escape(when(one.at))}<span class="tag">${one.status === 'waiting' ? 'Needs your decision' : one.status === 'blocked' ? 'Blocked' : 'Kept'}</span></header>
+        <p>${escape(one.why) || '<i>(no reason given)</i>'}</p>
+        ${one.until ? `<footer>blocked until ${escape(when(one.until))}</footer>` : ''}
+        ${one.status === 'waiting' ? `<div class="buttons"><button data-id="${escape(one.id)}" data-decision="call-block">Block them (24 hours, a week if again)</button><button data-id="${escape(one.id)}" data-decision="call-keep">Keep, it’s fine</button></div>` : ''}
+      </article>`).join('');
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'", 'x-frame-options': 'DENY' });
     res.end(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Huddle review</title>
 <style>
@@ -68,11 +78,14 @@ export function makeReview({ talk, isBehindProxy }) {
   p{margin:8px 0;white-space:pre-wrap;word-break:break-word} footer{color:#8e8e93;font-size:13px}
   .buttons{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
   button{font:inherit;font-weight:600;border:0;border-radius:18px;padding:8px 14px;background:#2c2c2e;color:#fff;cursor:pointer}
-  button[data-decision=block],button[data-decision=approve]{background:#f5f5f7;color:#000} a{color:#9ec2ff}
+  button[data-decision=block],button[data-decision=approve],button[data-decision=call-block]{background:#f5f5f7;color:#000} a{color:#9ec2ff}
 </style></head><body>
 <h1>Live sign-ups</h1>
 <p class="note">People asking to go live on Live Connect or Star Live. They must be 18 or older. Until an ID check partner is connected, Huddle hasn’t checked their ID or face: approve only people you trust while testing.</p>
 ${signUps || '<p class="note">No sign-ups yet.</p>'}
+<h1 style="margin-top:28px">Call reports</h1>
+<p class="note">Reports from Live Connect calls. ${talk.hasVideo ? 'Video is on.' : 'Live video is off until LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET are in server/.env.'}</p>
+${callReports || '<p class="note">No call reports yet.</p>'}
 <h1 style="margin-top:28px">CineChat reports</h1>
 <p class="note">AI checks each reported message. If it breaks the rules, it’s hidden and its writer can’t write in CineChat for 24 hours, or a week if it happens again within 90 days. When AI isn’t sure, you decide here. Only this computer can open this page. Everything resets when the server restarts.</p>
 ${rows || '<p class="note">No reports yet.</p>'}
