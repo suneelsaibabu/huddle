@@ -227,7 +227,7 @@ export function LivePlans() {
                 <View style={{ height: 20, justifyContent: 'center' }}>
                   {pack.bonus > 0 && (
                     <View style={{ alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: '#F5C45126' }}>
-                      <T bold size={11} tone={gold}>{t('+{count} bonus', { count: String(pack.bonus) })}</T>
+                      <T bold size={11} tone={gold}>{t('+{count} bonus', { count: pack.bonus.toLocaleString(locale) })}</T>
                     </View>
                   )}
                 </View>
