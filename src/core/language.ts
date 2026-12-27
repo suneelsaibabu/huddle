@@ -1294,6 +1294,8 @@ export const words: Record<string, [te: string, hi: string, es: string, it: stri
   'Block {name}': ['{name}ని బ్లాక్ చేయండి', '{name} को ब्लॉक करें', 'Bloquear a {name}', 'Blocca {name}'],
   'Nudity or sexual': ['నగ్నత లేదా లైంగికం', 'नग्नता या यौन', 'Desnudos o sexual', 'Nudità o sessuale'],
   'Violence or danger': ['హింస లేదా ప్రమాదం', 'हिंसा या ख़तरा', 'Violencia o peligro', 'Violenza o pericolo'],
+  '1 follower': ['1 ఫాలోవర్', '1 फ़ॉलोअर', '1 seguidor', '1 follower'],
+  '{count} followers': ['{count} ఫాలోవర్లు', '{count} फ़ॉलोअर', '{count} seguidores', '{count} follower'],
   'Speak to type': ['మాట్లాడి టైప్ చేయండి', 'बोलकर लिखें', 'Habla para escribir', 'Parla per scrivere'],
   'Turns what you say into text to check before sending.': ['మీరు చెప్పింది పంపే ముందు చూసుకునేలా టెక్స్ట్‌గా మారుస్తుంది.', 'आपकी बात को भेजने से पहले जांचने के लिए लिखित में बदलता है।', 'Convierte lo que dices en texto para revisarlo antes de enviar.', 'Trasforma ciò che dici in testo da controllare prima di inviare.'],
   'Type, or tap the mic and speak. Your words appear in the box to check before sending.': ['టైప్ చేయండి, లేదా మైక్ నొక్కి మాట్లాడండి. పంపే ముందు మీ మాటలు బాక్స్‌లో కనిపిస్తాయి.', 'लिखें, या माइक दबाकर बोलें। भेजने से पहले आपके शब्द बॉक्स में दिखेंगे।', 'Escribe, o toca el micro y habla. Tus palabras aparecen para revisarlas antes de enviar.', 'Scrivi, o tocca il microfono e parla. Le parole appaiono da controllare prima di inviare.'],

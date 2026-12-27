@@ -12,12 +12,18 @@ import { T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { talkFetch } from './MovieTalk.tsx';
 
+/** Tells Huddle's server who this phone follows now, so follower counts stay right. Nothing happens without it. */
+export function sendFollows() {
+  if (!serverURL || !app.aiServer) return;
+  void talkFetch('live/followed', { method: 'POST', body: JSON.stringify({ ids: followedLiveIDs(app.follows) }) }).catch(() => {});
+}
+
 /** Follow, or Following, beside anyone who goes live: in Star Live, Live Connect, a call or their profile. */
 export function FollowButton({ id, name }: { id: string; name: string }) {
   useApp();
   const isFollowing = app.follows.includes(liveFollowID(id));
   return (
-    <Pressable role="button" accessibilityLabel={t(isFollowing ? 'Unfollow {name}' : 'Follow {name}', { name })} onPress={() => (!isFollowing && knownWallet()?.canFollow === false ? app.set({ livePage: 'plans', liveCall: undefined }) : app.follow(liveFollowID(id), !isFollowing))}
+    <Pressable role="button" accessibilityLabel={t(isFollowing ? 'Unfollow {name}' : 'Follow {name}', { name })} onPress={() => (!isFollowing && knownWallet()?.canFollow === false ? app.set({ livePage: 'plans', liveCall: undefined }) : (app.follow(liveFollowID(id), !isFollowing), sendFollows()))}
       style={({ pressed }) => [styles.row, { gap: 5, height: 34, paddingHorizontal: 13, borderRadius: 17, borderWidth: 1,
         borderColor: isFollowing ? color.edge : '#F5F5F7', backgroundColor: isFollowing ? (pressed ? '#262628' : color.surface) : (pressed ? '#C7C7CC' : '#F5F5F7') }]}>
       {isFollowing && <Icon name="check" size={13} color={color.soft} />}

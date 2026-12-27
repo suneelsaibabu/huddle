@@ -302,6 +302,15 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
   /** Going online, matching people with providers, and calls: see golive.mjs. */
   const goLive = makeGoLive({ now, livekit, allowsTestPurchases, applicationOf: (id) => applications.get(id), blocks,
     block: (me, who) => blocked.set(me, new Set([...(blocked.get(me) ?? []), who])), isBlocked: (id) => (blockedUntil.get(id) ?? 0) > now() });
+  /** Who follows whom, from each phone's own list, to count followers. Kept in memory: a restart clears it until phones send again. */
+  const followingOf = new Map();
+  const followersOf = new Map();
+  const setFollows = (me, ids) => {
+    for (const id of followingOf.get(me) ?? []) followersOf.get(id)?.delete(me);
+    followingOf.set(me, new Set(ids));
+    for (const id of ids) followersOf.set(id, (followersOf.get(id) ?? new Set()).add(me));
+    if (followingOf.size > 100_000) followingOf.delete(followingOf.keys().next().value);
+  };
   /** CineChat's Cinema spotlight on the Live screen: see spotlight.mjs. */
   const spotlight = makeSpotlight({ key: moviesKey, now, ...(spotlightFetcher && { fetcher: spotlightFetcher }) });
   /** Video dates between people, and a private chat when both tap the heart: see dating.mjs. */
@@ -343,11 +352,13 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
     }
     if (path === 'inbox' && req.method === 'GET') { reply(res, 200, inboxOf(me)); return true; }
     // Which of the people this phone follows are live now: stars, and Live Connect providers in any topic.
-    // The phone sends the ids it follows and gets back only those live, so nobody's follow list is kept here.
+    // The phone sends the ids it follows and gets back only those live. The list is also kept, in memory only, to
+    // count each person's followers; only the count is ever shown, never who follows whom.
     if (path === 'live/followed' && req.method === 'POST') {
       const body = await bodyOf(req, res);
       if (!body) return true;
       const ids = Array.isArray(body.json?.ids) ? body.json.ids.filter(isId).slice(0, 300) : [];
+      setFollows(me, ids.filter((id) => id !== me));
       const live = [];
       for (const id of ids) {
         const one = goLive.liveNow(id);
@@ -356,6 +367,9 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
       reply(res, 200, { live: live.sort((a, b) => b.startedAt - a.startedAt) });
       return true;
     }
+    // How many people follow someone, for their profile.
+    const followersAsk = /^live\/followers\/([\w-]{1,80})$/.exec(path);
+    if (followersAsk && req.method === 'GET') { reply(res, 200, { followers: followersOf.get(followersAsk[1])?.size ?? 0 }); return true; }
     // Signing up to go live: the person's own sign-up, sending one, and taking it back.
     if (path === 'live/me' && req.method === 'GET') { reply(res, 200, { application: ownView(applications.get(me)) ?? null }); return true; }
     if (path === 'live/me' && req.method === 'DELETE') { applications.delete(me); reply(res, 200, { application: null }); return true; }

@@ -1,10 +1,12 @@
 // Who someone is, when they're tapped on a live or a call: their picture, name and blue tick, what they're known for,
 // their bio, topics and languages, what this live or call is about, and Follow, Report and Block. Drags down to close.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { app, useApp } from '../appModel.ts';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '../core/language.ts';
-import { connectTopics } from '../core/liveConnect.ts';
+import { connectTopics, liveFollowID } from '../core/liveConnect.ts';
+import { talkFetch } from './MovieTalk.tsx';
 import { flagOf } from '../core/movieTalk.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, T, styles } from '../ui/kit.tsx';
@@ -31,6 +33,20 @@ export function LiveProfileSheet({ person, live, now, reasons, canFollow = true,
   const [isReporting, setReporting] = useState(false);
   const what = person.knownFor || (person.kind === 'star' ? t('Star') : person.kind === 'connect' ? t('Live Connect host') : t('Creator'));
   const minutes = minutesSince(live?.startedAt, now);
+  useApp();
+  // Followers, from the server; it counts again when this phone follows or unfollows.
+  const isFollowing = app.follows.includes(liveFollowID(person.id));
+  const [followers, setFollowers] = useState<number>();
+  useEffect(() => {
+    let isDone = false;
+    const timer = setTimeout(() => void (async () => {
+      try {
+        const response = await talkFetch(`live/followers/${encodeURIComponent(person.id)}`);
+        if (response.ok && !isDone) setFollowers(((await response.json()) as { followers: number }).followers);
+      } catch { /* shows no count */ }
+    })(), 400);
+    return () => { isDone = true; clearTimeout(timer); };
+  }, [person.id, isFollowing]);
 
   if (isReporting) {
     return (
@@ -67,7 +83,9 @@ export function LiveProfileSheet({ person, live, now, reasons, canFollow = true,
             {person.isVerified && <VerifiedBadge size={20} />}
             {!!person.country && <T size={18}>{flagOf(person.country)}</T>}
           </View>
-          <T size={14} tone={color.muted} numberOfLines={1}>{what}</T>
+          <T size={14} tone={color.muted} numberOfLines={1}>
+            {followers === undefined ? what : `${what} · ${followers === 1 ? t('1 follower') : t('{count} followers', { count: followers.toLocaleString() })}`}
+          </T>
           {canFollow && <FollowButton id={person.id} name={person.name} />}
         </View>
 

@@ -588,3 +588,14 @@ test('a live host someone blocked is gone from their Live now list', () => withT
   assert.equal((await get('stars/live', 'fan')).live.length, 0);
   assert.equal((await get('stars/live', 'other')).live.length, 1);
 }));
+
+test('followers are counted from what phones follow, and only the count is shown', () => withTalk(async ({ post, get }) => {
+  assert.equal((await get('live/followers/star1', 'ana')).followers, 0);
+  await post('live/followed', 'ana', { ids: ['star1', 'star2'] });
+  await post('live/followed', 'ben', { ids: ['star1'] });
+  assert.equal((await get('live/followers/star1', 'cam')).followers, 2);
+  await post('live/followed', 'ana', { ids: ['star2'] });
+  const count = await get('live/followers/star1', 'cam');
+  assert.equal(count.followers, 1, 'unfollowing counts down');
+  assert.deepEqual(Object.keys(count).sort(), ['followers', 'status']);
+}));
