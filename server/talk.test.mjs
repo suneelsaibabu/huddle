@@ -569,3 +569,22 @@ test('Cinema spotlight: directors and heroes from TMDB, fetched once a day and s
     assert.equal(none.credit, '');
   });
 });
+
+test('a viewer can report or block a live host from their profile: the live is hidden, and a report goes for review', () => withTalk(async ({ post, get }) => {
+  assert.equal((await post('live/online', 'host1', { mode: 'group', title: 'Evening chat' })).status, 200);
+  const id = (await get('stars/live', 'fan')).live[0].id;
+  assert.equal((await post(`live/report/${id}`, 'fan', { why: 'Nudity' })).status, 200);
+  assert.equal((await post(`live/watch/${id}`, 'fan', {})).status, 403, 'blocked after a report');
+  assert.equal((await post(`live/watch/${id}`, 'other', {})).status, 200, 'others still watch');
+  assert.equal((await post(`live/block/${id}`, 'other', {})).status, 200);
+  assert.equal((await post(`live/watch/${id}`, 'other', {})).status, 403);
+  assert.equal((await post('live/report/nobody-here', 'fan', {})).status, 404);
+}));
+
+test('a live host someone blocked is gone from their Live now list', () => withTalk(async ({ post, get }) => {
+  await post('live/online', 'host2', { mode: 'group' });
+  const id = (await get('stars/live', 'fan')).live[0].id;
+  await post(`live/block/${id}`, 'fan', {});
+  assert.equal((await get('stars/live', 'fan')).live.length, 0);
+  assert.equal((await get('stars/live', 'other')).live.length, 1);
+}));

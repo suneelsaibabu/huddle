@@ -246,10 +246,29 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
     if (watching && req.method === 'POST') {
       const host = groupLives.get(watching[1]);
       if (!fresh(host)) { reply(res, 404, { error: 'This live has ended.' }); return true; }
-      if (blocks(host.id, me)) { reply(res, 403, { error: 'You can’t watch this live.' }); return true; }
+      if (blocks(host.id, me) || blocks(me, host.id)) { reply(res, 403, { error: 'You can’t watch this live.' }); return true; }
       host.viewers.set(me, now());
       reply(res, 200, { live: { id: host.id, name: host.name, title: host.title, kind: host.kind, isVerified: host.isVerified, topic: host.topic, startedAt: host.startedAt, viewers: viewersOf(host) },
         profile: publicProfile(applicationOf(host.id)), video: passFor(`group-${host.id}`, me, name || 'Viewer', false) ?? null, hasVideo });
+      return true;
+    }
+    // Reporting or blocking the host of a live from their profile: they're hidden from this person, and a report
+    // goes to Huddle's review page.
+    const leaving = /^live\/(report|block)\/([\w-]{1,80})$/.exec(path);
+    if (leaving && req.method === 'POST') {
+      const body = await bodyOf(req, res);
+      if (!body) return true;
+      const [, how, hostId] = leaving;
+      const host = groupLives.get(hostId);
+      if (!host || hostId === me) { reply(res, 404, { error: 'This live has ended.' }); return true; }
+      block(me, hostId);
+      if (how === 'report') {
+        const why = String(body.json?.why ?? '').replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim().slice(0, 300);
+        reports.unshift({ id: randomUUID(), call: `live-${hostId}`, from: me, fromName: name || 'Viewer', about: hostId, aboutName: host.name, topic: host.topic ?? 'live', why, at: now(), status: 'waiting' });
+        if (reports.length > 2000) reports.pop();
+      }
+      host.viewers.delete(me);
+      reply(res, 200, {});
       return true;
     }
     return false;

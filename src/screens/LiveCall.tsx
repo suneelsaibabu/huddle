@@ -18,6 +18,7 @@ import { SwipeSheet } from '../ui/SwipeSheet.tsx';
 import { color } from '../ui/theme.ts';
 import { VerifiedBadge } from '../ui/VerifiedBadge.tsx';
 import { FollowButton } from './LiveFollow.tsx';
+import { LiveProfileSheet, type LivePerson } from './LiveProfile.tsx';
 import { Gradient, talkFetch } from './MovieTalk.tsx';
 import { topicIcons } from './LiveConnect.tsx';
 import { Coin, liveCountry, useLiveWallet } from './LivePlans.tsx';
@@ -32,6 +33,8 @@ type Person = { id: string; name: string; bio?: string; topics?: string[]; langu
 type Call = { id: string; topic?: ConnectTopic; startedAt: number; endsAt?: number; isProvider: boolean; other: Person; video?: VideoPass };
 
 const topicTitle = (id?: string) => t(connectTopics.find((one) => one.id === id)?.title ?? 'Live');
+/** Why a live is reported. */
+const liveReasons = ['Nudity or sexual', 'Hate, bullying or threats', 'Violence or danger', 'Asked for contact details or money', 'Looks under 18', 'Something else'] as const;
 const reasons = ['Asked for contact details or money', 'Sexual or flirting', 'Hate, bullying or threats', 'Looks under 18', 'Something else'] as const;
 
 /** Seconds since a time, as 3:07. */
@@ -263,7 +266,9 @@ function Hosting({ start }: { start: Extract<LiveCallStart, { kind: 'host' }> })
 
 /** A fan watching a group live: the host's video, with nobody else on camera. */
 function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> }) {
-  const [live, setLive] = useState<{ title?: string; viewers: number; startedAt: number }>();
+  const [live, setLive] = useState<{ title?: string; viewers: number; startedAt: number; topic?: string; isVerified?: boolean }>();
+  const [profile, setProfile] = useState<Partial<LivePerson> & { isOfficial?: boolean }>();
+  const [showsProfile, setShowsProfile] = useState(false);
   const [video, setVideo] = useState<VideoPass | null>(null);
   const [problem, setProblem] = useState<string>();
   const now = useNow(true);
@@ -272,10 +277,10 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
     const look = async () => {
       try {
         const response = await talkFetch(`live/watch/${encodeURIComponent(start.id)}`, { method: 'POST', body: '{}' });
-        const answer = (await response.json()) as { live?: typeof live; video?: VideoPass | null; error?: string };
+        const answer = (await response.json()) as { live?: typeof live; profile?: typeof profile; video?: VideoPass | null; error?: string };
         if (isDone) return;
         if (!response.ok) { setProblem(answer.error ?? t('This live has ended.')); return; }
-        setLive(answer.live); setVideo((before) => before ?? answer.video ?? null);
+        setLive(answer.live); setProfile(answer.profile ?? undefined); setVideo((before) => before ?? answer.video ?? null);
       } catch { /* tried again soon */ }
     };
     void look();
@@ -292,17 +297,26 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
         <Glass><Icon name="person" size={13} color={color.white} /><T bold size={13}>{t('{count} watching', { count: String(live?.viewers ?? 1) })}</T></Glass>
       </TopBar>
       <BottomBar>
-        <View style={{ flex: 1, gap: 2 }}>
+        {/* Tap who's live to see their profile. */}
+        <Pressable role="button" accessibilityLabel={t('See {name}’s profile', { name: start.name })} onPress={() => setShowsProfile(true)} style={{ flex: 1, gap: 2 }}>
           <View style={[styles.row, { gap: 6 }]}>
             <T bold size={20} numberOfLines={1} style={{ flexShrink: 1 }}>{start.name}</T>
             {start.isStar && <VerifiedBadge size={20} />}
+            <Icon name="next" size={14} color="#FFFFFF99" />
           </View>
           {!!live?.title && <T size={13} tone="#FFFFFFCC" numberOfLines={2}>{live.title}</T>}
-        </View>
+        </Pressable>
         <FollowButton id={start.id} name={start.name} />
         <Round icon="close" label={t('Leave')} onPress={leave} />
       </BottomBar>
       {!canPlayVideo() && <VideoNote />}
+      {showsProfile && (
+        <LiveProfileSheet now={now} reasons={liveReasons} close={() => setShowsProfile(false)}
+          person={{ ...profile, id: start.id, name: profile?.name ?? start.name, isVerified: start.isStar || live?.isVerified, kind: profile?.kind ?? (start.isStar ? 'star' : 'creator') }}
+          live={{ kind: 'live', title: live?.title, topic: live?.topic, startedAt: live?.startedAt, viewers: live?.viewers }}
+          onReport={(why) => void talkFetch(`live/report/${encodeURIComponent(start.id)}`, { method: 'POST', body: JSON.stringify({ why }) }).catch(() => {}).finally(leave)}
+          onBlock={() => void talkFetch(`live/block/${encodeURIComponent(start.id)}`, { method: 'POST', body: '{}' }).catch(() => {}).finally(leave)} />
+      )}
     </Stage>
   );
 }
@@ -310,6 +324,7 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
 /** A call: the other person's video full screen, who they are on top, and the buttons at the bottom. */
 function OnCall({ call, now, coins, onExtend, needsCoins, onBuySkips, canSkip, outOfSkips, onPlans, onSkip, onEnd, onReport, onBlock }: { call: Call; now: number; coins?: number; onExtend?: () => void; needsCoins?: boolean; onBuySkips?: () => void; canSkip?: boolean; outOfSkips?: boolean; onPlans?: () => void; onSkip?: () => void; onEnd: () => void; onReport: (why: string) => void; onBlock: () => void }) {
   const [isReporting, setReporting] = useState(false);
+  const [showsProfile, setShowsProfile] = useState(false);
   const other = call.other;
   return (
     <Stage tone="#101119">
@@ -326,16 +341,17 @@ function OnCall({ call, now, coins, onExtend, needsCoins, onBuySkips, canSkip, o
       </TopBar>
       <BottomBar column>
         <View style={[styles.row, { gap: 12 }]}>
-          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Pressable role="button" accessibilityLabel={t('See {name}’s profile', { name: other.name })} onPress={() => setShowsProfile(true)} style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <View style={[styles.row, { gap: 6 }]}>
               <T bold size={22} numberOfLines={1} style={{ flexShrink: 1 }}>{other.name}</T>
               {other.isOfficial && <VerifiedBadge size={20} />}
               {!!other.country && <T size={16}>{flagOf(other.country)}</T>}
+              <Icon name="next" size={14} color="#FFFFFF99" />
             </View>
             <T size={13} tone="#FFFFFFB3" numberOfLines={2}>
               {call.isProvider ? t('Connected with you in {topic}', { topic: topicTitle(call.topic) }) : other.bio ?? (other.languages ?? []).join(' · ')}
             </T>
-          </View>
+          </Pressable>
           {!call.isProvider && <FollowButton id={other.id} name={other.name} />}
         </View>
         {/* Near the end of a call with a time limit: keep talking for coins. */}
@@ -368,6 +384,10 @@ function OnCall({ call, now, coins, onExtend, needsCoins, onBuySkips, canSkip, o
         </View>
       </BottomBar>
       {!canPlayVideo() && <VideoNote />}
+      {showsProfile && (
+        <LiveProfileSheet now={now} reasons={reasons} canFollow={!call.isProvider} close={() => setShowsProfile(false)}
+          person={{ ...other, isVerified: other.isOfficial }} live={{ kind: 'call', topic: call.topic, startedAt: call.startedAt }} onReport={onReport} onBlock={onBlock} />
+      )}
       {isReporting && (
         <SwipeSheet close={() => setReporting(false)} header={
           <View style={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: 10, gap: 4 }}>

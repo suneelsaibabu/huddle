@@ -383,7 +383,7 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
     // Star Live: verified stars live with fans now, newest first. Stars get their tick on the Mac review page;
     // until one is approved and goes live, it's empty.
     if (path === 'stars/live' && req.method === 'GET') {
-      const live = goLive.starsLive().filter((star) => !blocks(star.id, me)).slice(0, 50)
+      const live = goLive.starsLive().filter((star) => !blocks(star.id, me) && !blocks(me, star.id)).slice(0, 50)
         .map(({ id, name, title, viewers, startedAt, kind, topic }) => ({ id, name, title, viewers, startedAt, isStar: kind === 'star', isOfficial: kind === 'connect', topic }));
       reply(res, 200, { live });
       return true;
