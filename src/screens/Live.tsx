@@ -1,6 +1,6 @@
 // The Live tab, beside Chats: live places to talk with people. It opens on its categories, CineChat, Star Live and Live Connect,
 // and each opens as a page over it.
-import { SignUpButton, SignUpChooser } from './LiveApply.tsx';
+import { GoLiveButton, GoLiveSheet } from './LiveApply.tsx';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { useContext, useEffect, useState } from 'react';
@@ -43,7 +43,7 @@ export function Live() {
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingTop: insets.top + 16, paddingBottom: barSpace + 24, gap: 14 }}>
       <View style={[styles.row, { gap: 10, paddingHorizontal: 4 }]}>
         <T bold size={30} style={{ flex: 1 }}>{t('Live')}</T>
-        <SignUpButton choose={() => setChoosing(true)} />
+        <GoLiveButton open={() => setChoosing(true)} />
       </View>
       <FollowedLiveRow live={followed} open={open} />
       <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6, paddingHorizontal: 4 }}>{t('Categories').toUpperCase()}</T>
@@ -52,13 +52,13 @@ export function Live() {
       <View>
         <CategoryRow icon="film" tint="#FF453A" title="CineChat" about={t('Movie talk rooms by language')} note={requests > 0 ? t('{count} new chat requests', { count: String(requests) }) : undefined}
           count={inRooms} label={t('in rooms')} onPress={() => open('cinechat')} accessibilityLabel={t('Open CineChat')} />
-        <CategoryRow icon="star" tint="#F5C451" title={t('Star Live')} about={t('Verified stars live with fans')} count={stars.live.length} label={t('live now')}
+        <CategoryRow icon="star" tint="#F5C451" title={t('Live now')} about={t('Stars and people live now')} count={stars.live.length} label={t('live now')}
           onPress={() => open('stars')} accessibilityLabel={t('Open Star Live')} />
         <CategoryRow icon="video" title={t('Live Connect')} isNew about={t('Video calls and group lives with verified people')} count={connect.people + connect.groups} label={t('online')}
           onPress={() => open('connect')} accessibilityLabel={t('Open Live Connect')} isLast />
       </View>
     </ScrollView>
-    {isChoosing && <SignUpChooser close={() => setChoosing(false)} />}
+    {isChoosing && <GoLiveSheet close={() => setChoosing(false)} />}
     </View>
   );
 }
@@ -73,7 +73,7 @@ function FollowedLiveRow({ live, open }: { live: FollowedLive[]; open: (page: 's
       <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6, paddingHorizontal: 4 }}>{t('Live now from people you follow').toUpperCase()}</T>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 14, paddingHorizontal: 4 }}>
         {live.map((star) => (
-          <Pressable key={star.id} role="button" accessibilityLabel={t('{name} is live', { name: star.name })} onPress={() => open(star.kind === 'star' ? 'stars' : 'connect')} style={{ width: 72, alignItems: 'center', gap: 4 }}>
+          <Pressable key={star.id} role="button" accessibilityLabel={t('{name} is live', { name: star.name })} onPress={() => open(star.mode === 'group' ? 'stars' : 'connect')} style={{ width: 72, alignItems: 'center', gap: 4 }}>
             <View style={{ padding: 2.5, borderRadius: 34, backgroundColor: '#E5484D' }}>
               <View style={{ padding: 2, borderRadius: 32, backgroundColor: color.black }}><Avatar name={star.name} size={56} /></View>
             </View>
@@ -82,7 +82,7 @@ function FollowedLiveRow({ live, open }: { live: FollowedLive[]; open: (page: 's
             </View>
             <T size={12} tone={color.soft} numberOfLines={1}>{star.name.split(' ')[0]}</T>
             <T size={10} tone={color.faint} numberOfLines={1} style={{ marginTop: -4 }}>
-              {star.kind === 'star' ? t('Star') : t(connectTopics.find((topic) => topic.id === star.topic)?.title ?? 'Live Connect')}{star.mode === 'group' ? ` · ${t('Group')}` : ''}
+              {star.kind === 'star' ? t('Star') : star.topic ? t(connectTopics.find((topic) => topic.id === star.topic)?.title ?? 'Live') : t('Live')}{star.mode === 'group' ? ` · ${t('Group')}` : ''}
             </T>
           </Pressable>
         ))}

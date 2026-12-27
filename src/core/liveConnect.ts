@@ -59,7 +59,7 @@ export const liveFollowID = (id: string) => `live:${id}`;
 export const followedLiveIDs = (follows: string[]) => follows.filter((one) => one.startsWith('live:')).map((one) => one.slice('live:'.length));
 
 /** Someone followed who's live now, from Huddle's server: a star, or a provider in a Live Connect topic. */
-export type FollowedLive = { id: string; name: string; kind: 'star' | 'connect'; title?: string; topic?: ConnectTopic; mode?: ConnectMode; startedAt: number };
+export type FollowedLive = { id: string; name: string; kind: 'star' | 'connect' | 'creator'; title?: string; topic?: ConnectTopic; mode?: ConnectMode; startedAt: number };
 
 // Signing up to go live: Live Connect providers, and stars for Star Live. Free to join. Everyone is 18 or older,
 // passes an ID check and a live selfie, and gets the Official badge or the star's tick only after the owner approves

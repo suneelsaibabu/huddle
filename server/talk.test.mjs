@@ -446,3 +446,12 @@ test('Live Connect test purchases: the plan at the country’s price, coin packs
   assert.equal(big.wallet.coins, 100 + 550);
   assert.equal((await get('live/wallet?country=IN', 'zed')).wallet.history.length, 3);
 }, { liveTestPurchases: true }));
+
+test('going live is open to anyone signed in, like Instagram Live; one-to-one calls still need the ID check', () => withTalk(async ({ post, get }) => {
+  assert.equal((await post('live/online', 'mia', { mode: 'group', title: 'Morning walk in Hyderabad' })).status, 200);
+  assert.equal((await post('live/online', 'mia', { mode: 'call' })).status, 403);
+  const live = (await get('stars/live', 'fan')).live;
+  assert.equal(live[0].name, 'mia');
+  assert.equal(live[0].isStar, false, 'no blue tick without approval');
+  assert.equal((await post(`live/watch/${live[0].id}`, 'fan', {})).live.viewers, 1);
+}));

@@ -25,7 +25,7 @@ import { liveCountry } from './LivePlans.tsx';
 export type LiveCallStart =
   | { kind: 'connect'; topic: ConnectTopic; gender: TalkWith; scope: ConnectScope; country?: string }
   | { kind: 'host'; mode: 'call' | 'group'; topic?: ConnectTopic }
-  | { kind: 'watch'; id: string; name: string };
+  | { kind: 'watch'; id: string; name: string; isStar?: boolean };
 
 type Person = { id: string; name: string; bio?: string; topics?: string[]; languages?: string[]; country?: string; kind?: 'star' | 'connect'; knownFor?: string; isOfficial?: boolean };
 type Call = { id: string; topic?: ConnectTopic; startedAt: number; endsAt?: number; isProvider: boolean; other: Person; video?: VideoPass };
@@ -55,7 +55,7 @@ export function LiveCall() {
 
 const leave = () => app.set({ livePage: start0(), liveCall: undefined });
 /** Where the live screen goes back to. */
-const start0 = () => (app.liveCall?.kind === 'watch' || (app.liveCall?.kind === 'host' && app.liveCall.mode === 'group' && !app.liveCall.topic) ? 'stars' : 'connect');
+const start0 = () => (app.liveCall?.kind === 'watch' ? 'stars' : app.liveCall?.kind === 'host' && app.liveCall.mode === 'group' ? undefined : 'connect');
 
 /** Someone connecting in a topic: looking, then on a call; skip goes to the next person. */
 function Connecting({ start }: { start: Extract<LiveCallStart, { kind: 'connect' }> }) {
@@ -265,7 +265,7 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
         <View style={{ flex: 1, gap: 2 }}>
           <View style={[styles.row, { gap: 6 }]}>
             <T bold size={20} numberOfLines={1} style={{ flexShrink: 1 }}>{start.name}</T>
-            <View style={[styles.center, { width: 18, height: 18, borderRadius: 9, backgroundColor: '#1D9BF0' }]}><Icon name="check" size={11} color={color.white} /></View>
+            {start.isStar && <View style={[styles.center, { width: 18, height: 18, borderRadius: 9, backgroundColor: '#1D9BF0' }]}><Icon name="check" size={11} color={color.white} /></View>}
           </View>
           {!!live?.title && <T size={13} tone="#FFFFFFCC" numberOfLines={2}>{live.title}</T>}
         </View>

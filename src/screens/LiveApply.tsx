@@ -45,68 +45,57 @@ export function useMyApplication() {
   return [application, setApplication] as const;
 }
 
-/**
- * The button at the top right of Live Connect and Star Live: Sign up, or where the sign-up is (Waiting, Approved,
- * Sign up again). Tapping it opens the sign-up, or its status.
- */
-export function SignUpButton({ choose }: { /** With no sign-up yet: asks which kind, provider or star. */ choose: () => void }) {
-  const [application] = useMyApplication();
-  const mine = application ?? undefined;
-  const kind: LiveKind = mine?.kind ?? 'connect';
-  const label = mine?.status === 'waiting' ? t('Waiting') : mine?.status === 'approved' ? t('Approved') : mine?.status === 'declined' ? t('Sign up again') : t('Sign up');
-  const isWhite = !mine;
-  const hint = mine?.status === 'waiting' ? t('Your sign-up is waiting for review') : mine?.status === 'approved' ? (kind === 'star' ? t('You have the star’s tick') : t('You have the Official badge'))
-    : mine?.status === 'declined' ? t('Your sign-up wasn’t approved') : kind === 'star' ? t('Go live as a star') : t('Become a provider');
-  if (mine?.status === 'approved') {
-    // Approved: the button goes online (providers) or live (stars). Holding it shows the sign-up.
-    const go = () => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); app.set({ livePage: 'call', liveCall: { kind: 'host', mode: kind === 'star' ? 'group' : 'call', topic: kind === 'connect' ? mine.topics[0] : undefined } }); };
-    return (
-      <Pressable role="button" accessibilityLabel={kind === 'star' ? t('Go live') : t('Go online')} accessibilityHint={t('Hold to see your sign-up')} hitSlop={6} onPress={go}
-        onLongPress={() => app.set({ livePage: kind === 'star' ? 'apply-star' : 'apply-connect' })}
-        style={({ pressed }) => [styles.row, { gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: kind === 'star' ? (pressed ? '#C23A3F' : '#E5484D') : pressed ? '#2FB574' : '#3DD68C' }]}>
-        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: kind === 'star' ? color.white : '#000000' }} />
-        <T bold size={14} tone={kind === 'star' ? color.white : '#000000'} style={{ lineHeight: 18 }}>{kind === 'star' ? t('Go live') : t('Go online')}</T>
-      </Pressable>
-    );
-  }
+/** The Go live button at the top right of the Live screen. It opens the choices: go live now, calls, the blue tick. */
+export function GoLiveButton({ open }: { open: () => void }) {
   return (
-    <Pressable role="button" accessibilityLabel={mine ? hint : t('Sign up to go live')} hitSlop={6} onPress={() => (mine ? app.set({ livePage: kind === 'star' ? 'apply-star' : 'apply-connect' }) : choose())}
-      style={({ pressed }) => [styles.row, { gap: 5, height: 36, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1,
-        borderColor: isWhite ? '#F5F5F7' : mine?.status === 'declined' ? '#FF7A7E66' : color.edge,
-        backgroundColor: isWhite ? (pressed ? '#C7C7CC' : '#F5F5F7') : pressed ? '#262628' : color.surface }]}>
-      <T bold size={14} tone={isWhite ? '#000000' : mine?.status === 'declined' ? color.dangerText : color.soft} style={{ lineHeight: 18 }}>{label}</T>
+    <Pressable role="button" accessibilityLabel={t('Go live')} hitSlop={6} onPress={() => { void Haptics.selectionAsync(); open(); }}
+      style={({ pressed }) => [styles.row, { gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: pressed ? '#C23A3F' : '#E5484D' }]}>
+      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: color.white }} />
+      <T bold size={14} style={{ lineHeight: 18 }}>{t('Go live')}</T>
     </Pressable>
   );
 }
 
-/** With no sign-up yet: which kind, a Live Connect provider or a star on Star Live. */
-export function SignUpChooser({ close }: { close: () => void }) {
+/**
+ * The choices under Go live. Anyone signed in can go live to an audience now, like Instagram Live. Taking one-to-one
+ * calls needs a quick ID check (18+); the blue tick is asked for, and Huddle approves it.
+ */
+export function GoLiveSheet({ close }: { close: () => void }) {
   const insets = useSafeAreaInsets();
-  const pick = (kind: LiveKind) => { close(); app.set({ livePage: kind === 'star' ? 'apply-star' : 'apply-connect' }); };
+  const [application] = useMyApplication();
+  const status = (kind: LiveKind) => (application?.kind === kind ? application.status : undefined);
+  const go = (start: () => void) => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); close(); start(); };
+  const calls = status('connect');
+  const tick = status('star');
   const options = [
-    { kind: 'connect' as const, icon: 'video' as const, title: t('Become a provider'), about: t('Take one-to-one calls or host group lives on Live Connect') },
-    { kind: 'star' as const, icon: 'star' as const, title: t('Go live as a star'), about: t('For actors, singers, players and creators, with the star’s tick') },
+    { id: 'live', icon: 'live' as const, title: t('Go live now'), about: t('Only you on camera. Anyone can watch, comment and follow.'), isRed: true,
+      press: () => go(() => app.set({ livePage: 'call', liveCall: { kind: 'host', mode: 'group' } })) },
+    { id: 'calls', icon: 'video' as const, title: t('Take one-to-one calls'),
+      about: calls === 'approved' ? t('Go online in your topics') : calls === 'waiting' ? t('Waiting for your ID check') : t('Needs a quick ID check, 18+'),
+      press: () => go(() => (calls === 'approved' && application ? app.set({ livePage: 'call', liveCall: { kind: 'host', mode: 'call', topic: application.topics[0] } }) : app.set({ livePage: 'apply-connect' }))) },
+    { id: 'tick', icon: 'check' as const, title: tick === 'approved' ? t('You have the blue tick') : t('Request the blue tick'),
+      about: tick === 'waiting' ? t('Waiting for Huddle’s review') : t('For known actors, singers, players and creators'),
+      press: () => go(() => app.set({ livePage: 'apply-star' })) },
   ];
   return (
     <SwipeSheet close={close} header={
-      <View style={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: 6, gap: 4 }}>
-        <T bold size={20}>{t('Sign up to go live')}</T>
-        <T size={13} tone={color.muted}>{t('Free to join. Huddle checks your ID and approves you first.')}</T>
+      <View style={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: 6 }}>
+        <T bold size={20}>{t('Go live')}</T>
       </View>
     }>
       <View style={{ paddingHorizontal: 14, paddingBottom: insets.bottom + 16 }}>
         {options.map((option, index) => (
-          <Pressable key={option.kind} role="button" onPress={() => pick(option.kind)}
+          <Pressable key={option.id} role="button" onPress={option.press}
             style={({ pressed }) => [styles.row, { gap: 14, paddingVertical: 14, paddingHorizontal: 4, borderRadius: 14, backgroundColor: pressed ? '#FFFFFF0D' : 'transparent' }]}>
-            <View style={[styles.center, { width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFFFFF0F', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF26' }]}>
-              <Icon name={option.icon} size={20} color={color.bright} />
+            <View style={[styles.center, { width: 46, height: 46, borderRadius: 23, backgroundColor: option.isRed ? '#E5484D' : option.id === 'tick' ? '#1D9BF0' : '#FFFFFF0F', borderWidth: option.isRed || option.id === 'tick' ? 0 : StyleSheet.hairlineWidth, borderColor: '#FFFFFF26' }]}>
+              <Icon name={option.icon} size={20} color={color.white} />
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
               <T bold size={16}>{option.title}</T>
               <T size={13} tone={color.muted}>{option.about}</T>
             </View>
             <Icon name="next" size={16} color={color.faint} />
-            {index === 0 && <View pointerEvents="none" style={{ position: 'absolute', left: 64, right: 4, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.hairline }} />}
+            {index < options.length - 1 && <View pointerEvents="none" style={{ position: 'absolute', left: 64, right: 4, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.hairline }} />}
           </Pressable>
         ))}
       </View>
@@ -204,7 +193,7 @@ export function LiveApply({ kind }: { kind: LiveKind }) {
         <Pressable role="button" accessibilityLabel={t('Back')} hitSlop={8} onPress={() => (step > 0 && !showsStatus ? setStep(step - 1) : close())} style={[styles.center, { width: 44, height: 44 }]}>
           <Icon name="back" size={22} />
         </Pressable>
-        <T bold size={21} numberOfLines={1} style={{ flex: 1, lineHeight: 26 }}>{kind === 'star' ? t('Go live as a star') : t('Become a provider')}</T>
+        <T bold size={21} numberOfLines={1} style={{ flex: 1, lineHeight: 26 }}>{kind === 'star' ? t('Request the blue tick') : t('Take one-to-one calls')}</T>
         <View style={{ borderRadius: 11, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: color.bright, marginRight: 6 }}>
           <T bold size={12} tone="#000000" style={{ lineHeight: 16 }}>{t('Free to join')}</T>
         </View>
@@ -403,12 +392,12 @@ function Status({ application, kind, editAgain, takeBack }: { application: LiveA
           <Icon name={isApproved ? 'check' : isDeclined ? 'close' : 'sparkle'} size={26} color={isApproved ? '#000000' : isDeclined ? color.dangerText : color.bright} />
         </View>
         <T bold size={18} style={{ textAlign: 'center' }}>
-          {isApproved ? (kind === 'star' ? t('You have the star’s tick') : t('You have the Official badge')) : isDeclined ? t('Your sign-up wasn’t approved') : t('Waiting for Huddle’s review')}
+          {isApproved ? (kind === 'star' ? t('You have the blue tick') : t('You have the Official badge')) : isDeclined ? t('Your sign-up wasn’t approved') : t('Waiting for Huddle’s review')}
         </T>
         <T size={13} tone={isDeclined ? color.dangerText : color.muted} style={{ textAlign: 'center', lineHeight: 19 }}>
-          {isApproved ? t('Going live comes with video calls, next. People who follow you will see you at the top of Live.')
+          {isApproved ? (kind === 'star' ? t('The blue tick shows on your lives. People who follow you see you at the top of Live.') : t('Tap Go live on the Live screen, then Take one-to-one calls.'))
             : isDeclined ? (application.note ?? t('Change it and send it again.'))
-            : t('Huddle usually decides within 2 days. The ID check and selfie happen before you can go live.')}
+            : kind === 'star' ? t('Huddle checks it’s really you. Usually within a few hours.') : t('Usually approved within minutes after your ID check.')}
         </T>
       </View>
       <View style={{ gap: 6, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card }}>

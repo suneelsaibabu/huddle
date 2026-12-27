@@ -97,7 +97,7 @@ function goBack(): boolean {
   else if (app.showsGroups) app.set({ showsGroups: false, groupStart: undefined });
   else if (app.showsReviews) app.closeReviews();
   else if (app.findsBusinesses) app.set({ findsBusinesses: false });
-  else if (app.livePage && app.tab === 'live') app.set(app.livePage === 'call' ? { livePage: app.liveCall?.kind === 'watch' || (app.liveCall?.kind === 'host' && !app.liveCall.topic) ? 'stars' : 'connect', liveCall: undefined }
+  else if (app.livePage && app.tab === 'live') app.set(app.livePage === 'call' ? { livePage: app.liveCall?.kind === 'watch' ? 'stars' : app.liveCall?.kind === 'host' && app.liveCall.mode === 'group' ? undefined : 'connect', liveCall: undefined }
     : { livePage: app.livePage === 'plans' ? 'connect' : undefined });
   else if (app.openChatID) app.set({ openChatID: undefined });
   else if (app.showsArchived && app.tab === 'chats') app.set({ showsArchived: false, note: undefined });

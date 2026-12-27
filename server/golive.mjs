@@ -64,26 +64,32 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
 
   /** Answers /talk/live/... and /talk/connect/... for going live and calls, and says whether it did. */
   const handle = async (path, req, res, me, name, { bodyOf, reply }) => {
-    // Going online, for an approved provider or star; sent every 20 seconds while online, to stay listed.
+    // Going live or online, sent every 20 seconds to stay listed. Anyone signed in can go live to an audience (only
+    // the host on video, like Instagram Live). Taking one-to-one calls needs an approved provider: ID checked, 18+.
     if (path === 'live/online' && req.method === 'POST') {
       const body = await bodyOf(req, res);
       if (!body) return true;
       const application = applicationOf(me);
-      if (application?.status !== 'approved') { reply(res, 403, { error: 'Only approved providers and stars can go live.' }); return true; }
+      const approved = application?.status === 'approved' ? application : undefined;
       if (isBlocked(me)) { reply(res, 403, { error: 'blocked' }); return true; }
-      const isStar = application.kind === 'star';
-      const mode = isStar || body.json?.mode === 'group' ? 'group' : 'call';
-      const topic = isStar ? undefined : topics.includes(body.json?.topic) && application.topics.includes(body.json.topic) ? body.json.topic : application.topics[0];
+      // One-to-one calls when asked for, or by default for an approved provider; otherwise a live to an audience.
+      const mode = body.json?.mode === 'call' || (!body.json?.mode && approved?.kind === 'connect') ? 'call' : 'group';
+      if (mode === 'call' && approved?.kind !== 'connect') { reply(res, 403, { error: 'Taking one-to-one calls needs an ID check first.' }); return true; }
+      if (!approved && !name) { reply(res, 400, { error: 'Set your name in your profile first.' }); return true; }
+      // A blue tick for an approved star; the Official badge for an approved provider; else a person going live.
+      const kind = approved?.kind ?? 'creator';
+      const topic = topics.includes(body.json?.topic) && (!approved?.topics?.length || approved.topics.includes(body.json.topic)) ? body.json.topic
+        : mode === 'call' ? approved.topics[0] : undefined;
       const title = String(body.json?.title ?? '').replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
       const place = mode === 'group' ? groupLives : connectOnline;
       const other = mode === 'group' ? connectOnline : groupLives;
       other.delete(me);
       const before = place.get(me);
-      place.set(me, { id: me, name: application.name, kind: application.kind, topic, gender: application.gender, country: application.country, mode, title: title || before?.title || '',
+      place.set(me, { id: me, name: approved?.name ?? name, kind, isVerified: !!approved, topic, gender: approved?.gender, country: approved?.country, mode, title: title || before?.title || '',
         startedAt: before?.startedAt ?? now(), seenAt: now(), viewers: before?.viewers ?? new Map() });
       const call = callOf(me);
       reply(res, 200, { online: { mode, topic, title: place.get(me).title, startedAt: place.get(me).startedAt },
-        call: call ? viewOf(call, me) : null, video: mode === 'group' ? passFor(`group-${me}`, me, application.name, true) ?? null : null, hasVideo });
+        call: call ? viewOf(call, me) : null, video: mode === 'group' ? passFor(`group-${me}`, me, approved?.name ?? name, true) ?? null : null, hasVideo });
       return true;
     }
     if (path === 'live/offline' && req.method === 'POST') {
@@ -210,7 +216,7 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
       if (!fresh(host)) { reply(res, 404, { error: 'This live has ended.' }); return true; }
       if (blocks(host.id, me)) { reply(res, 403, { error: 'You can’t watch this live.' }); return true; }
       host.viewers.set(me, now());
-      reply(res, 200, { live: { id: host.id, name: host.name, title: host.title, kind: host.kind, topic: host.topic, startedAt: host.startedAt, viewers: viewersOf(host) },
+      reply(res, 200, { live: { id: host.id, name: host.name, title: host.title, kind: host.kind, isVerified: host.isVerified, topic: host.topic, startedAt: host.startedAt, viewers: viewersOf(host) },
         profile: publicProfile(applicationOf(host.id)), video: passFor(`group-${host.id}`, me, name || 'Viewer', false) ?? null, hasVideo });
       return true;
     }
@@ -221,9 +227,10 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
   return {
     handle,
     /** Live Connect providers online now, for the counts by topic. */
-    connectOnline: () => [...connectOnline.values(), ...[...groupLives.values()].filter((one) => one.kind === 'connect')].filter(fresh),
-    /** Stars on a group live now, for Star Live. */
-    starsLive: () => [...groupLives.values()].filter((one) => one.kind === 'star' && fresh(one)).map((one) => ({ ...one, viewers: viewersOf(one) })),
+    connectOnline: () => [...connectOnline.values(), ...[...groupLives.values()].filter((one) => one.kind === 'connect' && one.topic)].filter(fresh),
+    /** Everyone live to an audience now: stars with the blue tick first, then by how many are watching. */
+    starsLive: () => [...groupLives.values()].filter(fresh).map((one) => ({ ...one, viewers: viewersOf(one) }))
+      .sort((a, b) => Number(b.kind === 'star') - Number(a.kind === 'star') || b.viewers - a.viewers || b.startedAt - a.startedAt),
     /** Whether someone is live now, for the circles of people followed. */
     liveNow: (id) => { const one = groupLives.get(id) ?? connectOnline.get(id); return fresh(one) ? { ...one, viewers: one.viewers ? viewersOf(one) : 0 } : undefined; },
     /** Reports from calls, for the review page. */
