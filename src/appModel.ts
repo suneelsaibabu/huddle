@@ -158,8 +158,8 @@ class AppModel {
   /** The Reviews screen, and the item open on it. */
   showsReviews = false;
   reviewItemID?: string;
-  /** The page open over the Live tab: CineChat, Star Live or Live Connect. */
-  livePage?: 'cinechat' | 'stars' | 'connect';
+  /** The page open over the Live tab: CineChat, Star Live, Live Connect, or signing up to go live on one. */
+  livePage?: 'cinechat' | 'stars' | 'connect' | 'apply-connect' | 'apply-star';
   /** Movie and event languages the person cares about: their app language and every language chip they pick, plus English. */
   pickedLanguages: string[] = [];
   /** The movie languages the person chose themselves, if they did. Then only these show as chips and in searches. */

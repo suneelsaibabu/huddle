@@ -27,3 +27,25 @@ test('people who go live are followed in the same list as businesses, apart from
   assert.deepEqual(followedLiveIDs(['bluefern', liveFollowID('coach-1'), liveFollowID('star-9')]), ['coach-1', 'star-9']);
   assert.deepEqual(followedLiveIDs([]), []);
 });
+
+test('signing up to go live: 18 or older, a real date, and no ways to reach someone off Huddle', async () => {
+  const { ageOn, formProblem, hasOffAppContact, idTypesFor } = await import('../src/core/liveConnect.ts');
+  const today = new Date(Date.UTC(2026, 11, 27));
+  assert.equal(ageOn('2008-12-27', today), 18);
+  assert.equal(ageOn('2008-12-28', today), 17);
+  assert.equal(ageOn('2001-02-30', today), undefined);
+  assert.equal(ageOn('', today), undefined);
+  for (const words of ['call 98480 22338', 'mail me at a@b.co', 'see www.site.com', 'my insta is @asha_fit', 'ping me on WhatsApp', 'pay by UPI']) assert.ok(hasOffAppContact(words), words);
+  for (const words of ['I coach runners for 10 years', 'Ask me about Telugu films and travel in 2026']) assert.ok(!hasOffAppContact(words), words);
+  const form = { kind: 'connect' as const, name: 'Asha', bio: 'I help people set goals and keep them, every week.', topics: ['motivation' as const], languages: ['English'], gender: 'f' as const, country: 'IN', birth: '1995-04-02', agreed: true };
+  assert.equal(formProblem(form, today), undefined);
+  assert.equal(formProblem({ ...form, birth: '2010-01-01' }, today), 'You need to be 18 or older to go live on Huddle.');
+  assert.equal(formProblem({ ...form, topics: [] }, today), 'Pick at least one topic.');
+  assert.equal(formProblem({ ...form, gender: undefined }, today), 'Say whether people should find you under Women or Men.');
+  assert.equal(formProblem({ ...form, bio: 'Text me on telegram, I reply quickly to everyone' }, today), 'Leave out phone numbers, emails, links and other apps. People reach you on Huddle.');
+  assert.equal(formProblem({ ...form, agreed: false }, today), 'Agree to the rules to send it.');
+  assert.equal(formProblem({ ...form, kind: 'star', topics: [], gender: undefined }, today), 'Say what you’re known for.');
+  assert.equal(formProblem({ ...form, kind: 'star', topics: [], gender: undefined, knownFor: 'Telugu film actor' }, today), undefined);
+  assert.deepEqual(idTypesFor('IN'), ['Aadhaar', 'PAN card', 'Passport', 'Driving licence']);
+  assert.ok(!idTypesFor('US').includes('Aadhaar'));
+});

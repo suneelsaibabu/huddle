@@ -19,8 +19,9 @@ export function makeReview({ talk, isBehindProxy }) {
       if (req.method !== 'POST' || req.headers['x-review-secret'] !== secret) { reply(res, 403, { error: 'Not allowed' }); return true; }
       const body = await bodyOf(req, res);
       if (!body) return true;
-      const { id, decision } = body.json ?? {};
-      reply(res, talk.decide(id, decision) ? 200 : 400, {});
+      const { id, decision, note } = body.json ?? {};
+      const isSignUp = decision === 'approve' || decision === 'decline';
+      reply(res, (isSignUp ? talk.decideApplication(id, decision, note) : talk.decide(id, decision)) ? 200 : 400, {});
       return true;
     }
     const cases = talk.cases();
@@ -39,8 +40,23 @@ export function makeReview({ talk, isBehindProxy }) {
           ${one.blockedUntil ? `<button data-id="${escape(one.id)}" data-decision="lift">Lift block</button>` : ''}
         </div>
       </article>`).join('');
+    // Sign-ups to go live: Live Connect providers and stars. The badge or tick shows only after you approve.
+    const topicNames = { motivation: 'Motivation', friendship: 'Friendship', travel: 'Travel', general: 'General talk', love: 'Love and relationships', fitness: 'Fitness' };
+    const signUpLabel = { waiting: 'Needs your decision', approved: 'Approved', declined: 'Declined' };
+    const signUps = talk.applications().map((one) => `
+      <article class="${one.status === 'waiting' ? 'waiting' : one.status === 'approved' ? 'kept' : 'blocked'}">
+        <header><b>${escape(one.name)}</b> · ${one.kind === 'star' ? 'Star Live' : 'Live Connect'} · ${escape(one.country)} · age ${escape(one.age)} · ${escape(when(one.at))}<span class="tag">${escape(signUpLabel[one.status] ?? one.status)}</span></header>
+        ${one.kind === 'star' ? `<p><b>Known for:</b> ${escape(one.knownFor)}${one.link ? ` · <a href="${escape(one.link)}" target="_blank" rel="noopener noreferrer">${escape(one.link)}</a>` : ''}</p>` : `<p><b>Topics:</b> ${escape(one.topics.map((topic) => topicNames[topic] ?? topic).join(', '))} · <b>Shows under:</b> ${one.gender === 'f' ? 'Women' : 'Men'}</p>`}
+        <p><b>Languages:</b> ${escape(one.languages.join(', '))}</p>
+        <p>${escape(one.bio)}</p>
+        <footer>ID check: <b>${one.idCheck === 'passed' ? 'passed' : one.idCheck === 'failed' ? 'failed' : 'not connected yet, so not checked'}</b>${one.note ? ` · your reason: ${escape(one.note)}` : ''}</footer>
+        <div class="buttons">
+          ${one.status !== 'approved' ? `<button data-id="${escape(one.id)}" data-decision="approve">Approve${one.kind === 'star' ? ' and give the tick' : ' with the Official badge'}</button>` : ''}
+          ${one.status !== 'declined' ? `<button data-id="${escape(one.id)}" data-decision="decline" data-asks="1">${one.status === 'approved' ? 'Take the badge away' : 'Decline'}</button>` : ''}
+        </div>
+      </article>`).join('');
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'", 'x-frame-options': 'DENY' });
-    res.end(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CineChat reports</title>
+    res.end(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Huddle review</title>
 <style>
   body{font:15px/1.45 -apple-system,system-ui,sans-serif;background:#000;color:#f5f5f7;max-width:760px;margin:0 auto;padding:24px}
   h1{font-size:26px;margin:0 0 4px} .note{color:#8e8e93;margin:0 0 20px}
@@ -52,15 +68,18 @@ export function makeReview({ talk, isBehindProxy }) {
   p{margin:8px 0;white-space:pre-wrap;word-break:break-word} footer{color:#8e8e93;font-size:13px}
   .buttons{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
   button{font:inherit;font-weight:600;border:0;border-radius:18px;padding:8px 14px;background:#2c2c2e;color:#fff;cursor:pointer}
-  button[data-decision=block]{background:#f5f5f7;color:#000}
+  button[data-decision=block],button[data-decision=approve]{background:#f5f5f7;color:#000} a{color:#9ec2ff}
 </style></head><body>
-<h1>CineChat reports</h1>
+<h1>Live sign-ups</h1>
+<p class="note">People asking to go live on Live Connect or Star Live. They must be 18 or older. Until an ID check partner is connected, Huddle hasn’t checked their ID or face: approve only people you trust while testing.</p>
+${signUps || '<p class="note">No sign-ups yet.</p>'}
+<h1 style="margin-top:28px">CineChat reports</h1>
 <p class="note">AI checks each reported message. If it breaks the rules, it’s hidden and its writer can’t write in CineChat for 24 hours, or a week if it happens again within 90 days. When AI isn’t sure, you decide here. Only this computer can open this page. Everything resets when the server restarts.</p>
 ${rows || '<p class="note">No reports yet.</p>'}
 <script>
   for (const button of document.querySelectorAll('button')) button.addEventListener('click', async () => {
     button.disabled = true;
-    await fetch('/review/decide', { method: 'POST', headers: { 'content-type': 'application/json', 'x-review-secret': ${JSON.stringify(secret)} }, body: JSON.stringify({ id: button.dataset.id, decision: button.dataset.decision }) });
+    await fetch('/review/decide', { method: 'POST', headers: { 'content-type': 'application/json', 'x-review-secret': ${JSON.stringify(secret)} }, body: JSON.stringify({ id: button.dataset.id, note: button.dataset.asks ? (prompt('Reason they’ll see (optional)') ?? '') : undefined, decision: button.dataset.decision }) });
     location.reload();
   });
 </script></body></html>`);

@@ -263,16 +263,17 @@ export function CineChat() {
           <T bold size={22} style={{ flex: 1 }}>{t('Live')}</T>
         </View>
 
-        {/* CineChat's banner: a red carpet premiere night, filling the banner, dark only under the words. */}
-        <View style={{ borderRadius: 26, overflow: 'hidden', borderWidth: 1, borderColor: '#FFFFFF1A', backgroundColor: '#05060A' }}>
+        {/* CineChat's banner: the whole red carpet photo across the top, at its own shape so nothing is cut off or
+            stretched, fading into matte black; the words sit below it, on black, not over the picture. */}
+        <View style={{ borderRadius: 26, overflow: 'hidden', borderWidth: 1, borderColor: '#FFFFFF1A', backgroundColor: '#0A0A0B' }}>
           {/* The photo the owner picked. Before release, swap in a copy with a licence for use in the app. */}
-          <Image aria-hidden source={redCarpet} contentFit="cover" contentPosition="center" transition={200} style={StyleSheet.absoluteFill} />
-          {/* Dark only at the bottom, under the words, so the carpet and lights show through the whole banner. */}
-          <View aria-hidden pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: '55%' }}>
-            <Gradient vertical from="#00000000" to="#000000D9" radius={0} />
+          <View aria-hidden style={{ width: '100%', aspectRatio: 1206 / 532 }}>
+            <Image source={redCarpet} contentFit="cover" transition={200} style={StyleSheet.absoluteFill} />
+            <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: '35%' }}>
+              <Gradient vertical from="#0A0A0B00" to="#0A0A0B" radius={0} />
+            </View>
           </View>
-          <View aria-hidden style={{ height: 150 }} />
-          <View style={{ padding: 16, gap: 6 }}>
+          <View style={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 16, gap: 6 }}>
             <View style={[styles.row, { gap: 10 }]}>
               <View style={[styles.center, { width: 38, height: 38, borderRadius: 12, overflow: 'hidden' }]}>
                 <Gradient from="#FF375F" to="#BF5AF2" radius={12} />
@@ -281,7 +282,7 @@ export function CineChat() {
               <T bold size={24} style={{ flex: 1, lineHeight: 30 }}>CineChat</T>
               <View style={[styles.row, { gap: 5, paddingHorizontal: 9, height: 24, borderRadius: 12, backgroundColor: '#00000059' }]}>
                 <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#30D158' }} />
-                <T bold size={11} tone={color.white} style={{ lineHeight: 14 }}>{t('{count} rooms', { count: rooms.length })}</T>
+                <T bold size={11} tone={color.white} style={{ lineHeight: 14 }}>{rooms.length === 1 ? t('1 room') : t('{count} rooms', { count: rooms.length })}</T>
               </View>
             </View>
             <T size={14} tone="#FFFFFFD9" style={{ lineHeight: 20 }}>{t('Talk movies live with fans in your language. Tap someone to see their profile or ask to chat privately.')}</T>

@@ -295,3 +295,39 @@ test('delete my data: the person’s room messages, private chats and requests a
   assert.equal((await read('movies-telugu', 'ben')).messages.length, 0);
   assert.equal((await get('inbox', 'ben')).chats.length, 0);
 }));
+
+test('signing up to go live: checked, 18+ only, no contact details, then the owner approves or declines on the review page', () => withTalk(async ({ post, get, base }) => {
+  // The test clock is in 1970, so a birth date in 1940 makes someone 30.
+  const form = { kind: 'connect', name: 'Asha', bio: 'I help people set goals and keep them, one week at a time.', topics: ['motivation', 'general'], languages: ['English', 'Hindi'],
+    gender: 'f', country: 'IN', birth: '1940-05-02', agreed: true };
+  assert.equal((await get('live/me', 'ana')).application, null);
+  assert.equal((await post('live/apply', 'ana', { ...form, birth: '1960-01-01' })).status, 400, 'under 18');
+  assert.equal((await post('live/apply', 'ana', { ...form, bio: 'Call me on WhatsApp for more, I reply fast!' })).status, 400, 'off-app contact');
+  assert.equal((await post('live/apply', 'ana', { ...form, topics: [] })).status, 400, 'no topic');
+  assert.equal((await post('live/apply', 'ana', { ...form, agreed: false })).status, 400, 'rules not agreed');
+  const sent = await post('live/apply', 'ana', form);
+  assert.equal(sent.status, 200);
+  assert.equal(sent.application.status, 'waiting');
+  assert.equal(sent.application.idCheck, 'not-connected');
+  assert.equal((await get('live/me', 'ben')).application, null, 'each person sees only their own');
+
+  // The review page, on this computer, shows the sign-up and its buttons carry the page's secret.
+  const root = base.replace(/\/talk$/, '');
+  const page = await (await fetch(`${root}/review`)).text();
+  assert.match(page, /Live sign-ups/);
+  assert.match(page, /Asha/);
+  const secret = /'x-review-secret': "([^"]+)"/.exec(page)[1];
+  const decide = (decision, note) => fetch(`${root}/review/decide`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-review-secret': secret },
+    body: JSON.stringify({ id: sent.application.id, decision, note }) });
+  assert.equal((await decide('decline', 'Add a little more about your experience.')).status, 200);
+  const declined = (await get('live/me', 'ana')).application;
+  assert.equal(declined.status, 'declined');
+  assert.equal(declined.note, 'Add a little more about your experience.');
+  // Sending it again puts it back in review; approving gives the badge.
+  assert.equal((await post('live/apply', 'ana', form)).application.status, 'waiting');
+  assert.equal((await decide('approve')).status, 200);
+  assert.equal((await get('live/me', 'ana')).application.status, 'approved');
+  // Taking it back removes it.
+  assert.equal((await fetch(`${base}/live/me`, { method: 'DELETE', headers: { authorization: `Bearer ${passOf('ana')}` } })).status, 200);
+  assert.equal((await get('live/me', 'ana')).application, null);
+}));

@@ -11,6 +11,7 @@ import { Avatar, T, TabBarSpace, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { talkFetch } from './MovieTalk.tsx';
 import { FollowButton } from './LiveFollow.tsx';
+import { SignUpCard } from './LiveApply.tsx';
 
 /** A star live now, as the server lists them. */
 export type StarOnAir = { id: string; name: string; title: string; viewers: number; startedAt: number };
@@ -80,6 +81,7 @@ export function StarLive() {
             </T>
           </View>
         )}
+        <SignUpCard kind="star" />
       </ScrollView>
     </View>
   );

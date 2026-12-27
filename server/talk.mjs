@@ -259,6 +259,49 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
 
   /** Live Connect providers online now, by their id: name, topic, gender, country, mode, and when they started and were last seen. */
   const connectOnline = new Map();
+  /**
+   * Sign-ups to go live: Live Connect providers and stars, by the person's id. Each waits for the owner on the review
+   * page, who approves it (the Official badge, or a star's tick) or declines it with a reason. Kept in memory for now,
+   * like the rest of CineChat. ID images never come here: they stay with the ID check partner once one is connected.
+   */
+  const applications = new Map();
+  const applied = new Map(); // when each person sent a sign-up, to slow down repeats
+  const liveTopics = ['motivation', 'friendship', 'travel', 'general', 'love', 'fitness'];
+  const offApp = /(\+?\d[\d\s().-]{7,}\d)|([\w.+-]+@[\w-]+\.[\w.]+)|(https?:\/\/|www\.)|(\b[\w-]+\.(com|in|net|org|me|io|co|ly|link)\b)|(@[a-z0-9_.]{3,})|\b(whats ?app|telegram|insta(gram)?|snap(chat)?|signal|wechat|line id|paytm|gpay|upi)\b/i;
+  const ageOn = (birth, today) => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(birth ?? '');
+    if (!match) return undefined;
+    const [year, month, day] = match.slice(1).map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day || year < 1900) return undefined;
+    return today.getUTCFullYear() - year - (today.getUTCMonth() + 1 < month || (today.getUTCMonth() + 1 === month && today.getUTCDate() < day) ? 1 : 0);
+  };
+  /** A sign-up as sent by the phone, checked and tidied, or the reason it can't be taken. */
+  const readApplication = (form) => {
+    const kind = form?.kind === 'star' ? 'star' : form?.kind === 'connect' ? 'connect' : undefined;
+    if (!kind) return { problem: 'Bad request' };
+    const name = cleanName(form.name);
+    const bio = cleanText(form.bio).slice(0, 300);
+    const knownFor = cleanName(form.knownFor ?? '').slice(0, 80);
+    const link = typeof form.link === 'string' && /^https:\/\/[^\s]{4,200}$/.test(form.link.trim()) ? form.link.trim() : undefined;
+    const topics = Array.isArray(form.topics) ? [...new Set(form.topics.filter((topic) => liveTopics.includes(topic)))].slice(0, 3) : [];
+    const languages = Array.isArray(form.languages) ? [...new Set(form.languages.filter((language) => typeof language === 'string' && /^[A-Za-z ]{2,20}$/.test(language)))].slice(0, 6) : [];
+    const gender = form.gender === 'f' || form.gender === 'm' ? form.gender : undefined;
+    const country = typeof form.country === 'string' && /^[A-Z]{2}$/.test(form.country) ? form.country : undefined;
+    const age = ageOn(form.birth, new Date(now()));
+    if (name.length < 2 || !country || languages.length === 0 || bio.length < 20) return { problem: 'Fill in every part of the form.' };
+    if (kind === 'connect' && (topics.length === 0 || !gender)) return { problem: 'Fill in every part of the form.' };
+    if (kind === 'star' && knownFor.length < 2) return { problem: 'Say what you’re known for.' };
+    if (age === undefined || age > 120) return { problem: 'Write your date of birth.' };
+    if (age < 18) return { problem: 'You need to be 18 or older to go live on Huddle.' };
+    if (offApp.test(`${name} ${bio} ${knownFor}`)) return { problem: 'Leave out phone numbers, emails, links and other apps. People reach you on Huddle.' };
+    if (form.agreed !== true) return { problem: 'Agree to the rules to send it.' };
+    return { form: { kind, name, bio, knownFor: kind === 'star' ? knownFor : undefined, link: kind === 'star' ? link : undefined, topics, languages, gender, country, birth: form.birth } };
+  };
+  /** What the phone sees of its own sign-up. */
+  const ownView = (one) => one && { id: one.id, kind: one.kind, name: one.name, bio: one.bio, knownFor: one.knownFor, link: one.link, topics: one.topics, languages: one.languages,
+    gender: one.gender, country: one.country, birth: one.birth, agreed: true, status: one.status, note: one.note, at: one.at, decidedAt: one.decidedAt, idCheck: one.idCheck };
+
   /** Verified stars live now, by their id: name, the live's title, viewers, and when it started and was last seen. */
   const starsLive = new Map();
 
@@ -296,6 +339,26 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
         if (provider && now() - provider.seenAt < 60_000) live.push({ id, name: provider.name, kind: 'connect', topic: provider.topic, mode: provider.mode, startedAt: provider.startedAt });
       }
       reply(res, 200, { live: live.sort((a, b) => b.startedAt - a.startedAt) });
+      return true;
+    }
+    // Signing up to go live: the person's own sign-up, sending one, and taking it back.
+    if (path === 'live/me' && req.method === 'GET') { reply(res, 200, { application: ownView(applications.get(me)) ?? null }); return true; }
+    if (path === 'live/me' && req.method === 'DELETE') { applications.delete(me); reply(res, 200, { application: null }); return true; }
+    if (path === 'live/apply' && req.method === 'POST') {
+      const body = await bodyOf(req, res);
+      if (!body) return true;
+      if ((blockedUntil.get(me) ?? 0) > now()) { reply(res, 403, { error: 'blocked', until: blockedUntil.get(me) }); return true; }
+      const times = (applied.get(me) ?? []).filter((at) => now() - at < HOUR);
+      if (times.length >= 5) { reply(res, 429, { error: 'You’ve sent this a lot. Try again later.' }); return true; }
+      const { form, problem } = readApplication(body.json);
+      if (problem) { reply(res, 400, { error: problem }); return true; }
+      const before = applications.get(me);
+      // An approved person who changes their details goes back to review, so the badge always matches what was checked.
+      applied.set(me, [...times, now()]);
+      const one = { id: before?.id ?? randomUUID(), userId: me, ...form, status: 'waiting', note: undefined, at: now(), decidedAt: undefined, idCheck: 'not-connected' };
+      applications.set(me, one);
+      if (applications.size > 20_000) applications.delete(applications.keys().next().value);
+      reply(res, 200, { application: ownView(one) });
       return true;
     }
     // Star Live: verified stars live with fans now, newest first. Stars get their tick on the Mac review page;
@@ -416,6 +479,18 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
   /** The review page: every reported message, newest first, with how often its writer was reported and whether they're blocked. */
   talk.cases = () => [...cases.values()].reverse().map((one) => ({ ...one, reportsAgainst: reportsAgainst.get(one.userId)?.size ?? 0,
     strikes: (strikes.get(one.userId) ?? []).filter((at) => now() - at < STRIKE_DAYS * DAY).length, blockedUntil: (blockedUntil.get(one.userId) ?? 0) > now() ? blockedUntil.get(one.userId) : undefined }));
+  /** The review page: sign-ups to go live, waiting ones first, then the newest. */
+  talk.applications = () => [...applications.values()].sort((a, b) => (a.status === 'waiting' ? 0 : 1) - (b.status === 'waiting' ? 0 : 1) || b.at - a.at)
+    .map((one) => ({ ...one, age: ageOn(one.birth, new Date(now())) }));
+  /** The owner's decision on a sign-up: approve it, which gives the badge or tick, or decline it with a reason they see. */
+  talk.decideApplication = (id, decision, note) => {
+    const one = [...applications.values()].find((application) => application.id === id);
+    if (!one || !['approve', 'decline'].includes(decision)) return false;
+    one.status = decision === 'approve' ? 'approved' : 'declined';
+    one.note = decision === 'decline' ? (cleanText(note ?? '').slice(0, 300) || 'Your sign-up wasn’t approved this time.') : undefined;
+    one.decidedAt = now();
+    return true;
+  };
   /** The owner's decision on a case: block the writer (24 hours, or a week for a repeat), keep the message, or lift a block. */
   talk.decide = (id, decision) => {
     const one = cases.get(id);
