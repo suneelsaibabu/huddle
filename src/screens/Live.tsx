@@ -365,7 +365,7 @@ export function CineChat() {
         </View>
       </ScrollView>
       {showsCredits && <PhotoCredits close={() => setShowsCredits(false)} />}
-      {isPickingCountry && <CountryPicker shown={country} close={() => setPickingCountry(false)} pick={(id) => { setCountry(id); setShowsMore(false); setPickingCountry(false); }} />}
+      {isPickingCountry && <CountryPicker shown={country} close={() => setPickingCountry(false)} pick={(id) => { setCountry(id); setPickingCountry(false); }} />}
       {!!room && <MovieTalkRoom language={room} close={() => setRoom(undefined)} />}
       {!!chat && <MovieTalkRoom chat={chat} close={() => { setChat(undefined); void refreshInbox(); }} />}
       {!!reading && <Policy page={reading} close={() => setReading(undefined)} />}
