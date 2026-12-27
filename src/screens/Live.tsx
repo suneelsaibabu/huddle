@@ -11,7 +11,7 @@ import { findCountries, flagOf, languageOfRoom, roomsFor, talkCountries, talkRoo
 import { countryOf } from '../core/aiLimit.ts';
 import { isUnder, type ReviewItem } from '../core/reviews.ts';
 import { serverURL } from '../storage.ts';
-import { Icon } from '../ui/icons.tsx';
+import { Icon, type IconName } from '../ui/icons.tsx';
 import { Avatar, T, TabBarSpace, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { BigButton, Gradient, MovieTalkRoom, lookOf, talkFetch, talkPost, type PrivateChat } from './MovieTalk.tsx';
@@ -48,47 +48,15 @@ export function Live() {
       <FollowedLiveRow live={followed} open={open} />
       <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6, paddingHorizontal: 4 }}>{t('Categories').toUpperCase()}</T>
 
-      <Pressable role="button" accessibilityLabel={t('Open CineChat')} onPress={() => open('cinechat')}
-        style={({ pressed }) => [styles.row, { gap: 12, padding: 14, borderRadius: 22, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#1C1D21' : color.card }]}>
-        <View style={[styles.center, { width: 56, height: 56, borderRadius: 16, backgroundColor: color.surface, borderWidth: 1, borderColor: color.edge }]}>
-          <Icon name="film" size={26} color={color.bright} />
-        </View>
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <T bold size={17} style={{ lineHeight: 22 }}>CineChat</T>
-          <T size={13} tone={color.muted} style={{ lineHeight: 18 }}>{t('Movie talk rooms by language')}</T>
-          {requests > 0 && <T bold size={12} tone="#FF6961" style={{ lineHeight: 16 }}>{t('{count} new chat requests', { count: String(requests) })}</T>}
-        </View>
-        <OnlineCount count={inRooms} label={t('in rooms')} />
-      </Pressable>
-
-      <Pressable role="button" accessibilityLabel={t('Open Star Live')} onPress={() => open('stars')}
-        style={({ pressed }) => [styles.row, { gap: 12, padding: 14, borderRadius: 22, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#1C1D21' : color.card }]}>
-        <View style={[styles.center, { width: 56, height: 56, borderRadius: 16, backgroundColor: color.surface, borderWidth: 1, borderColor: color.edge }]}>
-          <Icon name="star" size={26} color={color.bright} />
-        </View>
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <T bold size={17} style={{ lineHeight: 22 }}>{t('Star Live')}</T>
-          <T size={13} tone={color.muted} style={{ lineHeight: 18 }}>{t('Verified stars live with fans')}</T>
-        </View>
-        <OnlineCount count={stars.live.length} label={t('live now')} />
-      </Pressable>
-
-      <Pressable role="button" accessibilityLabel={t('Open Live Connect')} onPress={() => open('connect')}
-        style={({ pressed }) => [{ gap: 12, padding: 16, borderRadius: 24, borderWidth: 1, borderColor: '#FFFFFF33', backgroundColor: pressed ? '#1C1D21' : '#141518' }]}>
-        <View style={[styles.row, { gap: 12 }]}>
-          <View style={[styles.center, { width: 56, height: 56, borderRadius: 16, backgroundColor: '#F5F5F7' }]}>
-            <Icon name="video" size={26} color="#000000" />
-          </View>
-          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <View style={[styles.row, { gap: 8 }]}>
-              <T bold size={18} style={{ lineHeight: 23 }}>{t('Live Connect')}</T>
-              <View style={{ borderRadius: 9, paddingHorizontal: 7, paddingVertical: 1, backgroundColor: color.bright }}><T bold size={11} tone="#000000" style={{ lineHeight: 15 }}>{t('New')}</T></View>
-            </View>
-            <T size={13} tone={color.soft} style={{ lineHeight: 18 }}>{t('Video calls and group lives with verified people')}</T>
-          </View>
-          <OnlineCount count={connect.people + connect.groups} label={t('online')} />
-        </View>
-      </Pressable>
+      {/* The categories as a list, line by line like Calls: an icon, the name and what it is, and who's there now. */}
+      <View>
+        <CategoryRow icon="film" title="CineChat" about={t('Movie talk rooms by language')} note={requests > 0 ? t('{count} new chat requests', { count: String(requests) }) : undefined}
+          count={inRooms} label={t('in rooms')} onPress={() => open('cinechat')} accessibilityLabel={t('Open CineChat')} />
+        <CategoryRow icon="star" title={t('Star Live')} about={t('Verified stars live with fans')} count={stars.live.length} label={t('live now')}
+          onPress={() => open('stars')} accessibilityLabel={t('Open Star Live')} />
+        <CategoryRow icon="video" title={t('Live Connect')} isNew about={t('Video calls and group lives with verified people')} count={connect.people + connect.groups} label={t('online')}
+          onPress={() => open('connect')} accessibilityLabel={t('Open Live Connect')} isLast />
+      </View>
     </ScrollView>
   );
 }
@@ -124,6 +92,31 @@ function FollowedLiveRow({ live, open }: { live: FollowedLive[]; open: (page: 's
         </Pressable>
       </ScrollView>
     </View>
+  );
+}
+
+/** One category in the list: its icon, name and what it is, who's there now, and a thin line under it. */
+function CategoryRow({ icon, title, about, note, count, label, isNew, isLast, onPress, accessibilityLabel }: {
+  icon: IconName; title: string; about: string; note?: string; count: number; label: string; isNew?: boolean; isLast?: boolean; onPress: () => void; accessibilityLabel: string;
+}) {
+  return (
+    <Pressable role="button" accessibilityLabel={accessibilityLabel} onPress={onPress}
+      style={({ pressed }) => [styles.row, { gap: 14, paddingVertical: 14, paddingHorizontal: 4, borderRadius: 14, backgroundColor: pressed ? '#FFFFFF0D' : 'transparent' }]}>
+      <View style={[styles.center, { width: 48, height: 48, borderRadius: 24, backgroundColor: isNew ? '#F5F5F7' : color.surface, borderWidth: isNew ? 0 : 1, borderColor: color.edge }]}>
+        <Icon name={icon} size={22} color={isNew ? '#000000' : color.bright} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <View style={[styles.row, { gap: 8 }]}>
+          <T bold size={17} numberOfLines={1} style={{ flexShrink: 1, lineHeight: 22 }}>{title}</T>
+          {isNew && <View style={{ borderRadius: 9, paddingHorizontal: 7, paddingVertical: 1, backgroundColor: color.bright }}><T bold size={11} tone="#000000" style={{ lineHeight: 15 }}>{t('New')}</T></View>}
+        </View>
+        <T size={13} tone={color.muted} numberOfLines={1} style={{ lineHeight: 18 }}>{about}</T>
+        {!!note && <T bold size={12} tone="#FF6961" style={{ lineHeight: 16 }}>{note}</T>}
+      </View>
+      <OnlineCount count={count} label={label} />
+      <Icon name="next" size={16} color={color.faint} />
+      {!isLast && <View pointerEvents="none" style={{ position: 'absolute', left: 66, right: 4, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.hairline }} />}
+    </Pressable>
   );
 }
 
