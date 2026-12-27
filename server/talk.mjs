@@ -257,6 +257,9 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
     };
   };
 
+  /** Live Connect providers online now, by their id: topic, gender, country, mode and when they were last seen. */
+  const connectOnline = new Map();
+
   /** Answers /talk/... and says whether it did. */
   const talk = async (req, res, url, helpers) => {
     if (!url.pathname.startsWith('/talk/')) return false;
@@ -277,6 +280,18 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
       return true;
     }
     if (path === 'inbox' && req.method === 'GET') { reply(res, 200, inboxOf(me)); return true; }
+    // Live Connect: how many verified providers are online, by topic, gender, country and way of talking.
+    // Only counts, no names. Providers go online once sign-up and approval are built; until then it's empty.
+    if (path === 'connect/online' && req.method === 'GET') {
+      const online = {};
+      for (const provider of connectOnline.values()) {
+        if (now() - provider.seenAt > 60_000) continue;
+        const key = `${provider.topic}|${provider.gender}|${provider.country}|${provider.mode}`;
+        online[key] = (online[key] ?? 0) + 1;
+      }
+      reply(res, 200, { online });
+      return true;
+    }
 
     // Asking someone met in a room for a private chat.
     if (path === 'requests' && req.method === 'POST') {

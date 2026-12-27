@@ -1,6 +1,7 @@
-// The Live tab, beside Chats: live places to talk with people. For now that's CineChat, so the tab opens straight on it;
-// more categories can join `liveCategories` later, and a picker shows once there's more than one.
+// The Live tab, beside Chats: live places to talk with people. It opens on its categories, CineChat and Live Connect,
+// and each opens as a page over it.
 import { Image } from 'expo-image';
+import * as Haptics from 'expo-haptics';
 import { useContext, useEffect, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,28 +16,87 @@ import { Avatar, T, TabBarSpace, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { BigButton, Gradient, MovieTalkRoom, lookOf, talkFetch, talkPost, type PrivateChat } from './MovieTalk.tsx';
 import { Policy } from './Policy.tsx';
+import { homeCountry, topicIcons, useConnectOnline } from './LiveConnect.tsx';
+import { connectTopics, countOnline } from '../core/liveConnect.ts';
 import { SwipeSheet } from '../ui/SwipeSheet.tsx';
 
-/** What Live holds. Each has its own page; with only one, Live is that page. */
-const liveCategories = [{ id: 'cinechat', title: 'CineChat', Page: CineChat }] as const;
-
+/** The Live tab opens on what it holds: CineChat and Live Connect. Each opens as its own page, which swipes back here. */
 export function Live() {
   useApp();
-  const [picked, setPicked] = useState<string>(liveCategories[0].id);
-  const { Page } = liveCategories.find((category) => category.id === picked) ?? liveCategories[0];
-  return <Page categories={liveCategories.length > 1 ? <CategoryPicker picked={picked} pick={setPicked} /> : null} />;
+  const insets = useSafeAreaInsets();
+  const barSpace = useContext(TabBarSpace);
+  const counts = useRoomCounts();
+  const { online } = useConnectOnline();
+  const country = homeCountry();
+  const inRooms = Object.values(counts).reduce((sum, room) => sum + room.online, 0);
+  const connect = countOnline(online, { scope: 'my', country });
+  const requests = app.liveInbox?.incoming.length ?? 0;
+  const open = (livePage: 'cinechat' | 'connect') => { void Haptics.selectionAsync(); app.set({ livePage }); };
+  return (
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingTop: insets.top + 16, paddingBottom: barSpace + 24, gap: 14 }}>
+      <View style={[styles.row, { gap: 10, paddingHorizontal: 4 }]}>
+        <T bold size={30} style={{ flex: 1 }}>{t('Live')}</T>
+        <View style={[styles.row, { gap: 6, paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: '#FF453A26' }]}>
+          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#FF453A' }} />
+          <T bold size={12} tone="#FF6961">{t('LIVE')}</T>
+        </View>
+      </View>
+      <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6, paddingHorizontal: 4 }}>{t('Categories').toUpperCase()}</T>
+
+      <Pressable role="button" accessibilityLabel={t('Open CineChat')} onPress={() => open('cinechat')}
+        style={({ pressed }) => [styles.row, { gap: 12, padding: 14, borderRadius: 22, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#1C1D21' : color.card }]}>
+        <View style={[styles.center, { width: 56, height: 56, borderRadius: 16, backgroundColor: color.surface, borderWidth: 1, borderColor: color.edge }]}>
+          <Icon name="film" size={26} color={color.bright} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <T bold size={17} style={{ lineHeight: 22 }}>CineChat</T>
+          <T size={13} tone={color.muted} style={{ lineHeight: 18 }}>{t('Movie talk rooms by language')}</T>
+          {requests > 0 && <T bold size={12} tone="#FF6961" style={{ lineHeight: 16 }}>{t('{count} new chat requests', { count: String(requests) })}</T>}
+        </View>
+        <OnlineCount count={inRooms} label={t('in rooms')} />
+      </Pressable>
+
+      <Pressable role="button" accessibilityLabel={t('Open Live Connect')} onPress={() => open('connect')}
+        style={({ pressed }) => [{ gap: 12, padding: 16, borderRadius: 24, borderWidth: 1, borderColor: '#FFFFFF33', backgroundColor: pressed ? '#1C1D21' : '#141518' }]}>
+        <View style={[styles.row, { gap: 12 }]}>
+          <View style={[styles.center, { width: 56, height: 56, borderRadius: 16, backgroundColor: '#F5F5F7' }]}>
+            <Icon name="video" size={26} color="#000000" />
+          </View>
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <View style={[styles.row, { gap: 8 }]}>
+              <T bold size={18} style={{ lineHeight: 23 }}>{t('Live Connect')}</T>
+              <View style={{ borderRadius: 9, paddingHorizontal: 7, paddingVertical: 1, backgroundColor: color.bright }}><T bold size={11} tone="#000000" style={{ lineHeight: 15 }}>{t('New')}</T></View>
+            </View>
+            <T size={13} tone={color.soft} style={{ lineHeight: 18 }}>{t('Video calls and group lives with verified people')}</T>
+          </View>
+          <OnlineCount count={connect.people + connect.groups} label={t('online')} />
+        </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {connectTopics.map((topic) => {
+            const count = countOnline(online, { topic: topic.id, scope: 'my', country });
+            return (
+              <View key={topic.id} style={[styles.row, { gap: 5, borderRadius: 14, borderWidth: 1, borderColor: color.lineStrong, paddingHorizontal: 10, height: 28 }]}>
+                <Icon name={topicIcons[topic.id]} size={12} color={color.soft} />
+                <T bold size={12} tone={color.soft} style={{ lineHeight: 16 }}>{t(topic.title)}{count.people + count.groups > 0 ? ` ${count.people + count.groups}` : ''}</T>
+              </View>
+            );
+          })}
+        </View>
+      </Pressable>
+    </ScrollView>
+  );
 }
 
-function CategoryPicker({ picked, pick }: { picked: string; pick: (id: string) => void }) {
+/** A green dot and how many are here now; gray when no one is. */
+function OnlineCount({ count, label }: { count: number; label: string }) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
-      {liveCategories.map((category) => (
-        <Pressable key={category.id} role="radio" aria-checked={category.id === picked} onPress={() => pick(category.id)}
-          style={[styles.center, { height: 32, paddingHorizontal: 14, borderRadius: 16, backgroundColor: category.id === picked ? '#F5F5F7' : '#1C1C1E' }]}>
-          <T bold size={13} tone={category.id === picked ? '#000000' : color.soft}>{t(category.title)}</T>
-        </Pressable>
-      ))}
-    </ScrollView>
+    <View style={{ alignItems: 'flex-end', gap: 1 }}>
+      <View style={[styles.row, { gap: 5 }]}>
+        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: count > 0 ? '#3DD68C' : color.lineStrong }} />
+        <T bold size={15}>{count.toLocaleString()}</T>
+      </View>
+      <T size={11} tone={color.faint}>{label}</T>
+    </View>
   );
 }
 
@@ -109,7 +169,7 @@ const postersOf = (language: string): ReviewItem[] => app.reviews.items
   .filter((item) => item.category === 'Movies' && !item.isSample && isUnder(item, language))
   .sort((a, b) => b.releaseDate.localeCompare(a.releaseDate)).slice(0, 3);
 
-function CineChat({ categories }: { categories: React.ReactNode }) {
+export function CineChat() {
   const insets = useSafeAreaInsets();
   const barSpace = useContext(TabBarSpace);
   const { width } = useWindowDimensions();
@@ -143,15 +203,11 @@ function CineChat({ categories }: { categories: React.ReactNode }) {
   return (
     <View style={{ flex: 1 }}>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20, paddingTop: insets.top + 16, paddingBottom: barSpace + 24, gap: 22 }}>
-        <View style={{ gap: 4 }}>
-          <View style={[styles.row, { gap: 10 }]}>
-            <T bold size={30} style={{ flex: 1 }}>{t('Live')}</T>
-            <View style={[styles.row, { gap: 6, paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: '#FF453A26' }]}>
-              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#FF453A' }} />
-              <T bold size={12} tone="#FF6961">{t('LIVE')}</T>
-            </View>
-          </View>
-          {categories}
+        <View style={[styles.row, { gap: 6, marginLeft: -10, marginTop: -10 }]}>
+          <Pressable role="button" accessibilityLabel={t('Back')} hitSlop={8} onPress={() => app.set({ livePage: undefined })} style={[styles.center, { width: 44, height: 44 }]}>
+            <Icon name="back" size={22} />
+          </Pressable>
+          <T bold size={22} style={{ flex: 1 }}>{t('Live')}</T>
         </View>
 
         {/* CineChat's banner: a glowing color fade, a strip of the rooms' places, then its name. The words sit inside, wrapping as needed. */}

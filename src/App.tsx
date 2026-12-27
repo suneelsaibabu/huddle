@@ -29,7 +29,8 @@ import { Status } from './screens/Status.tsx';
 import { TalkBar } from './screens/TalkBar.tsx';
 import { TopBar } from './screens/TopBar.tsx';
 import { SwipeBack } from './ui/SwipeBack.tsx';
-import { Live, useLiveInbox } from './screens/Live.tsx';
+import { LiveConnect } from './screens/LiveConnect.tsx';
+import { CineChat, Live, useLiveInbox } from './screens/Live.tsx';
 import { You } from './screens/You.tsx';
 import { Icon, type IconName } from './ui/icons.tsx';
 import { T, TabBarSpace, styles } from './ui/kit.tsx';
@@ -92,6 +93,7 @@ function goBack(): boolean {
   else if (app.showsGroups) app.set({ showsGroups: false, groupStart: undefined });
   else if (app.showsReviews) app.closeReviews();
   else if (app.findsBusinesses) app.set({ findsBusinesses: false });
+  else if (app.livePage && app.tab === 'live') app.set({ livePage: undefined });
   else if (app.openChatID) app.set({ openChatID: undefined });
   else if (app.showsArchived && app.tab === 'chats') app.set({ showsArchived: false, note: undefined });
   else if (app.profile && app.tab !== 'chats') app.set({ tab: 'chats' });
@@ -111,6 +113,7 @@ function openPage(): { key: string; view: ReactNode } | undefined {
   if (app.showsGroups) return { key: 'groups', view: <Groups /> };
   if (app.showsReviews) return { key: 'reviews', view: <Reviews /> };
   if (app.findsBusinesses) return { key: 'find', view: <FindBusinesses /> };
+  if (app.livePage && app.tab === 'live') return { key: `live-${app.livePage}`, view: app.livePage === 'connect' ? <LiveConnect /> : <CineChat /> };
   if (app.openSession && app.tab === 'chats') return { key: `chat-${app.openSession.id}`, view: <Chat session={app.openSession} /> };
   return undefined;
 }
