@@ -2,12 +2,14 @@
 // Start live. The title and topic show to people who find the live, and are kept for next time.
 import * as Haptics from 'expo-haptics';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Switch, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { t } from '../core/language.ts';
 import { connectTopics, type ConnectTopic } from '../core/liveConnect.ts';
 import { liveTitleLength, liveTitleProblem } from '../core/liveTitle.ts';
+import { charityGoals, charityOf, charityWhyLength, type CharityLive } from '../core/charity.ts';
+import { CharityPicker, TestBadge } from './LiveCharity.tsx';
 import { load, save } from '../storage.ts';
 import { AIWave } from '../ui/AIWave.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
@@ -25,6 +27,9 @@ export function GoLiveSetup() {
   const [isWriting, setWriting] = useState(false);
   const [before, setBefore] = useState<string>();
   const [aiProblem, setAIProblem] = useState<string>();
+  const [charity, setCharity] = useState<CharityLive>();
+  const [isPickingCharity, setPickingCharity] = useState(false);
+  const [isWritingWhy, setWritingWhy] = useState(false);
   useEffect(() => {
     void load<Kept>(keptKey).then((kept) => { if (kept) { setTitle(kept.title ?? ''); setTopic(kept.topic); } });
   }, []);
@@ -45,7 +50,7 @@ export function GoLiveSetup() {
     if (problem) return;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     save(keptKey, { title: title.trim(), topic });
-    app.set({ livePage: 'call', liveCall: { kind: 'host', mode: 'group', topic, title: title.trim() } });
+    app.set({ livePage: 'call', liveCall: { kind: 'host', mode: 'group', topic, title: title.trim(), ...(charity && { charity: { ...charity, why: charity.why?.trim() || undefined } }) } });
   };
 
   return (
@@ -103,6 +108,60 @@ export function GoLiveSetup() {
             })}
           </View>
         </View>
+
+        {/* Raising money for a charity on this live. Test mode until a donation partner is set up. */}
+        <View style={{ borderRadius: 18, borderWidth: 1, borderColor: charity ? '#FF375F66' : color.edge, backgroundColor: charity ? '#FF375F12' : color.card }}>
+          <View style={[styles.row, { gap: 12, padding: 14 }]}>
+            <T size={22}>❤️</T>
+            <View style={{ flex: 1, gap: 2 }}>
+              <T bold size={15}>{t('Raise money for a charity')}</T>
+              <T size={12} tone={color.muted}>{t('Fans donate to the charity. Huddle keeps nothing.')}</T>
+            </View>
+            <Switch value={!!charity || isPickingCharity} onValueChange={(on) => (on ? setPickingCharity(true) : setCharity(undefined))} accessibilityLabel={t('Raise money for a charity')} />
+          </View>
+          {charity && (
+            <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 12 }}>
+              <Pressable role="button" onPress={() => setPickingCharity(true)} style={[styles.row, { gap: 10, padding: 12, borderRadius: 14, backgroundColor: '#00000066' }]}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <T bold size={15}>{charityOf(charity.charity)?.name}</T>
+                  <T size={12} tone={color.muted}>{`${t(charityOf(charity.charity)?.cause ?? '')} · ✓ ${t('Registered charity')}`}</T>
+                </View>
+                <TestBadge />
+                <T bold size={13} tone={color.soft}>{t('Change')}</T>
+              </Pressable>
+              <T bold size={13} tone={color.muted}>{t('Goal · optional')}</T>
+              <View style={[styles.row, { gap: 8, flexWrap: 'wrap' }]}>
+                {[undefined, ...charityGoals].map((goal) => {
+                  const isOn = charity.goal === goal;
+                  return (
+                    <Pressable key={goal ?? 'none'} role="radio" aria-checked={isOn} onPress={() => { void Haptics.selectionAsync(); setCharity({ ...charity, goal }); }}
+                      style={{ height: 34, paddingHorizontal: 13, borderRadius: 17, justifyContent: 'center', borderWidth: 1, borderColor: isOn ? '#F5F5F7' : '#FFFFFF33', backgroundColor: isOn ? '#F5F5F7' : 'transparent' }}>
+                      <T bold size={13} tone={isOn ? '#000000' : color.white}>{goal ? `$${goal.toLocaleString()}` : t('No goal')}</T>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <View style={[styles.row, { gap: 8 }]}>
+                <T bold size={13} tone={color.muted} style={{ flex: 1 }}>{t('Why this matters to me · optional')}</T>
+                <Pressable role="button" accessibilityLabel={t('Write it with AI')} disabled={isWritingWhy} onPress={() => void (async () => {
+                  const picked = charityOf(charity.charity);
+                  if (!picked) return;
+                  setWritingWhy(true);
+                  const written = await app.writeCharityWhy(picked, charity.why ?? '').catch(() => undefined);
+                  setWritingWhy(false);
+                  if (written) setCharity((one) => one && { ...one, why: written });
+                })()} style={({ pressed }) => [styles.row, { gap: 5, height: 28, paddingHorizontal: 11, borderRadius: 14, backgroundColor: pressed ? '#FFFFFF33' : '#FFFFFF1F' }]}>
+                  {isWritingWhy ? <AIWave size={5} /> : <><Icon name="sparkle" size={12} color={color.white} /><T bold size={12}>{t('AI')}</T></>}
+                </Pressable>
+              </View>
+              <TextInput value={charity.why ?? ''} onChangeText={(why) => setCharity({ ...charity, why })} maxLength={charityWhyLength} editable={!isWritingWhy} multiline
+                placeholder={t('For example: My grandmother was helped by them')} placeholderTextColor={color.muted} accessibilityLabel={t('Why this matters to me')}
+                style={{ minHeight: 46, borderRadius: 14, backgroundColor: '#1C1C1E', paddingHorizontal: 14, paddingVertical: 12, color: color.white, fontSize: 15, opacity: isWritingWhy ? 0.5 : 1 }} />
+              <T size={12} tone={color.faint}>{t('The charity and goal can’t be changed once you start.')}</T>
+            </View>
+          )}
+        </View>
+        {isPickingCharity && <CharityPicker picked={charity?.charity} close={() => setPickingCharity(false)} pick={(id: string) => { setCharity({ ...charity, charity: id }); setPickingCharity(false); }} />}
 
         <View>
           <T bold size={16} style={{ paddingBottom: 4 }}>{t('Before you start')}</T>

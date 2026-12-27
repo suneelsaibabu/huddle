@@ -520,6 +520,9 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
   };
   talk.hasVideo = goLive.hasVideo;
   talk.datingPhotos = () => dating.photoList();
+  talk.charityLives = () => goLive.charityLives();
+  talk.charityTotals = () => goLive.charityTotals();
+  talk.resumeCharity = (hostId) => goLive.resumeCharity(hostId);
   talk.decideDatingPhoto = (id, decision) => dating.decidePhoto(id, decision);
   /** The review page: sign-ups to go live, waiting ones first, then the newest. */
   talk.applications = () => [...applications.values()].sort((a, b) => (a.status === 'waiting' ? 0 : 1) - (b.status === 'waiting' ? 0 : 1) || b.at - a.at)

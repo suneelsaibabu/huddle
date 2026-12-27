@@ -137,6 +137,17 @@ class AppModel {
     this.sessionSettings.answered?.(answer);
     return answer.kind === 'text' ? liveTitleFrom(answer.text) : undefined;
   }
+  /** The host's "why this matters to me" line on a charity live, from AI. */
+  async writeCharityWhy(charity: import('./core/charity.ts').Charity, draft: string): Promise<string | undefined> {
+    const { charityWhyAsk, charityWhyLength } = await import('./core/charity.ts');
+    const { fitStatus } = await import('./core/aiChat.ts');
+    const { offApp } = await import('./core/dating.ts');
+    const answer = await this.sessionSettings.assistant().ask(charityWhyAsk(charity, draft, nameOf(this.language)), [], this.language);
+    this.sessionSettings.answered?.(answer);
+    if (answer.kind !== 'text') return undefined;
+    const text = fitStatus(answer.text.trim().replace(/^<line>\s*|\s*<\/line>$/g, '').replace(/^["“]|["”]$/g, '').trim(), charityWhyLength);
+    return text && !offApp.test(text) ? text : undefined;
+  }
   /** CineChat: people the person hid, and messages they reported, so neither shows again on this phone. */
   talkHidden: string[] = [];
   talkReported: string[] = [];

@@ -28,7 +28,7 @@ import { Coin, liveCountry, useLiveWallet } from './LivePlans.tsx';
 /** What the live screen is doing. */
 export type LiveCallStart =
   | { kind: 'connect'; topic: ConnectTopic; gender: TalkWith; scope: ConnectScope; country?: string }
-  | { kind: 'host'; mode: 'call' | 'group'; topic?: ConnectTopic; title?: string }
+  | { kind: 'host'; mode: 'call' | 'group'; topic?: ConnectTopic; title?: string; charity?: import('../core/charity.ts').CharityLive }
   | { kind: 'watch'; id: string; name: string; isStar?: boolean };
 
 type Person = { id: string; name: string; bio?: string; topics?: string[]; languages?: string[]; country?: string; kind?: 'star' | 'connect'; knownFor?: string; isOfficial?: boolean };
@@ -36,7 +36,7 @@ type Call = { id: string; topic?: ConnectTopic; startedAt: number; endsAt?: numb
 
 const topicTitle = (id?: string) => t(connectTopics.find((one) => one.id === id)?.title ?? 'Live');
 /** Why a live is reported. */
-const liveReasons = ['Nudity or sexual', 'Hate, bullying or threats', 'Violence or danger', 'Asked for contact details or money', 'Looks under 18', 'Something else'] as const;
+const liveReasons = ['Nudity or sexual', 'Hate, bullying or threats', 'Violence or danger', 'Asked for contact details or money', 'Misleading fundraiser', 'Looks under 18', 'Something else'] as const;
 const reasons = ['Asked for contact details or money', 'Sexual or flirting', 'Hate, bullying or threats', 'Looks under 18', 'Something else'] as const;
 
 /** Seconds since a time, as 3:07. */
@@ -205,7 +205,7 @@ function Hosting({ start }: { start: Extract<LiveCallStart, { kind: 'host' }> })
     let isDone = false;
     const checkIn = async () => {
       try {
-        const response = await talkFetch('live/online', { method: 'POST', body: JSON.stringify({ mode: start.mode, topic: start.topic, title: start.title }) });
+        const response = await talkFetch('live/online', { method: 'POST', body: JSON.stringify({ mode: start.mode, topic: start.topic, title: start.title, charity: start.charity }) });
         const answer = (await response.json()) as { online?: typeof online; video?: VideoPass | null; error?: string };
         if (isDone) return;
         if (!response.ok) { setProblem(answer.error ?? t('Something went wrong. Try again.')); return; }

@@ -7,6 +7,7 @@
 // still match, skip and end, and the phone says video isn't set up. Test version: kept in memory.
 import { createHmac, randomUUID } from 'node:crypto';
 import { offApp } from '../src/core/dating.ts';
+import { charityOf, charityProblem, charityTestMode, donationProblem } from '../src/core/charity.ts';
 import { callExtension, coinPacks, giftOf, hostEarns, skipPack, isPlanItem, planDays, priceOf, purchaseProblem, walletOf } from '../src/core/livePlans.ts';
 
 const CHAT_LENGTH = 150;
@@ -19,7 +20,7 @@ const addLine = (chat, line) => {
   if (chat.lines.length > CHAT_KEEP) chat.lines.shift();
   return one;
 };
-const lineView = ({ id, seq, kind, from, name, text, isHost, gift }) => ({ id, seq, kind, from, name, ...(text && { text }), ...(isHost && { isHost }), ...(gift && { gift }) });
+const lineView = ({ id, seq, kind, from, name, text, isHost, gift, amount }) => ({ id, seq, kind, from, name, ...(text && { text }), ...(isHost && { isHost }), ...(gift && { gift }), ...(amount && { amount }) });
 const ONLINE_MS = 60_000; // an online provider who hasn't checked in for a minute is gone
 const CALL_MS = 2 * 3_600_000; // a call is closed after two hours whatever happens
 const TOKEN_MS = 2 * 3_600_000;
@@ -53,6 +54,17 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
   const calls = new Map();
   /** Reports from calls, for the review page. */
   const reports = [];
+  /** Each host's charity lives, all time: how many, and how much was raised. */
+  const charityTotals = new Map();
+  /** A live's charity as everyone sees it: the charity, the goal, what's raised, and the biggest donors who gave their name. */
+  const charityView = (host) => {
+    const one = host?.charity;
+    const charity = one && charityOf(one.charity);
+    if (!charity) return null;
+    return { id: charity.id, name: charity.name, cause: charity.cause, country: charity.country, goal: one.goal ?? null, why: one.why ?? null, raised: one.raised, donors: one.donors.size,
+      isPaused: one.isPaused, isTest: charityTestMode,
+      topDonors: [...one.donors.values()].filter((donor) => !donor.isAnonymous).sort((a, b) => b.amount - a.amount).slice(0, 3).map(({ name, amount }) => ({ name, amount })) };
+  };
   const hasVideo = !!(livekit.url && livekit.key && livekit.secret);
   const fresh = (one) => one && now() - one.seenAt < ONLINE_MS;
   const callOf = (id) => {
@@ -97,10 +109,21 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
       const other = mode === 'group' ? connectOnline : groupLives;
       other.delete(me);
       const before = place.get(me);
+      // A charity live: picked from the list when the live starts, and fixed after that, so the goal can't be moved.
+      let charity = mode === 'group' ? before?.charity : undefined;
+      if (mode === 'group' && !before && body.json?.charity) {
+        const asked = { charity: body.json.charity.charity, goal: body.json.charity.goal ?? undefined, why: typeof body.json.charity.why === 'string' ? body.json.charity.why.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim() || undefined : undefined };
+        const problem = charityProblem(asked) ?? (asked.why && offApp.test(asked.why) ? 'Leave out phone numbers, links and other apps.' : undefined);
+        if (problem) { reply(res, 400, { error: problem }); return true; }
+        charity = { ...asked, raised: 0, donors: new Map(), count: 0, isPaused: false };
+        const totals = charityTotals.get(me) ?? { raised: 0, lives: 0 };
+        totals.lives += 1;
+        charityTotals.set(me, totals);
+      }
       place.set(me, { id: me, name: approved?.name ?? name, kind, isVerified: !!approved, topic, gender: approved?.gender, country: approved?.country, mode, title: title || before?.title || '',
-        startedAt: before?.startedAt ?? now(), seenAt: now(), viewers: before?.viewers ?? new Map(), chat: before?.chat ?? newChat(), gifters: before?.gifters ?? new Map(), earned: before?.earned ?? 0 });
+        startedAt: before?.startedAt ?? now(), seenAt: now(), viewers: before?.viewers ?? new Map(), chat: before?.chat ?? newChat(), gifters: before?.gifters ?? new Map(), earned: before?.earned ?? 0, charity });
       const call = callOf(me);
-      reply(res, 200, { online: { id: me, mode, topic, title: place.get(me).title, startedAt: place.get(me).startedAt, earned: place.get(me).earned },
+      reply(res, 200, { online: { id: me, mode, topic, title: place.get(me).title, startedAt: place.get(me).startedAt, earned: place.get(me).earned, charity: charityView(place.get(me)) },
         call: call ? viewOf(call, me) : null, video: mode === 'group' ? passFor(`group-${me}`, me, approved?.name ?? name, true) ?? null : null, hasVideo });
       return true;
     }
@@ -261,8 +284,36 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
       if (blocks(host.id, me) || blocks(me, host.id)) { reply(res, 403, { error: 'You can’t watch this live.' }); return true; }
       if (!host.viewers.has(me) && host.chat) addLine(host.chat, { kind: 'join', from: me, name: name || 'Someone' });
       host.viewers.set(me, now());
-      reply(res, 200, { live: { id: host.id, name: host.name, title: host.title, kind: host.kind, isVerified: host.isVerified, topic: host.topic, startedAt: host.startedAt, viewers: viewersOf(host) },
+      reply(res, 200, { live: { id: host.id, name: host.name, title: host.title, kind: host.kind, isVerified: host.isVerified, topic: host.topic, startedAt: host.startedAt, viewers: viewersOf(host), charity: charityView(host), charityTotals: charityTotals.get(host.id) ?? null },
         profile: publicProfile(applicationOf(host.id)), video: passFor(`group-${host.id}`, me, name || 'Viewer', false) ?? null, hasVideo });
+      return true;
+    }
+    // A donation to a charity live. TEST MODE: pretend, no money moves. With a donation partner, the person pays on the
+    // partner's own page instead, and the partner tells this server, which adds it here the same way.
+    const donating = /^live\/donate\/([\w-]{1,80})$/.exec(path);
+    if (donating && req.method === 'POST') {
+      const body = await bodyOf(req, res);
+      if (!body) return true;
+      const host = groupLives.get(donating[1]);
+      if (!fresh(host) || !host.charity || !host.viewers.has(me)) { reply(res, 404, { error: 'This live has ended.' }); return true; }
+      if (host.id === me) { reply(res, 400, { error: 'You can’t donate to your own live here.' }); return true; }
+      if (blocks(host.id, me) || blocks(me, host.id)) { reply(res, 403, { error: 'You can’t donate here.' }); return true; }
+      if (host.charity.isPaused) { reply(res, 423, { error: 'Donations on this live are paused while Huddle checks a report.' }); return true; }
+      const amount = body.json?.amount;
+      const problem = donationProblem(amount);
+      if (problem) { reply(res, 400, { error: problem }); return true; }
+      const isAnonymous = body.json?.anonymous === true;
+      const shown = isAnonymous ? 'Someone' : (name || 'Someone');
+      const donor = host.charity.donors.get(me) ?? { name: shown, amount: 0, isAnonymous };
+      donor.amount += amount; donor.name = shown; donor.isAnonymous = isAnonymous;
+      host.charity.donors.set(me, donor);
+      host.charity.raised += amount;
+      host.charity.count += 1;
+      const totals = charityTotals.get(host.id) ?? { raised: 0, lives: 1 };
+      totals.raised += amount;
+      charityTotals.set(host.id, totals);
+      addLine(host.chat, { kind: 'donation', from: isAnonymous ? 'someone' : me, name: shown, amount });
+      reply(res, 200, { charity: charityView(host), isTest: charityTestMode });
       return true;
     }
     // A gift, in coins, to the host of a live being watched or to the other person on a call. The host earns their
@@ -315,7 +366,7 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
         const hidden = chat.hiddenFor.get(me);
         reply(res, 200, { lines: chat.lines.filter((line) => line.seq > after && !line.isHidden && !hidden?.has(line.id) && !blocks(me, line.from)).map(lineView),
           pinned: chat.pinned && !chat.pinned.isHidden ? lineView(chat.pinned) : null, hidden: [...chat.hiddenIds, ...(hidden ?? [])].slice(-200), seq: chat.seq, isHost: me === host.id,
-          topGifters: [...host.gifters.values()].sort((a, b) => b.coins - a.coins).slice(0, 3), ...(me === host.id && { earned: host.earned }) });
+          topGifters: [...host.gifters.values()].sort((a, b) => b.coins - a.coins).slice(0, 3), ...(me === host.id && { earned: host.earned }), charity: charityView(host) });
         return true;
       }
       if (req.method !== 'POST') { reply(res, 405, { error: 'Not allowed' }); return true; }
@@ -362,6 +413,8 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
       block(me, hostId);
       if (how === 'report') {
         const why = String(body.json?.why ?? '').replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim().slice(0, 300);
+        // A charity live reported as misleading stops taking donations until Huddle has looked.
+        if (host.charity && why === 'Misleading fundraiser') host.charity.isPaused = true;
         reports.unshift({ id: randomUUID(), call: `live-${hostId}`, from: me, fromName: name || 'Viewer', about: hostId, aboutName: host.name, topic: host.topic ?? 'live', why, at: now(), status: 'waiting' });
         if (reports.length > 2000) reports.pop();
       }
@@ -385,6 +438,10 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
     /** Reports from calls, for the review page. */
     reports: () => reports,
     /** A report from somewhere else that has calls, such as Dating. */
+    /** Charity lives on now, and every host's totals, for the review page. */
+    charityLives: () => [...groupLives.values()].filter((host) => fresh(host) && host.charity).map((host) => ({ host: host.name, hostId: host.id, ...charityView(host) })),
+    charityTotals: () => [...charityTotals.entries()].map(([hostId, totals]) => ({ hostId, name: groupLives.get(hostId)?.name ?? applicationOf(hostId)?.name ?? hostId, ...totals })),
+    resumeCharity: (hostId) => { const host = groupLives.get(hostId); if (host?.charity) host.charity.isPaused = false; },
     addReport: (report) => { reports.unshift({ id: randomUUID(), ...report, at: now(), status: 'waiting' }); if (reports.length > 2000) reports.pop(); },
     /** A video pass for a room, when video is on. */
     passFor,

@@ -678,3 +678,29 @@ test('Dating nearby: the closest fit is matched first, and only city, state and 
   assert.equal(JSON.stringify(date).includes('33.02'), false, 'no point');
   assert.equal((await get('dating/profile', 'bea')).profile.place.zip, '75074', 'her own ZIP, for her own form');
 }));
+
+test('charity lives (test mode): only listed charities, the goal is fixed, totals add up, anonymous shows no name, a report pauses', () => withTalk(async ({ post, get }) => {
+  assert.equal((await post('live/online', 'giver', { mode: 'group', charity: { charity: 'made-up' } }, 'Giver')).status, 400, 'only charities from the list');
+  const started = await post('live/online', 'giver', { mode: 'group', charity: { charity: 'test-a', goal: 500, why: 'For the kids' } }, 'Giver');
+  assert.equal(started.online.charity.name, 'Test Charity A (not real)');
+  assert.equal(started.online.charity.isTest, true);
+  const moved = await post('live/online', 'giver', { mode: 'group', charity: { charity: 'test-b', goal: 10 } }, 'Giver');
+  assert.equal(moved.online.charity.goal, 500, 'the goal can’t be changed after starting');
+  const id = (await get('stars/live', 'fan')).live[0].id;
+  assert.equal((await post(`live/donate/${id}`, 'fan', { amount: 10 })).status, 404, 'only while watching');
+  await post(`live/watch/${id}`, 'fan', {}, 'Fan');
+  await post(`live/watch/${id}`, 'shy', {}, 'Shy');
+  assert.equal((await post(`live/donate/${id}`, 'fan', { amount: 0 })).status, 400);
+  assert.equal((await post(`live/donate/${id}`, 'fan', { amount: 10.5 })).status, 400);
+  assert.equal((await post(`live/donate/${id}`, 'fan', { amount: 25 }, 'Fan')).charity.raised, 25);
+  const anon = await post(`live/donate/${id}`, 'shy', { amount: 50, anonymous: true }, 'Shy');
+  assert.equal(anon.charity.raised, 75);
+  assert.deepEqual(anon.charity.topDonors, [{ name: 'Fan', amount: 25 }], 'anonymous donors aren’t listed');
+  const lines = (await get(`live/chat/${id}`, 'fan')).lines.filter((line) => line.kind === 'donation');
+  assert.deepEqual(lines.map((line) => `${line.name}:${line.amount}`), ['Fan:25', 'Someone:50']);
+  assert.equal(JSON.stringify(lines).includes('shy'), false, 'no trace of who gave anonymously');
+  assert.deepEqual((await post(`live/watch/${id}`, 'fan', {}, 'Fan')).live.charityTotals, { raised: 75, lives: 1 });
+  assert.equal((await post(`live/donate/${id}`, 'giver', { amount: 5 })).status, 404, 'the host isn’t watching their own live');
+  await post(`live/report/${id}`, 'shy', { why: 'Misleading fundraiser' });
+  assert.equal((await post(`live/donate/${id}`, 'fan', { amount: 5 })).status, 423, 'paused for everyone after that report');
+}));

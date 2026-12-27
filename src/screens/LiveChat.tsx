@@ -14,8 +14,9 @@ import { giftOf } from '../core/livePlans.ts';
 import { GiftButton, GiftSheet, type GiftPopItem } from './LiveGifts.tsx';
 import { Coin } from './LivePlans.tsx';
 import { talkFetch } from './MovieTalk.tsx';
+import { CharityBar, DonateSheet, type CharityView } from './LiveCharity.tsx';
 
-export type ChatLine = { id: string; seq: number; kind: 'comment' | 'join' | 'gift'; from: string; name: string; text?: string; isHost?: boolean; gift?: string };
+export type ChatLine = { id: string; seq: number; kind: 'comment' | 'join' | 'gift' | 'donation'; from: string; name: string; text?: string; isHost?: boolean; gift?: string; amount?: number };
 const shown = 7;
 export const commentLength = 150;
 const reportReasons = ['Spam', 'Hate, bullying or threats', 'Nudity or sexual', 'Asked for contact details or money', 'Something else'] as const;
@@ -25,6 +26,7 @@ function useLiveChat(hostId: string, onGift?: (item: GiftPopItem) => void) {
   const [lines, setLines] = useState<ChatLine[]>([]);
   const [topGifters, setTopGifters] = useState<{ name: string; coins: number }[]>([]);
   const [earned, setEarned] = useState<number>();
+  const [charity, setCharity] = useState<CharityView | null>(null);
   const gifted = useRef(onGift);
   useEffect(() => { gifted.current = onGift; }, [onGift]);
   const [pinned, setPinned] = useState<ChatLine | null>(null);
@@ -37,11 +39,11 @@ function useLiveChat(hostId: string, onGift?: (item: GiftPopItem) => void) {
       try {
         const response = await talkFetch(`live/chat/${encodeURIComponent(hostId)}?after=${seq.current}`);
         if (!response.ok || isDone) return;
-        const answer = (await response.json()) as { lines: ChatLine[]; pinned: ChatLine | null; hidden: string[]; seq: number; isHost: boolean; topGifters?: { name: string; coins: number }[]; earned?: number };
+        const answer = (await response.json()) as { lines: ChatLine[]; pinned: ChatLine | null; hidden: string[]; seq: number; isHost: boolean; topGifters?: { name: string; coins: number }[]; earned?: number; charity?: CharityView | null };
         // Gifts sent since the last look pop up on screen; ones from before this person came don't.
         if (seq.current > 0) for (const line of answer.lines) if (line.kind === 'gift' && line.gift) gifted.current?.({ id: line.id, name: line.name, gift: line.gift });
         seq.current = answer.seq;
-        setTopGifters(answer.topGifters ?? []); setEarned(answer.earned);
+        setTopGifters(answer.topGifters ?? []); setEarned(answer.earned); setCharity(answer.charity ?? null);
         const hidden = new Set(answer.hidden);
         setLines((before) => [...before, ...answer.lines].filter((line, i, all) => !hidden.has(line.id) && all.findIndex((one) => one.id === line.id) === i).slice(-60));
         setPinned(answer.pinned); setHost(answer.isHost);
@@ -51,13 +53,14 @@ function useLiveChat(hostId: string, onGift?: (item: GiftPopItem) => void) {
     const timer = setInterval(() => void look.current(), 2000);
     return () => { isDone = true; clearInterval(timer); };
   }, [hostId]);
-  return { lines, pinned, isHost, topGifters, earned, refresh: () => void look.current(), hideHere: (id: string) => setLines((before) => before.filter((line) => line.id !== id)) };
+  return { lines, pinned, isHost, topGifters, earned, charity, refresh: () => void look.current(), hideHere: (id: string) => setLines((before) => before.filter((line) => line.id !== id)) };
 }
 
 /** The comments and the box to write one, for the bottom of a live. */
 export function LiveComments({ hostId, hostName, canGift, onGift }: { hostId: string; hostName?: string; canGift?: boolean; onGift?: (item: GiftPopItem) => void }) {
-  const { lines, pinned, isHost, topGifters, earned, refresh, hideHere } = useLiveChat(hostId, onGift);
+  const { lines, pinned, isHost, topGifters, earned, charity, refresh, hideHere } = useLiveChat(hostId, onGift);
   const [isGifting, setGifting] = useState(false);
+  const [isDonating, setDonating] = useState(false);
   const [text, setText] = useState('');
   const [problem, setProblem] = useState<string>();
   const [isSending, setSending] = useState(false);
@@ -85,6 +88,8 @@ export function LiveComments({ hostId, hostName, canGift, onGift }: { hostId: st
 
   return (
     <View style={{ gap: 8 }}>
+      {/* A charity live: the charity, the goal and what's raised, with Donate for fans. */}
+      {charity && <CharityBar charity={charity} canDonate={!isHost} onDonate={() => setDonating(true)} />}
       {/* The host's earnings this live, and the biggest givers, for everyone. */}
       {(earned !== undefined || topGifters.length > 0) && (
         <View style={[styles.row, { gap: 6, flexWrap: 'wrap' }]}>
@@ -112,6 +117,11 @@ export function LiveComments({ hostId, hostName, canGift, onGift }: { hostId: st
             style={{ opacity: 0.45 + (0.55 * (i + 1)) / recent.length }}>
             {line.kind === 'join' ? (
               <T size={12} tone="#FFFFFFA6" style={{ lineHeight: 16 }}>{t('{name} joined', { name: line.name })}</T>
+            ) : line.kind === 'donation' ? (
+              <View style={[styles.row, { gap: 6, alignSelf: 'flex-start', paddingVertical: 4, paddingHorizontal: 10, borderRadius: 12, backgroundColor: '#FF375F33' }]}>
+                <T size={14}>💖</T>
+                <T bold size={13} tone="#FF8FA6">{t('{name} donated ${amount}', { name: line.from === 'someone' ? t('Someone') : line.name, amount: (line.amount ?? 0).toLocaleString() })}</T>
+              </View>
             ) : line.kind === 'gift' ? (
               <View style={[styles.row, { gap: 6, alignSelf: 'flex-start', paddingVertical: 4, paddingHorizontal: 10, borderRadius: 12, backgroundColor: '#F5C45129' }]}>
                 <T size={15}>{giftOf(line.gift)?.emoji ?? '🎁'}</T>
@@ -140,6 +150,7 @@ export function LiveComments({ hostId, hostName, canGift, onGift }: { hostId: st
         )}
       </View>
       {!!problem && <T size={12} tone="#FF6961">{problem}</T>}
+      {isDonating && charity && <DonateSheet hostId={hostId} charity={charity} close={() => setDonating(false)} onGiven={refresh} />}
       {isGifting && <GiftSheet to={hostId} name={hostName ?? ''} close={() => setGifting(false)} onSent={refresh} />}
       {picked && <LineSheet line={picked} isHost={isHost} isPinned={pinned?.id === picked.id} close={() => setPicked(undefined)} act={(action, why) => void act(picked, action, why)} />}
     </View>
