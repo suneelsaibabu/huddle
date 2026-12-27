@@ -1,8 +1,8 @@
 // Signing up to go live: as a Live Connect provider, or as a star on Star Live. Free to join. Four steps: a profile,
 // an ID check, a live selfie, then Huddle's review. The badge or tick shows only after the owner approves on the
 // review page. Until an ID check partner is connected, those two steps say so, and no ID photo is taken.
-import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { createContext, useContext, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { connectTopics, formProblem, idTypesFor, liveLanguages, type LiveApplication, type LiveForm, type LiveKind } from '../core/liveConnect.ts';
@@ -62,6 +62,21 @@ export function SignUpCard({ kind }: { kind: LiveKind }) {
 
 const steps = ['Profile', 'ID check', 'Live selfie', 'Review'] as const;
 
+/** Scrolls the form so the box being typed in sits above the keyboard. */
+type Input = ComponentRef<typeof TextInput>;
+const Reveal = createContext<(input: Input | null) => void>(() => {});
+
+/** Whether the keyboard is up, so the bottom buttons can step aside for it. */
+function useKeyboardShown() {
+  const [isShown, setShown] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setShown(true));
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setShown(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  return isShown;
+}
+
 export function LiveApply({ kind }: { kind: LiveKind }) {
   useApp();
   const insets = useSafeAreaInsets();
@@ -77,6 +92,17 @@ export function LiveApply({ kind }: { kind: LiveKind }) {
   const [problem, setProblem] = useState<string>();
   const [isSending, setSending] = useState(false);
   const [isPickingLanguages, setPickingLanguages] = useState(false);
+  const isKeyboardShown = useKeyboardShown();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const content = useRef<ComponentRef<typeof View>>(null);
+  // Once the keyboard is up, the box tapped scrolls to a little below the top of the form.
+  const reveal = (input: Input | null) => {
+    setTimeout(() => {
+      const holder = content.current;
+      if (!input || !holder) return;
+      input.measureLayout(holder, (_x: number, y: number) => scroll.current?.scrollTo({ y: Math.max(0, y - 90), animated: true }), () => {});
+    }, 320);
+  };
   const birth = year.length === 4 ? `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}` : '';
   const filled: LiveForm = { ...form, birth };
   const change = (part: Partial<LiveForm>) => { setProblem(undefined); setForm({ ...form, ...part }); };
@@ -131,7 +157,9 @@ export function LiveApply({ kind }: { kind: LiveKind }) {
 
       <Stepper at={showsStatus ? 3 : step} isDone={showsStatus && mine?.status === 'approved'} />
 
-      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 20, gap: 14 }}>
+      <Reveal.Provider value={reveal}>
+      <ScrollView ref={scroll} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 20, gap: 14 }}>
+        <View ref={content} collapsable={false} style={{ gap: 14 }}>
         {showsStatus && mine && <Status application={mine} kind={kind} editAgain={editAgain} takeBack={() => void takeBack()} />}
 
         {!showsStatus && step === 0 && (
@@ -224,9 +252,11 @@ export function LiveApply({ kind }: { kind: LiveKind }) {
           </>
         )}
         {!!problem && <T size={13} tone={color.dangerText} aria-live="polite" style={{ lineHeight: 18 }}>{problem}</T>}
+        </View>
       </ScrollView>
+      </Reveal.Provider>
 
-      {!showsStatus && (
+      {!showsStatus && !isKeyboardShown && (
         <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: insets.bottom + 12, gap: 8, borderTopWidth: 1, borderTopColor: '#1F2024' }}>
           <Pressable role="button" disabled={isSending} onPress={() => (step < 2 ? next() : void send())}
             style={({ pressed }) => [styles.center, { height: 52, borderRadius: 26, backgroundColor: pressed || isSending ? '#C7C7CC' : '#F5F5F7' }]}>
@@ -365,9 +395,11 @@ function Group({ label, children }: { label: string; children: React.ReactNode }
 }
 
 function Field({ label, hint, value, onChange, most, isLong, isLink, note }: { label: string; hint?: string; value: string; onChange: (text: string) => void; most: number; isLong?: boolean; isLink?: boolean; note?: string }) {
+  const reveal = useContext(Reveal);
+  const input = useRef<Input>(null);
   return (
     <Group label={label}>
-      <TextInput accessibilityLabel={label} placeholder={hint} placeholderTextColor={color.faint} value={value} onChangeText={onChange} maxLength={most} keyboardAppearance="dark"
+      <TextInput ref={input} onFocus={() => reveal(input.current)} accessibilityLabel={label} placeholder={hint} placeholderTextColor={color.faint} value={value} onChangeText={onChange} maxLength={most} keyboardAppearance="dark"
         multiline={isLong} autoCapitalize={isLink ? 'none' : 'sentences'} autoCorrect={!isLink} keyboardType={isLink ? 'url' : 'default'}
         style={{ minHeight: isLong ? 104 : 48, paddingHorizontal: 14, paddingTop: isLong ? 12 : 0, paddingBottom: isLong ? 12 : 0, borderRadius: 16, borderWidth: 1, borderColor: color.edge,
           backgroundColor: color.card, color: color.white, fontSize: 15, textAlignVertical: isLong ? 'top' : 'center' }} />
@@ -378,8 +410,10 @@ function Field({ label, hint, value, onChange, most, isLong, isLink, note }: { l
 }
 
 function Box({ value, onChange, hint, label, wide }: { value: string; onChange: (text: string) => void; hint: string; label: string; wide?: boolean }) {
+  const reveal = useContext(Reveal);
+  const input = useRef<Input>(null);
   return (
-    <TextInput accessibilityLabel={label} placeholder={hint} placeholderTextColor={color.faint} value={value} onChangeText={onChange} keyboardType="number-pad" keyboardAppearance="dark"
+    <TextInput ref={input} onFocus={() => reveal(input.current)} returnKeyType="done" accessibilityLabel={label} placeholder={hint} placeholderTextColor={color.faint} value={value} onChangeText={onChange} keyboardType="number-pad" keyboardAppearance="dark"
       style={{ flex: wide ? 1.6 : 1, height: 48, borderRadius: 16, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card, color: color.white, fontSize: 16, textAlign: 'center' }} />
   );
 }
