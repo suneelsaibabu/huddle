@@ -217,7 +217,7 @@ export function RoundButton({ icon, label, hint, onPress, onLongPress, onPressOu
   icon: IconName; label: string; hint?: string; onPress: () => void; onLongPress?: () => void; onPressOut?: () => void; finish?: Finish; size?: number; disabled?: boolean; danger?: boolean; selected?: boolean;
   /** Black and white: lit is white with a black icon, as when chatting with AI. */ plain?: boolean;
 }) {
-  // Matte black with a white icon, as across the app, the mic and speak-to-type too. It turns white with a black icon while
+  // Dark gray with a white icon, the same as ✦ on Status, the mic and speak-to-type too. It turns white with a black icon while
   // it's on, such as while recording or listening; Send is white too. No blue.
   const isWhite = !danger && (!!selected || (finish === 'silver' && icon === 'send'));
   return (
@@ -225,8 +225,8 @@ export function RoundButton({ icon, label, hint, onPress, onLongPress, onPressOu
       onPress={onPress} onLongPress={onLongPress} onPressOut={onPressOut}
       style={({ pressed }) => [styles.round, {
         width: size, height: size, borderRadius: size / 2, opacity: disabled ? 0.45 : 1, transform: [{ scale: pressed ? 0.94 : 1 }],
-        borderWidth: 1, borderColor: danger ? color.danger : isWhite ? '#F5F5F7' : '#FFFFFF26',
-        backgroundColor: danger ? color.danger : isWhite ? (pressed ? '#D1D1D6' : '#F5F5F7') : pressed ? '#1C1C1E' : '#0A0A0B',
+        borderWidth: 1, borderColor: danger ? color.danger : isWhite ? '#F5F5F7' : color.edge,
+        backgroundColor: danger ? color.danger : isWhite ? (pressed ? '#D1D1D6' : '#F5F5F7') : pressed ? '#2C2C2E' : color.surface,
       }]}>
       <Icon name={icon} size={size * 0.44} color={isWhite ? '#000000' : color.white} />
     </Pressable>
