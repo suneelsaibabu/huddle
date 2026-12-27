@@ -11,6 +11,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { datingAges, datingBioLength, datingBlurSeconds, datingPhotoLimit, datingProblem, type DatingGender, type DatingProfile, type DatingScope, type DatingWant } from '../core/dating.ts';
+import { bioChanges, bioInterestLimit, bioInterests, bioTones, type BioAsk } from '../core/datingBio.ts';
 import { t } from '../core/language.ts';
 import { flagOf } from '../core/movieTalk.ts';
 import { pickDatingPhoto } from '../pictureFiles.ts';
@@ -18,6 +19,7 @@ import { load, save, serverURL } from '../storage.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, T, styles } from '../ui/kit.tsx';
 import { LiveVideo, canPlayVideo, type VideoPass } from '../ui/LiveVideo.tsx';
+import { AIWave } from '../ui/AIWave.tsx';
 import { SwipeSheet } from '../ui/SwipeSheet.tsx';
 import { color } from '../ui/theme.ts';
 import { BottomBar, Glass, Message, Round, Searching, Spotlight, Stage, TopBar, VideoNote, clock, useNow } from './LiveCall.tsx';
@@ -225,6 +227,10 @@ function ProfileForm({ profile, files, isNew, close, saved, removed }: { profile
   const insets = useSafeAreaInsets();
   const [slots, setSlots] = useState<Slot[]>(() => (profile?.photos ?? []).map((id, i) => ({ key: id, id, file: files[i], status: 'done' })));
   const [choosing, setChoosing] = useState<Slot>();
+  const [isAskingAI, setAskingAI] = useState(false);
+  const [isWriting, setWriting] = useState(false);
+  const [bioBefore, setBioBefore] = useState<string>();
+  const [bioProblem, setBioProblem] = useState<string>();
   const [name, setName] = useState(profile?.name ?? app.profile?.name.split(' ')[0] ?? '');
   const [age, setAge] = useState(profile ? String(profile.age) : '');
   const [gender, setGender] = useState<DatingGender | undefined>(profile?.gender);
@@ -260,6 +266,20 @@ function ProfileForm({ profile, files, isNew, close, saved, removed }: { profile
   const retry = async (slot: Slot) => { if (slot.file && photoFile(slot.file).exists) await send1(slot.key, await photoFile(slot.file).base64()); else await addPhoto(slot); };
   const makeMain = (slot: Slot) => setSlots((all) => [slot, ...all.filter((one) => one.key !== slot.key)]);
   const removeSlot = (slot: Slot) => setSlots((all) => all.filter((one) => one.key !== slot.key));
+  /** AI writes the bio, or changes the one typed; Undo brings back what was there. */
+  const askAI = async (ask: BioAsk) => {
+    setAskingAI(false);
+    if (!app.aiServer) { setBioProblem(t('AI needs Huddle’s server, which isn’t connected right now.')); return; }
+    setWriting(true); setBioProblem(undefined);
+    try {
+      const written = await app.writeBio(ask);
+      if (written) { setBioBefore(bio); setBio(written); void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }
+      else setBioProblem(t('AI couldn’t write that. Try again.'));
+    } catch (error) {
+      setBioProblem(error instanceof Error && error.message ? t(error.message) : t('AI couldn’t write that. Try again.'));
+    }
+    setWriting(false);
+  };
   /** Leaving without saving: photos picked here and not saved go from the phone. */
   const leave = () => { dropPhotoFiles(slots.flatMap((one) => (one.file && !files.includes(one.file) ? [one.file] : []))); close(); };
   const pick = <V,>(set: (value: V) => void, value: V) => { void Haptics.selectionAsync(); set(value); };
@@ -322,11 +342,30 @@ function ProfileForm({ profile, files, isNew, close, saved, removed }: { profile
         <Group label={t('Where')}>
           <Choices value={scope} pick={(one) => pick(setScope, one)} options={[['my', t('My country')], ['world', t('Worldwide')]]} />
         </Group>
-        <Group label={t('About you')}>
-          <TextInput accessibilityLabel={t('About you')} value={bio} onChangeText={setBio} maxLength={datingBioLength} multiline keyboardAppearance="dark" placeholder={t('Coffee, cricket and long drives')} placeholderTextColor={color.faint}
-            style={[inputStyle, { minHeight: 90, paddingTop: 12, paddingBottom: 12, textAlignVertical: 'top' }]} />
-          <T size={11} tone={color.faint} style={{ alignSelf: 'flex-end' }}>{`${bio.length}/${datingBioLength}`}</T>
-        </Group>
+        <View style={{ gap: 8 }}>
+          <View style={[styles.row, { gap: 8 }]}>
+            <T bold size={13} tone={color.muted} style={{ flex: 1 }}>{t('About you')}</T>
+            <Pressable role="button" accessibilityLabel={bio.trim() ? t('Change your bio with AI') : t('Write your bio with AI')} disabled={isWriting} onPress={() => setAskingAI(true)} hitSlop={6}
+              style={({ pressed }) => [styles.row, { gap: 5, height: 30, paddingHorizontal: 11, borderRadius: 15, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#FFFFFF1A' : color.surface }]}>
+              {isWriting ? <AIWave size={5} /> : <><Icon name="sparkle" size={13} color={color.white} /><T bold size={13}>{t('AI')}</T></>}
+            </Pressable>
+          </View>
+          <TextInput accessibilityLabel={t('About you')} value={bio} onChangeText={(text) => { setBio(text); setBioBefore(undefined); }} maxLength={datingBioLength} multiline editable={!isWriting} keyboardAppearance="dark" placeholder={t('Coffee, cricket and long drives')} placeholderTextColor={color.faint}
+            style={[inputStyle, { minHeight: 90, paddingTop: 12, paddingBottom: 12, textAlignVertical: 'top', opacity: isWriting ? 0.35 : 1 }]} />
+          {isWriting && (
+            <View pointerEvents="none" style={[styles.row, { position: 'absolute', left: 0, right: 0, top: 38, height: 90, justifyContent: 'center', gap: 10 }]}>
+              <AIWave size={7} />
+              <T bold size={14} tone={color.soft}>{t('AI is writing')}</T>
+            </View>
+          )}
+          <View style={[styles.row, { gap: 8 }]}>
+            {bioBefore !== undefined && (
+              <Pressable role="button" onPress={() => { setBio(bioBefore); setBioBefore(undefined); }} hitSlop={8}><T bold size={13} tone={color.soft}>{t('Undo')}</T></Pressable>
+            )}
+            {!!bioProblem && <T size={12} tone={color.dangerText} style={{ flex: 1 }}>{bioProblem}</T>}
+            <T size={11} tone={color.faint} style={{ marginLeft: 'auto' }}>{`${bio.length}/${datingBioLength}`}</T>
+          </View>
+        </View>
 
         <Rules />
         <Pressable role="checkbox" aria-checked={agreed} onPress={() => pick(setAgreed, !agreed)} style={[styles.row, { gap: 12 }]}>
@@ -348,6 +387,7 @@ function ProfileForm({ profile, files, isNew, close, saved, removed }: { profile
           </Pressable>
         )}
       </ScrollView>
+      {isAskingAI && <BioSheet text={bio} close={() => setAskingAI(false)} ask={(one) => void askAI(one)} />}
       {!!choosing && (
         <SwipeSheet close={() => setChoosing(undefined)} header={<View style={{ height: 4 }} />}>
           <View style={{ paddingHorizontal: 14, paddingBottom: insets.bottom + 16, gap: 8 }}>
@@ -366,6 +406,63 @@ function ProfileForm({ profile, files, isNew, close, saved, removed }: { profile
         </SwipeSheet>
       )}
     </View>
+  );
+}
+
+/** AI for the bio: interests and a tone to write one, or quick changes to the one typed. Drag down to close. */
+function BioSheet({ text, close, ask }: { text: string; close: () => void; ask: (ask: BioAsk) => void }) {
+  const insets = useSafeAreaInsets();
+  const [interests, setInterests] = useState<string[]>([]);
+  const [tone, setTone] = useState<string>('Friendly');
+  const hasText = !!text.trim();
+  const toggle = (one: string) => {
+    void Haptics.selectionAsync();
+    setInterests((all) => (all.includes(one) ? all.filter((other) => other !== one) : all.length < bioInterestLimit ? [...all, one] : all));
+  };
+  const chip = (label: string, isOn: boolean, onPress: () => void, isDim = false) => (
+    <Pressable key={label} role="button" aria-pressed={isOn} onPress={onPress}
+      style={[styles.center, { height: 38, paddingHorizontal: 14, borderRadius: 19, borderWidth: 1, borderColor: isOn ? color.white : color.edge, backgroundColor: isOn ? color.white : 'transparent', opacity: isDim ? 0.4 : 1 }]}>
+      <T bold size={14} tone={isOn ? '#000000' : color.soft}>{t(label)}</T>
+    </Pressable>
+  );
+  return (
+    <SwipeSheet close={close} header={
+      <View style={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: 10, gap: 4 }}>
+        <T bold size={18}>{hasText ? t('Change your bio') : t('Write my bio')}</T>
+        <T size={13} tone={color.muted}>{hasText ? t('AI keeps your facts and makes nothing up.') : t('Pick up to 3 things you like. AI uses only these.')}</T>
+      </View>
+    }>
+      <View style={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 16, gap: 14 }}>
+        {hasText ? (
+          <View style={{ gap: 8 }}>
+            {bioChanges.map((change) => (
+              <Pressable key={change} role="button" onPress={() => ask({ kind: 'change', change, text })}
+                style={({ pressed }) => [styles.row, { gap: 12, minHeight: 50, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#1C1D21' : color.card }]}>
+                <Icon name="sparkle" size={15} color={color.soft} />
+                <T bold size={15} style={{ flex: 1 }}>{t(change)}</T>
+              </Pressable>
+            ))}
+            <Pressable role="button" onPress={() => ask({ kind: 'write', interests: [], tone: 'Friendly' })} style={[styles.center, { height: 40 }]}>
+              <T bold size={14} tone={color.soft}>{t('Write a new one instead')}</T>
+            </Pressable>
+          </View>
+        ) : (
+          <>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {bioInterests.map((one) => chip(one, interests.includes(one), () => toggle(one), !interests.includes(one) && interests.length >= bioInterestLimit))}
+            </View>
+            <T bold size={13} tone={color.muted}>{t('Tone')}</T>
+            <View style={[styles.row, { gap: 8 }]}>{bioTones.map((one) => chip(one, tone === one, () => { void Haptics.selectionAsync(); setTone(one); }))}</View>
+            <Pressable role="button" onPress={() => ask({ kind: 'write', interests, tone })}
+              style={({ pressed }) => [styles.row, styles.center, { gap: 8, height: 52, borderRadius: 26, marginTop: 4, backgroundColor: pressed ? '#C7C7CC' : '#F5F5F7' }]}>
+              <Icon name="sparkle" size={16} color="#000000" />
+              <T bold size={16} tone="#000000">{t('Write my bio')}</T>
+            </Pressable>
+          </>
+        )}
+        <T size={11} tone={color.faint} style={{ textAlign: 'center' }}>{t('Uses one of your Huddle AI answers.')}</T>
+      </View>
+    </SwipeSheet>
   );
 }
 

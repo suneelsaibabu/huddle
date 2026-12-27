@@ -123,6 +123,13 @@ class AppModel {
     const written = answer.kind === 'text' ? answer.text.trim().replace(/^<status>\s*|\s*<\/status>$/g, '').replace(/^["“]|["”]$/g, '').trim() : '';
     return written ? fitStatus(written) : undefined;
   }
+  /** Writes or changes a dating bio with AI, from what the person gave. Nothing is saved until they save the profile. */
+  async writeBio(ask: import('./core/datingBio.ts').BioAsk): Promise<string | undefined> {
+    const { bioAsk, bioFrom } = await import('./core/datingBio.ts');
+    const answer = await this.sessionSettings.assistant().ask(bioAsk(ask, nameOf(this.language)), [], this.language);
+    this.sessionSettings.answered?.(answer);
+    return answer.kind === 'text' ? bioFrom(answer.text) : undefined;
+  }
   /** CineChat: people the person hid, and messages they reported, so neither shows again on this phone. */
   talkHidden: string[] = [];
   talkReported: string[] = [];
