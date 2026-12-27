@@ -9,7 +9,7 @@ import { app, useApp } from '../appModel.ts';
 import { connectTopics, formProblem, idTypesFor, liveLanguages, type LiveApplication, type LiveForm, type LiveKind } from '../core/liveConnect.ts';
 import { t } from '../core/language.ts';
 import { flagOf, talkCountries } from '../core/movieTalk.ts';
-import { serverURL } from '../storage.ts';
+import { load, save, serverURL } from '../storage.ts';
 import { Icon } from '../ui/icons.tsx';
 import { T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
@@ -18,6 +18,9 @@ import { homeCountry, topicIcons } from './LiveConnect.tsx';
 import { talkFetch } from './MovieTalk.tsx';
 
 /** This person's own sign-up, from Huddle's server: undefined while loading, null if they haven't signed up. */
+/** Where the phone keeps the last sign-up it sent. */
+const signUpKey = 'huddle.liveSignUp';
+
 export function useMyApplication() {
   const [application, setApplication] = useState<LiveApplication | null>();
   useEffect(() => {
@@ -26,7 +29,15 @@ export function useMyApplication() {
     void (async () => {
       try {
         const response = await talkFetch('live/me');
-        if (response.ok && !isDone) setApplication(((await response.json()) as { application: LiveApplication | null }).application);
+        if (!response.ok || isDone) return;
+        const mine = ((await response.json()) as { application: LiveApplication | null }).application;
+        // The test server forgets sign-ups when it restarts: the phone keeps the last one sent, and sends it again.
+        const kept = mine ? undefined : await load<LiveForm>(signUpKey);
+        if (kept && !isDone) {
+          const again = await talkFetch('live/apply', { method: 'POST', body: JSON.stringify(kept) });
+          if (again.ok && !isDone) { setApplication(((await again.json()) as { application: LiveApplication }).application); return; }
+        }
+        if (!isDone) setApplication(mine);
       } catch { /* shown as not signed up */ }
     })();
     return () => { isDone = true; };
@@ -140,6 +151,7 @@ export function LiveApply({ kind }: { kind: LiveKind }) {
       const response = await talkFetch('live/apply', { method: 'POST', body: JSON.stringify(filled) });
       const answer = (await response.json()) as { application?: LiveApplication; error?: string };
       if (!response.ok || !answer.application) { setProblem(t(answer.error ?? 'Something went wrong. Try again.')); return; }
+      save(signUpKey, filled);
       setApplication(answer.application);
       setEditing(false);
     } catch {
@@ -147,7 +159,7 @@ export function LiveApply({ kind }: { kind: LiveKind }) {
     } finally { setSending(false); }
   };
   const takeBack = async () => {
-    try { await talkFetch('live/me', { method: 'DELETE' }); setApplication(null); setStep(0); } catch { /* tried again by tapping again */ }
+    try { await talkFetch('live/me', { method: 'DELETE' }); save(signUpKey, undefined); setApplication(null); setStep(0); } catch { /* tried again by tapping again */ }
   };
 
   return (
