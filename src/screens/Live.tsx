@@ -16,7 +16,7 @@ import { Avatar, T, TabBarSpace, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { BigButton, Gradient, MovieTalkRoom, lookOf, talkFetch, talkPost, type PrivateChat } from './MovieTalk.tsx';
 import { Policy } from './Policy.tsx';
-import { homeCountry, topicIcons, useConnectOnline } from './LiveConnect.tsx';
+import { homeCountry, useConnectOnline } from './LiveConnect.tsx';
 import { useStarsLive } from './StarLive.tsx';
 import { useFollowedLive } from './LiveFollow.tsx';
 import { connectTopics, countOnline, type FollowedLive } from '../core/liveConnect.ts';
@@ -87,17 +87,6 @@ export function Live() {
             <T size={13} tone={color.soft} style={{ lineHeight: 18 }}>{t('Video calls and group lives with verified people')}</T>
           </View>
           <OnlineCount count={connect.people + connect.groups} label={t('online')} />
-        </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          {connectTopics.map((topic) => {
-            const count = countOnline(online, { topic: topic.id, scope: 'my', country });
-            return (
-              <View key={topic.id} style={[styles.row, { gap: 5, borderRadius: 14, borderWidth: 1, borderColor: color.lineStrong, paddingHorizontal: 10, height: 28 }]}>
-                <Icon name={topicIcons[topic.id]} size={12} color={color.soft} />
-                <T bold size={12} tone={color.soft} style={{ lineHeight: 16 }}>{t(topic.title)}{count.people + count.groups > 0 ? ` ${count.people + count.groups}` : ''}</T>
-              </View>
-            );
-          })}
         </View>
       </Pressable>
     </ScrollView>
