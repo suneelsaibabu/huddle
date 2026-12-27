@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { coinPacks, livePriceIn, moneyText, priceOf, purchaseProblem, spendingLimitsIn, walletOf, type WalletRecord } from '../src/core/livePlans.ts';
+import { coinPacks, livePriceIn, livePrices, moneyText, priceOf, purchaseProblem, spendingLimitsIn, walletOf, type WalletRecord } from '../src/core/livePlans.ts';
 
 const DAY = 86_400_000;
 const fresh = (): WalletRecord => ({ coins: 0, skips: [], history: [] });
@@ -10,6 +10,9 @@ test('each country pays its own price for the plan and coins', () => {
   assert.deepEqual(priceOf('plan', 'US'), { amount: 4.99, currency: 'USD' });
   assert.deepEqual(priceOf('plan', 'GB'), { amount: 3.99, currency: 'GBP' });
   assert.deepEqual(priceOf('plan', 'AE'), { amount: 19, currency: 'AED' });
+  assert.deepEqual(priceOf('plan-year', 'IN'), { amount: 999, currency: 'INR' });
+  assert.deepEqual(priceOf('plan-year', 'US'), { amount: 49.99, currency: 'USD' });
+  for (const price of livePrices) assert.ok(price.year < price.month * 12 && price.year >= price.month * 9, `${price.id} yearly saves about two months`);
   assert.deepEqual(priceOf('coins-100', 'IN'), { amount: 49, currency: 'INR' });
   assert.deepEqual(priceOf('coins-500', 'US'), { amount: 4.95, currency: 'USD' });
   assert.equal(livePriceIn('ZZ').id, 'US', 'countries not listed pay US prices');

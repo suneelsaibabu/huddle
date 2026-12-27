@@ -3,29 +3,30 @@
 
 /** The free trial: 7 days from the first call, 10 skips a day, calls up to 5 minutes. */
 export const liveTrial = { days: 7, skipsPerDay: 10, callMinutes: 5 } as const;
-/** With the monthly plan: no skip limit, calls up to an hour, and following providers. */
+/** With Plus, monthly or yearly: no skip limit, calls up to an hour, and following providers. */
 export const livePlanCallMinutes = 60;
 
-/** The monthly plan and the price of 100 coins, in each country's money. Countries not listed pay US prices. */
+/** The monthly plan, the yearly plan (about two months free) and the price of 100 coins, in each country's money.
+ * Countries not listed pay US prices. */
 export const livePrices = [
-  { id: 'US', currency: 'USD', month: 4.99, coins100: 0.99 },
-  { id: 'IN', currency: 'INR', month: 99, coins100: 49 },
-  { id: 'GB', currency: 'GBP', month: 3.99, coins100: 0.79 },
-  { id: 'AE', currency: 'AED', month: 19, coins100: 3.69 },
-  { id: 'ES', currency: 'EUR', month: 3.99, coins100: 0.89 },
-  { id: 'IT', currency: 'EUR', month: 3.99, coins100: 0.89 },
-  { id: 'MX', currency: 'MXN', month: 49, coins100: 15 },
-  { id: 'BR', currency: 'BRL', month: 12.9, coins100: 3.9 },
-  { id: 'ID', currency: 'IDR', month: 29000, coins100: 9000 },
-  { id: 'PH', currency: 'PHP', month: 99, coins100: 29 },
-  { id: 'MY', currency: 'MYR', month: 8.9, coins100: 2.9 },
-  { id: 'TH', currency: 'THB', month: 69, coins100: 19 },
-  { id: 'VN', currency: 'VND', month: 49000, coins100: 15000 },
-  { id: 'PK', currency: 'PKR', month: 299, coins100: 99 },
-  { id: 'BD', currency: 'BDT', month: 129, coins100: 49 },
-  { id: 'NG', currency: 'NGN', month: 1500, coins100: 500 },
-  { id: 'KE', currency: 'KES', month: 150, coins100: 49 },
-  { id: 'ZA', currency: 'ZAR', month: 39, coins100: 12 },
+  { id: 'US', currency: 'USD', month: 4.99, year: 49.99, coins100: 0.99 },
+  { id: 'IN', currency: 'INR', month: 99, year: 999, coins100: 49 },
+  { id: 'GB', currency: 'GBP', month: 3.99, year: 39.99, coins100: 0.79 },
+  { id: 'AE', currency: 'AED', month: 19, year: 189, coins100: 3.69 },
+  { id: 'ES', currency: 'EUR', month: 3.99, year: 39.99, coins100: 0.89 },
+  { id: 'IT', currency: 'EUR', month: 3.99, year: 39.99, coins100: 0.89 },
+  { id: 'MX', currency: 'MXN', month: 49, year: 499, coins100: 15 },
+  { id: 'BR', currency: 'BRL', month: 12.9, year: 129, coins100: 3.9 },
+  { id: 'ID', currency: 'IDR', month: 29000, year: 290000, coins100: 9000 },
+  { id: 'PH', currency: 'PHP', month: 99, year: 999, coins100: 29 },
+  { id: 'MY', currency: 'MYR', month: 8.9, year: 89, coins100: 2.9 },
+  { id: 'TH', currency: 'THB', month: 69, year: 699, coins100: 19 },
+  { id: 'VN', currency: 'VND', month: 49000, year: 490000, coins100: 15000 },
+  { id: 'PK', currency: 'PKR', month: 299, year: 2999, coins100: 99 },
+  { id: 'BD', currency: 'BDT', month: 129, year: 1290, coins100: 49 },
+  { id: 'NG', currency: 'NGN', month: 1500, year: 15000, coins100: 500 },
+  { id: 'KE', currency: 'KES', month: 150, year: 1500, coins100: 49 },
+  { id: 'ZA', currency: 'ZAR', month: 39, year: 399, coins100: 12 },
 ] as const;
 export type LivePrice = (typeof livePrices)[number];
 export const livePriceIn = (country?: string): LivePrice => livePrices.find((one) => one.id === country) ?? livePrices[0];
@@ -38,12 +39,19 @@ export const coinPacks = [
   { id: 'coins-5000', coins: 5000, bonus: 1500, times: 50 },
 ] as const;
 export type CoinPackID = (typeof coinPacks)[number]['id'];
-export type LiveItem = 'plan' | CoinPackID;
+export type PlanItem = 'plan' | 'plan-year';
+export type LiveItem = PlanItem | CoinPackID;
+export const isPlanItem = (item: unknown): item is PlanItem => item === 'plan' || item === 'plan-year';
+/** How long each plan lasts before it renews. */
+export const planDays: Record<PlanItem, number> = { plan: 30, 'plan-year': 365 };
+/** How much the yearly plan saves against 12 months, in whole percent. */
+export const yearSavingIn = (country?: string) => { const price = livePriceIn(country); return Math.round((1 - price.year / (price.month * 12)) * 100); };
 
 /** What one thing costs in a country, rounded the way that country's prices are. */
 export function priceOf(item: LiveItem, country?: string) {
   const price = livePriceIn(country);
   if (item === 'plan') return { amount: price.month, currency: price.currency };
+  if (item === 'plan-year') return { amount: price.year, currency: price.currency };
   const pack = coinPacks.find((one) => one.id === item)!;
   const raw = price.coins100 * pack.times;
   const amount = Number.isInteger(price.coins100) ? Math.round(raw) : Math.round(raw * 100) / 100;
@@ -68,7 +76,7 @@ export function spendingLimitsIn(country?: string) {
 /** A person's Live Connect account: trial, plan, coins, what they bought, and their spending limit. */
 export type LiveWallet = {
   trial: { startedAt?: number; endsAt?: number; isOver: boolean; skipsLeft: number };
-  plan?: { until: number; country: string };
+  plan?: { until: number; country: string; item?: PlanItem };
   coins: number;
   /** Most recent first. */
   history: { id: string; item: LiveItem; amount: number; currency: string; coins?: number; at: number }[];
@@ -87,7 +95,7 @@ const startOfDay = (time: number) => { const day = new Date(time); day.setHours(
 const startOfMonth = (time: number) => { const day = new Date(time); day.setDate(1); day.setHours(0, 0, 0, 0); return day.getTime(); };
 
 /** The rules, on what's stored for one person: when the trial started, the plan, skips today and purchases. */
-export type WalletRecord = { trialStartedAt?: number; plan?: { until: number; country: string }; coins: number; skips: number[]; history: LiveWallet['history']; limit?: number; currency?: string };
+export type WalletRecord = { trialStartedAt?: number; plan?: { until: number; country: string; item?: PlanItem }; coins: number; skips: number[]; history: LiveWallet['history']; limit?: number; currency?: string };
 
 export function walletOf(record: WalletRecord, now: number, country?: string): LiveWallet {
   const trialEnds = record.trialStartedAt ? record.trialStartedAt + liveTrial.days * DAY : undefined;
@@ -108,7 +116,7 @@ export function walletOf(record: WalletRecord, now: number, country?: string): L
 export function purchaseProblem(record: WalletRecord, item: LiveItem, now: number, country?: string): string | undefined {
   const wallet = walletOf(record, now, country);
   const { amount, currency } = priceOf(item, country);
-  if (item === 'plan' && wallet.plan) return 'You already have the Live Connect plan.';
+  if (isPlanItem(item) && wallet.plan) return 'You already have the Live Connect plan.';
   if (wallet.limit !== undefined && currency === wallet.currency && wallet.spentThisMonth + amount > wallet.limit) return 'This would go over your monthly spending limit.';
   return undefined;
 }

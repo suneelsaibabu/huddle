@@ -3,11 +3,11 @@
 // app buys through Apple or Google.
 import * as Haptics from 'expo-haptics';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { localeOf, t } from '../core/language.ts';
-import { coinPacks, liveTrial, livePlanCallMinutes, moneyText, priceOf, spendingLimitsIn, type LiveItem, type LiveWallet } from '../core/livePlans.ts';
+import { coinPacks, isPlanItem, liveTrial, livePlanCallMinutes, moneyText, priceOf, spendingLimitsIn, yearSavingIn, type LiveItem, type LiveWallet, type PlanItem } from '../core/livePlans.ts';
 import { serverURL } from '../storage.ts';
 import { Icon } from '../ui/icons.tsx';
 import { T, styles } from '../ui/kit.tsx';
@@ -57,6 +57,10 @@ export function LivePlans() {
   const locale = localeOf(app.language);
   const money = (amount: number, currency: string) => moneyText(amount, currency, locale);
   const plan = priceOf('plan', country);
+  const yearPlan = priceOf('plan-year', country);
+  const [period, setPeriod] = useState<PlanItem>('plan-year');
+  const isYear = period === 'plan-year';
+  const perMonth = Math.round((yearPlan.amount / 12) * (Number.isInteger(plan.amount) ? 1 : 100)) / (Number.isInteger(plan.amount) ? 1 : 100);
   const [now] = useState(() => Date.now());
   const hasPlan = !!wallet?.plan;
   const daysLeft = wallet?.trial.endsAt ? Math.max(0, Math.ceil((wallet.trial.endsAt - now) / DAY)) : liveTrial.days;
@@ -114,29 +118,81 @@ export function LivePlans() {
               {hasPlan ? t('You have Live Connect Plus') : isTrialOver ? t('Your free trial has ended') : !wallet?.trial.startedAt ? t('{days} days free, starting with your first call', { days: String(liveTrial.days) })
                 : daysLeft === 1 ? t('1 day left of your free trial') : t('{days} days left of your free trial', { days: String(daysLeft) })}
             </T>
+            <T size={14} tone="#FFFFFFB3" style={{ lineHeight: 20, marginTop: -6 }}>
+              {hasPlan ? (wallet?.plan?.item === 'plan-year' ? t('Yearly plan. Everything in Live Connect is open.') : t('Monthly plan. Everything in Live Connect is open.'))
+                : isTrialOver ? t('Calls and following need Plus now. Your coins and gifts still work.')
+                : t('No card needed. When the {days} days end, calls need Plus.', { days: String(liveTrial.days) })}
+            </T>
             {!hasPlan && !isTrialOver && (
               <View style={{ height: 6, borderRadius: 3, backgroundColor: '#FFFFFF1F', overflow: 'hidden' }}>
                 <View style={{ width: `${Math.round(((liveTrial.days - daysLeft) / liveTrial.days) * 100)}%`, height: 6, borderRadius: 3, backgroundColor: '#F5F5F7' }} />
               </View>
             )}
-            <View style={[styles.row, { gap: 8 }]}>
-              <Stat value={hasPlan ? '∞' : String(isTrialOver ? 0 : wallet?.trial.skipsLeft ?? liveTrial.skipsPerDay)} label={hasPlan ? t('Skips') : t('Skips left today')} />
-              <Stat value={t('{count} min', { count: String(hasPlan ? livePlanCallMinutes : liveTrial.callMinutes) })} label={t('Each call')} />
-              <Stat value={hasPlan || !isTrialOver ? t('On') : t('Off')} label={t('Following')} />
+            <View>
+              <Line icon="forward" label={hasPlan ? t('Skips') : t('Skips left today')}
+                value={hasPlan ? t('Unlimited') : t('{left} of {all}', { left: String(isTrialOver ? 0 : wallet?.trial.skipsLeft ?? liveTrial.skipsPerDay), all: String(liveTrial.skipsPerDay) })} />
+              <Line icon="video" label={t('Each call')} value={t('Up to {count} min', { count: String(hasPlan ? livePlanCallMinutes : liveTrial.callMinutes) })} />
+              <Line icon="person" label={t('Following')} value={hasPlan || !isTrialOver ? t('On') : t('Off')} isLast />
             </View>
             {hasPlan && wallet?.plan && (
-              <T size={13} tone="#FFFFFFB3">{t('Renews on {date}. Cancel any time.', { date: new Date(wallet.plan.until).toLocaleDateString(locale, { day: 'numeric', month: 'long' }) })}</T>
+              <T size={13} tone="#FFFFFFB3">{t('Renews on {date}. Cancel any time.', { date: new Date(wallet.plan.until).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' }) })}</T>
             )}
           </View>
         </View>
 
-        {/* The monthly plan. */}
+        {/* Free next to Plus, so it's clear what the trial gives and what Plus adds. */}
         {!hasPlan && (
-          <View style={{ borderRadius: 24, padding: 18, gap: 14, backgroundColor: color.card, borderWidth: 1.5, borderColor: '#F5F5F7' }}>
-            <View style={[styles.row, { alignItems: 'flex-end', gap: 6 }]}>
-              <T bold size={20} style={{ flex: 1 }}>{t('Live Connect Plus')}</T>
-              <T bold size={28} style={{ lineHeight: 32 }}>{money(plan.amount, plan.currency)}</T>
-              <T size={13} tone={color.muted} style={{ lineHeight: 22 }}>{t('/ month')}</T>
+          <View style={{ gap: 2 }}>
+            <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6, marginTop: 6, marginBottom: 8 }}>{t('Free trial and Plus').toUpperCase()}</T>
+            <View style={[styles.row, { paddingBottom: 8 }]}>
+              <View style={{ flex: 1 }} />
+              <T bold size={13} tone={color.muted} style={{ width: 92, textAlign: 'center' }}>{t('Free')}</T>
+              <T bold size={13} style={{ width: 92, textAlign: 'center' }}>{t('Plus')}</T>
+            </View>
+            {[
+              [t('How long'), t('{days} days', { days: String(liveTrial.days) }), t('Until you cancel')],
+              [t('Skips'), t('{count} a day', { count: String(liveTrial.skipsPerDay) }), t('Unlimited')],
+              [t('Each call'), t('{count} min', { count: String(liveTrial.callMinutes) }), t('1 hour')],
+              [t('Follow people'), t('During trial'), t('Always')],
+              [t('Coins and gifts'), t('Yes'), t('Yes')],
+            ].map(([what, free, plus]) => (
+              <View key={what} style={[styles.row, { minHeight: 46, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.hairline }]}>
+                <T size={15} style={{ flex: 1 }}>{what}</T>
+                <T size={14} tone={color.muted} style={{ width: 92, textAlign: 'center' }}>{free}</T>
+                <T bold size={14} style={{ width: 92, textAlign: 'center' }}>{plus}</T>
+              </View>
+            ))}
+          </View>
+        )}
+
+        {/* Plus, monthly or yearly. */}
+        {!hasPlan && (
+          <View style={{ borderRadius: 24, padding: 18, gap: 16, backgroundColor: color.card, borderWidth: 1.5, borderColor: '#F5F5F7', marginTop: 6 }}>
+            <T bold size={20}>{t('Live Connect Plus')}</T>
+            <View style={[styles.row, { padding: 4, borderRadius: 22, backgroundColor: '#FFFFFF12' }]}>
+              {(['plan', 'plan-year'] as const).map((one) => {
+                const isOn = period === one;
+                return (
+                  <Pressable key={one} role="radio" aria-checked={isOn} onPress={() => { void Haptics.selectionAsync(); setPeriod(one); }}
+                    style={[styles.row, styles.center, { flex: 1, gap: 6, height: 38, borderRadius: 19, backgroundColor: isOn ? '#F5F5F7' : 'transparent' }]}>
+                    <T bold size={14} tone={isOn ? '#000000' : color.soft}>{one === 'plan' ? t('Monthly') : t('Yearly')}</T>
+                    {one === 'plan-year' && (
+                      <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 8, backgroundColor: isOn ? '#3DD68C' : '#3DD68C33' }}>
+                        <T bold size={10} tone={isOn ? '#000000' : '#3DD68C'}>{t('Save {percent}%', { percent: String(yearSavingIn(country)) })}</T>
+                      </View>
+                    )}
+                  </Pressable>
+                );
+              })}
+            </View>
+            <View style={{ gap: 2 }}>
+              <View style={[styles.row, { alignItems: 'flex-end', gap: 6 }]}>
+                <T bold size={34} style={{ lineHeight: 38 }}>{money(isYear ? yearPlan.amount : plan.amount, plan.currency)}</T>
+                <T size={14} tone={color.muted} style={{ lineHeight: 26 }}>{isYear ? t('/ year') : t('/ month')}</T>
+              </View>
+              <T size={13} tone={color.muted}>
+                {isYear ? t('Just {price} a month, paid once a year', { price: money(perMonth, plan.currency) }) : t('Paid every month')}
+              </T>
             </View>
             {[t('Unlimited skips'), t('Calls up to an hour'), t('Follow people and see when they go live'), t('Cancel any time')].map((perk) => (
               <View key={perk} style={[styles.row, { gap: 10 }]}>
@@ -144,8 +200,8 @@ export function LivePlans() {
                 <T size={15} style={{ flex: 1 }}>{perk}</T>
               </View>
             ))}
-            <Pressable role="button" onPress={() => setBuying('plan')} style={({ pressed }) => [styles.center, { height: 52, borderRadius: 26, backgroundColor: pressed ? '#C7C7CC' : '#F5F5F7' }]}>
-              <T bold size={16} tone="#000000">{t('Get Plus for {price} a month', { price: money(plan.amount, plan.currency) })}</T>
+            <Pressable role="button" onPress={() => setBuying(period)} style={({ pressed }) => [styles.center, { height: 52, borderRadius: 26, backgroundColor: pressed ? '#C7C7CC' : '#F5F5F7' }]}>
+              <T bold size={16} tone="#000000">{isYear ? t('Get Plus for {price} a year', { price: money(yearPlan.amount, plan.currency) }) : t('Get Plus for {price} a month', { price: money(plan.amount, plan.currency) })}</T>
             </Pressable>
           </View>
         )}
@@ -207,9 +263,9 @@ export function LivePlans() {
           {!wallet?.history.length && <T size={14} tone={color.muted} style={{ padding: 16 }}>{t('Nothing bought yet.')}</T>}
           {wallet?.history.map((one, i) => (
             <View key={one.id} style={[styles.row, { gap: 12, paddingHorizontal: 14, paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: color.edge }]}>
-              {one.item === 'plan' ? <View style={[styles.center, { width: 30, height: 30, borderRadius: 15, backgroundColor: '#3DD68C' }]}><Icon name="video" size={15} color="#000000" /></View> : <Coin size={30} />}
+              {isPlanItem(one.item) ? <View style={[styles.center, { width: 30, height: 30, borderRadius: 15, backgroundColor: '#3DD68C' }]}><Icon name="video" size={15} color="#000000" /></View> : <Coin size={30} />}
               <View style={{ flex: 1 }}>
-                <T bold size={14}>{one.item === 'plan' ? t('Live Connect Plus, 1 month') : t('{count} coins', { count: String(one.coins ?? 0) })}</T>
+                <T bold size={14}>{one.item === 'plan-year' ? t('Live Connect Plus, 1 year') : one.item === 'plan' ? t('Live Connect Plus, 1 month') : t('{count} coins', { count: String(one.coins ?? 0) })}</T>
                 <T size={12} tone={color.muted}>{new Date(one.at).toLocaleString(locale, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</T>
               </View>
               <T bold size={14} tone={color.soft}>{money(one.amount, one.currency)}</T>
@@ -267,10 +323,10 @@ function ConfirmSheet({ item, country, wallet, money, close, confirm }: { item: 
     <SwipeSheet close={close} header={<View style={{ height: 4 }} />}>
       <View style={{ alignItems: 'center', paddingHorizontal: 20, paddingBottom: insets.bottom + 16, gap: 14 }}>
         {pack ? <Coin size={64} /> : <View style={[styles.center, { width: 64, height: 64, borderRadius: 32, backgroundColor: '#3DD68C' }]}><Icon name="video" size={30} color="#000000" /></View>}
-        <T bold size={20} style={{ textAlign: 'center' }}>{pack ? t('{count} coins', { count: String(pack.coins + pack.bonus) }) : t('Live Connect Plus')}</T>
+        <T bold size={20} style={{ textAlign: 'center' }}>{pack ? t('{count} coins', { count: String(pack.coins + pack.bonus) }) : item === 'plan-year' ? t('Live Connect Plus, yearly') : t('Live Connect Plus, monthly')}</T>
         <T bold size={40} style={{ lineHeight: 46 }}>{money(price.amount, price.currency)}</T>
         <T size={13} tone={color.muted} style={{ textAlign: 'center' }}>
-          {pack ? (pack.bonus ? t('{coins} coins plus {bonus} bonus. Coins don’t expire.', { coins: String(pack.coins), bonus: String(pack.bonus) }) : t('Coins don’t expire.')) : t('Renews every month until you cancel.')}
+          {pack ? (pack.bonus ? t('{coins} coins plus {bonus} bonus. Coins don’t expire.', { coins: String(pack.coins), bonus: String(pack.bonus) }) : t('Coins don’t expire.')) : item === 'plan-year' ? t('Renews every year until you cancel.') : t('Renews every month until you cancel.')}
         </T>
         {wallet?.limit !== undefined && (
           <T size={13} tone={isOver ? color.dangerText : color.muted} style={{ textAlign: 'center' }}>
@@ -287,11 +343,13 @@ function ConfirmSheet({ item, country, wallet, money, close, confirm }: { item: 
   );
 }
 
-function Stat({ value, label }: { value: string; label: string }) {
+/** One line of the trial or plan: an icon, what it is, and how much is left. */
+function Line({ icon, label, value, isLast }: { icon: 'forward' | 'video' | 'person'; label: string; value: string; isLast?: boolean }) {
   return (
-    <View style={{ flex: 1, gap: 2, paddingVertical: 10, paddingHorizontal: 10, borderRadius: 16, backgroundColor: '#FFFFFF0F', borderWidth: 1, borderColor: '#FFFFFF1A' }}>
-      <T bold size={18} style={{ fontVariant: ['tabular-nums'] }}>{value}</T>
-      <T size={11} tone="#FFFFFFA6" numberOfLines={1}>{label}</T>
+    <View style={[styles.row, { gap: 12, minHeight: 46, borderBottomWidth: isLast ? 0 : StyleSheet.hairlineWidth, borderBottomColor: '#FFFFFF26' }]}>
+      <Icon name={icon} size={17} color="#FFFFFFB3" />
+      <T size={15} style={{ flex: 1 }}>{label}</T>
+      <T bold size={15} style={{ fontVariant: ['tabular-nums'] }}>{value}</T>
     </View>
   );
 }

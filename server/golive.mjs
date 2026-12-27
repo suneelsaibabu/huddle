@@ -6,7 +6,7 @@
 // signed with LIVEKIT_API_SECRET. Without LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET in server/.env, calls
 // still match, skip and end, and the phone says video isn't set up. Test version: kept in memory.
 import { createHmac, randomUUID } from 'node:crypto';
-import { coinPacks, priceOf, purchaseProblem, walletOf } from '../src/core/livePlans.ts';
+import { coinPacks, isPlanItem, planDays, priceOf, purchaseProblem, walletOf } from '../src/core/livePlans.ts';
 
 const ONLINE_MS = 60_000; // an online provider who hasn't checked in for a minute is gone
 const CALL_MS = 2 * 3_600_000; // a call is closed after two hours whatever happens
@@ -169,7 +169,7 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
       reply(res, 200, { wallet: walletOf(recordOf(me), now(), countryOf(new URL(req.url, 'http://x').searchParams.get('country'))), canBuy: allowsTestPurchases });
       return true;
     }
-    // A test purchase: the plan for a month, or a coin pack. Only with HUDDLE_TEST_PURCHASES=1; no money moves. The
+    // A test purchase: the plan for a month or a year, or a coin pack. Only with HUDDLE_TEST_PURCHASES=1; no money moves. The
     // finished app buys through Apple or Google, and this server checks the store's receipt before adding anything.
     if (path === 'live/buy' && req.method === 'POST') {
       const body = await bodyOf(req, res);
@@ -177,21 +177,21 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
       if (!allowsTestPurchases) { reply(res, 501, { error: 'Buying needs the App Store or Google Play version of Huddle.' }); return true; }
       const item = body.json?.item;
       const country = countryOf(body.json?.country);
-      if (item !== 'plan' && !coinPacks.some((pack) => pack.id === item)) { reply(res, 400, { error: 'No such item' }); return true; }
+      if (!isPlanItem(item) && !coinPacks.some((pack) => pack.id === item)) { reply(res, 400, { error: 'No such item' }); return true; }
       const record = recordOf(me);
       const problem = purchaseProblem(record, item, now(), country);
       if (problem) { reply(res, 409, { error: problem }); return true; }
       const { amount, currency } = priceOf(item, country);
       record.currency ??= currency;
       const pack = coinPacks.find((one) => one.id === item);
-      if (item === 'plan') record.plan = { until: now() + 30 * 86_400_000, country: country ?? 'US' };
+      if (isPlanItem(item)) record.plan = { until: now() + planDays[item] * 86_400_000, country: country ?? 'US', item };
       else record.coins += pack.coins + pack.bonus;
       record.history.unshift({ id: randomUUID(), item, amount, currency, coins: pack ? pack.coins + pack.bonus : undefined, at: now() });
       record.history = record.history.slice(0, 200);
       reply(res, 200, { wallet: walletOf(record, now(), country) });
       return true;
     }
-    // Ending the monthly plan: it stops now, in the test version.
+    // Ending the plan: it stops now, in the test version.
     if (path === 'live/plan' && req.method === 'DELETE') {
       const record = recordOf(me);
       record.plan = undefined;

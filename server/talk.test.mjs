@@ -434,6 +434,7 @@ test('Live Connect test purchases: the plan at the country’s price, coin packs
   assert.equal(plan.wallet.history[0].currency, 'INR');
   assert.equal(plan.wallet.callMinutes, 60);
   assert.equal((await post('live/buy', 'zed', { item: 'plan', country: 'IN' })).status, 409, 'already has the plan');
+  assert.equal((await post('live/buy', 'zed', { item: 'plan-year', country: 'IN' })).status, 409, 'already has a plan, so no yearly one too');
   const coins = await post('live/buy', 'zed', { item: 'coins-100', country: 'IN' });
   assert.equal(coins.wallet.coins, 100);
   assert.equal(coins.wallet.spentThisMonth, 148);
@@ -445,6 +446,11 @@ test('Live Connect test purchases: the plan at the country’s price, coin packs
   const big = await post('live/buy', 'zed', { item: 'coins-500', country: 'IN' });
   assert.equal(big.wallet.coins, 100 + 550);
   assert.equal((await get('live/wallet?country=IN', 'zed')).wallet.history.length, 3);
+  // The yearly plan: ₹999, and it lasts a year.
+  const year = await post('live/buy', 'amy', { item: 'plan-year', country: 'IN' });
+  assert.equal(year.wallet.history[0].amount, 999);
+  assert.equal(year.wallet.plan.item, 'plan-year');
+  assert.equal(year.wallet.plan.until, 1_000_000 + 365 * 86_400_000);
 }, { liveTestPurchases: true }));
 
 test('going live is open to anyone signed in, like Instagram Live; one-to-one calls still need the ID check', () => withTalk(async ({ post, get }) => {
