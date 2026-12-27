@@ -2,7 +2,7 @@
 // verified person. Who's online comes from Huddle's server, as counts only; nobody is made up.
 import * as Haptics from 'expo-haptics';
 import { useContext, useEffect, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { connectTopics, countOnline, countriesOnline, talkWith, type ConnectScope, type ConnectTopic, type OnlineCounts, type TalkWith } from '../core/liveConnect.ts';
@@ -18,6 +18,11 @@ import { useLiveWallet } from './LivePlans.tsx';
 import { liveTrial } from '../core/livePlans.ts';
 
 /** Each topic's icon. */
+/** Each topic's colour, for its icon. */
+export const topicTints: Record<ConnectTopic, string> = {
+  motivation: '#FF9F0A', friendship: '#FFD60A', travel: '#64D2FF', general: '#BF5AF2', love: '#FF375F', fitness: '#30D158',
+};
+
 export const topicIcons: Record<ConnectTopic, IconName> = {
   motivation: 'up', friendship: 'smile', travel: 'globe', general: 'chats', love: 'heart', fitness: 'wave',
 };
@@ -94,34 +99,41 @@ export function LiveConnect() {
         <Switch label={t('Talk with')} options={talkWith.map((one) => ({ id: one.id, title: t(one.title) }))} picked={gender} pick={(id) => pick(setGender, id as TalkWith)} />
 
         <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6, marginTop: 8 }}>{t('Pick what you want to talk about').toUpperCase()}</T>
-        {connectTopics.map((one) => {
-          const isOn = one.id === topic;
-          const count = countOnline(online, { topic: one.id, gender, scope, country });
-          return (
-            <Pressable key={one.id} role="radio" aria-checked={isOn} onPress={() => pick(setTopic, one.id)}
-              style={({ pressed }) => [styles.row, { gap: 12, minHeight: 62, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 18, borderWidth: isOn ? 1.5 : 1,
-                borderColor: isOn ? color.bright : color.edge, backgroundColor: pressed || isOn ? '#1C1D21' : color.card }]}>
-              <View style={[styles.center, { width: 42, height: 42, borderRadius: 13, backgroundColor: isOn ? '#F5F5F7' : color.surface, borderWidth: 1, borderColor: isOn ? '#F5F5F7' : color.edge }]}>
-                <Icon name={topicIcons[one.id]} size={19} color={isOn ? '#000000' : color.bright} />
-              </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <View style={[styles.row, { gap: 6 }]}>
-                  <T bold size={15} numberOfLines={1} style={{ flexShrink: 1, lineHeight: 20 }}>{t(one.title)}</T>
-                  {count.groups > 0 && (
-                    <View style={{ borderRadius: 9, paddingHorizontal: 7, paddingVertical: 1, backgroundColor: '#D9363C' }}>
-                      <T bold size={10} style={{ lineHeight: 14 }}>{t('{count} GROUP LIVE', { count: String(count.groups) })}</T>
-                    </View>
-                  )}
+        {/* The topics as a list, line by line like Calls: each with its own colour; the picked one has a tick. */}
+        <View>
+          {connectTopics.map((one, index) => {
+            const isOn = one.id === topic;
+            const count = countOnline(online, { topic: one.id, gender, scope, country });
+            const tint = topicTints[one.id];
+            return (
+              <Pressable key={one.id} role="radio" aria-checked={isOn} onPress={() => pick(setTopic, one.id)}
+                style={({ pressed }) => [styles.row, { gap: 14, paddingVertical: 13, paddingHorizontal: 4, borderRadius: 14, backgroundColor: pressed ? '#FFFFFF0D' : 'transparent' }]}>
+                <View style={[styles.center, { width: 46, height: 46, borderRadius: 23, backgroundColor: isOn ? tint : `${tint}24`, borderWidth: 1, borderColor: isOn ? tint : `${tint}55` }]}>
+                  <Icon name={topicIcons[one.id]} size={20} color={isOn ? '#000000' : tint} />
                 </View>
-                <T size={12} tone={color.muted} numberOfLines={1} style={{ lineHeight: 16 }}>{t(one.about)}</T>
-              </View>
-              <View style={[styles.row, { gap: 5 }]}>
-                <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: count.people + count.groups > 0 ? '#3DD68C' : color.lineStrong }} />
-                <T bold size={13} tone={color.soft}>{count.people + count.groups}</T>
-              </View>
-            </Pressable>
-          );
-        })}
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                  <View style={[styles.row, { gap: 6 }]}>
+                    <T bold size={16} numberOfLines={1} style={{ flexShrink: 1, lineHeight: 21 }}>{t(one.title)}</T>
+                    {count.groups > 0 && (
+                      <View style={{ borderRadius: 9, paddingHorizontal: 7, paddingVertical: 1, backgroundColor: '#D9363C' }}>
+                        <T bold size={10} style={{ lineHeight: 14 }}>{t('{count} GROUP LIVE', { count: String(count.groups) })}</T>
+                      </View>
+                    )}
+                  </View>
+                  <T size={13} tone={color.muted} numberOfLines={1} style={{ lineHeight: 18 }}>{t(one.about)}</T>
+                </View>
+                <View style={[styles.row, { gap: 5 }]}>
+                  <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: count.people + count.groups > 0 ? '#3DD68C' : color.lineStrong }} />
+                  <T bold size={13} tone={color.soft}>{count.people + count.groups}</T>
+                </View>
+                <View style={[styles.center, { width: 24, height: 24, borderRadius: 12, borderWidth: isOn ? 0 : 1.5, borderColor: color.lineStrong, backgroundColor: isOn ? '#F5F5F7' : 'transparent' }]}>
+                  {isOn && <Icon name="check" size={14} color="#000000" />}
+                </View>
+                {index < connectTopics.length - 1 && <View pointerEvents="none" style={{ position: 'absolute', left: 64, right: 4, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.hairline }} />}
+              </Pressable>
+            );
+          })}
+        </View>
         {topic === 'love' && (
           <T size={12} tone={color.faint} style={{ lineHeight: 17, paddingHorizontal: 4 }}>{t('Love and relationships is for advice about your own life. No flirting with the person you talk to.')}</T>
         )}
