@@ -18,11 +18,6 @@ import { useLiveWallet } from './LivePlans.tsx';
 import { liveTrial } from '../core/livePlans.ts';
 
 /** Each topic's icon. */
-/** Each topic's colour, for its icon. */
-export const topicTints: Record<ConnectTopic, string> = {
-  motivation: '#FF9F0A', friendship: '#FFD60A', travel: '#64D2FF', general: '#BF5AF2', love: '#FF375F', fitness: '#30D158',
-};
-
 export const topicIcons: Record<ConnectTopic, IconName> = {
   motivation: 'up', friendship: 'smile', travel: 'globe', general: 'chats', love: 'heart', fitness: 'wave',
 };
@@ -99,17 +94,16 @@ export function LiveConnect() {
         <Switch label={t('Talk with')} options={talkWith.map((one) => ({ id: one.id, title: t(one.title) }))} picked={gender} pick={(id) => pick(setGender, id as TalkWith)} />
 
         <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6, marginTop: 8 }}>{t('Pick what you want to talk about').toUpperCase()}</T>
-        {/* The topics as a list, line by line like Calls: each with its own colour; the picked one has a tick. */}
+        {/* The topics as a list, line by line like Calls, in black and white; the picked one is white with a tick. */}
         <View>
           {connectTopics.map((one, index) => {
             const isOn = one.id === topic;
             const count = countOnline(online, { topic: one.id, gender, scope, country });
-            const tint = topicTints[one.id];
             return (
               <Pressable key={one.id} role="radio" aria-checked={isOn} onPress={() => pick(setTopic, one.id)}
                 style={({ pressed }) => [styles.row, { gap: 14, paddingVertical: 13, paddingHorizontal: 4, borderRadius: 14, backgroundColor: pressed ? '#FFFFFF0D' : 'transparent' }]}>
-                <View style={[styles.center, { width: 46, height: 46, borderRadius: 23, backgroundColor: isOn ? tint : `${tint}24`, borderWidth: 1, borderColor: isOn ? tint : `${tint}55` }]}>
-                  <Icon name={topicIcons[one.id]} size={20} color={isOn ? '#000000' : tint} />
+                <View style={[styles.center, { width: 46, height: 46, borderRadius: 23, backgroundColor: isOn ? '#F5F5F7' : '#FFFFFF0F', borderWidth: StyleSheet.hairlineWidth, borderColor: isOn ? '#F5F5F7' : '#FFFFFF26' }]}>
+                  <Icon name={topicIcons[one.id]} size={20} color={isOn ? '#000000' : color.bright} />
                 </View>
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                   <View style={[styles.row, { gap: 6 }]}>
