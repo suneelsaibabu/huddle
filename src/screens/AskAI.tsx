@@ -14,6 +14,7 @@ import { AppLink } from './HandOff.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { Button, PlainButton, T, Title, Wallpaper, styles, KeyboardScreen, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
+import { AIWave } from '../ui/AIWave.tsx';
 import { isSampleVoice } from '../voice';
 import { SendTo } from './SendTo.tsx';
 import { ProposalCard } from './BookingParts.tsx';
@@ -104,7 +105,7 @@ function Turn({ turn }: { turn: AITurn }) {
       <Pressable onLongPress={() => app.aiChat.startEdit(id)} accessibilityHint={t('Hold to edit your question')}
         style={{ ...bubble, alignSelf: 'flex-end', borderBottomRightRadius: 4, borderColor: color.lineStrong, backgroundColor: aiChat.editingID === id ? '#45484F' : '#32353B' }}><T>{question}</T></Pressable>
       <View aria-live="polite" style={[answerBox, answer && answer.kind !== 'text' && { width: '86%' }, answer?.kind === 'text' && hasWideParts(answer.text) && { width: '100%', maxWidth: '100%' }, answer?.kind === 'liveMovies' && { width: '100%', maxWidth: '100%' }]}>
-        {!answer && <T tone={color.soft}>{problem ? say(problem) : app.aiStep ? say(app.aiStep) : say('Looking…')}</T>}
+        {!answer && (problem ? <T tone={color.soft}>{say(problem)}</T> : <View style={[styles.row, { gap: 10 }]}><AIWave size={6} tint={color.soft} /><T tone={color.soft}>{app.aiStep ? say(app.aiStep) : say('Looking…')}</T></View>)}
         {/* A long answer folds, with Show all, so it never fills the whole chat. */}
         {answer?.kind === 'text' && <MessageText text={answer.text} fold={380} />}
         {/* What it found in the chats, to open: each doc in its chat, and the chat itself. */}

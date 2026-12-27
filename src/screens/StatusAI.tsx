@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { app } from '../appModel.ts';
 import { statusChanges, statusIdeas } from '../core/aiChat.ts';
 import { t } from '../core/language.ts';
@@ -8,6 +8,7 @@ import { T, styles } from '../ui/kit.tsx';
 import { SwipeSheet } from '../ui/SwipeSheet.tsx';
 import { fontStyle, statusFonts } from '../ui/statusFonts.ts';
 import { color } from '../ui/theme.ts';
+import { AIWave } from '../ui/AIWave.tsx';
 
 /** The longest a status can be, the same as the status box. */
 const maxStatus = 140;
@@ -129,7 +130,7 @@ function StatusAISheet({ typed, startFont, close, use, post }: {
           <View style={{ borderRadius: 20, borderWidth: 1, borderColor: line, backgroundColor: raised, overflow: 'hidden' }}>
             {isWriting && !hasDraft ? (
               <View style={[styles.center, { minHeight: 150, gap: 10 }]}>
-                <ActivityIndicator color={color.white} />
+                <AIWave size={8} />
                 <T size={13} tone={color.muted}>{t('AI is writing…')}</T>
               </View>
             ) : (
@@ -139,7 +140,7 @@ function StatusAISheet({ typed, startFont, close, use, post }: {
             )}
             <View style={[styles.row, { justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1, borderColor: line }]}>
               <View style={[styles.row, { gap: 6 }]}>
-                {isWriting ? <ActivityIndicator size="small" color={color.muted} /> : <Icon name="compose" size={13} color={color.faint} />}
+                {isWriting ? <AIWave size={4} tint={color.muted} /> : <Icon name="compose" size={13} color={color.faint} />}
                 <T size={12} tone={color.faint}>{isWriting ? t('AI is writing…') : t('Tap the words to edit them')}</T>
               </View>
               <T size={12} tone={count > maxStatus - 15 ? '#FF9F0A' : color.faint}>{`${count} / ${maxStatus}`}</T>

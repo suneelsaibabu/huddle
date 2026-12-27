@@ -4,7 +4,7 @@ import { DictateButton } from './Dictate.tsx';
 import { localeOf, nameOf, t, translate, type Values } from '../core/language.ts';
 import { languageOf } from '../core/understand.ts';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Keyboard, Modal, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Modal, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
 import { columnWidths, segmentsOf, textOf, type Segment } from '../core/richText.ts';
 import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,6 +24,7 @@ import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
 import { keyboardHold, Avatar, Button, Metal, PlainButton, PrivateBox, T, Wallpaper, styles, KeyboardScreen, dismissMode, useKeyboardShown } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
+import { AIWave } from '../ui/AIWave.tsx';
 import { Composer } from './Composer.tsx';
 import { ChatInfo } from './ChatInfo.tsx';
 import { LocationBubble, ShareLocation } from './LocationBubble.tsx';
@@ -353,7 +354,7 @@ function EditInPlace({ text, save, cancel, scrollTo, rewrite }: { text: string; 
             style={{ minHeight: 110, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 8, textAlignVertical: 'top', fontSize: 17, lineHeight: 25, color: color.white, opacity: isRewriting ? 0.45 : 1 }} />
           <View style={[styles.row, { justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1, borderColor: line }]}>
             <View style={[styles.row, { gap: 6, flex: 1 }]}>
-              {isRewriting ? <ActivityIndicator size="small" color={color.muted} /> : <Icon name={before ? 'sparkle' : 'compose'} size={13} color={color.faint} />}
+              {isRewriting ? <AIWave size={4} tint={color.muted} /> : <Icon name={before ? 'sparkle' : 'compose'} size={13} color={color.faint} />}
               <T size={12} tone={color.faint} numberOfLines={1} style={{ flex: 1 }}>{isRewriting ? t('Huddle AI is rewriting…') : before ? t('Changed by AI. Save to send the new words.') : t('Tap the words to edit them')}</T>
             </View>
             <T size={12} tone={color.faint}>{[...words].length}</T>
@@ -528,7 +529,7 @@ function AIPanel({ session }: { session: ChatSession }) {
           </View>
         )}
         {panel.question !== '' && <T size={12} tone={color.muted} numberOfLines={2}>{say('You asked: {text}', { text: panel.question })}</T>}
-        {panel.isThinking && <T size={14} tone={color.soft}>{say(app.aiStep ?? 'Looking…')}</T>}
+        {panel.isThinking && <View style={[styles.row, { gap: 10 }]}><AIWave size={6} tint={color.soft} /><T size={14} tone={color.soft}>{say(app.aiStep ?? 'Looking…')}</T></View>}
         {!!panel.problem && <T size={14} tone={color.soft}>{panel.problem}</T>}
         {!!panel.answer && (
           <>

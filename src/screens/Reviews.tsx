@@ -8,7 +8,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { MovieTalkRoom } from './MovieTalk.tsx';
 import { talkLanguages } from '../core/movieTalk.ts';
 import { recall, remember } from '../ui/remember.ts';
-import { ActivityIndicator, RefreshControl, TextInput, Linking, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { RefreshControl, TextInput, Linking, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { localeOf, t } from '../core/language.ts';
@@ -16,6 +16,7 @@ import { brandsOf, chipsMatching, forYou, likedChipsIn, searchItems, buyLinkOf, 
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { Field, T, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
+import { AIWave } from '../ui/AIWave.tsx';
 import { useNow } from './useNow.ts';
 import { SendTo } from './SendTo.tsx';
 import { Sheet } from './Sheet.tsx';
@@ -180,7 +181,7 @@ function SearchResults({ query, open, category }: { query: string; open: (catego
         </View>
       ) : <T size={14} tone={ui.second}>{t('Nothing here matches “{query}” yet.', { query: typed })}</T>}
       {isLoading ? (
-        <View style={[styles.row, { gap: 8 }]}><ActivityIndicator color={tintOf[where]} /><T size={13} tone={ui.second}>{t('Huddle is searching for the newest from {brand}…', { brand: typed })}</T></View>
+        <View style={[styles.row, { gap: 10 }]}><AIWave size={5} tint={tintOf[where]} /><T size={13} tone={ui.second}>{t('Huddle is searching for the newest from {brand}…', { brand: typed })}</T></View>
       ) : typed.length > 1 && (
         <Pill label={t('Search Huddle for “{query}” in {category}', { query: typed, category: t(where) })} icon="sparkle" onPress={() => void app.loadReviewItems(where, typed, true)} />
       )}
@@ -349,7 +350,7 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
       {!!isPickingLanguages && <PickLanguages close={() => setPickingLanguages(false)} />}
       {!!isLoading && (
         <View style={[styles.row, { gap: 8 }]}>
-          <ActivityIndicator color={tintOf[category]} />
+          <AIWave size={5} tint={tintOf[category]} />
           <T size={13} tone={ui.second}>{brand ? t('Huddle is searching for the newest from {brand}…', { brand }) : t('Huddle is searching for the newest releases…')}</T>
         </View>
       )}

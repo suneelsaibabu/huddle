@@ -19,6 +19,7 @@ import { SwipeSheet } from '../ui/SwipeSheet.tsx';
 import { SwipeBack } from '../ui/SwipeBack.tsx';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { color } from '../ui/theme.ts';
+import { AIWave } from '../ui/AIWave.tsx';
 
 /** Each room's name in its own script, and two colors for its artwork. */
 const look: Record<string, { name: string; from: string; to: string }> = {
@@ -421,7 +422,7 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
                 {(canFix || isFixing) && (
                   <Pressable role="button" accessibilityLabel={t(isFixing ? 'AI is fixing your message' : 'Fix my message with AI')} hitSlop={6} disabled={isFixing} onPress={() => void fix()}
                     style={({ pressed }) => [styles.center, { width: 44, height: 44, borderRadius: 14, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed || isFixing ? '#FFFFFF' : color.surface }]}>
-                    {({ pressed }) => isFixing ? <ActivityIndicator size="small" color="#000000" /> : <Icon name="sparkle" size={17} color={pressed ? '#000000' : color.white} />}
+                    {({ pressed }) => isFixing ? <AIWave size={4} tint="#000000" /> : <Icon name="sparkle" size={17} color={pressed ? '#000000' : color.white} />}
                   </Pressable>
                 )}
                 <Pressable role="button" accessibilityLabel={t('Send')} disabled={!talkText(draft) || status === 'offline'} onPress={() => void send()}

@@ -9,6 +9,7 @@ import { saveDocFile } from '../docFiles.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Button, PlainButton, PrivateBox, RoundButton, T, Title, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
+import { AIWave } from '../ui/AIWave.tsx';
 
 const cellWidth = 116;
 
@@ -165,7 +166,7 @@ function DocScreen({ session, doc }: { session: ChatSession; doc: SharedDoc }) {
           </View>
         ) : (
           <PrivateBox label="Ask AI to change this. Only you see it until you save." onClose={docAsk ? () => session.clearDocAsk() : undefined}>
-            {docAsk?.isThinking && <T size={14} tone={color.soft}>{t('Looking…')}</T>}
+            {docAsk?.isThinking && <View style={[styles.row, { gap: 10 }]}><AIWave size={6} tint={color.soft} /><T size={14} tone={color.soft}>{t('Looking…')}</T></View>}
             {!!docAsk?.problem && <T size={14} tone={color.soft}>{t(docAsk.problem)}</T>}
             {proposal && (
               <View style={{ gap: 8 }} aria-live="polite">

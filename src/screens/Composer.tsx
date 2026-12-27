@@ -2,7 +2,7 @@ import { app } from '../appModel.ts';
 import { answersLeft, leftText } from '../core/aiLimit.ts';
 import { t } from '../core/language.ts';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Pressable, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ChatSession } from '../core/session.ts';
 import { isSampleVoice } from '../voice';
@@ -17,6 +17,7 @@ import { StickerPicker } from './StickerPicker.tsx';
 import { pickChatPhoto } from '../pictureFiles.ts';
 import { clockOf, shortName } from '../core/room.ts';
 import { color } from '../ui/theme.ts';
+import { AIWave } from '../ui/AIWave.tsx';
 
 /**
  * The message box, as in the design: + adds a photo or a doc, ✦ switches to private AI (holding it talks to AI), and the mic
@@ -159,7 +160,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
           <Pressable role="button" accessibilityLabel={t(session.isPolishing ? 'AI is fixing your message' : 'Fix my message with AI')} hitSlop={6}
             disabled={session.isPolishing} onPress={() => void session.polishDraft()}
             style={({ pressed }) => [styles.center, { width: 44, height: 44, borderRadius: 14, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed || session.isPolishing ? '#FFFFFF' : color.surface }]}>
-            {({ pressed }) => session.isPolishing ? <ActivityIndicator size="small" color="#000000" /> : <Icon name="sparkle" size={17} color={pressed ? '#000000' : color.white} />}
+            {({ pressed }) => session.isPolishing ? <AIWave size={4} tint="#000000" /> : <Icon name="sparkle" size={17} color={pressed ? '#000000' : color.white} />}
           </Pressable>
         )}
         {/* With nothing typed: speak to type (the sound wave), then the voice note. */}
