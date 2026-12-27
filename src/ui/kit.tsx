@@ -217,9 +217,9 @@ export function RoundButton({ icon, label, hint, onPress, onLongPress, onPressOu
   icon: IconName; label: string; hint?: string; onPress: () => void; onLongPress?: () => void; onPressOut?: () => void; finish?: Finish; size?: number; disabled?: boolean; danger?: boolean; selected?: boolean;
   /** Black and white: lit is white with a black icon, as when chatting with AI. */ plain?: boolean;
 }) {
-  // Matte black with a white icon, as across the app. White with a black icon when it's Send, chosen (such as while
-  // listening) or chatting with AI. No blue.
-  const isWhite = !danger && (!!selected || (finish === 'silver' && (icon === 'send' || plain)));
+  // Matte black with a white icon, as across the app. The main action, such as Send or the mic, is white with a black
+  // icon, and so is one that's chosen, such as while listening. No blue.
+  const isWhite = !danger && (!!selected || finish === 'silver');
   return (
     <Pressable role="button" accessibilityLabel={t(label)} accessibilityHint={hint} aria-disabled={disabled} aria-selected={selected} disabled={disabled}
       onPress={onPress} onLongPress={onLongPress} onPressOut={onPressOut}

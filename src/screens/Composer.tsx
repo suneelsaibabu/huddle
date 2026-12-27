@@ -108,8 +108,9 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
       )}
       {!!noteProblem && <T size={12} tone={color.dangerText} aria-live="polite">{t(noteProblem)}</T>}
       {showsAdd && !isAsking && (
-        <View style={[styles.box, { padding: 6, gap: 2, borderRadius: 18 }]}>
-          <AddRow icon="image" label="Photo" onPress={() => void addPhoto()} />
+        // Matte black, as the message menu: each choice with its icon in a small square, and a thin line between.
+        <View style={{ borderRadius: 24, borderWidth: 1, borderColor: '#FFFFFF1F', backgroundColor: '#0A0A0B', overflow: 'hidden' }}>
+          <AddRow first icon="image" label="Photo" onPress={() => void addPhoto()} />
           <AddRow icon="doc" label="Doc or sheet" onPress={() => { setShowsAdd(false); setSendingDoc(true); }} />
           <AddRow icon="poll" label="Poll" onPress={() => { setShowsAdd(false); setMakingPoll(true); }} />
           <AddRow icon="pin" label="Location" onPress={() => { setShowsAdd(false); session.showLocation(); }} />
@@ -178,9 +179,10 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
   );
 }
 
-const AddRow = ({ icon, label, onPress }: { icon: 'image' | 'doc' | 'poll' | 'pin'; label: string; onPress: () => void }) => (
-  <Pressable role="button" accessibilityLabel={t(label)} onPress={onPress} style={({ pressed }) => [styles.row, { gap: 12, minHeight: 48, paddingHorizontal: 10, borderRadius: 12, backgroundColor: pressed ? color.line : undefined }]}>
-    <View style={[styles.center, { width: 34, height: 34, borderRadius: 17, backgroundColor: color.field, borderWidth: 1, borderColor: color.edge }]}><Icon name={icon} size={18} /></View>
-    <T bold size={15}>{t(label)}</T>
+const AddRow = ({ icon, label, onPress, first }: { icon: 'image' | 'doc' | 'poll' | 'pin'; label: string; onPress: () => void; first?: boolean }) => (
+  <Pressable role="button" accessibilityLabel={t(label)} onPress={onPress}
+    style={({ pressed }) => [styles.row, { gap: 14, minHeight: 56, paddingHorizontal: 16, borderTopWidth: first ? 0 : 1, borderColor: '#FFFFFF12', backgroundColor: pressed ? '#1C1C1E' : undefined }]}>
+    <View style={[styles.center, { width: 34, height: 34, borderRadius: 11, backgroundColor: '#151517', borderWidth: 1, borderColor: '#FFFFFF17' }]}><Icon name={icon} size={17} color={color.white} /></View>
+    <T bold size={16} style={{ flex: 1, lineHeight: 20 }}>{t(label)}</T>
   </Pressable>
 );

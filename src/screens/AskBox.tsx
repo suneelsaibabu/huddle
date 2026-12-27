@@ -22,13 +22,12 @@ export function AskBox({ text: outside, setText: push, submit, voice }: { text: 
         // Grows taller with a long question, to a third of the screen, then scrolls inside.
         style={{ borderRadius: 24, paddingHorizontal: 16, paddingVertical: 14, fontSize: 16, color: color.white }} />
       </NeonFrame>
-      {/* Matte black with a white icon, as the rest of the app; it turns white while listening, and Send is white. */}
+      {/* The main button, white with a black icon, as in chats: speak to type, or Send once there's a question. */}
       {voice.isListening || !text.trim() ? (
         <Pressable role="button" accessibilityLabel={t(voice.isListening ? 'Stop listening' : 'Speak to type')} accessibilityHint={t('Hold to change the language.')}
           onPress={voice.isListening ? voice.stop : voice.start} onLongPress={() => { voice.stop(); setChoosing(true); }}
-          style={({ pressed }) => [styles.center, { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: voice.isListening ? '#F5F5F7' : '#FFFFFF26',
-            backgroundColor: voice.isListening ? '#F5F5F7' : pressed ? '#1C1C1E' : '#0A0A0B' }]}>
-          <Icon name="wave" size={20} color={voice.isListening ? '#000000' : color.white} />
+          style={({ pressed }) => [styles.center, { width: 48, height: 48, borderRadius: 24, backgroundColor: pressed ? '#D1D1D6' : '#F5F5F7' }]}>
+          <Icon name="wave" size={20} color="#000000" />
         </Pressable>
       ) : (
         <Pressable role="button" accessibilityLabel={t('Ask AI')} onPress={() => submit(text)}
