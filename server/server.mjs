@@ -14,13 +14,13 @@ const MAX_EVENTS = 10_000;
 const MAX_ROOMS = 200;
 const MAX_SEAT_BOOKS = 5_000;
 
-export function makeServer({ waitMs = 25_000, ai, isBehindProxy = false, now = Date.now, talkHours, talkReportDays, giphyKey, gifFetcher, livekit, liveTestPurchases = process.env.HUDDLE_TEST_PURCHASES === '1' } = {}) {
+export function makeServer({ waitMs = 25_000, ai, isBehindProxy = false, now = Date.now, talkHours, talkReportDays, giphyKey, gifFetcher, livekit, moviesKey, spotlightFetcher, liveTestPurchases = process.env.HUDDLE_TEST_PURCHASES === '1' } = {}) {
   const epoch = randomUUID(); // tells phones when a restart has wiped the rooms
   const rooms = new Map();
   // CineChat rooms and private chats: see talk.mjs. Only phones with a pass from Huddle's server may join; messages last
   // `talkHours`, reported ones `talkReportDays`. AI checks reported messages; the owner decides the rest on /review.
   const knows = (pass) => !!ai?.knowsPhone?.(pass);
-  const talk = makeTalk({ now, waitMs, knows, keepHours: talkHours, reportDays: talkReportDays, judge: (words) => ai?.judgeTalk?.(words), livekit, autoApprove: process.env.HUDDLE_AUTO_APPROVE === '1', allowsTestPurchases: liveTestPurchases });
+  const talk = makeTalk({ now, waitMs, knows, keepHours: talkHours, reportDays: talkReportDays, judge: (words) => ai?.judgeTalk?.(words), livekit, autoApprove: process.env.HUDDLE_AUTO_APPROVE === '1', allowsTestPurchases: liveTestPurchases, moviesKey, spotlightFetcher });
   const review = makeReview({ talk, isBehindProxy });
   const gifs = makeGifs({ key: giphyKey, knows, now, ...(gifFetcher && { fetcher: gifFetcher }) });
   // Who has which seat, by show or trip. Test version: kept in memory, so a restart frees every seat.
@@ -168,7 +168,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     });
   }
   // How long movie talk keeps messages, and reported ones, can be changed in server/.env.
-  makeServer({ ai, isBehindProxy: HUDDLE_BEHIND_PROXY === '1', talkHours: process.env.HUDDLE_TALK_HOURS, talkReportDays: process.env.HUDDLE_TALK_REPORT_DAYS, giphyKey: process.env.GIPHY_API_KEY,
+  makeServer({ ai, isBehindProxy: HUDDLE_BEHIND_PROXY === '1', talkHours: process.env.HUDDLE_TALK_HOURS, talkReportDays: process.env.HUDDLE_TALK_REPORT_DAYS, giphyKey: process.env.GIPHY_API_KEY, moviesKey: process.env.TMDB_API_KEY,
     livekit: { url: process.env.LIVEKIT_URL, key: process.env.LIVEKIT_API_KEY, secret: process.env.LIVEKIT_API_SECRET } }).listen(port, host, () => {
     console.log(`Huddle test server on http://${host}:${port}`);
     console.log(`CineChat reports: open http://localhost:${port}/review on this computer. GIF search: ${process.env.GIPHY_API_KEY ? 'on' : 'off, no GIPHY_API_KEY'}. Live video: ${process.env.LIVEKIT_API_SECRET ? 'on' : 'off, no LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET'}.`);

@@ -18,6 +18,7 @@
 //   for life. When AI can't say, the owner decides on the review page, which only this computer can open.
 import { createHash, randomUUID } from 'node:crypto';
 import { makeDating } from './dating.mjs';
+import { makeSpotlight } from './spotlight.mjs';
 import { makeGoLive } from './golive.mjs';
 
 const KEEP = 300; // the most messages kept per room or chat
@@ -59,7 +60,7 @@ const newChannel = () => ({ rev: 1, n: 1, messages: [], ids: new Set(), seen: ne
  * `keepHours` and `reportDays` say how long room messages, and reported ones, are kept.
  */
 /** `judge(words)` is AI's verdict on a reported message: 'breaks', 'fine', or undefined when it can't say. */
-export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false, keepHours = 3, reportDays = 7, judge = async () => undefined, livekit = {}, autoApprove = false, allowsTestPurchases = false } = {}) {
+export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false, keepHours = 3, reportDays = 7, judge = async () => undefined, livekit = {}, autoApprove = false, allowsTestPurchases = false, moviesKey, spotlightFetcher } = {}) {
   const epoch = randomUUID();
   const rooms = new Map();
   const threads = new Map(); // private chats, by id
@@ -301,6 +302,8 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
   /** Going online, matching people with providers, and calls: see golive.mjs. */
   const goLive = makeGoLive({ now, livekit, allowsTestPurchases, applicationOf: (id) => applications.get(id), blocks,
     block: (me, who) => blocked.set(me, new Set([...(blocked.get(me) ?? []), who])), isBlocked: (id) => (blockedUntil.get(id) ?? 0) > now() });
+  /** CineChat's Cinema spotlight on the Live screen: see spotlight.mjs. */
+  const spotlight = makeSpotlight({ key: moviesKey, now, ...(spotlightFetcher && { fetcher: spotlightFetcher }) });
   /** Video dates between people, and a private chat when both tap the heart: see dating.mjs. */
   const dating = makeDating({ now, blocks, passFor: goLive.passFor, addReport: goLive.addReport,
     block: (me, who) => blocked.set(me, new Set([...(blocked.get(me) ?? []), who])), isBlocked: (id) => (blockedUntil.get(id) ?? 0) > now(),
@@ -376,6 +379,7 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
     }
     if ((path.startsWith('live/') || path.startsWith('connect/')) && await goLive.handle(path, req, res, me, name, helpers)) return true;
     if (path.startsWith('dating/') && await dating.handle(path, req, res, me, name, helpers)) return true;
+    if (path === 'spotlight') return spotlight.handle(req, res, helpers);
     // Star Live: verified stars live with fans now, newest first. Stars get their tick on the Mac review page;
     // until one is approved and goes live, it's empty.
     if (path === 'stars/live' && req.method === 'GET') {

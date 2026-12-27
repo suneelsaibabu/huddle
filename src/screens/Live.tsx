@@ -3,7 +3,7 @@
 import { GoLiveButton, GoLiveSheet } from './LiveApply.tsx';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
@@ -22,7 +22,7 @@ import { useStarsLive } from './StarLive.tsx';
 import { useFollowedLive } from './LiveFollow.tsx';
 import { connectTopics, countOnline, type FollowedLive } from '../core/liveConnect.ts';
 import { SwipeSheet } from '../ui/SwipeSheet.tsx';
-import { CineChatBanner } from '../ui/CineChatBanner.tsx';
+import { CineChatBanner, type SpotlightPerson } from '../ui/CineChatBanner.tsx';
 
 /** The Live tab opens on what it holds: CineChat, Star Live and Live Connect. Each opens as its own page, which swipes back here. */
 export function Live() {
@@ -77,6 +77,37 @@ export function Live() {
     {isChoosing && <GoLiveSheet close={() => setChoosing(false)} />}
     </View>
   );
+}
+
+/**
+ * The Cinema spotlight on CineChat's banner: directors and heroes from Huddle's server (from TMDB), with the cinemas of
+ * this person's rooms first, then the rest of the world taking turns. Empty when the server has no TMDB key.
+ */
+function useSpotlight(languages: string[]) {
+  const [found, setFound] = useState<{ people: SpotlightPerson[]; credit: string }>({ people: [], credit: '' });
+  useEffect(() => {
+    let isDone = false;
+    void (async () => {
+      try {
+        const response = await talkFetch('spotlight');
+        if (response.ok && !isDone) setFound((await response.json()) as typeof found);
+      } catch { /* No server: the banner plays its scenes only. */ }
+    })();
+    return () => { isDone = true; };
+  }, []);
+  const order = languages.join(',');
+  const people = useMemo(() => {
+    const mine = order.split(',');
+    const byCinema = new Map<string, SpotlightPerson[]>();
+    for (const person of found.people) byCinema.set(person.language, [...(byCinema.get(person.language) ?? []), person]);
+    const first = mine.flatMap((language) => byCinema.get(language) ?? []);
+    // The rest of the world takes turns, one cinema after another.
+    const others = [...byCinema.entries()].filter(([language]) => !mine.includes(language)).map(([, list]) => list);
+    const turns: SpotlightPerson[] = [];
+    for (let i = 0; others.some((list) => list[i]); i++) for (const list of others) if (list[i]) turns.push(list[i]);
+    return [...first, ...turns];
+  }, [found.people, order]);
+  return { people, credit: found.credit };
 }
 
 /** The tip under Go live shows once: until it's tapped or Go live is. */
@@ -250,6 +281,7 @@ export function CineChat() {
   // Only the picked country's own rooms, and English.
   const { first: rooms } = roomsFor(country);
   const countryName = talkCountries.find((one) => one.id === country)?.name;
+  const spotlight = useSpotlight(rooms.map(languageOfRoom));
   const tile = (width - 40 - 12) / 2;
   const isConnected = !!serverURL && !!app.aiServer;
   const answer = async (id: string, how: 'accept' | 'decline' | 'block', request: TalkInbox['incoming'][number]) => {
@@ -273,7 +305,7 @@ export function CineChat() {
 
         {/* CineChat's banner, drawn and animated in the app, edge to edge; the words sit below it. */}
         <View style={{ marginHorizontal: -20, marginTop: -8 }}>
-          <CineChatBanner />
+          <CineChatBanner people={spotlight.people} languages={rooms.map(languageOfRoom)} />
           <View style={{ paddingHorizontal: 20, paddingTop: 6, gap: 6 }}>
             <View style={[styles.row, { gap: 10 }]}>
               <View style={[styles.center, { width: 38, height: 38, borderRadius: 12, overflow: 'hidden' }]}>
@@ -368,7 +400,7 @@ export function CineChat() {
           <Pressable role="link" hitSlop={8} onPress={() => setShowsCredits(true)}><T bold size={13} tone={color.soft}>{t('Photo credits')}</T></Pressable>
         </View>
       </ScrollView>
-      {showsCredits && <PhotoCredits close={() => setShowsCredits(false)} />}
+      {showsCredits && <PhotoCredits credit={spotlight.credit} close={() => setShowsCredits(false)} />}
       {isPickingCountry && <CountryPicker shown={country} close={() => setPickingCountry(false)} pick={(id) => { setCountry(id); setPickingCountry(false); }} />}
       {!!room && <MovieTalkRoom language={room} close={() => setRoom(undefined)} />}
       {!!chat && <MovieTalkRoom chat={chat} close={() => { setChat(undefined); void refreshInbox(); }} />}
@@ -483,7 +515,7 @@ function CountryPicker({ shown, pick, close }: { shown?: string; pick: (id: stri
 }
 
 /** The photographers of the room photos, and their licences, as the licences ask. Tap one for its page on Wikimedia Commons. */
-function PhotoCredits({ close }: { close: () => void }) {
+function PhotoCredits({ close, credit }: { close: () => void; credit: string }) {
   return (
     <SwipeSheet close={close} style={{ maxHeight: '70%', paddingBottom: 30 }} header={<T bold size={18} style={{ paddingHorizontal: 18, paddingVertical: 12 }}>{t('Photo credits')}</T>}>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 18, gap: 12 }}>
@@ -493,6 +525,12 @@ function PhotoCredits({ close }: { close: () => void }) {
               <T size={13} tone={color.muted}>{`${one.by} · ${one.licence} · Wikimedia Commons`}</T>
             </Pressable>
           ))}
+          {!!credit && (
+            <Pressable role="link" onPress={() => void Linking.openURL('https://www.themoviedb.org')}>
+              <T bold size={14}>{t('Cinema spotlight')}</T>
+              <T size={13} tone={color.muted}>{t(credit)}</T>
+            </Pressable>
+          )}
         </ScrollView>
     </SwipeSheet>
   );

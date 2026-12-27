@@ -8,6 +8,8 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, cancelAnimation, interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Polygon, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { Image } from 'expo-image';
+import { t } from '../core/language.ts';
 import { T } from './kit.tsx';
 
 const W = 1206;
@@ -17,14 +19,40 @@ const ink = '#FFFFFF';
 /** Where the screen is, as parts of the banner. */
 const screen = { left: 0.2, top: 0.13, width: 0.6, height: 0.43 };
 
-/** What fans say, in CineChat's languages. General movie talk: no film or person is named. */
-const lines = ['సూపర్ హిట్! 🔥', 'क्या फ़िल्म है! 🍿', 'What a twist 😱', 'மாஸ் சீன் 🎬', '¡Qué peliculón!', 'അടിപൊളി പടം 👏', '대박 영화 👍', 'ಸೂಪರ್ ಸಿನಿಮಾ ⭐', '最高の映画 ✨'];
+/**
+ * What fans say, by language. General movie talk: no film or person is named. Only the languages of the country's
+ * own rooms show, with English, which every country has.
+ */
+const linesByLanguage: Record<string, string[]> = {
+  English: ['What a twist 😱', 'That climax 👏', 'Goosebumps ✨', 'Best movie this year 🍿', 'Instant classic ⭐', 'Mass scene 🔥'],
+  Telugu: ['సూపర్ హిట్! 🔥', 'మాస్ సీన్ 👏', 'బ్లాక్‌బస్టర్ 🍿'],
+  Hindi: ['क्या फ़िल्म है! 🍿', 'ज़बरदस्त 🔥', 'दिल जीत लिया ✨'],
+  Tamil: ['மாஸ் சீன் 🎬', 'செம படம் 🔥'],
+  Malayalam: ['അടിപൊളി പടം 👏', 'കിടിലൻ 🔥'],
+  Kannada: ['ಸೂಪರ್ ಸಿನಿಮಾ ⭐', 'ಮಸ್ತ್ ಸೀನ್ 🔥'],
+  Korean: ['대박 영화 👍', '소름 돋아 ✨'],
+  Spanish: ['¡Qué peliculón!', '¡Qué giro! 😱'],
+  Japanese: ['最高の映画 ✨', '泣けた 😭'],
+};
+/** The lines for these languages, taking turns so no language repeats twice in a row while others wait. */
+export function bannerLines(languages: string[]) {
+  const lists = [...new Set(['English', ...languages])].map((language) => linesByLanguage[language]).filter((list): list is string[] => !!list);
+  const longest = Math.max(...lists.map((list) => list.length));
+  const turns: string[] = [];
+  for (let i = 0; i < longest; i++) for (const list of lists) if (list[i]) turns.push(list[i]);
+  return turns;
+}
 const lanes = [0.03, 0.36, 0.68];
 const rise = 4200;
 const sceneMs = 3200;
+const personMs = 4200;
 
-export function CineChatBanner() {
+/** A director or hero in the Cinema spotlight, from Huddle's server (TMDB). */
+export type SpotlightPerson = { id: string; name: string; role: 'Director' | 'Hero'; photo: string; backdrop?: string; known: string; cinema: string; language: string };
+
+export function CineChatBanner({ people = [], languages = [] }: { people?: SpotlightPerson[]; languages?: string[] }) {
   const still = useReducedMotion();
+  const lines = bannerLines(languages);
   // Edge to edge, so the banner is as wide as the screen.
   const width = useWindowDimensions().width;
   const height = width / (W / H);
@@ -59,10 +87,10 @@ export function CineChatBanner() {
         <Rect x="0" y={H * 0.72} width={W} height={H * 0.28} fill="url(#floor)" />
       </Svg>
       <View pointerEvents="none" style={{ position: 'absolute', left: `${screen.left * 100}%`, top: `${screen.top * 100}%`, width: `${screen.width * 100}%`, height: `${screen.height * 100}%`, overflow: 'hidden', borderRadius: 6 }}>
-        <Scenes still={still} />
+        <Program still={still} people={people} />
       </View>
       <FilmStrip still={still} />
-      {lanes.map((x, lane) => <Lane key={x} x={x} lane={lane} still={still} height={height} />)}
+      {lanes.map((x, lane) => <Lane key={x} x={x} lane={lane} lines={lines} still={still} height={height} />)}
       <View style={{ position: 'absolute', left: 14, top: 22, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, height: 22, borderRadius: 11, backgroundColor: '#E5484D' }}>
         <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#FFF' }} />
         <T bold size={11} style={{ letterSpacing: 0.6 }}>LIVE</T>
@@ -71,20 +99,63 @@ export function CineChatBanner() {
   );
 }
 
-/** The scenes on the screen, one after another, each fading into the next. */
+/**
+ * What the screen plays, one after another, each fading into the next: two people from the spotlight, then a
+ * film-making scene, and again. With no one in the spotlight (no TMDB key, or offline), only the scenes.
+ */
 const scenes = [Clapper, Camera, DirectorChair, Hero, CarChase, Dance, Credits];
-function Scenes({ still }: { still: boolean }) {
-  const [index, setIndex] = useState(0);
+function Program({ still, people }: { still: boolean; people: SpotlightPerson[] }) {
+  const [step, setStep] = useState(0);
+  // Step n: every third step is a scene, the others are people.
+  const isScene = !people.length || step % 3 === 2;
+  const sceneIndex = people.length ? Math.floor(step / 3) % scenes.length : step % scenes.length;
+  const person = people.length ? people[(Math.floor(step / 3) * 2 + (step % 3)) % people.length] : undefined;
   useEffect(() => {
     if (still) return;
-    const timer = setInterval(() => setIndex((one) => (one + 1) % scenes.length), sceneMs);
-    return () => clearInterval(timer);
-  }, [still]);
-  const Scene = scenes[still ? 0 : index];
+    const timer = setTimeout(() => setStep((one) => one + 1), isScene ? sceneMs : personMs);
+    return () => clearTimeout(timer);
+  }, [still, step, isScene]);
+  // The next person's pictures load while this one shows.
+  const next = people.length ? people[(Math.floor((step + 1) / 3) * 2 + ((step + 1) % 3)) % people.length] : undefined;
+  useEffect(() => { if (next) void Image.prefetch([next.photo, ...(next.backdrop ? [next.backdrop] : [])], 'memory-disk').catch(() => {}); }, [next]);
+  const Scene = scenes[still ? 0 : sceneIndex];
   return (
-    <Animated.View key={index} entering={FadeIn.duration(450)} exiting={FadeOut.duration(350)} style={StyleSheet.absoluteFill}>
-      <Scene still={still} />
+    <Animated.View key={step} entering={FadeIn.duration(450)} exiting={FadeOut.duration(350)} style={StyleSheet.absoluteFill}>
+      {still && person ? <Spotlight person={person} still /> : isScene || !person ? <Scene still={still} /> : <Spotlight person={person} still={still} />}
     </Animated.View>
+  );
+}
+
+/** One person in the spotlight: their film's still behind, their photo slowly zooming, and who they are. */
+function Spotlight({ person, still }: { person: SpotlightPerson; still: boolean }) {
+  const time = useScene(still, personMs);
+  const zoom = useAnimatedStyle(() => ({ transform: [{ scale: interpolate(time.value, [0, 1], [1, 1.08]) }] }));
+  const pan = useAnimatedStyle(() => ({ transform: [{ scale: 1.1 }, { translateX: interpolate(time.value, [0, 1], [-6, 6]) }] }));
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      {person.backdrop && (
+        <Animated.View style={[StyleSheet.absoluteFill, pan]}>
+          <Image source={person.backdrop} contentFit="cover" style={StyleSheet.absoluteFill} />
+        </Animated.View>
+      )}
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: '#000000A6' }]} />
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8 }}>
+        <View style={{ height: '88%', aspectRatio: 2 / 3, borderRadius: 6, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF66', backgroundColor: '#111' }}>
+          <Animated.View style={[StyleSheet.absoluteFill, zoom]}>
+            <Image source={person.photo} contentFit="cover" style={StyleSheet.absoluteFill} />
+          </Animated.View>
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+          <View style={{ alignSelf: 'flex-start', paddingHorizontal: 5, height: 14, borderRadius: 4, justifyContent: 'center', backgroundColor: person.role === 'Director' ? '#FFFFFF' : accent }}>
+            <T bold size={8} tone={person.role === 'Director' ? '#000000' : '#FFFFFF'} style={{ letterSpacing: 0.8, lineHeight: 10 }}>{t(person.role).toUpperCase()}</T>
+          </View>
+          <T bold size={14} numberOfLines={1} style={{ lineHeight: 18 }}>{person.name}</T>
+          <T size={10} tone="#FFFFFFCC" numberOfLines={1} style={{ lineHeight: 13 }}>{t('Known for: {film}', { film: person.known })}</T>
+          <T size={9} tone="#FFFFFF99" numberOfLines={1} style={{ lineHeight: 12 }}>{t(person.cinema)}</T>
+        </View>
+      </View>
+      <View style={{ position: 'absolute', right: 5, bottom: 3 }}><T size={7} tone="#FFFFFF80">TMDB</T></View>
+    </View>
   );
 }
 
@@ -297,7 +368,7 @@ function FilmStrip({ still }: { still: boolean }) {
 }
 
 /** One lane of messages over the seats: one at a time, each rising a little and fading before the screen. */
-function Lane({ x, lane, still, height }: { x: number; lane: number; still: boolean; height: number }) {
+function Lane({ x, lane, lines, still, height }: { x: number; lane: number; lines: string[]; still: boolean; height: number }) {
   const [round, setRound] = useState(0);
   useEffect(() => {
     if (still) return;

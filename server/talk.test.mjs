@@ -530,3 +530,42 @@ test('Dating: 18+, both must want each other, hearts make a match and a private 
   assert.equal((await get('dating/profile', 'cat')).profile, null);
   assert.equal((await get(`dating/photo/${cats[0]}`, 'cat')).status, 404);
 }));
+
+test('Cinema spotlight: directors and heroes from TMDB, fetched once a day and shared; empty with no key', async () => {
+  let asks = 0;
+  const reply = (body) => ({ ok: true, json: async () => body });
+  const fetcher = async (address) => {
+    asks += 1;
+    const url = String(address);
+    if (url.includes('discover/movie')) {
+      const code = /with_original_language=(\w+)/.exec(url)[1];
+      return reply({ results: code === 'te' ? [{ id: 1, title: 'A Telugu Film', backdrop_path: '/back.jpg' }] : [] });
+    }
+    if (url.includes('movie/1/credits')) {
+      return reply({ crew: [{ id: 10, job: 'Director', name: 'A Director', profile_path: '/dir.jpg' }, { id: 11, job: 'Writer', name: 'A Writer', profile_path: '/w.jpg' }],
+        cast: [{ id: 12, gender: 1, name: 'A Heroine', profile_path: '/her.jpg' }, { id: 13, gender: 2, name: 'A Hero', profile_path: '/hero.jpg' }] });
+    }
+    return { ok: false, status: 404 };
+  };
+  await withTalk(async ({ get, tick }) => {
+    assert.equal((await get('spotlight')).status, 401);
+    const first = await get('spotlight', 'ana');
+    assert.deepEqual(first.people.map((one) => `${one.role}:${one.name}`), ['Director:A Director', 'Hero:A Hero']);
+    assert.equal(first.people[0].photo, 'https://image.tmdb.org/t/p/w185/dir.jpg');
+    assert.equal(first.people[0].backdrop, 'https://image.tmdb.org/t/p/w780/back.jpg');
+    assert.equal(first.people[1].cinema, 'Telugu cinema');
+    assert.equal(first.people[1].known, 'A Telugu Film');
+    assert.match(first.credit, /not endorsed or certified by TMDB/);
+    const made = asks;
+    await get('spotlight', 'ben');
+    assert.equal(asks, made, 'shared, not fetched again');
+    tick(25 * 60 * 60_000);
+    await get('spotlight', 'ana');
+    assert.ok(asks > made, 'fetched again after a day');
+  }, { moviesKey: 'test-key', spotlightFetcher: fetcher });
+  await withTalk(async ({ get }) => {
+    const none = await get('spotlight', 'ana');
+    assert.deepEqual(none.people, []);
+    assert.equal(none.credit, '');
+  });
+});
