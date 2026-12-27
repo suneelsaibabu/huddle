@@ -10,16 +10,23 @@ import { Icon } from '../ui/icons.tsx';
 import { T, styles } from '../ui/kit.tsx';
 import { SwipeSheet } from '../ui/SwipeSheet.tsx';
 import { color } from '../ui/theme.ts';
+import { giftOf } from '../core/livePlans.ts';
+import { GiftButton, GiftSheet, type GiftPopItem } from './LiveGifts.tsx';
+import { Coin } from './LivePlans.tsx';
 import { talkFetch } from './MovieTalk.tsx';
 
-export type ChatLine = { id: string; seq: number; kind: 'comment' | 'join'; from: string; name: string; text?: string; isHost?: boolean };
+export type ChatLine = { id: string; seq: number; kind: 'comment' | 'join' | 'gift'; from: string; name: string; text?: string; isHost?: boolean; gift?: string };
 const shown = 7;
 export const commentLength = 150;
 const reportReasons = ['Spam', 'Hate, bullying or threats', 'Nudity or sexual', 'Asked for contact details or money', 'Something else'] as const;
 
 /** The live's comments, asked for every 2 seconds while the live is open. */
-function useLiveChat(hostId: string) {
+function useLiveChat(hostId: string, onGift?: (item: GiftPopItem) => void) {
   const [lines, setLines] = useState<ChatLine[]>([]);
+  const [topGifters, setTopGifters] = useState<{ name: string; coins: number }[]>([]);
+  const [earned, setEarned] = useState<number>();
+  const gifted = useRef(onGift);
+  useEffect(() => { gifted.current = onGift; }, [onGift]);
   const [pinned, setPinned] = useState<ChatLine | null>(null);
   const [isHost, setHost] = useState(false);
   const seq = useRef(0);
@@ -30,8 +37,11 @@ function useLiveChat(hostId: string) {
       try {
         const response = await talkFetch(`live/chat/${encodeURIComponent(hostId)}?after=${seq.current}`);
         if (!response.ok || isDone) return;
-        const answer = (await response.json()) as { lines: ChatLine[]; pinned: ChatLine | null; hidden: string[]; seq: number; isHost: boolean };
+        const answer = (await response.json()) as { lines: ChatLine[]; pinned: ChatLine | null; hidden: string[]; seq: number; isHost: boolean; topGifters?: { name: string; coins: number }[]; earned?: number };
+        // Gifts sent since the last look pop up on screen; ones from before this person came don't.
+        if (seq.current > 0) for (const line of answer.lines) if (line.kind === 'gift' && line.gift) gifted.current?.({ id: line.id, name: line.name, gift: line.gift });
         seq.current = answer.seq;
+        setTopGifters(answer.topGifters ?? []); setEarned(answer.earned);
         const hidden = new Set(answer.hidden);
         setLines((before) => [...before, ...answer.lines].filter((line, i, all) => !hidden.has(line.id) && all.findIndex((one) => one.id === line.id) === i).slice(-60));
         setPinned(answer.pinned); setHost(answer.isHost);
@@ -41,12 +51,13 @@ function useLiveChat(hostId: string) {
     const timer = setInterval(() => void look.current(), 2000);
     return () => { isDone = true; clearInterval(timer); };
   }, [hostId]);
-  return { lines, pinned, isHost, refresh: () => void look.current(), hideHere: (id: string) => setLines((before) => before.filter((line) => line.id !== id)) };
+  return { lines, pinned, isHost, topGifters, earned, refresh: () => void look.current(), hideHere: (id: string) => setLines((before) => before.filter((line) => line.id !== id)) };
 }
 
 /** The comments and the box to write one, for the bottom of a live. */
-export function LiveComments({ hostId }: { hostId: string }) {
-  const { lines, pinned, isHost, refresh, hideHere } = useLiveChat(hostId);
+export function LiveComments({ hostId, hostName, canGift, onGift }: { hostId: string; hostName?: string; canGift?: boolean; onGift?: (item: GiftPopItem) => void }) {
+  const { lines, pinned, isHost, topGifters, earned, refresh, hideHere } = useLiveChat(hostId, onGift);
+  const [isGifting, setGifting] = useState(false);
   const [text, setText] = useState('');
   const [problem, setProblem] = useState<string>();
   const [isSending, setSending] = useState(false);
@@ -74,6 +85,21 @@ export function LiveComments({ hostId }: { hostId: string }) {
 
   return (
     <View style={{ gap: 8 }}>
+      {/* The host's earnings this live, and the biggest givers, for everyone. */}
+      {(earned !== undefined || topGifters.length > 0) && (
+        <View style={[styles.row, { gap: 6, flexWrap: 'wrap' }]}>
+          {earned !== undefined && (
+            <View style={[styles.row, { gap: 5, height: 26, paddingLeft: 4, paddingRight: 10, borderRadius: 13, backgroundColor: '#F5C45126', borderWidth: 0.5, borderColor: '#F5C45166' }]}>
+              <Coin size={17} /><T bold size={12} tone="#F5C451">{t('You earned {coins} this live', { coins: earned.toLocaleString() })}</T>
+            </View>
+          )}
+          {topGifters.map((giver, i) => (
+            <View key={giver.name} style={[styles.row, { gap: 4, height: 26, paddingHorizontal: 9, borderRadius: 13, backgroundColor: '#00000066' }]}>
+              <T size={12}>{['👑', '🥈', '🥉'][i]}</T><T bold size={12} numberOfLines={1} style={{ maxWidth: 90 }}>{giver.name}</T>
+            </View>
+          ))}
+        </View>
+      )}
       {pinned && (
         <Pressable role="button" onPress={() => setPicked(pinned)} style={[styles.row, { gap: 8, alignSelf: 'flex-start', maxWidth: '86%', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 14, backgroundColor: '#FFFFFF26', borderWidth: 0.5, borderColor: '#FFFFFF4D' }]}>
           <Icon name="pin" size={13} color={color.white} />
@@ -86,6 +112,11 @@ export function LiveComments({ hostId }: { hostId: string }) {
             style={{ opacity: 0.45 + (0.55 * (i + 1)) / recent.length }}>
             {line.kind === 'join' ? (
               <T size={12} tone="#FFFFFFA6" style={{ lineHeight: 16 }}>{t('{name} joined', { name: line.name })}</T>
+            ) : line.kind === 'gift' ? (
+              <View style={[styles.row, { gap: 6, alignSelf: 'flex-start', paddingVertical: 4, paddingHorizontal: 10, borderRadius: 12, backgroundColor: '#F5C45129' }]}>
+                <T size={15}>{giftOf(line.gift)?.emoji ?? '🎁'}</T>
+                <T bold size={13} tone="#F5C451">{t('{name} sent a {gift}', { name: line.name, gift: t(giftOf(line.gift)?.name ?? 'gift') })}</T>
+              </View>
             ) : (
               <Pressable role="button" accessibilityLabel={`${line.name}: ${line.text}`} onPress={() => setPicked(line)} style={{ alignSelf: 'flex-start' }}>
                 <T size={14} style={{ lineHeight: 19, textShadowColor: '#000000AA', textShadowRadius: 4 }}>
@@ -97,6 +128,7 @@ export function LiveComments({ hostId }: { hostId: string }) {
         ))}
       </View>
       <View style={[styles.row, { gap: 8 }]}>
+        {canGift && <GiftButton onPress={() => setGifting(true)} />}
         <TextInput value={text} onChangeText={(value) => { setText(value); setProblem(undefined); }} maxLength={commentLength} placeholder={t('Say something…')} placeholderTextColor="#FFFFFF99"
           accessibilityLabel={t('Say something…')} returnKeyType="send" onSubmitEditing={() => void send()} blurOnSubmit={false}
           style={{ flex: 1, height: 44, borderRadius: 22, paddingHorizontal: 16, color: color.white, fontSize: 15, backgroundColor: '#FFFFFF1A', borderWidth: 1, borderColor: '#FFFFFF33' }} />
@@ -108,6 +140,7 @@ export function LiveComments({ hostId }: { hostId: string }) {
         )}
       </View>
       {!!problem && <T size={12} tone="#FF6961">{problem}</T>}
+      {isGifting && <GiftSheet to={hostId} name={hostName ?? ''} close={() => setGifting(false)} onSent={refresh} />}
       {picked && <LineSheet line={picked} isHost={isHost} isPinned={pinned?.id === picked.id} close={() => setPicked(undefined)} act={(action, why) => void act(picked, action, why)} />}
     </View>
   );

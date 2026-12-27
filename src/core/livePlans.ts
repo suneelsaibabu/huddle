@@ -79,11 +79,31 @@ export function spendingLimitsIn(country?: string) {
 }
 
 /** A person's Live Connect account: trial, plan, coins, what they bought, and their spending limit. */
+/**
+ * Gifts fans send on a live or a call, in coins. The host earns `hostShare` of each gift's coins; Huddle keeps the
+ * rest. Earnings are counted, not paid out, until payouts are set up.
+ */
+export const liveGifts = [
+  { id: 'rose', emoji: '🌹', name: 'Rose', coins: 10 },
+  { id: 'heart', emoji: '❤️', name: 'Heart', coins: 20 },
+  { id: 'popcorn', emoji: '🍿', name: 'Popcorn', coins: 50 },
+  { id: 'star', emoji: '⭐', name: 'Star', coins: 100 },
+  { id: 'trophy', emoji: '🏆', name: 'Trophy', coins: 500 },
+  { id: 'crown', emoji: '👑', name: 'Crown', coins: 1000 },
+] as const;
+export type LiveGiftID = (typeof liveGifts)[number]['id'];
+export const giftOf = (id: unknown) => liveGifts.find((one) => one.id === id);
+export const hostShare = 0.65;
+/** What the host earns from a gift, in whole coins. */
+export const hostEarns = (coins: number) => Math.floor(coins * hostShare);
+
 export type LiveWallet = {
   /** `skipsLeft` counts today's free skips and bought ones; `boughtSkips` is only the bought ones. */
   trial: { startedAt?: number; endsAt?: number; isOver: boolean; skipsLeft: number; boughtSkips: number };
   plan?: { until: number; country: string; item?: PlanItem };
   coins: number;
+  /** Coins earned from gifts, as a host, all time. */
+  earned: number;
   /** Most recent first. */
   history: { id: string; item: LiveItem; amount: number; currency: string; coins?: number; at: number }[];
   /** A monthly spending limit, in the country's money; none if unset. */
@@ -102,7 +122,7 @@ const startOfDay = (time: number) => { const day = new Date(time); day.setHours(
 const startOfMonth = (time: number) => { const day = new Date(time); day.setDate(1); day.setHours(0, 0, 0, 0); return day.getTime(); };
 
 /** The rules, on what's stored for one person: when the trial started, the plan, skips today and purchases. */
-export type WalletRecord = { trialStartedAt?: number; plan?: { until: number; country: string; item?: PlanItem }; coins: number; skips: number[]; boughtSkips?: number; history: LiveWallet['history']; limit?: number; currency?: string };
+export type WalletRecord = { trialStartedAt?: number; plan?: { until: number; country: string; item?: PlanItem }; coins: number; earned?: number; skips: number[]; boughtSkips?: number; history: LiveWallet['history']; limit?: number; currency?: string };
 
 export function walletOf(record: WalletRecord, now: number, country?: string): LiveWallet {
   const trialEnds = record.trialStartedAt ? record.trialStartedAt + liveTrial.days * DAY : undefined;
@@ -114,7 +134,7 @@ export function walletOf(record: WalletRecord, now: number, country?: string): L
   const spentThisMonth = Math.round(record.history.filter((one) => one.at >= startOfMonth(now) && one.currency === currency).reduce((sum, one) => sum + one.amount, 0) * 100) / 100;
   return {
     trial: { startedAt: record.trialStartedAt, endsAt: trialEnds, isOver, skipsLeft: Math.max(0, liveTrial.skipsPerDay - skipsToday) + bought, boughtSkips: bought },
-    plan: hasPlan ? record.plan : undefined, coins: record.coins, history: record.history.slice(0, 100), limit: record.limit, spentThisMonth, currency,
+    plan: hasPlan ? record.plan : undefined, coins: record.coins, earned: record.earned ?? 0, history: record.history.slice(0, 100), limit: record.limit, spentThisMonth, currency,
     canCall: hasPlan || !isOver, callMinutes: hasPlan ? undefined : liveTrial.callMinutes,
     canSkip: hasPlan || (!isOver && (skipsToday < liveTrial.skipsPerDay || bought > 0)), canFollow: hasPlan || !isOver,
   };

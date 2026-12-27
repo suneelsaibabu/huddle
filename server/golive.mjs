@@ -7,7 +7,7 @@
 // still match, skip and end, and the phone says video isn't set up. Test version: kept in memory.
 import { createHmac, randomUUID } from 'node:crypto';
 import { offApp } from '../src/core/dating.ts';
-import { callExtension, coinPacks, skipPack, isPlanItem, planDays, priceOf, purchaseProblem, walletOf } from '../src/core/livePlans.ts';
+import { callExtension, coinPacks, giftOf, hostEarns, skipPack, isPlanItem, planDays, priceOf, purchaseProblem, walletOf } from '../src/core/livePlans.ts';
 
 const CHAT_LENGTH = 150;
 const CHAT_KEEP = 300;
@@ -19,7 +19,7 @@ const addLine = (chat, line) => {
   if (chat.lines.length > CHAT_KEEP) chat.lines.shift();
   return one;
 };
-const lineView = ({ id, seq, kind, from, name, text, isHost }) => ({ id, seq, kind, from, name, ...(text && { text }), ...(isHost && { isHost }) });
+const lineView = ({ id, seq, kind, from, name, text, isHost, gift }) => ({ id, seq, kind, from, name, ...(text && { text }), ...(isHost && { isHost }), ...(gift && { gift }) });
 const ONLINE_MS = 60_000; // an online provider who hasn't checked in for a minute is gone
 const CALL_MS = 2 * 3_600_000; // a call is closed after two hours whatever happens
 const TOKEN_MS = 2 * 3_600_000;
@@ -67,7 +67,7 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
   const viewOf = (call, me) => {
     const other = call.provider === me ? call.user : call.provider;
     const profile = call.provider === me ? { name: call.userName } : publicProfile(applicationOf(call.provider));
-    return { id: call.id, topic: call.topic, startedAt: call.startedAt, endsAt: call.endsAt, isProvider: call.provider === me, other: { id: other, ...profile }, video: passFor(call.room, me, call.provider === me ? profileName(me) : call.userName, true) };
+    return { id: call.id, topic: call.topic, startedAt: call.startedAt, endsAt: call.endsAt, isProvider: call.provider === me, other: { id: other, ...profile }, gifts: (call.gifts ?? []).slice(-5), video: passFor(call.room, me, call.provider === me ? profileName(me) : call.userName, true) };
   };
   const profileName = (id) => applicationOf(id)?.name ?? 'Provider';
   const publicProfile = (application) => application && { name: application.name, bio: application.bio, topics: application.topics, languages: application.languages,
@@ -98,9 +98,9 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
       other.delete(me);
       const before = place.get(me);
       place.set(me, { id: me, name: approved?.name ?? name, kind, isVerified: !!approved, topic, gender: approved?.gender, country: approved?.country, mode, title: title || before?.title || '',
-        startedAt: before?.startedAt ?? now(), seenAt: now(), viewers: before?.viewers ?? new Map(), chat: before?.chat ?? newChat() });
+        startedAt: before?.startedAt ?? now(), seenAt: now(), viewers: before?.viewers ?? new Map(), chat: before?.chat ?? newChat(), gifters: before?.gifters ?? new Map(), earned: before?.earned ?? 0 });
       const call = callOf(me);
-      reply(res, 200, { online: { id: me, mode, topic, title: place.get(me).title, startedAt: place.get(me).startedAt },
+      reply(res, 200, { online: { id: me, mode, topic, title: place.get(me).title, startedAt: place.get(me).startedAt, earned: place.get(me).earned },
         call: call ? viewOf(call, me) : null, video: mode === 'group' ? passFor(`group-${me}`, me, approved?.name ?? name, true) ?? null : null, hasVideo });
       return true;
     }
@@ -265,6 +265,42 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
         profile: publicProfile(applicationOf(host.id)), video: passFor(`group-${host.id}`, me, name || 'Viewer', false) ?? null, hasVideo });
       return true;
     }
+    // A gift, in coins, to the host of a live being watched or to the other person on a call. The host earns their
+    // share (see livePlans.ts); everyone on the live sees who sent what; the biggest givers show at the top.
+    const giftPath = /^live\/gift\/([\w-]{1,80})$/.exec(path);
+    if (giftPath && req.method === 'POST') {
+      const body = await bodyOf(req, res);
+      if (!body) return true;
+      const [, to] = giftPath;
+      const gift = giftOf(body.json?.gift);
+      if (!gift) { reply(res, 400, { error: 'Pick a gift.' }); return true; }
+      if (to === me) { reply(res, 400, { error: 'You can’t send yourself a gift.' }); return true; }
+      if (blocks(to, me) || blocks(me, to)) { reply(res, 403, { error: 'You can’t send a gift here.' }); return true; }
+      const host = groupLives.get(to);
+      const call = callOf(me);
+      const isLive = fresh(host) && host.viewers.has(me);
+      const isCall = !!call && (call.provider === to || call.user === to);
+      if (!isLive && !isCall) { reply(res, 404, { error: 'This live has ended.' }); return true; }
+      const record = recordOf(me);
+      const country = countryOf(body.json?.country);
+      if (record.coins < gift.coins) { reply(res, 402, { error: 'no-coins', wallet: walletOf(record, now(), country) }); return true; }
+      record.coins -= gift.coins;
+      const earns = hostEarns(gift.coins);
+      const receiver = recordOf(to);
+      receiver.earned = (receiver.earned ?? 0) + earns;
+      const from = name || 'Someone';
+      if (isLive) {
+        host.earned += earns;
+        const giver = host.gifters.get(me) ?? { name: from, coins: 0 };
+        giver.coins += gift.coins; giver.name = from;
+        host.gifters.set(me, giver);
+        addLine(host.chat, { kind: 'gift', from: me, name: from, gift: gift.id });
+      } else {
+        call.gifts = [...(call.gifts ?? []), { id: randomUUID(), from: me, name: from, gift: gift.id, at: now() }].slice(-20);
+      }
+      reply(res, 200, { wallet: walletOf(record, now(), country) });
+      return true;
+    }
     // Comments on a live: anyone watching (or the host) can read and write them; the host can pin one or hide any.
     // Short, with no links, phone numbers or other apps, at most one every 2 seconds per person.
     const chatPath = /^live\/chat\/([\w-]{1,80})(?:\/([\w-]{1,80})\/(pin|unpin|hide|report))?$/.exec(path);
@@ -278,7 +314,8 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
         const after = Math.max(0, Number(new URL(req.url, 'http://x').searchParams.get('after')) || 0);
         const hidden = chat.hiddenFor.get(me);
         reply(res, 200, { lines: chat.lines.filter((line) => line.seq > after && !line.isHidden && !hidden?.has(line.id) && !blocks(me, line.from)).map(lineView),
-          pinned: chat.pinned && !chat.pinned.isHidden ? lineView(chat.pinned) : null, hidden: [...chat.hiddenIds, ...(hidden ?? [])].slice(-200), seq: chat.seq, isHost: me === host.id });
+          pinned: chat.pinned && !chat.pinned.isHidden ? lineView(chat.pinned) : null, hidden: [...chat.hiddenIds, ...(hidden ?? [])].slice(-200), seq: chat.seq, isHost: me === host.id,
+          topGifters: [...host.gifters.values()].sort((a, b) => b.coins - a.coins).slice(0, 3), ...(me === host.id && { earned: host.earned }) });
         return true;
       }
       if (req.method !== 'POST') { reply(res, 405, { error: 'Not allowed' }); return true; }

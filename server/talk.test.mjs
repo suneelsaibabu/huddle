@@ -631,3 +631,28 @@ test('comments on a live: short and clean, a join note, the host pins and hides,
   assert.ok(seen.hidden.includes(said.line.id));
   assert.ok(!seen.lines.some((line) => line.id === said.line.id));
 }));
+
+test('gifts on a live: coins move, the host earns their share, everyone sees it, top givers show', () => withTalk(async ({ post, get }) => {
+  await post('live/online', 'host4', { mode: 'group' }, 'Host Four');
+  const id = (await get('stars/live', 'fan')).live[0].id;
+  assert.equal((await post(`live/gift/${id}`, 'fan', { gift: 'rose' }, 'Fan')).status, 404, 'only while watching');
+  await post(`live/watch/${id}`, 'fan', {}, 'Fan');
+  const broke = await post(`live/gift/${id}`, 'fan', { gift: 'rose' }, 'Fan');
+  assert.equal(broke.status, 402);
+  assert.equal(broke.error, 'no-coins');
+  await post('live/buy', 'fan', { item: 'coins-100', country: 'IN' });
+  assert.equal((await post(`live/gift/${id}`, 'fan', { gift: 'nope' }, 'Fan')).status, 400);
+  const sent = await post(`live/gift/${id}`, 'fan', { gift: 'popcorn' }, 'Fan');
+  assert.equal(sent.status, 200);
+  assert.equal(sent.wallet.coins, 50);
+  assert.equal((await post(`live/gift/${id}`, 'fan', { gift: 'star' }, 'Fan')).status, 402, '100 coins, only 50 left');
+  assert.equal((await post(`live/gift/${id}`, 'host4', { gift: 'rose' }, 'Host Four')).status, 400, 'not to yourself');
+  const chat = await get(`live/chat/${id}`, 'host4');
+  const line = chat.lines.find((one) => one.kind === 'gift');
+  assert.equal(line.gift, 'popcorn');
+  assert.equal(line.name, 'Fan');
+  assert.deepEqual(chat.topGifters, [{ name: 'Fan', coins: 50 }]);
+  assert.equal(chat.earned, 32, 'the host earns 65%, rounded down');
+  assert.equal((await get(`live/chat/${id}`, 'fan')).earned, undefined, 'only the host sees earnings');
+  assert.equal((await get('live/wallet', 'host4')).wallet.earned, 32);
+}, { liveTestPurchases: true }));

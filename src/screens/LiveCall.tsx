@@ -20,6 +20,7 @@ import { VerifiedBadge } from '../ui/VerifiedBadge.tsx';
 import { FollowButton } from './LiveFollow.tsx';
 import { LiveProfileSheet, type LivePerson } from './LiveProfile.tsx';
 import { LiveComments } from './LiveChat.tsx';
+import { GiftButton, GiftPop, GiftSheet, type GiftPopItem } from './LiveGifts.tsx';
 import { Gradient, talkFetch } from './MovieTalk.tsx';
 import { topicIcons } from './LiveConnect.tsx';
 import { Coin, liveCountry, useLiveWallet } from './LivePlans.tsx';
@@ -31,7 +32,7 @@ export type LiveCallStart =
   | { kind: 'watch'; id: string; name: string; isStar?: boolean };
 
 type Person = { id: string; name: string; bio?: string; topics?: string[]; languages?: string[]; country?: string; kind?: 'star' | 'connect'; knownFor?: string; isOfficial?: boolean };
-type Call = { id: string; topic?: ConnectTopic; startedAt: number; endsAt?: number; isProvider: boolean; other: Person; video?: VideoPass };
+type Call = { id: string; topic?: ConnectTopic; startedAt: number; endsAt?: number; isProvider: boolean; other: Person; video?: VideoPass; gifts?: GiftPopItem[] };
 
 const topicTitle = (id?: string) => t(connectTopics.find((one) => one.id === id)?.title ?? 'Live');
 /** Why a live is reported. */
@@ -196,6 +197,7 @@ function Hosting({ start }: { start: Extract<LiveCallStart, { kind: 'host' }> })
   const [video, setVideo] = useState<VideoPass | null>(null);
   const [problem, setProblem] = useState<string>();
   const [endedBy, setEndedBy] = useState<string>();
+  const [pops, setPops] = useState<GiftPopItem[]>([]);
   const current = useRef<Call | null>(null);
   const now = useNow(true);
 
@@ -217,6 +219,7 @@ function Hosting({ start }: { start: Extract<LiveCallStart, { kind: 'host' }> })
         if (isDone) return;
         const was = current.current;
         if (answer.call && answer.call.id !== was?.id) { current.current = answer.call; setCall(answer.call); setEndedBy(undefined); void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }
+        else if (answer.call && (answer.call.gifts?.length ?? 0) !== (was?.gifts?.length ?? 0)) { current.current = answer.call; setCall(answer.call); }
         else if (!answer.call && was) { current.current = null; setCall(null); setEndedBy(was.other.name); }
       } catch { /* looked at again soon */ }
     };
@@ -260,12 +263,13 @@ function Hosting({ start }: { start: Extract<LiveCallStart, { kind: 'host' }> })
       )}
       <BottomBar column={isGroup}>
         {/* On a live, the host reads and answers comments, and pins or hides them. */}
-        {isGroup && online?.id && <LiveComments hostId={online.id} />}
+        {isGroup && online?.id && <LiveComments hostId={online.id} onGift={(item) => setPops((before) => [...before, item])} />}
         <View style={[styles.row, { justifyContent: 'center', marginTop: isGroup ? 8 : 0 }]}>
           <Round icon="hangUp" label={isGroup ? t('End live') : t('Go offline')} isRed onPress={leave} />
         </View>
       </BottomBar>
       {!canPlayVideo() && <VideoNote />}
+      {pops[0] && <GiftPop key={pops[0].id} item={pops[0]} onDone={() => setPops((before) => before.slice(1))} />}
     </Stage>
     </KeyboardAvoidingView>
   );
@@ -276,6 +280,7 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
   const [live, setLive] = useState<{ title?: string; viewers: number; startedAt: number; topic?: string; isVerified?: boolean }>();
   const [profile, setProfile] = useState<Partial<LivePerson> & { isOfficial?: boolean }>();
   const [showsProfile, setShowsProfile] = useState(false);
+  const [pops, setPops] = useState<GiftPopItem[]>([]);
   const [video, setVideo] = useState<VideoPass | null>(null);
   const [problem, setProblem] = useState<string>();
   const now = useNow(true);
@@ -305,7 +310,7 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
         <Glass><Icon name="person" size={13} color={color.white} /><T bold size={13}>{t('{count} watching', { count: String(live?.viewers ?? 1) })}</T></Glass>
       </TopBar>
       <BottomBar column>
-        <LiveComments hostId={start.id} />
+        <LiveComments hostId={start.id} hostName={start.name} canGift onGift={(item) => setPops((before) => [...before, item])} />
         <View style={[styles.row, { gap: 12, marginTop: 10 }]}>
         {/* Tap who's live to see their profile. */}
         <Pressable role="button" accessibilityLabel={t('See {name}’s profile', { name: start.name })} onPress={() => setShowsProfile(true)} style={{ flex: 1, gap: 2 }}>
@@ -321,6 +326,7 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
         </View>
       </BottomBar>
       {!canPlayVideo() && <VideoNote />}
+      {pops[0] && <GiftPop key={pops[0].id} item={pops[0]} onDone={() => setPops((before) => before.slice(1))} />}
       {showsProfile && (
         <LiveProfileSheet now={now} reasons={liveReasons} close={() => setShowsProfile(false)}
           person={{ ...profile, id: start.id, name: profile?.name ?? start.name, isVerified: start.isStar || live?.isVerified, kind: profile?.kind ?? (start.isStar ? 'star' : 'creator') }}
@@ -337,7 +343,18 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
 function OnCall({ call, now, coins, onExtend, needsCoins, onBuySkips, canSkip, outOfSkips, onPlans, onSkip, onEnd, onReport, onBlock }: { call: Call; now: number; coins?: number; onExtend?: () => void; needsCoins?: boolean; onBuySkips?: () => void; canSkip?: boolean; outOfSkips?: boolean; onPlans?: () => void; onSkip?: () => void; onEnd: () => void; onReport: (why: string) => void; onBlock: () => void }) {
   const [isReporting, setReporting] = useState(false);
   const [showsProfile, setShowsProfile] = useState(false);
+  const [isGifting, setGifting] = useState(false);
   const other = call.other;
+  // Gifts sent on this call pop up for both; the ones already seen don't again.
+  const [pops, setPops] = useState<GiftPopItem[]>([]);
+  const seenGifts = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const ids = (call.gifts ?? []).map((one) => one.id);
+    if (!seenGifts.current) { seenGifts.current = new Set(ids); return; }
+    const fresh = (call.gifts ?? []).filter((one) => !seenGifts.current!.has(one.id));
+    for (const one of fresh) seenGifts.current.add(one.id);
+    if (fresh.length) setPops((before) => [...before, ...fresh]);
+  }, [call.gifts]);
   return (
     <Stage tone="#101119">
       <LiveVideo pass={call.video} sends fallback={<Spotlight name={other.name} />} />
@@ -364,6 +381,7 @@ function OnCall({ call, now, coins, onExtend, needsCoins, onBuySkips, canSkip, o
               {call.isProvider ? t('Connected with you in {topic}', { topic: topicTitle(call.topic) }) : other.bio ?? (other.languages ?? []).join(' · ')}
             </T>
           </Pressable>
+          {!call.isProvider && <GiftButton onPress={() => setGifting(true)} />}
           {!call.isProvider && <FollowButton id={other.id} name={other.name} />}
         </View>
         {/* Near the end of a call with a time limit: keep talking for coins. */}
@@ -396,6 +414,8 @@ function OnCall({ call, now, coins, onExtend, needsCoins, onBuySkips, canSkip, o
         </View>
       </BottomBar>
       {!canPlayVideo() && <VideoNote />}
+      {pops[0] && <GiftPop key={pops[0].id} item={pops[0]} onDone={() => setPops((before) => before.slice(1))} />}
+      {isGifting && <GiftSheet to={other.id} name={other.name} close={() => setGifting(false)} onSent={(gift) => setPops((before) => [...before, { id: `mine-${gift}-${before.length}-${seenGifts.current?.size ?? 0}`, name: t('You'), gift }])} />}
       {showsProfile && (
         <LiveProfileSheet now={now} reasons={reasons} canFollow={!call.isProvider} close={() => setShowsProfile(false)}
           person={{ ...other, isVerified: other.isOfficial }} live={{ kind: 'call', topic: call.topic, startedAt: call.startedAt }} onReport={onReport} onBlock={onBlock} />
