@@ -301,14 +301,26 @@ export function Field(props: TextInputProps & { label: string }) {
 
 /** The neon box used for anything only this person can see. */
 export function PrivateBox({ label = 'Only you see this', onClose, children }: { label?: string; onClose?: () => void; children: ReactNode }) {
+  // Matte black, the same as Write with AI and Edit message: a ✦ badge, who sees it, and a close button.
   return (
     <View style={styles.privateBox}>
-      <View style={[styles.row, { minHeight: 24 }]}>
-        <Icon name="lock" size={14} color={color.bright} />
-        <T bold size={12} tone={color.bright} style={{ flex: 1 }}>{t(label)}</T>
-        <Icon name="sparkle" size={13} color={color.bright} />
-        <T bold size={12} tone={color.bright}>AI</T>
-        {onClose && <PlainButton icon="close" label="Dismiss" onPress={onClose} tone={color.muted} style={{ margin: -10, marginLeft: -4 }} />}
+      <View style={[styles.row, { gap: 10 }]}>
+        <View style={[styles.center, { width: 32, height: 32, borderRadius: 10, borderWidth: 1, borderColor: '#FFFFFF17', backgroundColor: '#151517' }]}>
+          <Icon name="sparkle" size={15} color={color.white} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <T bold size={16} style={{ lineHeight: 20 }}>Huddle AI</T>
+          <View style={[styles.row, { gap: 4 }]}>
+            <Icon name="lock" size={11} color={color.faint} />
+            <T size={12} tone={color.faint} numberOfLines={1} style={{ flex: 1, lineHeight: 16 }}>{t(label)}</T>
+          </View>
+        </View>
+        {onClose && (
+          <Pressable role="button" accessibilityLabel={t('Dismiss')} hitSlop={8} onPress={onClose}
+            style={({ pressed }) => [styles.center, { width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: '#FFFFFF17', backgroundColor: pressed ? '#262628' : undefined }]}>
+            <Icon name="close" size={14} color={color.soft} />
+          </Pressable>
+        )}
       </View>
       {children}
     </View>
@@ -408,7 +420,7 @@ export const styles = StyleSheet.create({
   },
   box: { padding: 14, borderRadius: 18, backgroundColor: color.card2 },
   // Matte gray, with no blue: AI's private answers read like a quiet note.
-  privateBox: { padding: 14, gap: 10, borderRadius: 18, borderWidth: 1, borderColor: '#3A3A3C', backgroundColor: '#1C1C1E' },
+  privateBox: { padding: 14, gap: 12, borderRadius: 24, borderWidth: 1, borderColor: '#FFFFFF1F', backgroundColor: '#0A0A0B' },
   /** The thin gray line between rows in a list, such as chats and calls. */
   divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: color.hairline },
   chip: { minHeight: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: color.card2, justifyContent: 'center', overflow: 'hidden' },

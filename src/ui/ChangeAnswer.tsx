@@ -3,9 +3,22 @@ import { useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { quickChanges } from '../core/aiChat.ts';
 import { t } from '../core/language.ts';
-import { Icon } from './icons.tsx';
+import { Icon, type IconName } from './icons.tsx';
 import { T, styles } from './kit.tsx';
 import { color } from './theme.ts';
+
+/** Each quick change's icon. */
+const quickIcons: Record<(typeof quickChanges)[number], IconName> = {
+  'As a list': 'more', 'As a table': 'sheet', Shorter: 'minus', 'More detail': 'plus', 'As code': 'doc', 'As a form to fill in': 'compose',
+};
+
+const pill = (label: string, icon: IconName, onPress: () => void) => (
+  <Pressable key={label} role="button" onPress={onPress}
+    style={({ pressed }) => [styles.row, { gap: 6, height: 36, paddingHorizontal: 13, borderRadius: 18, borderWidth: 1, borderColor: '#FFFFFF17', backgroundColor: pressed ? '#262628' : '#151517' }]}>
+    <Icon name={icon} size={13} color={color.soft} />
+    <T bold size={13} style={{ lineHeight: 17 }}>{t(label)}</T>
+  </Pressable>
+);
 
 export function ChangeAnswer({ change, changing, editQuestion, typeChange }: {
   change: (instruction: string) => void; /** What's being changed now, while AI rewrites it. */ changing?: string;
@@ -18,20 +31,12 @@ export function ChangeAnswer({ change, changing, editQuestion, typeChange }: {
   const send = () => { if (!text.trim()) return; change(text.trim()); setText(''); setTyping(false); };
   return (
     <View style={{ gap: 8 }}>
-      <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, alignItems: 'center' }}>
-        {editQuestion && (
-          <Pressable role="button" onPress={editQuestion} style={[styles.chip, { minHeight: 32, gap: 6, flexDirection: 'row', alignItems: 'center' }]}>
-            <Icon name="compose" size={13} color={color.soft} /><T bold size={12} tone={color.soft}>{t('Edit question')}</T>
-          </Pressable>
-        )}
-        <Pressable role="button" onPress={() => (typeChange ? typeChange() : setTyping(!isTyping))} style={[styles.chip, { minHeight: 32, gap: 6, flexDirection: 'row', alignItems: 'center' }]}>
-          <Icon name="sparkle" size={13} color={color.soft} /><T bold size={12} tone={color.soft}>{t('Change it…')}</T>
-        </Pressable>
-        {quickChanges.map((quick) => (
-          <Pressable key={quick} role="button" onPress={() => change(quick)} style={[styles.chip, { minHeight: 32 }]}>
-            <T bold size={12} tone={color.soft}>{t(quick)}</T>
-          </Pressable>
-        ))}
+      <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6 }}>{t('Change it').toUpperCase()}</T>
+      {/* Icon pills, the same as Write with AI on Status. */}
+      <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8, alignItems: 'center' }}>
+        {editQuestion && pill('Edit question', 'compose', editQuestion)}
+        {pill('Change it…', 'sparkle', () => (typeChange ? typeChange() : setTyping(!isTyping)))}
+        {quickChanges.map((quick) => pill(quick, quickIcons[quick], () => change(quick)))}
       </ScrollView>
       {isTyping && (
         <View style={styles.row}>

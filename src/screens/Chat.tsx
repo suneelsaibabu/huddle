@@ -532,9 +532,18 @@ function AIPanel({ session }: { session: ChatSession }) {
         {!!panel.problem && <T size={14} tone={color.soft}>{panel.problem}</T>}
         {!!panel.answer && (
           <>
-            <ScrollView keyboardDismissMode={dismissMode} style={{ maxHeight: tall, flexGrow: 0 }}><RichText text={panel.answer} size={14} /></ScrollView>
+            {/* The answer in a raised card, as on Status. */}
+            <View style={{ borderRadius: 18, borderWidth: 1, borderColor: '#FFFFFF17', backgroundColor: '#151517', paddingHorizontal: 14, paddingVertical: 12 }}>
+              <ScrollView keyboardDismissMode={dismissMode} style={{ maxHeight: tall, flexGrow: 0 }}><RichText text={panel.answer} size={15} /></ScrollView>
+            </View>
             <ChangeAnswer changing={panel.changing} change={(instruction) => void session.refineAnswer(instruction)} typeChange={() => session.setChangingAnswer(true)} />
-            {!isTyping && <Button small finish="white" label="Share in chat" icon="share" onPress={() => session.shareAnswer()} />}
+            {!isTyping && (
+              <Pressable role="button" accessibilityLabel={t('Share in chat')} onPress={() => session.shareAnswer()}
+                style={({ pressed }) => [styles.row, { justifyContent: 'center', gap: 8, height: 46, borderRadius: 23, backgroundColor: pressed ? '#C7C7CC' : '#F5F5F7' }]}>
+                <Icon name="share" size={15} color="#000000" />
+                <T bold size={15} tone="#000000" style={{ lineHeight: 19 }}>{t('Share in chat')}</T>
+              </Pressable>
+            )}
           </>
         )}
         {panel.replies.length > 0 && (
