@@ -6,7 +6,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ComponentR
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
-import { connectTopics, formProblem, idTypesFor, liveLanguages, type LiveApplication, type LiveForm, type LiveKind } from '../core/liveConnect.ts';
+import { connectTopics, formProblem, idTypesFor, liveLanguages, type LiveApplication, type LiveForm, type LiveKind, starFieldNames, starFieldOf, starFields } from '../core/liveConnect.ts';
 import { t } from '../core/language.ts';
 import { flagOf, talkCountries } from '../core/movieTalk.ts';
 import { load, save, serverURL } from '../storage.ts';
@@ -217,6 +217,12 @@ export function LiveApply({ kind }: { kind: LiveKind }) {
             {kind === 'star' && (
               <>
                 <Field label={t('Known for')} hint={t('Such as Telugu film actor, or cricket player')} value={form.knownFor ?? ''} onChange={(knownFor) => change({ knownFor })} most={80} />
+                <View style={{ gap: 8 }}>
+                  <T bold size={13} tone={color.muted}>{t('What you do')}</T>
+                  <View style={[styles.row, { gap: 8, flexWrap: 'wrap' }]}>
+                    {starFields.map((one) => <Chip key={one} label={t(starFieldNames[one])} isOn={starFieldOf(form.field, form.knownFor ?? '') === one} onPress={() => change({ field: one })} />)}
+                  </View>
+                </View>
                 <Field label={t('Proof it’s you · optional')} hint={t('https:// your official page')} value={form.link ?? ''} onChange={(link) => change({ link })} most={200} isLink
                   note={t('A link to your verified Instagram, YouTube, Wikipedia or official website. It helps Huddle check you’re really you before giving the tick. Fans never see it.')} />
               </>

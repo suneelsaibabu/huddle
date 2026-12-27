@@ -31,6 +31,7 @@ import { TopBar } from './screens/TopBar.tsx';
 import { SwipeBack } from './ui/SwipeBack.tsx';
 import { LiveConnect } from './screens/LiveConnect.tsx';
 import { StarLive } from './screens/StarLive.tsx';
+import { FollowingList, LiveAlertBanner, StarProfile } from './screens/LiveStars.tsx';
 import { LiveApply } from './screens/LiveApply.tsx';
 import { LiveCall } from './screens/LiveCall.tsx';
 import { LivePlans } from './screens/LivePlans.tsx';
@@ -100,6 +101,7 @@ function goBack(): boolean {
   else if (app.showsReviews) app.closeReviews();
   else if (app.findsBusinesses) app.set({ findsBusinesses: false });
   else if (app.livePage && app.tab === 'live') app.set(app.livePage === 'call' ? { livePage: app.liveCall?.kind === 'watch' ? 'stars' : app.liveCall?.kind === 'host' && app.liveCall.mode === 'group' ? undefined : 'connect', liveCall: undefined }
+    : app.livePage === 'star' ? { livePage: app.liveStar?.from ?? 'stars', liveStar: undefined } : app.livePage === 'following' ? { livePage: 'stars' }
     : { livePage: app.livePage === 'plans' ? 'connect' : app.livePage === 'date' ? 'dating' : undefined });
   else if (app.openChatID) app.set({ openChatID: undefined });
   else if (app.showsArchived && app.tab === 'chats') app.set({ showsArchived: false, note: undefined });
@@ -120,7 +122,7 @@ function openPage(): { key: string; view: ReactNode } | undefined {
   if (app.showsGroups) return { key: 'groups', view: <Groups /> };
   if (app.showsReviews) return { key: 'reviews', view: <Reviews /> };
   if (app.findsBusinesses) return { key: 'find', view: <FindBusinesses /> };
-  if (app.livePage && app.tab === 'live') return { key: `live-${app.livePage}`, view: app.livePage === 'connect' ? <LiveConnect /> : app.livePage === 'stars' ? <StarLive />
+  if (app.livePage && app.tab === 'live') return { key: `live-${app.livePage}`, view: app.livePage === 'connect' ? <LiveConnect /> : app.livePage === 'stars' ? <StarLive /> : app.livePage === 'star' ? <StarProfile /> : app.livePage === 'following' ? <FollowingList />
     : app.livePage === 'apply-connect' ? <LiveApply kind="connect" /> : app.livePage === 'apply-star' ? <LiveApply kind="star" /> : app.livePage === 'call' ? <LiveCall /> : app.livePage === 'plans' ? <LivePlans />
     : app.livePage === 'golive' ? <GoLiveSetup /> : app.livePage === 'dating' ? <LiveDating /> : app.livePage === 'date' ? <DatingDate /> : <CineChat /> };
   if (app.openSession && app.tab === 'chats') return { key: `chat-${app.openSession.id}`, view: <Chat session={app.openSession} /> };
@@ -197,6 +199,8 @@ function Screens() {
       </Frozen>
       {/* A page opened over a tab, such as a chat or Settings, lies over the tab, which stays drawn underneath: swiping the page away from the left edge shows it, as in WhatsApp. */}
       {page && <View style={StyleSheet.absoluteFill}><SwipeBack key={page.key} close={goBack} edgeOnly={/^(data|reviews|business-|page-)/.test(page.key)}>{page.view}</SwipeBack></View>}
+      {/* Someone with the bell on went live: a banner over any screen. */}
+      <LiveAlertBanner />
     </View>
   );
 }

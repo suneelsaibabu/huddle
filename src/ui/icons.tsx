@@ -73,6 +73,8 @@ export const iconPaths = {
   gift: 'M4 11h16v10H4zM2 7h20v4H2zM12 7v14M12 7C10 3 6 3 6 6s6 1 6 1M12 7c2-4 6-4 6-1s-6 1-6 1',
   // A five-pointed star, for Star Live.
   star: 'M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5l-5.3 2.9 1.2-6-4.5-4.1 6-.7z',
+  bell: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4',
+  bellOn: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4M3 7a9 9 0 013-4M21 7a9 9 0 00-3-4',
   music: `M9 17.5V5l11-2v12.5${circle(6.5, 17.5, 2.5)}${circle(17.5, 15.5, 2.5)}`,
 };
 export type IconName = keyof typeof iconPaths;

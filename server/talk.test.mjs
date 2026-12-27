@@ -704,3 +704,30 @@ test('charity lives (test mode): only listed charities, the goal is fixed, total
   await post(`live/report/${id}`, 'shy', { why: 'Misleading fundraiser' });
   assert.equal((await post(`live/donate/${id}`, 'fan', { amount: 5 })).status, 423, 'paused for everyone after that report');
 }));
+
+test('stars: search approved stars by name or field, their page, and the Following list with live ones and blocks hidden', () => withTalk(async (helpers) => {
+  const { post, get } = helpers;
+  await approve(helpers, 'nova', { kind: 'star', name: 'Nova Kiran', knownFor: 'Playback singer', topics: [], gender: undefined });
+  await approve(helpers, 'arjun', { kind: 'star', name: 'Arjun Dev', knownFor: 'Cricket player', field: 'player', topics: [], gender: undefined });
+  await post('live/apply', 'waiting', { kind: 'star', name: 'Not Yet', bio: 'Still waiting for the review page to approve me.', knownFor: 'Film actor', languages: ['English'], country: 'IN', birth: '1990-01-01', agreed: true });
+  const all = (await get('stars', 'fan')).stars;
+  assert.deepEqual(all.map((one) => one.name).sort(), ['Arjun Dev', 'Nova Kiran'], 'only approved stars');
+  assert.equal(all.find((one) => one.name === 'Nova Kiran').field, 'singer', 'guessed from what they’re known for');
+  assert.deepEqual((await get('stars?q=nov', 'fan')).stars.map((one) => one.name), ['Nova Kiran']);
+  assert.deepEqual((await get('stars?field=player', 'fan')).stars.map((one) => one.name), ['Arjun Dev']);
+  const nova = all.find((one) => one.name === 'Nova Kiran').id;
+  const arjun = all.find((one) => one.name === 'Arjun Dev').id;
+  await post('live/online', 'host', { mode: 'group', title: 'Cooking' }, 'Home Cook');
+  const host = (await get('stars/live', 'fan')).live[0].id;
+  await post('live/followed', 'fan', { ids: [nova, arjun, host] });
+  await post('live/online', 'nova', { mode: 'group', title: 'Singing tonight' }, 'Nova');
+  const page = await get(`stars/${nova}`, 'fan');
+  assert.equal(page.star.followers, 1);
+  assert.equal(page.star.isFollowed, true);
+  assert.equal(page.live.title, 'Singing tonight');
+  const followed = await post('live/followed', 'fan', { ids: [nova, arjun, host, 'nobody'] });
+  assert.deepEqual(followed.people.map((one) => `${one.name}:${one.isLive}`).sort(), ['Arjun Dev:false', 'Home Cook:true', 'Nova Kiran:true'], 'someone never seen is left out');
+  await post(`live/block/${nova}`, 'fan', {});
+  assert.equal((await get(`stars/${nova}`, 'fan')).status, 404);
+  assert.deepEqual((await get('stars', 'fan')).stars.map((one) => one.name), ['Arjun Dev']);
+}));

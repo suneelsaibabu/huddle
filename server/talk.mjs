@@ -20,6 +20,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { makeDating } from './dating.mjs';
 import { makeSpotlight } from './spotlight.mjs';
 import { makeGoLive } from './golive.mjs';
+import { starFieldOf, starFields } from '../src/core/liveConnect.ts';
 
 const KEEP = 300; // the most messages kept per room or chat
 const MAX_TALK_ROOMS = 40;
@@ -297,7 +298,7 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
     if (age < 18) return { problem: 'You need to be 18 or older to go live on Huddle.' };
     if (offApp.test(`${name} ${bio} ${knownFor}`)) return { problem: 'Leave out phone numbers, emails, links and other apps. People reach you on Huddle.' };
     if (form.agreed !== true) return { problem: 'Agree to the rules to send it.' };
-    return { form: { kind, name, bio, knownFor: kind === 'star' ? knownFor : undefined, link: kind === 'star' ? link : undefined, topics, languages, gender, country, birth: form.birth } };
+    return { form: { kind, name, bio, knownFor: kind === 'star' ? knownFor : undefined, field: kind === 'star' ? starFieldOf(form.field, knownFor) : undefined, link: kind === 'star' ? link : undefined, topics, languages, gender, country, birth: form.birth } };
   };
   /** Going online, matching people with providers, and calls: see golive.mjs. */
   const goLive = makeGoLive({ now, livekit, allowsTestPurchases, applicationOf: (id) => applications.get(id), blocks,
@@ -305,6 +306,17 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
   /** Who follows whom, from each phone's own list, to count followers. Kept in memory: a restart clears it until phones send again. */
   const followingOf = new Map();
   const followersOf = new Map();
+  /** A person who goes live, as a card: an approved star or provider from their sign-up, else the name they last went live with. */
+  const starCard = (id, me) => {
+    const one = applications.get(id);
+    const approved = one?.status === 'approved' ? one : undefined;
+    const live = goLive.liveNow(id);
+    const name = approved?.name ?? live?.name ?? goLive.nameOf(id);
+    if (!name) return undefined;
+    return { id, name, kind: approved?.kind ?? 'creator', isVerified: approved?.kind === 'star', knownFor: approved?.kind === 'star' ? approved.knownFor : undefined,
+      field: approved?.kind === 'star' ? starFieldOf(approved.field, approved.knownFor) : undefined, country: approved?.country, followers: followersOf.get(id)?.size ?? 0,
+      isLive: !!live, isFollowed: (followingOf.get(me) ?? new Set()).has(id) };
+  };
   const setFollows = (me, ids) => {
     for (const id of followingOf.get(me) ?? []) followersOf.get(id)?.delete(me);
     followingOf.set(me, new Set(ids));
@@ -328,7 +340,7 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
     } });
 
   /** What the phone sees of its own sign-up. */
-  const ownView = (one) => one && { id: one.id, kind: one.kind, name: one.name, bio: one.bio, knownFor: one.knownFor, link: one.link, topics: one.topics, languages: one.languages,
+  const ownView = (one) => one && { id: one.id, kind: one.kind, name: one.name, bio: one.bio, knownFor: one.knownFor, field: one.field, link: one.link, topics: one.topics, languages: one.languages,
     gender: one.gender, country: one.country, birth: one.birth, agreed: true, status: one.status, note: one.note, at: one.at, decidedAt: one.decidedAt, idCheck: one.idCheck };
 
   /** Answers /talk/... and says whether it did. */
@@ -362,9 +374,11 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
       const live = [];
       for (const id of ids) {
         const one = goLive.liveNow(id);
-        if (one) live.push({ id, name: one.name, kind: one.kind, title: one.title, topic: one.topic, mode: one.mode, startedAt: one.startedAt });
+        if (one && !blocks(id, me) && !blocks(me, id)) live.push({ id, name: one.name, kind: one.kind, title: one.title, topic: one.topic, mode: one.mode, startedAt: one.startedAt, isCharity: !!one.charity });
       }
-      reply(res, 200, { live: live.sort((a, b) => b.startedAt - a.startedAt) });
+      // Everyone followed, for the Following list: who they are, live or not. Someone never seen on Huddle is left out.
+      const people = ids.filter((id) => !blocks(id, me) && !blocks(me, id)).map((id) => starCard(id, me)).filter(Boolean);
+      reply(res, 200, { live: live.sort((a, b) => b.startedAt - a.startedAt), people });
       return true;
     }
     // How many people follow someone, for their profile.
@@ -396,9 +410,33 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
     if (path === 'spotlight') return spotlight.handle(req, res, helpers);
     // Star Live: verified stars live with fans now, newest first. Stars get their tick on the Mac review page;
     // until one is approved and goes live, it's empty.
+    // Stars on Huddle: approved stars only, by most followers, found by name or what they're known for, and by field.
+    if (path === 'stars' && req.method === 'GET') {
+      const asked = new URL(req.url, 'http://x').searchParams;
+      const words = String(asked.get('q') ?? '').trim().toLowerCase().slice(0, 40);
+      const field = starFields.includes(asked.get('field')) ? asked.get('field') : undefined;
+      const stars = [...applications.entries()].filter(([id, one]) => one.kind === 'star' && one.status === 'approved' && id !== me && !blocks(id, me) && !blocks(me, id))
+        .map(([id]) => starCard(id, me)).filter(Boolean)
+        .filter((one) => (!field || one.field === field) && (!words || one.name.toLowerCase().includes(words) || (one.knownFor ?? '').toLowerCase().includes(words)))
+        .sort((a, b) => Number(b.isLive) - Number(a.isLive) || b.followers - a.followers || a.name.localeCompare(b.name)).slice(0, 50);
+      reply(res, 200, { stars });
+      return true;
+    }
+    // One person's page: who they are, followers, and their live now if they're on.
+    const starAsk = /^stars\/([\w-]{1,80})$/.exec(path);
+    if (starAsk && starAsk[1] !== 'live' && req.method === 'GET') {
+      const id = starAsk[1];
+      const card = !blocks(id, me) && !blocks(me, id) ? starCard(id, me) : undefined;
+      if (!card) { reply(res, 404, { error: 'Not found' }); return true; }
+      const one = applications.get(id);
+      const live = goLive.liveNow(id);
+      reply(res, 200, { star: { ...card, bio: one?.status === 'approved' ? one.bio : undefined, languages: one?.status === 'approved' ? one.languages : undefined },
+        live: live && live.mode === 'group' ? { title: live.title, viewers: live.viewers, startedAt: live.startedAt, topic: live.topic, isCharity: !!live.charity } : null });
+      return true;
+    }
     if (path === 'stars/live' && req.method === 'GET') {
       const live = goLive.starsLive().filter((star) => !blocks(star.id, me) && !blocks(me, star.id)).slice(0, 50)
-        .map(({ id, name, title, viewers, startedAt, kind, topic }) => ({ id, name, title, viewers, startedAt, isStar: kind === 'star', isOfficial: kind === 'connect', topic }));
+        .map(({ id, name, title, viewers, startedAt, kind, topic, charity }) => ({ id, name, title, viewers, startedAt, isStar: kind === 'star', isOfficial: kind === 'connect', topic, isCharity: !!charity }));
       reply(res, 200, { live });
       return true;
     }

@@ -54,6 +54,7 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
   const calls = new Map();
   /** Reports from calls, for the review page. */
   const reports = [];
+  const lastNames = new Map();
   /** Each host's charity lives, all time: how many, and how much was raised. */
   const charityTotals = new Map();
   /** A live's charity as everyone sees it: the charity, the goal, what's raised, and the biggest donors who gave their name. */
@@ -120,6 +121,7 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
         totals.lives += 1;
         charityTotals.set(me, totals);
       }
+      lastNames.set(me, approved?.name ?? name);
       place.set(me, { id: me, name: approved?.name ?? name, kind, isVerified: !!approved, topic, gender: approved?.gender, country: approved?.country, mode, title: title || before?.title || '',
         startedAt: before?.startedAt ?? now(), seenAt: now(), viewers: before?.viewers ?? new Map(), chat: before?.chat ?? newChat(), gifters: before?.gifters ?? new Map(), earned: before?.earned ?? 0, charity });
       const call = callOf(me);
@@ -434,6 +436,8 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
     starsLive: () => [...groupLives.values()].filter(fresh).map((one) => ({ ...one, viewers: viewersOf(one) }))
       .sort((a, b) => Number(b.kind === 'star') - Number(a.kind === 'star') || b.viewers - a.viewers || b.startedAt - a.startedAt),
     /** Whether someone is live now, for the circles of people followed. */
+    /** The name someone last went live or online with, for the Following list when they're off. */
+    nameOf: (id) => lastNames.get(id),
     liveNow: (id) => { const one = groupLives.get(id) ?? connectOnline.get(id); return fresh(one) ? { ...one, viewers: one.viewers ? viewersOf(one) : 0 } : undefined; },
     /** Reports from calls, for the review page. */
     reports: () => reports,

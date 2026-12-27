@@ -59,7 +59,9 @@ export const liveFollowID = (id: string) => `live:${id}`;
 export const followedLiveIDs = (follows: string[]) => follows.filter((one) => one.startsWith('live:')).map((one) => one.slice('live:'.length));
 
 /** Someone followed who's live now, from Huddle's server: a star, or a provider in a Live Connect topic. */
-export type FollowedLive = { id: string; name: string; kind: 'star' | 'connect' | 'creator'; title?: string; topic?: ConnectTopic; mode?: ConnectMode; startedAt: number };
+export type FollowedLive = { id: string; name: string; kind: 'star' | 'connect' | 'creator'; title?: string; topic?: ConnectTopic; mode?: ConnectMode; startedAt: number; isCharity?: boolean };
+/** Someone who goes live, as Huddle's server lists them for search, profiles and the Following list. */
+export type StarCard = { id: string; name: string; kind: 'star' | 'connect' | 'creator'; isVerified: boolean; knownFor?: string; field?: StarField; country?: string; followers: number; isLive: boolean; isFollowed: boolean };
 
 // Signing up to go live: Live Connect providers, and stars for Star Live. Free to join. Everyone is 18 or older,
 // passes an ID check and a live selfie, and gets the Official badge or the star's tick only after the owner approves
@@ -74,8 +76,22 @@ export const liveLanguages = ['English', 'Hindi', 'Telugu', 'Tamil', 'Malayalam'
 /** What someone fills in to apply. */
 export type LiveForm = {
   kind: LiveKind; name: string; bio: string; topics: ConnectTopic[]; languages: string[]; gender?: 'f' | 'm';
-  country: string; birth: string; knownFor?: string; link?: string; agreed: boolean;
+  country: string; birth: string; knownFor?: string; field?: StarField; link?: string; agreed: boolean;
 };
+
+/** What a star does, for searching stars: Actors, Singers, Players, Creators. */
+export const starFields = ['actor', 'singer', 'player', 'creator', 'other'] as const;
+export type StarField = (typeof starFields)[number];
+export const starFieldNames: Record<StarField, string> = { actor: 'Actor', singer: 'Singer', player: 'Player', creator: 'Creator', other: 'Star' };
+/** A star's field from what they picked, or, for those from before, a guess from what they're known for. */
+export function starFieldOf(field: unknown, knownFor = ''): StarField {
+  if (starFields.includes(field as StarField)) return field as StarField;
+  if (/actor|actress|film|movie|cinema|hero|tv|serial|director/i.test(knownFor)) return 'actor';
+  if (/sing|music|rapper|band|composer|playback/i.test(knownFor)) return 'singer';
+  if (/player|cricket|football|soccer|tennis|athlete|sport|chess|boxer|nba|nfl/i.test(knownFor)) return 'player';
+  if (/creator|youtube|influencer|vlog|streamer|podcast|comedian|instagram/i.test(knownFor)) return 'creator';
+  return 'other';
+}
 
 /** Their application as the server keeps it, with where it is in review. */
 export type LiveApplication = LiveForm & { id: string; status: 'waiting' | 'approved' | 'declined'; note?: string; at: number; decidedAt?: number; idCheck: 'not-connected' | 'passed' | 'failed' };
