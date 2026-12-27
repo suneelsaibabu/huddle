@@ -11,7 +11,8 @@ import { app, useApp } from '../appModel.ts';
 import { t } from '../core/language.ts';
 import { liveFollowID, liveLanguages, type StarField } from '../core/liveConnect.ts';
 import { flagOf } from '../core/movieTalk.ts';
-import { pickDatingPhoto } from '../pictureFiles.ts';
+import { pickProfilePhoto } from '../postMedia.ts';
+import { syncPublicProfile } from '../profileSync.ts';
 import { serverURL } from '../storage.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, T, styles } from '../ui/kit.tsx';
@@ -271,7 +272,7 @@ export function MyProfilePage() {
   }, [me?.id, tab, turn]);
 
   if (isEditing) return <EditProfile saved={saved ?? undefined} close={() => (saved ? setEditing(false) : app.set({ livePage: undefined }))} done={() => { setEditing(false); setTurn((one) => one + 1); }} />;
-  const name = saved?.name ?? app.profile?.name ?? '';
+  const name = app.profile?.name ?? saved?.name ?? '';
   return (
     <View style={{ flex: 1, backgroundColor: color.black }}>
       <View style={[styles.row, { gap: 6, paddingTop: insets.top + 6, paddingHorizontal: 10, paddingBottom: 8 }]}>
@@ -284,7 +285,7 @@ export function MyProfilePage() {
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 40, gap: 16 }}>
         {!isConnected() && <T size={13} tone={color.muted}>{t('Profiles need Huddle’s server, which isn’t connected right now.')}</T>}
         <View style={{ alignItems: 'center', gap: 8, paddingTop: 6 }}>
-          <PersonPhoto photo={saved?.photo} name={name} size={92} />
+          <Avatar name={name} isMe size={92} />
           <T bold size={22}>{name}</T>
           {me && (
             <View style={[styles.row, { gap: 26 }]}>
@@ -322,23 +323,18 @@ export function MyProfilePage() {
 /** Making or changing the public profile. */
 function EditProfile({ saved, close, done }: { saved?: MyProfile; close: () => void; done: () => void }) {
   const insets = useSafeAreaInsets();
-  const [form, setForm] = useState<MyProfile>(saved ?? { name: app.profile?.name ?? '', bio: '', interests: [], languages: [], country: homeCountry(), visibility: 'everyone' });
+  const [form, setForm] = useState<MyProfile>(() => ({ ...(saved ?? { bio: '', interests: [], languages: [], country: homeCountry(), visibility: 'everyone' as const }), name: app.profile?.name ?? saved?.name ?? '' }));
   const [isSaving, setSaving] = useState(false);
   const [isWriting, setWriting] = useState(false);
   const [problem, setProblem] = useState<string>();
   const change = (part: Partial<MyProfile>) => { setForm((before) => ({ ...before, ...part })); setProblem(undefined); };
   const toggle = (list: string[], one: string, most: number) => (list.includes(one) ? list.filter((x) => x !== one) : list.length < most ? [...list, one] : list);
   const photo = async () => {
-    const picked = await pickDatingPhoto();
+    // The same photo as on the You tab and in Chats: changing it here changes it everywhere.
+    const picked = await pickProfilePhoto();
     if (!picked) return;
     if ('problem' in picked) { setProblem(t(picked.problem)); return; }
-    setSaving(true);
-    try {
-      const response = await talkFetch('people/photo', { method: 'POST', body: JSON.stringify({ image: picked.image }) });
-      const answer = (await response.json()) as { photo?: string; error?: string };
-      if (answer.photo) change({ photo: answer.photo }); else setProblem(t(answer.error ?? 'Something went wrong. Try again.'));
-    } catch { setProblem(t('Something went wrong. Try again.')); }
-    setSaving(false);
+    app.setProfilePhoto(picked.file);
   };
   const write = async () => {
     setWriting(true);
@@ -349,9 +345,10 @@ function EditProfile({ saved, close, done }: { saved?: MyProfile; close: () => v
   const save = async () => {
     setSaving(true); setProblem(undefined);
     try {
-      const response = await talkFetch('people/me', { method: 'POST', body: JSON.stringify(form) });
-      const answer = (await response.json()) as { error?: string };
-      if (response.ok) { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); done(); } else setProblem(t(answer.error ?? 'Something went wrong. Try again.'));
+      app.setProfileName(form.name);
+      const { photo: _photo, name: _name, ...rest } = form;
+      const wrong = await syncPublicProfile(rest);
+      if (!wrong) { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); done(); } else setProblem(t(wrong));
     } catch { setProblem(t('Something went wrong. Try again.')); }
     setSaving(false);
   };
@@ -369,10 +366,10 @@ function EditProfile({ saved, close, done }: { saved?: MyProfile; close: () => v
         <T bold size={22} style={{ flex: 1 }}>{saved ? t('Edit profile') : t('Make your profile')}</T>
       </View>
       <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 40, gap: 18 }}>
-        <T size={13} tone={color.muted} style={{ lineHeight: 19 }}>{t('People you meet in CineChat, Live Connect and lives see this. Your phone number is never shown. Your dating profile is separate.')}</T>
+        <T size={13} tone={color.muted} style={{ lineHeight: 19 }}>{t('Your one profile for all of Huddle: Chats, CineChat, Live and Dating use this name and photo. Your phone number is only seen by people who already have it.')}</T>
         <Pressable role="button" onPress={() => void photo()} style={{ alignSelf: 'center', alignItems: 'center', gap: 8 }}>
-          <PersonPhoto photo={form.photo} name={form.name || '?'} size={96} />
-          <T bold size={14} tone={color.soft}>{form.photo ? t('Change photo') : t('Add a photo')}</T>
+          <Avatar name={form.name || '?'} isMe size={96} />
+          <T bold size={14} tone={color.soft}>{app.profile?.photo ? t('Change photo') : t('Add a photo')}</T>
         </Pressable>
         <View style={{ gap: 8 }}>
           <T bold size={13} tone={color.muted}>{t('Name people see')}</T>

@@ -16,6 +16,7 @@ import { bioChanges, bioInterestLimit, bioInterests, bioTones, type BioAsk } fro
 import { t } from '../core/language.ts';
 import { flagOf } from '../core/movieTalk.ts';
 import { pickDatingPhoto } from '../pictureFiles.ts';
+import { photoURI } from '../postMedia.ts';
 import { load, save, serverURL } from '../storage.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, T, styles } from '../ui/kit.tsx';
@@ -246,7 +247,8 @@ function ProfileForm({ profile, files, isNew, close, saved, removed }: { profile
   const [isWriting, setWriting] = useState(false);
   const [bioBefore, setBioBefore] = useState<string>();
   const [bioProblem, setBioProblem] = useState<string>();
-  const [name, setName] = useState(profile?.name ?? app.profile?.name.split(' ')[0] ?? '');
+  // The first name from the one Huddle profile, kept in step with it.
+  const name = app.profile?.name.split(' ')[0] ?? profile?.name ?? '';
   const [age, setAge] = useState(profile ? String(profile.age) : '');
   const [gender, setGender] = useState<DatingGender | undefined>(profile?.gender);
   const [want, setWant] = useState<DatingWant | undefined>(profile?.want);
@@ -283,6 +285,29 @@ function ProfileForm({ profile, files, isNew, close, saved, removed }: { profile
   const retry = async (slot: Slot) => { if (slot.file && photoFile(slot.file).exists) await send1(slot.key, await photoFile(slot.file).base64()); else await addPhoto(slot); };
   const makeMain = (slot: Slot) => setSlots((all) => [slot, ...all.filter((one) => one.key !== slot.key)]);
   const removeSlot = (slot: Slot) => setSlots((all) => all.filter((one) => one.key !== slot.key));
+  // A new dating profile starts with the Huddle profile photo as its main photo, and its About as the bio.
+  const startedFrom = useRef(false);
+  useEffect(() => {
+    if (startedFrom.current || !isNew) return;
+    startedFrom.current = true;
+    void (async () => {
+      try {
+        const about = ((await (await talkFetch('people/me?peek=1')).json()) as { profile?: { bio?: string } | null }).profile?.bio;
+        if (about) setBio((before) => before || about.slice(0, datingBioLength));
+      } catch { /* the bio stays empty */ }
+      const file = app.profile?.photo;
+      if (!file) return;
+      try {
+        const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
+        const made = await manipulateAsync(photoURI(file), [{ resize: { width: 1080 } }], { compress: 0.7, format: SaveFormat.JPEG, base64: true });
+        if (!made.base64) return;
+        const kept = await keepPhotoFile(made.base64).catch(() => undefined);
+        const key = kept ?? 'profile-photo';
+        setSlots((all) => (all.length ? all : [{ key, file: kept, status: 'uploading' }]));
+        await send1(key, made.base64);
+      } catch { /* they add one themselves */ }
+    })();
+  });
   /** AI writes the bio, or changes the one typed; Undo brings back what was there. */
   const askAI = async (ask: BioAsk) => {
     setAskingAI(false);
@@ -338,9 +363,15 @@ function ProfileForm({ profile, files, isNew, close, saved, removed }: { profile
           <PhotoSlots slots={slots} add={() => void addPhoto()} choose={(slot) => (slot.status === 'failed' ? void retry(slot) : setChoosing(slot))} />
           <T size={12} tone={color.faint} style={{ lineHeight: 17 }}>{t('Add 1 to 3 photos. The first is your main photo. Your face, clearly: no nudity, no children alone, no one else, no contact details.')}</T>
         </Group>
-        <Group label={t('First name')}>
-          <TextInput accessibilityLabel={t('First name')} value={name} onChangeText={setName} maxLength={30} keyboardAppearance="dark" returnKeyType="done" style={inputStyle} />
-        </Group>
+        {/* Who they are comes from their one Huddle profile; Dating keeps only its own photos and preferences. */}
+        <Pressable role="button" onPress={() => app.set({ livePage: 'me' })} style={[styles.row, { gap: 12, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card }]}>
+          <Avatar name={name || '?'} isMe size={40} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <T bold size={15}>{t('Shown as {name}', { name })}</T>
+            <T size={12} tone={color.muted}>{t('From your Huddle profile. Change your name and photo there.')}</T>
+          </View>
+          <Icon name="next" size={15} color={color.soft} />
+        </Pressable>
         <Group label={t('Age')}>
           <TextInput accessibilityLabel={t('Age')} value={age} onChangeText={(text) => setAge(text.replace(/\D/g, '').slice(0, 2))} keyboardType="number-pad" keyboardAppearance="dark" returnKeyType="done" placeholder="18+" placeholderTextColor={color.faint} style={[inputStyle, { width: 110 }]} />
         </Group>

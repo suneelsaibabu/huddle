@@ -343,7 +343,7 @@ class AppModel {
     void forgetClaudeKey();
     this.liveRoom = liveRoom;
     if (profile) this.begin(profile);
-    if (profile) void this.aiServer?.refresh().catch(() => {});
+    if (profile) void this.aiServer?.refresh().catch(() => {}).finally(() => void import('./profileSync.ts').then((sync) => sync.syncPublicProfile()));
     this.isLoaded = true;
     this.changed();
   }
@@ -369,6 +369,16 @@ class AppModel {
     save('profile', this.profile);
     showMyPhoto(photo && photoURI(photo));
     this.changed();
+    void import('./profileSync.ts').then((sync) => sync.syncPublicProfile());
+  }
+  /** Changes the name people see, everywhere: Chats, CineChat, Live and Dating. */
+  setProfileName(name: string) {
+    const clean = name.replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!this.profile || clean.length < 2 || clean === this.profile.name) return;
+    this.profile = { ...this.profile, name: clean };
+    save('profile', this.profile);
+    this.changed();
+    void import('./profileSync.ts').then((sync) => sync.syncPublicProfile());
   }
 
   signIn(name: string, phone: string, country?: string) {

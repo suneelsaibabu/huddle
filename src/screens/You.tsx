@@ -48,6 +48,15 @@ export function You() {
         </View>
       </View>
       {!!photoProblem && <T size={13} tone={color.dangerText}>{t(photoProblem)}</T>}
+      {/* The same profile people see in CineChat, Live and Dating: about, interests, followers and who can see it. */}
+      <Pressable role="button" onPress={() => app.set({ tab: 'live', livePage: 'me' })} style={[styles.box, styles.row, { padding: 14 }]}>
+        <Icon name="person" size={18} />
+        <View style={{ flex: 1 }}>
+          <T bold size={16}>{t('Your Huddle profile')}</T>
+          <T size={12} tone={color.muted}>{t('About, interests, followers and who can see it')}</T>
+        </View>
+        <Icon name="next" size={16} color={color.faint} />
+      </Pressable>
       <Pressable role="button" onPress={() => app.set({ showsPlans: true })} style={[styles.box, styles.row, { padding: 14 }]}>
         <Icon name="sparkle" size={18} />
         <T bold size={16} style={{ flex: 1 }}>Huddle AI</T>

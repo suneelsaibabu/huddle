@@ -47,6 +47,11 @@ export function Live() {
       <View style={[styles.row, { gap: 10, paddingHorizontal: 4 }]}>
         <T bold size={30} style={{ flex: 1 }}>{t('Live')}</T>
         <GoLiveButton open={() => { showsTip.done(); setChoosing(true); }} />
+        {/* Your one Huddle profile: what people see in CineChat, Live and Dating, your followers and who you follow. */}
+        <Pressable role="button" accessibilityLabel={t('Your profile')} hitSlop={6} onPress={() => { void Haptics.selectionAsync(); app.set({ livePage: 'me' }); }}
+          style={({ pressed }) => ({ padding: 2, borderRadius: 22, borderWidth: 1.5, borderColor: '#FFFFFF55', opacity: pressed ? 0.7 : 1 })}>
+          <Avatar name={app.profile?.name ?? '?'} isMe size={36} />
+        </Pressable>
       </View>
       {/* Once, the first time: what the red button does. */}
       {showsTip.isOn && (
@@ -301,11 +306,6 @@ export function CineChat() {
             <Icon name="back" size={22} />
           </Pressable>
           <T bold size={22} style={{ flex: 1 }}>{t('Live')}</T>
-          {/* Your public profile: what people you meet here see, your followers and who you follow. */}
-          <Pressable role="button" accessibilityLabel={t('Your profile')} onPress={() => app.set({ livePage: 'me' })} style={({ pressed }) => [styles.row, { gap: 6, height: 36, paddingLeft: 3, paddingRight: 12, borderRadius: 18, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#262628' : color.surface }]}>
-            <Avatar name={app.profile?.name ?? '?'} size={28} />
-            <T bold size={13}>{t('Profile')}</T>
-          </Pressable>
         </View>
 
         {/* CineChat's banner, drawn and animated in the app, edge to edge; the words sit below it. */}

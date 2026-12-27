@@ -69,8 +69,9 @@ export function makePeople({ now, blocks, block, followersOf, followingOf, cardO
 
   const handle = async (path, req, res, me, name, { bodyOf, reply }) => {
     if (path === 'people/me' && req.method === 'GET') {
+      // ?peek=1 is the phone sending its profile: new followers stay new until the person looks.
       const fresh = (newFollowers.get(me) ?? []).map(({ id, at }) => ({ ...viewOf(id, me), at })).filter((one) => one.id);
-      newFollowers.delete(me);
+      if (!new URL(req.url, 'http://x').searchParams.has('peek')) newFollowers.delete(me);
       reply(res, 200, { profile: profiles.get(me) ?? null, view: viewOf(me, me) ?? null, newFollowers: fresh });
       return true;
     }
