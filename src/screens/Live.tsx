@@ -21,6 +21,7 @@ import { useStarsLive } from './StarLive.tsx';
 import { useFollowedLive } from './LiveFollow.tsx';
 import { connectTopics, countOnline, type FollowedLive } from '../core/liveConnect.ts';
 import { SwipeSheet } from '../ui/SwipeSheet.tsx';
+import { CinemaScene } from '../ui/CinemaScene.tsx';
 
 /** The Live tab opens on what it holds: CineChat, Star Live and Live Connect. Each opens as its own page, which swipes back here. */
 export function Live() {
@@ -216,10 +217,6 @@ const places: Record<string, { place: string; image: string; file: string; by: s
   Japanese: { place: 'Mount Fuji', image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/f/f8/View_of_Mount_Fuji_from_%C5%8Cwakudani_20211202.jpg/960px-View_of_Mount_Fuji_from_%C5%8Cwakudani_20211202.jpg', file: 'View_of_Mount_Fuji_from_Ōwakudani_20211202.jpg', by: 'Suicasmo', licence: 'CC BY-SA 4.0' },
 };
 
-/** CineChat's banner: New York's Midtown at night, from the Empire State Building. Credited under Photo credits. */
-const nightCity = { place: 'Midtown Manhattan at night, New York', image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/52/New_York_Midtown_Skyline_at_night_-_Jan_2006_edit1.jpg/1280px-New_York_Midtown_Skyline_at_night_-_Jan_2006_edit1.jpg',
-  file: 'New_York_Midtown_Skyline_at_night_-_Jan_2006_edit1.jpg', by: 'Diliff', licence: 'CC BY-SA 3.0' };
-
 /** The newest films of a language, from Reviews, to say what's being talked about. */
 const postersOf = (language: string): ReviewItem[] => app.reviews.items
   .filter((item) => item.category === 'Movies' && !item.isSample && isUnder(item, language))
@@ -236,7 +233,7 @@ export function CineChat() {
   const [showsCredits, setShowsCredits] = useState(false);
   const inbox = app.liveInbox;
   // The room photos load ahead, so the tiles show them at once.
-  useEffect(() => { void Image.prefetch([nightCity.image, ...Object.values(places).map((one) => one.image)], 'memory-disk').catch(() => {}); }, []);
+  useEffect(() => { void Image.prefetch(Object.values(places).map((one) => one.image), 'memory-disk').catch(() => {}); }, []);
   // Their own country's languages and English show; other countries' rooms wait behind More languages.
   // The country picked above the rooms, else the person's own. Picking another shows that country's rooms.
   const [country, setCountry] = useState(countryOfPerson);
@@ -266,11 +263,11 @@ export function CineChat() {
           <T bold size={22} style={{ flex: 1 }}>{t('Live')}</T>
         </View>
 
-        {/* CineChat's banner: a downtown at night, lights on, fading to black under the words, which wrap as needed. */}
+        {/* CineChat's banner: a cinema in the dark, the screen glowing over red seats, fading to black under the words. */}
         <View style={{ borderRadius: 26, overflow: 'hidden', borderWidth: 1, borderColor: '#FFFFFF1A', backgroundColor: '#05060A' }}>
-          <Image aria-hidden source={{ uri: nightCity.image }} cachePolicy="memory-disk" contentFit="cover" transition={250} style={StyleSheet.absoluteFill} />
+          <CinemaScene height={170} />
           <Gradient vertical from="#00000000" to="#000000F2" radius={26} />
-          <View aria-hidden style={{ height: 120 }} />
+          <View aria-hidden style={{ height: 118 }} />
           <View style={{ padding: 16, gap: 6 }}>
             <View style={[styles.row, { gap: 10 }]}>
               <View style={[styles.center, { width: 38, height: 38, borderRadius: 12, overflow: 'hidden' }]}>
@@ -491,7 +488,7 @@ function PhotoCredits({ close }: { close: () => void }) {
   return (
     <SwipeSheet close={close} style={{ maxHeight: '70%', paddingBottom: 30 }} header={<T bold size={18} style={{ paddingHorizontal: 18, paddingVertical: 12 }}>{t('Photo credits')}</T>}>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 18, gap: 12 }}>
-          {[['banner', nightCity] as const, ...Object.entries(places)].map(([language, one]) => (
+          {Object.entries(places).map(([language, one]) => (
             <Pressable key={language} role="link" onPress={() => void Linking.openURL(`https://commons.wikimedia.org/wiki/File:${encodeURIComponent(one.file)}`)}>
               <T bold size={14}>{one.place}</T>
               <T size={13} tone={color.muted}>{`${one.by} · ${one.licence} · Wikimedia Commons`}</T>
