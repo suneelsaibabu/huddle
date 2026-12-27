@@ -107,6 +107,19 @@ function Turn({ turn }: { turn: AITurn }) {
         {!answer && <T tone={color.soft}>{problem ? say(problem) : app.aiStep ? say(app.aiStep) : say('Looking…')}</T>}
         {/* A long answer folds, with Show all, so it never fills the whole chat. */}
         {answer?.kind === 'text' && <MessageText text={answer.text} fold={380} />}
+        {/* What it found in the chats, to open: each doc in its chat, and the chat itself. */}
+        {answer?.kind === 'text' && 'links' in answer && !!answer.links?.length && (
+          <View style={{ gap: 6 }}>
+            {answer.links.map((link) => (
+              <Pressable key={`${link.chatID}-${link.docID ?? 'chat'}`} role="button" onPress={() => app.openFromAnswer(link)}
+                style={({ pressed }) => [styles.row, { gap: 10, minHeight: 46, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#2C2C2E' : '#111214' }]}>
+                <Icon name={link.docID ? 'doc' : 'chats'} size={17} color={color.white} />
+                <T bold size={14} numberOfLines={1} style={{ flex: 1 }}>{link.docID ? link.label : say('Open chat with {name}', { name: link.label.replace(/^Open chat with /, '') })}</T>
+                <Icon name="next" size={14} color={color.faint} />
+              </Pressable>
+            ))}
+          </View>
+        )}
         {answer?.kind === 'text' && (
           <SendTo label="Send to a friend" icon="share" message={() => answer.text} isQuiet
             pick={(session) => { void session.perform({ type: 'sharedAnswer', text: answer.text }); app.openChat(session); }} />

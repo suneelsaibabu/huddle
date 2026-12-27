@@ -6,7 +6,9 @@ import { makeID } from './room.ts';
 import { languageOf } from './understand.ts';
 import { listingText } from './listing.ts';
 
-export type AIAnswer = Exclude<Answer, { kind: 'command' }>;
+/** A button under an answer about the chats: open a friend's chat, or a doc in it. */
+export type ChatLink = { chatID: string; docID?: string; label: string };
+export type AIAnswer = Exclude<Answer, { kind: 'command' }> | { kind: 'text'; text: string; links?: ChatLink[] };
 /** A question and what came back. With neither an answer nor a problem, AI is still looking. */
 export type AITurn = { id: string; question: string; language: Language; answer?: AIAnswer; problem?: string; /** What the person asked to change about the answer, such as As a list, while it's rewritten. */ changing?: string; };
 
@@ -66,6 +68,8 @@ export type AIChatSettings = {
   canAsk(question: string): boolean;
   /** Answers questions about what was said in the person's own chats. */
   recall?(question: string, language: Language): Promise<string> | undefined;
+  /** Buttons for what that answer found, such as a doc to open. */
+  recallLinks?(question: string, language: Language): ChatLink[];
   /** AI gave an answer, which counts toward the day's limit. */
   answered(answer: Answer): void;
   /** Does what the person asked about a chat. Returns what to tell them. */
@@ -121,7 +125,11 @@ export class AIChat {
     const question = text.trim();
     if (!question) return;
     const recalled = this.settings.recall?.(question, languageOf(question, this.settings.language));
-    if (recalled) { const { id } = this.add(question); return this.update(id, { answer: { kind: 'text', text: await recalled } }); }
+    if (recalled) {
+      const { id } = this.add(question);
+      const links = this.settings.recallLinks?.(question, languageOf(question, this.settings.language)) ?? [];
+      return this.update(id, { answer: { kind: 'text', text: await recalled, ...(links.length && { links }) } });
+    }
     if (!this.settings.canAsk(question)) return this.setDraft(question);
     const history = this.history;
     const { id, language } = this.add(question);

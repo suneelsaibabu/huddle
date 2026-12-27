@@ -3,8 +3,8 @@ import { localeOf, translate, type Language } from './language.ts';
 import { fold, matcher, tokensOf } from './understand.ts';
 import { findDoc, type MessageBody, type Room } from './room.ts';
 
-export type RecallChat = { id: string; name: string; me: string; messages: { sender: string; sentAt: number; text: string }[] };
-export type RecallLine = { chat: string; isMe: boolean; at: number; text: string };
+export type RecallChat = { id: string; name: string; me: string; messages: { sender: string; sentAt: number; text: string; /** For a doc or sheet, which one. */ docID?: string }[] };
+export type RecallLine = { chat: string; isMe: boolean; at: number; text: string; chatID?: string; docID?: string };
 export type Recall = { /** The messages themselves, as an answer. */ text: string; lines: RecallLine[] };
 
 const talking = matcher('send sent sending shar* summar* summer* recap* gist doc docs document* file* sheet* photo* pic* picture* image* link* video* voice* location* message* msg* texted talk* discuss* said say says told mention* conversation* convers* chatted hablam* hablé dijo dijiste dijimos parlat* detto disse మాట్లాడ* అన్నా* చెప్పా* matlad* cheppa* बात* कहा बोला* baat kaha');
@@ -71,19 +71,22 @@ const kinds: [ReturnType<typeof matcher>, string][] = [
   [matcher('gif* sticker*'), '✨'],
 ];
 const links = matcher('link* url* website* site*');
+/** Words that only say "look in the chat", such as "check @Alex" or "summarize": they don't narrow what's found. */
+const generic = matcher('check see look open show find summar* summer* recap* gist everything anything all whole full entire latest recent');
 const sending = matcher('send sent sending shar* texted');
 const iWord = matcher('i');
 const meWord = matcher('me');
 
 /** Answers "what did I talk about with Alex on December 11?". Nothing if the question isn't about a past chat. `openID` is the friend's chat it was asked in. */
-export function recallIn(question: string, chats: RecallChat[], now: Date, language: Language, openID?: string): Recall | undefined {
-  const tokens = tokensOf(question);
-  if (!tokens.some(talking) || !tokens.some(asking)) return undefined;
+export function recallIn(question: string, chats: RecallChat[], now: Date, language: Language, openID?: string, /** Tagged with @, so it's about that chat whatever the words. */ isTagged = false): Recall | undefined {
+  // "@Alex" and "@Ravi_Kumar" count as the name.
+  const tokens = tokensOf(question).map((token) => (token.plain.startsWith('@') ? { raw: token.raw.slice(1), plain: token.plain.slice(1).split('_')[0]! } : token)).filter((token) => token.plain);
+  if (!isTagged && (!tokens.some(talking) || !tokens.some(asking))) return undefined;
   const named = chats.filter(({ name }) => tokens.some((token) => token.plain === fold(name).split(' ')[0]));
   const range = pastIn(question, now);
   if (!named.length && !range && !openID) return undefined;
   const from = named.length ? named : openID ? chats.filter((chat) => chat.id === openID) : chats;
-  const all = from.flatMap(({ name, me, messages }) => messages.map(({ sender, sentAt, text }) => ({ chat: name, isMe: sender === me, at: sentAt, text }))).sort((x, y) => x.at - y.at);
+  const all = from.flatMap(({ id, name, me, messages }) => messages.map(({ sender, sentAt, text, docID }): RecallLine => ({ chat: name, chatID: id, isMe: sender === me, at: sentAt, text, ...(docID && { docID }) }))).sort((x, y) => x.at - y.at);
   const dayLabel = (at: number) => new Date(at).toLocaleDateString(localeOf(language), { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
   const who = from.length === 1 ? from[0].name : translate(language, 'your friends');
 
@@ -97,7 +100,7 @@ export function recallIn(question: string, chats: RecallChat[], now: Date, langu
   const inRange = marks.length || wantsLinks
     ? bySide.filter(({ text }) => marks.some((mark) => text.startsWith(mark)) || (wantsLinks && /https?:\/\/|www\./i.test(text)))
     : bySide;
-  const words = tokens.filter((token) => !small(token) && !talking(token) && !asking(token) && !kinds.some(([test]) => test(token)) && !links(token) && token.plain.length > 3 && !/\d/.test(token.plain) && !from.some(({ name }) => fold(name).includes(token.plain))
+  const words = tokens.filter((token) => !small(token) && !talking(token) && !asking(token) && !kinds.some(([test]) => test(token)) && !links(token) && !generic(token) && token.plain.length > 3 && !/\d/.test(token.plain) && !from.some(({ name }) => fold(name).includes(token.plain))
     && ![...months, ...weekdays].some((forms) => forms.includes(token.plain) || forms[0].startsWith(token.plain))).map((token) => token.plain.replace(/s$/, ''));
   const about = words.length ? inRange.filter(({ text }) => words.some((word) => fold(text).includes(word))) : [];
   const lines = about.length ? about : range || !words.length ? inRange : [];
@@ -119,6 +122,12 @@ export function recallIn(question: string, chats: RecallChat[], now: Date, langu
  * One message as a line of words to search and show: its words, or for anything else what it is and its name, with a mark
  * at the start (📄 a doc, 📷 a photo…) so a question about one kind finds only that kind. Doc changes and notices are left out.
  */
+/** The friend a question tags with @, such as "@Alex" or "@Ravi_Kumar", by first name or full name. */
+export function taggedIn<T extends { name: string }>(question: string, chats: T[]): T | undefined {
+  const tags = [...question.matchAll(/@([\p{L}\p{N}_.]+)/gu)].map((match) => fold(match[1]!.replace(/_/g, ' ')));
+  return chats.find(({ name }) => tags.some((tag) => fold(name) === tag || fold(name).split(' ')[0] === tag));
+}
+
 export function lineOf(body: MessageBody, room: Room): string | undefined {
   switch (body.kind) {
     case 'text': case 'sharedAnswer': return body.text;

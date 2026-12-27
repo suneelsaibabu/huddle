@@ -7,7 +7,8 @@ import { dateIn, dateLimits, dueToday, tidyDate, wishAsk, type PendingWish, type
 import { inviteCodeOf, rewardFirstBooking, startReferral, useCode, type Referral } from './core/referral.ts';
 import { hearsOverSpeech, listen } from './voice';
 import { mouthFor } from './speak.ts';
-import { lineOf, recallIn } from './core/recall.ts';
+import { lineOf, recallIn, taggedIn } from './core/recall.ts';
+import type { ChatLink } from './core/aiChat.ts';
 import { readable, spokenAnswer, spokenBody } from './core/spoken.ts';
 import { Talk, type EarEvents } from './core/talk.ts';
 import { ShopChat, shopBooking } from './core/shops.ts';
@@ -503,7 +504,9 @@ class AppModel {
       return undefined;
     }
     // "What did Alex say about the hotel?" is about the chat, not for a hotel.
-    const isRecall = !!recallIn(text, this.sessions.map(({ id, friendName: name, me }) => ({ id, name, me, messages: [] })), new Date(), this.language);
+    const named = this.sessions.map(({ id, friendName: name, me }) => ({ id, name, me, messages: [] }));
+    // Tagging a friend, such as "check @Alex", is always about that chat, never a command.
+    const isRecall = !!taggedIn(text, named) || !!recallIn(text, named, new Date(), this.language);
     const business = isRecall ? undefined : businessFor(text);
     if (business) { this.set({ ...chats, businessID: business }); this.askBusiness(text); return undefined; }
     // Set first, because running out of answers opens the plans over the tab.
@@ -989,18 +992,51 @@ class AppModel {
     };
   })();
 
+  /** Every friend's chat as lines to search: words, and what each doc, photo or place is. */
+  private recallChats() {
+    return this.sessions.filter((session) => session.friend).map(({ id, friendName: name, me, room }) => ({
+      id, name, me, messages: room.messages.flatMap(({ sender, sentAt, body }) => {
+        const text = lineOf(body, room);
+        return text ? [{ sender, sentAt, text, ...(body.kind === 'doc' && { docID: body.docID }) }] : [];
+      }),
+    }));
+  }
+
+  /** What a question about the chats finds. A friend tagged with @, such as "@Alex what doc did I send", narrows it to that chat. */
+  private found(question: string, language: Language, chatID?: string) {
+    const chats = this.recallChats();
+    const tagged = taggedIn(question, chats);
+    return recallIn(question, chats, new Date(), language, chatID ?? tagged?.id, !!tagged);
+  }
+
   /** Answers "what did I talk about with Alex on December 11?" from the chats on this phone. */
   private recall(question: string, language: Language, chatID?: string): Promise<string> | undefined {
-    // Every kind of message counts, not only words: a doc, photo or place is found by what it is and its name.
-    const chats = this.sessions.filter((session) => session.friend).map(({ id, friendName: name, me, room }) => ({
-      id, name, me, messages: room.messages.flatMap(({ sender, sentAt, body }) => { const text = lineOf(body, room); return text ? [{ sender, sentAt, text }] : []; }),
-    }));
-    const found = recallIn(question, chats, new Date(), language, chatID);
+    const found = this.found(question, language, chatID);
     if (!found) return undefined;
     const server = this.aiServer;
     // Friends' messages go to Claude only if the person turned that on. Without it, the messages found are the answer.
     if (!server || !this.readsChats || !found.lines.length || answersLeft(this.aiUse) < 1) return Promise.resolve(found.text);
-    return server.recall(question, found.lines.map(({ at, ...line }) => ({ ...line, day: new Date(at).toDateString() })), language).catch(() => found.text);
+    return server.recall(question, found.lines.map(({ at, chatID: _chat, docID: _doc, ...line }) => ({ ...line, day: new Date(at).toDateString() })), language).catch(() => found.text);
+  }
+
+  /** Buttons under that answer: each doc it found, to open in its chat, and the chat itself when it's about one friend. */
+  recallLinks(question: string, language: Language): ChatLink[] {
+    const found = this.found(question, language);
+    if (!found?.lines.length) return [];
+    const docs = [...new Map(found.lines.filter((line) => line.docID).map((line) => [line.docID!, line])).values()].slice(-3);
+    const chats = [...new Set(found.lines.map((line) => line.chatID).filter(Boolean))] as string[];
+    return [
+      ...docs.map((line) => ({ chatID: line.chatID!, docID: line.docID, label: line.text.replace(/^📄\s*/, '').split(' — ')[0]! })),
+      ...(chats.length === 1 ? [{ chatID: chats[0]!, label: `Open chat with ${found.lines[0]!.chat}` }] : []),
+    ];
+  }
+
+  /** Opens a friend's chat from an AI answer, and the doc in it if one was named. */
+  openFromAnswer(link: ChatLink) {
+    const session = this.sessions.find((one) => one.id === link.chatID);
+    if (!session) return;
+    this.openChat(session);
+    if (link.docID) session.showDoc(link.docID);
   }
 
   /** The spoken conversation going on, if any. It follows the person from page to page. */
@@ -1099,6 +1135,7 @@ class AppModel {
       assistant: () => app.sessionSettings.assistant(),
       canAsk: (question) => app.sessionSettings.canAsk(question),
       recall: (question, language) => app.sessionSettings.recall(question, language),
+      recallLinks: (question, language) => app.recallLinks(question, language),
       answered: (answer) => app.sessionSettings.answered(answer),
       doChatCommand: (command, language) => app.answerChatCommand(command, language),
       get language() { return app.language; },

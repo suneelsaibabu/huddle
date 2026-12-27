@@ -1,6 +1,8 @@
-import { Pressable, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { app } from '../appModel.ts';
+import { mentionAt, withMention } from '../core/movieTalk.ts';
 import { t } from '../core/language.ts';
-import { GrowingInput, NeonFrame, styles, useQuickText } from '../ui/kit.tsx';
+import { Avatar, GrowingInput, NeonFrame, T, styles, useQuickText } from '../ui/kit.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { color } from '../ui/theme.ts';
 import type { useVoice } from './useVoice.ts';
@@ -13,7 +15,31 @@ export function AskBox({ text: outside, setText: push, submit, voice }: { text: 
   const [text, setText] = useQuickText(outside, push);
   const tallest = Math.round(useWindowDimensions().height / 3);
   const [isChoosing, setChoosing] = useState(false);
+  // Typing @ lists the friends to ask about, as in a group chat; tapping one puts @Name in the question.
+  const tagging = mentionAt(text);
+  const friends = tagging === undefined ? [] : app.sessions.filter((session) => session.friend)
+    .filter((session) => !tagging || session.friendName.toLowerCase().split(/\s+/).some((word) => word.startsWith(tagging.toLowerCase()))).slice(0, 8);
   return (
+    <View style={{ gap: 8 }}>
+    {tagging !== undefined && (
+      <View style={{ borderRadius: 20, borderWidth: 1, borderColor: color.edge, backgroundColor: color.surface, overflow: 'hidden' }}>
+        <T bold size={12} tone={color.muted} style={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: 4, letterSpacing: 0.6 }}>{t('Ask about a chat with').toUpperCase()}</T>
+        {friends.length ? (
+          <ScrollView keyboardShouldPersistTaps="always" style={{ maxHeight: 220 }}>
+            {friends.map((session) => (
+              <Pressable key={session.id} role="button" accessibilityLabel={session.friendName} onPress={() => setText(withMention(text, session.friendName))}
+                style={({ pressed }) => [styles.row, { gap: 12, minHeight: 52, paddingHorizontal: 14, backgroundColor: pressed ? '#2C2C2E' : undefined }]}>
+                <Avatar name={session.friendName} size={34} />
+                <T bold size={16} numberOfLines={1} style={{ flex: 1 }}>{session.friendName}</T>
+                <T size={13} tone={color.faint}>{`@${session.friendName.replace(/\s+/g, '_')}`}</T>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : (
+          <T size={14} tone={color.muted} style={{ paddingHorizontal: 14, paddingVertical: 12 }}>{t('No friend by that name')}</T>
+        )}
+      </View>
+    )}
     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
       <NeonFrame radius={24} style={{ flex: 1, minWidth: 0, backgroundColor: color.field }}>
       <GrowingInput shortest={48} tallest={tallest} accessibilityLabel={t('Ask AI anything')} placeholder={t('Ask AI anything')} placeholderTextColor={color.faint}
@@ -37,6 +63,7 @@ export function AskBox({ text: outside, setText: push, submit, voice }: { text: 
         </Pressable>
       )}
       {isChoosing && <SpeechLanguagePicker close={() => setChoosing(false)} />}
+    </View>
     </View>
   );
 }

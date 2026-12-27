@@ -129,3 +129,24 @@ test('asking AI what I sent a friend finds my own messages, and a doc only when 
   assert.ok(theirs && theirs.lines.every((line) => !line.isMe));
   assert.ok(recallIn('summarize my chat with Alex', chats, now, 'en'));
 });
+
+test('tagging a friend with @ asks about that chat, whatever the words', async () => {
+  const { recallIn, taggedIn } = await import('../src/core/recall.ts');
+  const day = new Date(2026, 11, 25, 12).getTime(); // a Friday
+  const chats = [
+    { id: 'c1', name: 'Alex', me: 'me', messages: [
+      { sender: 'me', sentAt: day, text: '📄 Doc: Trip plan — Day 1 beach', docID: 'd1' },
+      { sender: 'alex', sentAt: day + 1000, text: 'Looks great!' },
+    ] },
+    { id: 'c2', name: 'Maya Rao', me: 'me', messages: [{ sender: 'me', sentAt: day, text: 'Hi Maya' }] },
+  ];
+  const now = new Date(2026, 11, 26, 9);
+  assert.equal(taggedIn('check @alex chat', chats)?.id, 'c1');
+  assert.equal(taggedIn('summarize @Maya_Rao', chats)?.id, 'c2');
+  assert.equal(taggedIn('check alex chat', chats), undefined);
+  const checked = recallIn('check @alex chat', chats, now, 'en', 'c1', true);
+  assert.equal(checked?.lines.length, 2);
+  const doc = recallIn('what doc did I send @Alex on friday', chats, now, 'en', 'c1', true);
+  assert.equal(doc?.lines.length, 1);
+  assert.equal(doc?.lines[0]?.docID, 'd1');
+});
