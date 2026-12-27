@@ -3,7 +3,7 @@
 // longest-waiting person who fits both ways, isn't skipped by either, and hasn't blocked either.
 import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
-import { cleanDatingProfile, datingFits, datingProblem } from '../src/core/dating.ts';
+import { cleanDatingProfile, datingFits, datingProblem, milesBetween, placeSeenBy } from '../src/core/dating.ts';
 
 const WAIT_MS = 15_000; // someone looking who hasn't asked again for 15 seconds has stopped looking
 const DATE_MS = 2 * 3_600_000; // a date is closed after two hours whatever happens
@@ -31,7 +31,7 @@ export function makeDating({ now = Date.now, blocks, block, isBlocked, passFor, 
     const other = date.people.find((one) => one !== me);
     const profile = date.profiles[other];
     return { id: date.id, startedAt: date.startedAt, liked: date.likes.has(me), matched: date.likes.size === 2, chat: date.chat,
-      other: { id: other, name: profile.name, age: profile.age, country: profile.country, bio: profile.bio, photos: shownPhotos(profiles.get(other) ?? profile) },
+      other: { id: other, name: profile.name, age: profile.age, country: profile.country, place: placeSeenBy(profile.place, date.profiles[me].place, date.profiles[me].country), bio: profile.bio, photos: shownPhotos(profiles.get(other) ?? profile) },
       video: passFor(date.room, me, date.profiles[me].name, true) ?? null };
   };
 
@@ -100,7 +100,11 @@ export function makeDating({ now = Date.now, blocks, block, isBlocked, passFor, 
       const found = [...waiting.entries()]
         .filter(([id, one]) => id !== me && now() - one.seenAt < WAIT_MS && profiles.has(id) && !dateOf(id) && !skipped.has(id) && !one.skipped.has(me)
           && !blocks(id, me) && !blocks(me, id) && datingFits(mine, profiles.get(id)))
-        .sort((a, b) => a[1].since - b[1].since)[0];
+        // Nearest first when both have a place; then whoever has waited longest.
+        .sort((a, b) => {
+          const near = (id) => (mine.place && profiles.get(id).place ? Math.round(milesBetween(mine.place, profiles.get(id).place)) : Infinity);
+          return near(a[0]) - near(b[0]) || a[1].since - b[1].since;
+        })[0];
       if (!found) { reply(res, 200, { date: null }); return true; }
       const [other] = found;
       waiting.delete(me); waiting.delete(other);
@@ -163,6 +167,8 @@ export function makeDating({ now = Date.now, blocks, block, isBlocked, passFor, 
     handle,
     lookingCount,
     /** Someone's main dating photo, for their match's chat list. */
+    /** Where `id` is, as `viewer` sees it, for their Matches list: city and state, and a rounded distance. */
+    placeOf: (id, viewer) => placeSeenBy(profiles.get(id)?.place, profiles.get(viewer)?.place, profiles.get(viewer)?.country),
     mainPhotoOf: (id) => { const profile = profiles.get(id); return profile ? shownPhotos(profile)[0] : undefined; },
     /** The newest photos for the review page, reported ones first. */
     photoList: () => [...photos.entries()].sort((a, b) => Number(b[1].reported) - Number(a[1].reported) || b[1].at - a[1].at).slice(0, 60)

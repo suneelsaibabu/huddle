@@ -64,3 +64,35 @@ export async function watchLocation(moved: (spot: Spot) => void): Promise<() => 
     ({ coords }) => moved({ latitude: coords.latitude, longitude: coords.longitude }));
   return () => watch.remove();
 }
+
+/** Where the person lives, for Dating: city, state, ZIP and country from the phone's own map lookup, and the point rounded to about a mile. */
+export type HomePlace = { city?: string; state?: string; zip?: string; country: string; lat: number; lng: number };
+export async function homePlaceHere(): Promise<HomePlace | 'denied' | undefined> {
+  try {
+    if (!(await Location.requestForegroundPermissionsAsync()).granted) return 'denied';
+    const at = await roughLocation();
+    if (!at) return undefined;
+    const [found] = await Location.reverseGeocodeAsync(at);
+    if (!found?.isoCountryCode) return undefined;
+    return { city: found.city ?? found.subregion ?? undefined, state: found.region ?? undefined, zip: found.postalCode ?? undefined, country: found.isoCountryCode, lat: at.latitude, lng: at.longitude };
+  } catch {
+    return undefined;
+  }
+}
+/** The same, from what the person typed: their ZIP or city, checked on the map and filled in. Nothing if it isn't found there. */
+export async function homePlaceFrom(typed: { zip?: string; city?: string; state?: string; country: string }): Promise<HomePlace | undefined> {
+  try {
+    const words = [typed.zip, typed.city, typed.state, typed.country].map((one) => one?.trim()).filter(Boolean).join(', ');
+    if (!typed.zip?.trim() && !typed.city?.trim()) return undefined;
+    const [point] = await Location.geocodeAsync(words);
+    if (!point) return undefined;
+    const round = (degrees: number) => Math.round(degrees * 100) / 100;
+    const [found] = await Location.reverseGeocodeAsync({ latitude: point.latitude, longitude: point.longitude }).catch(() => []);
+    // The map may pick a place in another country for a short ZIP: only one in the country picked counts.
+    if (found?.isoCountryCode && found.isoCountryCode !== typed.country) return undefined;
+    return { city: found?.city ?? (typed.city?.trim() || undefined), state: found?.region ?? (typed.state?.trim() || undefined), zip: typed.zip?.trim() || found?.postalCode || undefined,
+      country: typed.country, lat: round(point.latitude), lng: round(point.longitude) };
+  } catch {
+    return undefined;
+  }
+}

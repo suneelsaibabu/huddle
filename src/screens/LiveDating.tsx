@@ -7,10 +7,11 @@ import { File, Paths } from 'expo-file-system';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions, type ImageStyle, type StyleProp } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, TextInput, View, useWindowDimensions, type ImageStyle, type StyleProp } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
-import { datingAges, datingBioLength, datingBlurSeconds, datingPhotoLimit, datingProblem, type DatingGender, type DatingProfile, type DatingScope, type DatingWant } from '../core/dating.ts';
+import { datingAges, datingBioLength, datingBlurSeconds, datingDistances, datingPhotoLimit, datingProblem, roughDistance, type DatingGender, type DatingPlace, type DatingProfile, type DatingScope, type DatingWant, type SeenPlace } from '../core/dating.ts';
+import { homePlaceFrom, homePlaceHere } from '../roughLocation.ts';
 import { bioChanges, bioInterestLimit, bioInterests, bioTones, type BioAsk } from '../core/datingBio.ts';
 import { t } from '../core/language.ts';
 import { flagOf } from '../core/movieTalk.ts';
@@ -29,7 +30,7 @@ import { MovieTalkRoom, talkFetch, talkURL, type PrivateChat } from './MovieTalk
 
 const datingTint = '#FF375F';
 const profileKey = 'huddle.datingProfile';
-const reportReasons = ['Nudity or sexual content', 'Inappropriate photo', 'Asked for money or gifts', 'Not who they say they are', 'Looks under 18', 'Hate, bullying or threats', 'Something else'] as const;
+const reportReasons = ['Nudity or sexual content', 'Inappropriate photo', 'Asked for money or gifts', 'Asked to meet somewhere unsafe', 'Not who they say they are', 'Looks under 18', 'Hate, bullying or threats', 'Something else'] as const;
 
 /** The phone keeps its own copy of each photo, in the profile's order, to send again if the server lost them. */
 const photoFilesKey = 'huddle.datingPhotoFiles';
@@ -128,6 +129,15 @@ export function LiveDating() {
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 30, gap: 18 }}>
         {!isConnected && <T size={13} tone={color.muted}>{t('Dating needs Huddle’s server, which isn’t connected right now.')}</T>}
 
+        {/* A profile from before locations: one nudge to add where they live. */}
+        {profile && !profile.place && (
+          <Pressable role="button" onPress={() => setEditing(true)} style={({ pressed }) => [styles.row, { gap: 12, padding: 14, borderRadius: 16, backgroundColor: pressed ? '#FF375F33' : '#FF375F1F', borderWidth: 1, borderColor: '#FF375F55' }]}>
+            <Icon name="pin" size={18} color={datingTint} />
+            <T bold size={14} style={{ flex: 1, lineHeight: 19 }}>{t('Add where you live to meet people nearby.')}</T>
+            <Icon name="next" size={16} color={color.soft} />
+          </Pressable>
+        )}
+
         {/* Who they are, and who they want to meet. */}
         {profile && (
           <Pressable role="button" onPress={() => setEditing(true)} style={({ pressed }) => [styles.row, { gap: 14, paddingVertical: 6, opacity: pressed ? 0.7 : 1 }]}>
@@ -145,7 +155,7 @@ export function LiveDating() {
           <View>
             <InfoLine icon="heart" label={t('Show me')} value={wantText(profile.want)} />
             <InfoLine icon="person" label={t('Ages')} value={`${profile.ageMin}–${profile.ageMax}`} />
-            <InfoLine icon="globe" label={t('Where')} value={profile.scope === 'world' ? t('Worldwide') : t('My country')} isLast />
+            <InfoLine icon="globe" label={t('Where')} value={profile.scope === 'near' ? t('Within {amount} {unit}', { amount: String(roughDistance(profile.distance ?? 25, profile.place?.country).amount), unit: roughDistance(profile.distance ?? 25, profile.place?.country).unit }) : profile.scope === 'world' ? t('Anywhere') : t('My country')} isLast />
           </View>
         )}
 
@@ -168,6 +178,7 @@ export function LiveDating() {
               {one.photo ? <DatingPhoto id={one.photo} style={{ width: 46, height: 46, borderRadius: 23 }} /> : <Avatar name={one.name} size={46} />}
               <View style={{ flex: 1, minWidth: 0 }}>
                 <T bold size={16} numberOfLines={1}>{one.name}</T>
+                {!!one.place && <T size={12} tone={color.soft} numberOfLines={1}>{placeLine(one.place)}</T>}
                 <T size={14} tone={color.muted} numberOfLines={1}>{one.last ? `${one.last.isMine ? `${t('You')}: ` : ''}${one.last.kind === 'sticker' ? t('Sticker') : one.last.kind === 'gif' ? t('GIF') : one.last.text}` : t('Say hi to {name}', { name: one.name })}</T>
               </View>
               <Icon name="next" size={16} color={color.faint} />
@@ -237,14 +248,16 @@ function ProfileForm({ profile, files, isNew, close, saved, removed }: { profile
   const [want, setWant] = useState<DatingWant | undefined>(profile?.want);
   const [ageMin, setAgeMin] = useState(profile?.ageMin ?? 18);
   const [ageMax, setAgeMax] = useState(profile?.ageMax ?? 35);
-  const [scope, setScope] = useState<DatingScope>(profile?.scope ?? 'my');
+  const [scope, setScope] = useState<DatingScope>(profile?.scope ?? (profile ? 'my' : 'near'));
+  const [place, setPlace] = useState<DatingPlace | undefined>(profile?.place);
+  const [distance, setDistance] = useState<number>(profile?.distance ?? 25);
   const [bio, setBio] = useState(profile?.bio ?? '');
   const [agreed, setAgreed] = useState(!isNew);
   const [problem, setProblem] = useState<string>();
   const [isSaving, setSaving] = useState(false);
   const photoIDs = slots.flatMap((one) => (one.status === 'done' && one.id ? [one.id] : []));
   const isUploading = slots.some((one) => one.status === 'uploading');
-  const form = { name, age: Number(age), gender, want, ageMin, ageMax, scope, bio, country: homeCountry(), photos: photoIDs };
+  const form = { name, age: Number(age), gender, want, ageMin, ageMax, scope, bio, country: place?.country ?? homeCountry(), place, ...(scope === 'near' && { distance }), photos: photoIDs };
 
   /** Picks a photo and sends it, in place of `replacing` or in the next free slot. */
   const addPhoto = async (replacing?: Slot) => {
@@ -339,8 +352,26 @@ function ProfileForm({ profile, files, isNew, close, saved, removed }: { profile
             <Stepper label={t('To')} value={ageMax} change={(by) => setAgeMax((one) => Math.max(ageMin, Math.min(datingAges.max, one + by)))} />
           </View>
         </Group>
-        <Group label={t('Where')}>
-          <Choices value={scope} pick={(one) => pick(setScope, one)} options={[['my', t('My country')], ['world', t('Worldwide')]]} />
+        <Group label={t('Where you live')}>
+          <PlacePicker place={place} change={setPlace} />
+        </Group>
+        <Group label={t('Who to meet')}>
+          <Choices value={scope} pick={(one) => pick(setScope, one)} options={[['near', t('Nearby')], ['my', t('My country')], ['world', t('Anywhere')]]} />
+          {scope === 'near' && (
+            <View style={[styles.row, { gap: 8, flexWrap: 'wrap' }]}>
+              {datingDistances.map((miles) => {
+                const isOn = distance === miles;
+                const shown = roughDistance(miles, place?.country ?? homeCountry());
+                return (
+                  <Pressable key={miles} role="radio" aria-checked={isOn} onPress={() => { void Haptics.selectionAsync(); setDistance(miles); }}
+                    style={{ height: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: 'center', borderWidth: 1, borderColor: isOn ? '#F5F5F7' : color.edge, backgroundColor: isOn ? '#F5F5F7' : 'transparent' }}>
+                    <T bold size={14} tone={isOn ? '#000000' : color.white}>{t('Within {amount} {unit}', { amount: String(shown.amount), unit: shown.unit })}</T>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+          {scope === 'near' && !place && <T size={12} tone="#F5C451">{t('Add where you live above to meet people nearby.')}</T>}
         </Group>
         <View style={{ gap: 8 }}>
           <View style={[styles.row, { gap: 8 }]}>
@@ -510,6 +541,93 @@ function PhotoSlots({ slots, add, choose }: { slots: Slot[]; add: () => void; ch
 
 const inputStyle = { minHeight: 48, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card, color: color.white, fontSize: 16 } as const;
 
+/** Where the person lives: from the phone's location, or typed and checked on the map. Others see only the city and state. */
+function PlacePicker({ place, change }: { place?: DatingPlace; change: (place: DatingPlace | undefined) => void }) {
+  const [isTyping, setTyping] = useState(false);
+  const [typed, setTyped] = useState({ zip: place?.zip ?? '', city: place?.city ?? '', state: place?.state ?? '' });
+  const [isFinding, setFinding] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const country = place?.country ?? homeCountry() ?? 'US';
+  const here = async () => {
+    setFinding(true); setProblem(undefined);
+    const found = await homePlaceHere();
+    setFinding(false);
+    if (found === 'denied') { setProblem(t('Location is off for Huddle. Type your ZIP or city instead.')); setTyping(true); return; }
+    if (!found) { setProblem(t('Couldn’t find where you are. Type your ZIP or city instead.')); setTyping(true); return; }
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    change({ ...found, showsCity: place?.showsCity ?? true }); setTyping(false);
+  };
+  const find = async () => {
+    setFinding(true); setProblem(undefined);
+    const found = await homePlaceFrom({ ...typed, country });
+    setFinding(false);
+    if (!found) { setProblem(t('Couldn’t find that place. Check the ZIP or city.')); return; }
+    void Haptics.selectionAsync();
+    change({ ...found, showsCity: place?.showsCity ?? true }); setTyping(false);
+  };
+  return (
+    <View style={{ gap: 10 }}>
+      {place && !isTyping ? (
+        <View style={{ borderRadius: 16, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card }}>
+          <View style={[styles.row, { gap: 12, padding: 14 }]}>
+            <Icon name="pin" size={18} color={color.white} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <T bold size={15}>{[place.city, place.state].filter(Boolean).join(', ') || flagOf(place.country)}</T>
+              <T size={12} tone={color.muted}>{[place.zip, `${flagOf(place.country)} ${place.country}`].filter(Boolean).join(' · ')}</T>
+            </View>
+            <Pressable role="button" hitSlop={8} onPress={() => setTyping(true)}><T bold size={14} tone={color.soft}>{t('Change')}</T></Pressable>
+          </View>
+          <View style={[styles.row, { gap: 12, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 0.5, borderColor: '#FFFFFF1F' }]}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <T bold size={14}>{t('Show my city')}</T>
+              <T size={12} tone={color.muted}>{place.showsCity ? t('Others see your city and state, and about how far you are.') : t('Others see only your state, and about how far you are.')}</T>
+            </View>
+            <Switch value={place.showsCity} onValueChange={(showsCity) => change({ ...place, showsCity })} accessibilityLabel={t('Show my city')} />
+          </View>
+        </View>
+      ) : (
+        <>
+          <Pressable role="button" disabled={isFinding} onPress={() => void here()}
+            style={({ pressed }) => [styles.row, styles.center, { gap: 8, height: 48, borderRadius: 24, backgroundColor: pressed ? '#C7C7CC' : '#F5F5F7', opacity: isFinding ? 0.6 : 1 }]}>
+            {isFinding ? <ActivityIndicator color="#000000" /> : <Icon name="pin" size={17} color="#000000" />}
+            <T bold size={15} tone="#000000">{t('Use my location')}</T>
+          </Pressable>
+          {!isTyping ? (
+            <Pressable role="button" onPress={() => setTyping(true)} style={[styles.center, { height: 36 }]}><T bold size={14} tone={color.soft}>{t('Or type your ZIP or city')}</T></Pressable>
+          ) : (
+            <View style={{ gap: 8 }}>
+              <View style={[styles.row, { gap: 8 }]}>
+                <TextInput accessibilityLabel={t('ZIP or postal code')} value={typed.zip} onChangeText={(zip) => setTyped({ ...typed, zip: zip.slice(0, 12) })} placeholder={t('ZIP')} placeholderTextColor={color.faint} keyboardAppearance="dark" autoCapitalize="characters" style={[inputStyle, { width: 110 }]} />
+                <TextInput accessibilityLabel={t('City')} value={typed.city} onChangeText={(city) => setTyped({ ...typed, city: city.slice(0, 60) })} placeholder={t('City')} placeholderTextColor={color.faint} keyboardAppearance="dark" style={[inputStyle, { flex: 1 }]} />
+              </View>
+              <View style={[styles.row, { gap: 8 }]}>
+                <TextInput accessibilityLabel={t('State')} value={typed.state} onChangeText={(state) => setTyped({ ...typed, state: state.slice(0, 60) })} placeholder={t('State')} placeholderTextColor={color.faint} keyboardAppearance="dark" style={[inputStyle, { flex: 1 }]} />
+                <View style={[inputStyle, styles.row, { gap: 6, justifyContent: 'center' }]}><T size={16}>{flagOf(country)}</T><T bold size={14}>{country}</T></View>
+              </View>
+              <Pressable role="button" disabled={isFinding || (!typed.zip.trim() && !typed.city.trim())} onPress={() => void find()}
+                style={({ pressed }) => [styles.row, styles.center, { gap: 8, height: 46, borderRadius: 23, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#26262A' : color.surface, opacity: isFinding || (!typed.zip.trim() && !typed.city.trim()) ? 0.5 : 1 }]}>
+                {isFinding ? <ActivityIndicator color={color.white} /> : <T bold size={15}>{t('Find it')}</T>}
+              </Pressable>
+              {place && <Pressable role="button" onPress={() => setTyping(false)} style={[styles.center, { height: 32 }]}><T bold size={13} tone={color.muted}>{t('Cancel')}</T></Pressable>}
+            </View>
+          )}
+        </>
+      )}
+      {!!problem && <T size={12} tone="#FF6961">{problem}</T>}
+      <T size={12} tone={color.faint} style={{ lineHeight: 17 }}>{t('Your ZIP and exact spot are never shown. Huddle uses them only to find people nearby.')}</T>
+    </View>
+  );
+}
+
+/** Where a date or a match lives, as one line: "Dallas, Texas 🇺🇸 · about 12 mi away". */
+export function placeLine(place: SeenPlace | undefined, country?: string) {
+  if (!place) return country ? flagOf(country) : '';
+  const where = [[place.city, place.state].filter(Boolean).join(', '), flagOf(place.country)].filter(Boolean).join(' ');
+  const far = place.distance && (place.distance.kind === 'under' ? t('less than {amount} {unit} away', { amount: String(place.distance.amount), unit: place.distance.unit })
+    : t('about {amount} {unit} away', { amount: String(place.distance.amount), unit: place.distance.unit }));
+  return [where, far].filter(Boolean).join(' · ');
+}
+
 function Group({ label, children }: { label: string; children: React.ReactNode }) {
   return <View style={{ gap: 8 }}><T bold size={13} tone={color.muted}>{label}</T>{children}</View>;
 }
@@ -549,7 +667,7 @@ function Stepper({ label, value, change }: { label: string; value: number; chang
   );
 }
 
-type DateView = { id: string; startedAt: number; liked: boolean; matched: boolean; chat?: string; other: { id: string; name: string; age: number; country?: string; bio: string; photos: string[] }; video: VideoPass | null };
+type DateView = { id: string; startedAt: number; liked: boolean; matched: boolean; chat?: string; other: { id: string; name: string; age: number; country?: string; place?: SeenPlace; bio: string; photos: string[] }; video: VideoPass | null };
 type Ended = { id: string; how: 'me' | 'them'; matched: boolean; chat?: string };
 
 const backToDating = () => app.set({ livePage: 'dating' });
@@ -647,7 +765,7 @@ export function DatingDate() {
     return (
       <Stage tone={ended.matched ? '#4A0F22' : '#1A1B22'}>
         <Message icon={ended.matched ? 'heart' : 'hangUp'} title={ended.matched ? t('You and {name} matched', { name: ended.name }) : t('{name} left the date', { name: ended.name })}
-          note={ended.matched ? t('Your chat is in Matches on the Dating page.') : undefined}
+          note={ended.matched ? `${t('Your chat is in Matches on the Dating page.')}\n\n${t('Meeting in person? Meet somewhere public, tell a friend where you’re going, get there and back on your own, and don’t share your home address. Video date again first if you’re unsure.')}` : undefined}
           action={ended.matched && ended.chat ? t('Message {name}', { name: ended.name }) : t('Next date')}
           onAction={() => (ended.matched && ended.chat ? openChat(ended.chat, ended.withId, ended.name) : next())} onDone={backToDating} />
       </Stage>
@@ -695,8 +813,9 @@ export function DatingDate() {
           )}
           <View style={[styles.row, { gap: 8 }]}>
             <T bold size={24} numberOfLines={1} style={{ flexShrink: 1 }}>{`${other.name}, ${other.age}`}</T>
-            {!!other.country && <T size={18}>{flagOf(other.country)}</T>}
+            {!other.place && !!other.country && <T size={18}>{flagOf(other.country)}</T>}
           </View>
+          {!!other.place && <View style={[styles.row, { gap: 5 }]}><Icon name="pin" size={13} color="#FFFFFFCC" /><T size={13} tone="#FFFFFFCC" numberOfLines={1}>{placeLine(other.place)}</T></View>}
           {!!other.bio && <T size={14} tone="#FFFFFFCC" numberOfLines={2}>{other.bio}</T>}
           {date.liked && !date.matched && <T size={13} tone="#FFFFFF99">{t('You liked {name}. If they like you too, it’s a match.', { name: other.name })}</T>}
         </View>

@@ -656,3 +656,25 @@ test('gifts on a live: coins move, the host earns their share, everyone sees it,
   assert.equal((await get(`live/chat/${id}`, 'fan')).earned, undefined, 'only the host sees earnings');
   assert.equal((await get('live/wallet', 'host4')).wallet.earned, 32);
 }, { liveTestPurchases: true }));
+
+test('Dating nearby: the closest fit is matched first, and only city, state and a rounded distance are shown', () => withTalk(async ({ post, get }) => {
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(800, 7)]).toString('base64');
+  const place = (city, state, zip, lat, lng, showsCity = true) => ({ city, state, zip, country: 'US', lat, lng, showsCity });
+  const profile = async (user, name, gender, want, where, extra = {}) => post('dating/profile', user, { profile: {
+    name, age: 28, gender, want, ageMin: 18, ageMax: 40, scope: 'near', distance: 50, place: where, bio: '', photos: [(await post('dating/photo', user, { image: jpeg })).id], ...extra } });
+  assert.equal((await profile('ann', 'Ann', 'f', 'm', place('Fort Worth', 'Texas', '76102', 32.7555, -97.3308))).status, 200);
+  assert.equal((await profile('bea', 'Bea', 'f', 'm', place('Plano', 'Texas', '75074', 33.0198, -96.6989, false))).status, 200);
+  assert.equal((await profile('nyc', 'Nia', 'f', 'm', place('New York', 'New York', '10001', 40.7506, -73.9972), { scope: 'world' })).status, 200);
+  assert.equal((await profile('dan', 'Dan', 'm', 'f', place('Dallas', 'Texas', '75201', 32.7876, -96.7994))).status, 200);
+  await post('dating/find', 'ann', {});
+  await post('dating/find', 'bea', {});
+  await post('dating/find', 'nyc', {});
+  const date = (await post('dating/find', 'dan', {})).date;
+  assert.equal(date.other.name, 'Bea', 'Plano (17 mi) before Fort Worth (30 mi); New York is too far');
+  assert.equal(date.other.place.city, undefined, 'Bea hides her city');
+  assert.equal(date.other.place.state, 'Texas');
+  assert.deepEqual(date.other.place.distance, { kind: 'about', amount: 17, unit: 'mi' });
+  assert.equal(JSON.stringify(date).includes('75074'), false, 'no ZIP');
+  assert.equal(JSON.stringify(date).includes('33.02'), false, 'no point');
+  assert.equal((await get('dating/profile', 'bea')).profile.place.zip, '75074', 'her own ZIP, for her own form');
+}));
