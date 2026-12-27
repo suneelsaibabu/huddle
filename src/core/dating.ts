@@ -28,7 +28,8 @@ export const datingBioLength = 150;
 export const datingPhotoLimit = 3;
 const isPhotoID = (id: unknown) => typeof id === 'string' && /^[\w-]{8,80}$/.test(id);
 
-const offApp = /(\+?\d[\d\s-]{7,}\d)|@\w+\.\w|https?:|www\.|\b(insta|instagram|snap|snapchat|whatsapp|telegram|onlyfans)\b/i;
+/** Phone numbers, links and other apps' names: kept out of profiles and live titles. */
+export const offApp = /(\+?\d[\d\s-]{7,}\d)|@\w+\.\w|https?:|www\.|\b(insta|instagram|snap|snapchat|whatsapp|telegram|onlyfans)\b/i;
 
 /** Why a profile can't be saved, if it can't. */
 export function datingProblem(profile: Partial<DatingProfile> | undefined): string | undefined {

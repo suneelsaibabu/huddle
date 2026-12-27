@@ -37,6 +37,7 @@ import { LivePlans } from './screens/LivePlans.tsx';
 import { DatingDate, LiveDating } from './screens/LiveDating.tsx';
 import { CineChat, Live, useLiveInbox } from './screens/Live.tsx';
 import { You } from './screens/You.tsx';
+import { GoLiveSetup } from './screens/GoLiveSetup.tsx';
 import { Icon, type IconName } from './ui/icons.tsx';
 import { T, TabBarSpace, styles } from './ui/kit.tsx';
 import { color } from './ui/theme.ts';
@@ -121,7 +122,7 @@ function openPage(): { key: string; view: ReactNode } | undefined {
   if (app.findsBusinesses) return { key: 'find', view: <FindBusinesses /> };
   if (app.livePage && app.tab === 'live') return { key: `live-${app.livePage}`, view: app.livePage === 'connect' ? <LiveConnect /> : app.livePage === 'stars' ? <StarLive />
     : app.livePage === 'apply-connect' ? <LiveApply kind="connect" /> : app.livePage === 'apply-star' ? <LiveApply kind="star" /> : app.livePage === 'call' ? <LiveCall /> : app.livePage === 'plans' ? <LivePlans />
-    : app.livePage === 'dating' ? <LiveDating /> : app.livePage === 'date' ? <DatingDate /> : <CineChat /> };
+    : app.livePage === 'golive' ? <GoLiveSetup /> : app.livePage === 'dating' ? <LiveDating /> : app.livePage === 'date' ? <DatingDate /> : <CineChat /> };
   if (app.openSession && app.tab === 'chats') return { key: `chat-${app.openSession.id}`, view: <Chat session={app.openSession} /> };
   return undefined;
 }

@@ -71,7 +71,7 @@ export function GoLiveSheet({ close }: { close: () => void }) {
   const tick = status('star');
   const options = [
     { id: 'live', icon: 'live' as const, title: t('Go live now'), about: t('Only you on camera. Anyone can watch, comment and follow.'), isRed: true,
-      press: () => go(() => app.set({ livePage: 'call', liveCall: { kind: 'host', mode: 'group' } })) },
+      press: () => go(() => app.set({ livePage: 'golive' })) },
     { id: 'calls', icon: 'video' as const, title: t('Take one-to-one calls'),
       about: calls === 'approved' ? t('Go online in your topics') : calls === 'waiting' ? t('Waiting for your ID check') : t('Needs a quick ID check, 18+'),
       press: () => go(() => (calls === 'approved' && application ? app.set({ livePage: 'call', liveCall: { kind: 'host', mode: 'call', topic: application.topics[0] } }) : app.set({ livePage: 'apply-connect' }))) },
@@ -411,6 +411,14 @@ function Status({ application, kind, editAgain, takeBack }: { application: LiveA
         </T>
         <T size={13} tone={color.soft} style={{ lineHeight: 19 }}>{application.bio}</T>
       </View>
+      {/* Approved: straight to it, without going back to the Live screen. */}
+      {isApproved && (
+        <Pressable role="button" onPress={() => app.set(kind === 'connect' ? { livePage: 'call', liveCall: { kind: 'host', mode: 'call', topic: application.topics[0] } } : { livePage: 'golive' })}
+          style={({ pressed }) => [styles.row, styles.center, { gap: 8, height: 52, borderRadius: 26, backgroundColor: pressed ? '#D70015' : '#FF3B30' }]}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color.white }} />
+          <T bold size={16}>{kind === 'connect' ? t('Go online for calls') : t('Go live now')}</T>
+        </Pressable>
+      )}
       <View style={[styles.row, { gap: 10 }]}>
         <Pressable role="button" onPress={editAgain} style={({ pressed }) => [styles.center, { flex: 1, height: 48, borderRadius: 24, backgroundColor: pressed ? '#C7C7CC' : '#F5F5F7' }]}>
           <T bold size={15} tone="#000000">{isDeclined ? t('Change and send again') : t('Change details')}</T>
