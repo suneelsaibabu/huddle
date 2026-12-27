@@ -20,7 +20,7 @@ export function makeServer({ waitMs = 25_000, ai, isBehindProxy = false, now = D
   // CineChat rooms and private chats: see talk.mjs. Only phones with a pass from Huddle's server may join; messages last
   // `talkHours`, reported ones `talkReportDays`. AI checks reported messages; the owner decides the rest on /review.
   const knows = (pass) => !!ai?.knowsPhone?.(pass);
-  const talk = makeTalk({ now, waitMs, knows, keepHours: talkHours, reportDays: talkReportDays, judge: (words) => ai?.judgeTalk?.(words), livekit });
+  const talk = makeTalk({ now, waitMs, knows, keepHours: talkHours, reportDays: talkReportDays, judge: (words) => ai?.judgeTalk?.(words), livekit, autoApprove: process.env.HUDDLE_AUTO_APPROVE === '1' });
   const review = makeReview({ talk, isBehindProxy });
   const gifs = makeGifs({ key: giphyKey, knows, now, ...(gifFetcher && { fetcher: gifFetcher }) });
   // Who has which seat, by show or trip. Test version: kept in memory, so a restart frees every seat.

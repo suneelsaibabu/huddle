@@ -58,7 +58,7 @@ const newChannel = () => ({ rev: 1, n: 1, messages: [], ids: new Set(), seen: ne
  * `keepHours` and `reportDays` say how long room messages, and reported ones, are kept.
  */
 /** `judge(words)` is AI's verdict on a reported message: 'breaks', 'fine', or undefined when it can't say. */
-export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false, keepHours = 3, reportDays = 7, judge = async () => undefined, livekit = {} } = {}) {
+export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false, keepHours = 3, reportDays = 7, judge = async () => undefined, livekit = {}, autoApprove = false } = {}) {
   const epoch = randomUUID();
   const rooms = new Map();
   const threads = new Map(); // private chats, by id
@@ -353,7 +353,8 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
       const before = applications.get(me);
       // An approved person who changes their details goes back to review, so the badge always matches what was checked.
       applied.set(me, [...times, now()]);
-      const one = { id: before?.id ?? randomUUID(), userId: me, ...form, status: 'waiting', note: undefined, at: now(), decidedAt: undefined, idCheck: 'not-connected' };
+      const one = { id: before?.id ?? randomUUID(), userId: me, ...form, status: autoApprove ? 'approved' : 'waiting', note: undefined, at: now(), decidedAt: autoApprove ? now() : undefined, idCheck: 'not-connected' };
+      // HUDDLE_AUTO_APPROVE=1, for testing on one computer only: a sign-up is approved as soon as it's sent.
       applications.set(me, one);
       if (applications.size > 20_000) applications.delete(applications.keys().next().value);
       reply(res, 200, { application: ownView(one) });
