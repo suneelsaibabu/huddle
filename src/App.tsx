@@ -34,6 +34,7 @@ import { StarLive } from './screens/StarLive.tsx';
 import { LiveApply } from './screens/LiveApply.tsx';
 import { LiveCall } from './screens/LiveCall.tsx';
 import { LivePlans } from './screens/LivePlans.tsx';
+import { DatingDate, LiveDating } from './screens/LiveDating.tsx';
 import { CineChat, Live, useLiveInbox } from './screens/Live.tsx';
 import { You } from './screens/You.tsx';
 import { Icon, type IconName } from './ui/icons.tsx';
@@ -98,7 +99,7 @@ function goBack(): boolean {
   else if (app.showsReviews) app.closeReviews();
   else if (app.findsBusinesses) app.set({ findsBusinesses: false });
   else if (app.livePage && app.tab === 'live') app.set(app.livePage === 'call' ? { livePage: app.liveCall?.kind === 'watch' ? 'stars' : app.liveCall?.kind === 'host' && app.liveCall.mode === 'group' ? undefined : 'connect', liveCall: undefined }
-    : { livePage: app.livePage === 'plans' ? 'connect' : undefined });
+    : { livePage: app.livePage === 'plans' ? 'connect' : app.livePage === 'date' ? 'dating' : app.livePage === 'dating' ? 'connect' : undefined });
   else if (app.openChatID) app.set({ openChatID: undefined });
   else if (app.showsArchived && app.tab === 'chats') app.set({ showsArchived: false, note: undefined });
   else if (app.profile && app.tab !== 'chats') app.set({ tab: 'chats' });
@@ -119,7 +120,8 @@ function openPage(): { key: string; view: ReactNode } | undefined {
   if (app.showsReviews) return { key: 'reviews', view: <Reviews /> };
   if (app.findsBusinesses) return { key: 'find', view: <FindBusinesses /> };
   if (app.livePage && app.tab === 'live') return { key: `live-${app.livePage}`, view: app.livePage === 'connect' ? <LiveConnect /> : app.livePage === 'stars' ? <StarLive />
-    : app.livePage === 'apply-connect' ? <LiveApply kind="connect" /> : app.livePage === 'apply-star' ? <LiveApply kind="star" /> : app.livePage === 'call' ? <LiveCall /> : app.livePage === 'plans' ? <LivePlans /> : <CineChat /> };
+    : app.livePage === 'apply-connect' ? <LiveApply kind="connect" /> : app.livePage === 'apply-star' ? <LiveApply kind="star" /> : app.livePage === 'call' ? <LiveCall /> : app.livePage === 'plans' ? <LivePlans />
+    : app.livePage === 'dating' ? <LiveDating /> : app.livePage === 'date' ? <DatingDate /> : <CineChat /> };
   if (app.openSession && app.tab === 'chats') return { key: `chat-${app.openSession.id}`, view: <Chat session={app.openSession} /> };
   return undefined;
 }

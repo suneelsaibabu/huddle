@@ -482,3 +482,31 @@ test('going live is open to anyone signed in, like Instagram Live; one-to-one ca
   assert.equal(live[0].isStar, false, 'no blue tick without approval');
   assert.equal((await post(`live/watch/${live[0].id}`, 'fan', {})).live.viewers, 1);
 }));
+
+test('Dating: 18+, both must want each other, hearts make a match and a private chat, and a report blocks', () => withTalk(async ({ post, get }) => {
+  const profile = (name, gender, want, age = 25) => ({ name, age, gender, want, ageMin: 18, ageMax: 40, scope: 'world', bio: 'Hi' });
+  assert.match((await post('dating/profile', 'ana', { profile: { ...profile('Ana', 'f', 'm'), age: 17 } })).error, /18/);
+  assert.equal((await post('dating/profile', 'ana', { profile: profile('Ana', 'f', 'm') })).status, 200);
+  assert.equal((await post('dating/profile', 'ben', { profile: profile('Ben', 'm', 'f') })).status, 200);
+  assert.equal((await post('dating/profile', 'cat', { profile: profile('Cat', 'f', 'f') })).status, 200);
+  // Cat wants women, and Ben is a man: they never meet.
+  assert.equal((await post('dating/find', 'cat', {})).date, null);
+  assert.equal((await post('dating/find', 'ben', {})).date, null, 'Cat is looking, but they don’t fit');
+  const date = (await post('dating/find', 'ana', {})).date;
+  assert.equal(date.other.name, 'Ben');
+  assert.equal((await post('dating/find', 'ben', {})).date.id, date.id, 'Ben finds the same date');
+  // One heart isn't shown to the other; two make a match and a chat.
+  await post('dating/like', 'ana', { date: date.id });
+  assert.equal((await get('dating/date', 'ben')).date.matched, false);
+  const both = await post('dating/like', 'ben', { date: date.id });
+  assert.equal(both.date.matched, true);
+  const chats = (await get('inbox', 'ana')).chats;
+  assert.equal(chats.length, 1);
+  assert.equal(chats[0].room, 'dating');
+  assert.equal(chats[0].id, both.date.chat);
+  // A report ends the date, blocks, and goes to the review page; they don't meet again.
+  await post('dating/leave', 'ben', { date: date.id, how: 'report', why: 'Something else' });
+  assert.equal((await get('dating/date', 'ana')).date, null);
+  assert.equal((await post('dating/find', 'ana', {})).date, null);
+  assert.equal((await post('dating/find', 'ben', {})).date, null);
+}));

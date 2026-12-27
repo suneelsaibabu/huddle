@@ -21,6 +21,25 @@ export const topicIcons: Record<ConnectTopic, IconName> = {
   motivation: 'up', friendship: 'smile', travel: 'globe', general: 'chats', love: 'heart', fitness: 'wave',
 };
 
+/** How many are in Dating now, looked at every 15 seconds while the Live tab is open. */
+export function useDatingCount() {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (!serverURL || !app.aiServer) return;
+    let isDone = false;
+    const look = async () => {
+      try {
+        const response = await talkFetch('dating/count');
+        if (response.ok && !isDone) setCount(((await response.json()) as { looking: number }).looking);
+      } catch { /* looked at again soon */ }
+    };
+    void look();
+    const timer = setInterval(() => void look(), 15_000);
+    return () => { isDone = true; clearInterval(timer); };
+  }, []);
+  return count;
+}
+
 /** Who's online in Live Connect, looked at every 15 seconds while it's shown. Empty without Huddle's server. */
 export function useConnectOnline() {
   const [online, setOnline] = useState<OnlineCounts>({});
@@ -53,6 +72,7 @@ export function LiveConnect() {
   const barSpace = useContext(TabBarSpace);
   const { online } = useConnectOnline();
   const { wallet } = useLiveWallet();
+  const dating = useDatingCount();
   const [scope, setScope] = useState<ConnectScope>('my');
   const [gender, setGender] = useState<TalkWith>('any');
   const [topic, setTopic] = useState<ConnectTopic>('motivation');
@@ -126,6 +146,25 @@ export function LiveConnect() {
             );
           })}
         </View>
+        {/* Dating: people meeting people on video dates, free. It opens its own page. */}
+        <Pressable role="button" accessibilityLabel={t('Open Dating')} onPress={() => { void Haptics.selectionAsync(); app.set({ livePage: 'dating' }); }}
+          style={({ pressed }) => [styles.row, { gap: 14, paddingVertical: 13, paddingHorizontal: 4, borderRadius: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.hairline, backgroundColor: pressed ? '#FFFFFF0D' : 'transparent' }]}>
+          <View style={[styles.center, { width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFFFFF0F', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF26' }]}>
+            <Icon name="heart" size={20} color={color.bright} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <View style={[styles.row, { gap: 6 }]}>
+              <T bold size={16} numberOfLines={1} style={{ flexShrink: 1, lineHeight: 21 }}>{t('Dating')}</T>
+              <View style={{ borderRadius: 9, paddingHorizontal: 7, paddingVertical: 1, backgroundColor: color.bright }}><T bold size={10} tone="#000000" style={{ lineHeight: 14 }}>{t('New')}</T></View>
+            </View>
+            <T size={13} tone={color.muted} numberOfLines={1} style={{ lineHeight: 18 }}>{t('Video dates with people 18+. Free')}</T>
+          </View>
+          <View style={[styles.row, { gap: 5 }]}>
+            <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: dating > 0 ? '#3DD68C' : color.lineStrong }} />
+            <T bold size={13} tone={color.soft}>{dating}</T>
+          </View>
+          <Icon name="next" size={16} color={color.faint} />
+        </Pressable>
         {topic === 'love' && (
           <T size={12} tone={color.faint} style={{ lineHeight: 17, paddingHorizontal: 4 }}>{t('Love and relationships is for advice about your own life. No flirting with the person you talk to.')}</T>
         )}

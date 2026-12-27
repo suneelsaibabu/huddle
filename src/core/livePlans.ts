@@ -40,6 +40,7 @@ export const coinPacks = [
   { id: 'coins-500', coins: 500, bonus: 50, times: 5 },
   { id: 'coins-1000', coins: 1000, bonus: 200, times: 10 },
   { id: 'coins-5000', coins: 5000, bonus: 1500, times: 50 },
+  { id: 'coins-10000', coins: 10000, bonus: 3500, times: 100 },
 ] as const;
 export type CoinPackID = (typeof coinPacks)[number]['id'];
 export type PlanItem = 'plan' | 'plan-year';

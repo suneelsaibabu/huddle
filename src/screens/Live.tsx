@@ -216,6 +216,8 @@ export function CineChat() {
   const [reading, setReading] = useState<'privacy' | 'rules'>();
   const [showsCredits, setShowsCredits] = useState(false);
   const inbox = app.liveInbox;
+  // Dating matches show on the Dating page, not here.
+  const movieChats = inbox?.chats.filter((one) => one.room !== 'dating') ?? [];
   // The room photos load ahead, so the tiles show them at once.
   useEffect(() => { void Image.prefetch(Object.values(places).map((one) => one.image), 'memory-disk').catch(() => {}); }, []);
   // Their own country's languages and English show; another country's rooms show when it's picked above the rooms.
@@ -298,11 +300,11 @@ export function CineChat() {
         )}
 
         {/* The private chats the person is having. */}
-        {(!!inbox?.chats.length || !!inbox?.outgoing.some((one) => one.status === 'waiting')) && (
+        {(!!movieChats.length || !!inbox?.outgoing.some((one) => one.status === 'waiting')) && (
           <View style={{ gap: 6 }}>
             <SectionTitle title="Your chats" />
             <View style={{ borderRadius: 20, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: color.edge, overflow: 'hidden' }}>
-              {inbox.chats.map((one, i) => (
+              {movieChats.map((one, i) => (
                 <Pressable key={one.id} role="button" onPress={() => setChat({ kind: 'chat', id: one.id, withId: one.withId, name: one.name, language: languageOfRoom(one.room) })}
                   style={({ pressed }) => [styles.row, { gap: 12, minHeight: 68, paddingHorizontal: 14, backgroundColor: pressed ? '#2C2C2E' : undefined },
                     i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: color.line }]}>
@@ -316,9 +318,9 @@ export function CineChat() {
                   </View>
                 </Pressable>
               ))}
-              {inbox.outgoing.filter((one) => one.status === 'waiting').map((one, i) => (
+              {inbox?.outgoing.filter((one) => one.status === 'waiting').map((one, i) => (
                 <View key={one.id} style={[styles.row, { gap: 12, minHeight: 60, paddingHorizontal: 14, opacity: 0.75 },
-                  (i > 0 || inbox.chats.length > 0) && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: color.line }]}>
+                  (i > 0 || movieChats.length > 0) && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: color.line }]}>
                   <Avatar name={one.name} size={40} />
                   <T size={14} tone={color.muted} numberOfLines={1} style={{ flex: 1 }}>{t('Waiting for {name} to accept', { name: one.name })}</T>
                 </View>

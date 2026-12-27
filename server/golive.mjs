@@ -267,6 +267,10 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
     liveNow: (id) => { const one = groupLives.get(id) ?? connectOnline.get(id); return fresh(one) ? { ...one, viewers: one.viewers ? viewersOf(one) : 0 } : undefined; },
     /** Reports from calls, for the review page. */
     reports: () => reports,
+    /** A report from somewhere else that has calls, such as Dating. */
+    addReport: (report) => { reports.unshift({ id: randomUUID(), ...report, at: now(), status: 'waiting' }); if (reports.length > 2000) reports.pop(); },
+    /** A video pass for a room, when video is on. */
+    passFor,
     /** The owner's decision on a call report: block the reported person (24 hours, then a week), or keep. */
     decideReport: (id, decision, strike) => {
       const one = reports.find((report) => report.id === id);

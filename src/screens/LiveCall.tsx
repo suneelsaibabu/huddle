@@ -34,9 +34,9 @@ const topicTitle = (id?: string) => t(connectTopics.find((one) => one.id === id)
 const reasons = ['Asked for contact details or money', 'Sexual or flirting', 'Hate, bullying or threats', 'Looks under 18', 'Something else'] as const;
 
 /** Seconds since a time, as 3:07. */
-const clock = (since: number, now: number) => { const seconds = Math.max(0, Math.floor((now - since) / 1000)); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; };
+export const clock = (since: number, now: number) => { const seconds = Math.max(0, Math.floor((now - since) / 1000)); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; };
 
-function useNow(isOn: boolean) {
+export function useNow(isOn: boolean) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!isOn) return;
@@ -394,7 +394,7 @@ function OnCall({ call, now, coins, onExtend, needsCoins, onBuySkips, canSkip, o
 }
 
 /** The live screen's background: black with a soft glow of colour from the top. */
-function Stage({ tone, children }: { tone: string; children: React.ReactNode }) {
+export function Stage({ tone, children }: { tone: string; children: React.ReactNode }) {
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: '70%' }}>
@@ -406,7 +406,7 @@ function Stage({ tone, children }: { tone: string; children: React.ReactNode }) 
 }
 
 /** The person's picture, big and glowing, where their video would be. */
-function Spotlight({ name }: { name: string }) {
+export function Spotlight({ name }: { name: string }) {
   return (
     <View style={[styles.center, { flex: 1 }]}>
       <View style={{ padding: 6, borderRadius: 999, borderWidth: 1, borderColor: '#FFFFFF26' }}>
@@ -419,7 +419,7 @@ function Spotlight({ name }: { name: string }) {
 }
 
 /** Rings pulsing out from the topic's icon while looking for someone, or while online waiting. */
-function Searching({ icon, title, note, isOnline }: { icon: IconName; title: string; note: string; isOnline?: boolean }) {
+export function Searching({ icon, title, note, isOnline }: { icon: IconName; title: string; note: string; isOnline?: boolean }) {
   return (
     <View style={[styles.center, { flex: 1, gap: 30, paddingHorizontal: 28 }]}>
       <View style={[styles.center, { width: 260, height: 260 }]}>
@@ -446,7 +446,7 @@ function Ring({ delay, tint }: { delay: number; tint: string }) {
   return <Animated.View pointerEvents="none" style={[{ position: 'absolute', width: 260, height: 260, borderRadius: 130, borderWidth: 2, borderColor: tint }, look]} />;
 }
 
-function Message({ icon, title, note, action, onAction }: { icon: IconName; title: string; note?: string; action: string; onAction: () => void }) {
+export function Message({ icon, title, note, action, onAction, onDone = leave }: { icon: IconName; title: string; note?: string; action: string; onAction: () => void; onDone?: () => void }) {
   return (
     <View style={[styles.center, { flex: 1, gap: 22, paddingHorizontal: 32 }]}>
       <View style={[styles.center, { width: 84, height: 84, borderRadius: 28, backgroundColor: '#FFFFFF14', borderWidth: 1, borderColor: '#FFFFFF26' }]}>
@@ -457,7 +457,7 @@ function Message({ icon, title, note, action, onAction }: { icon: IconName; titl
         {!!note && <T size={14} tone={color.muted} style={{ textAlign: 'center', lineHeight: 20 }}>{note}</T>}
       </View>
       <View style={[styles.row, { gap: 10 }]}>
-        <Pressable role="button" onPress={leave} style={({ pressed }) => [styles.center, { height: 50, paddingHorizontal: 24, borderRadius: 25, borderWidth: 1, borderColor: '#FFFFFF33', backgroundColor: pressed ? '#FFFFFF1A' : 'transparent' }]}>
+        <Pressable role="button" onPress={onDone} style={({ pressed }) => [styles.center, { height: 50, paddingHorizontal: 24, borderRadius: 25, borderWidth: 1, borderColor: '#FFFFFF33', backgroundColor: pressed ? '#FFFFFF1A' : 'transparent' }]}>
           <T bold size={15}>{t('Done')}</T>
         </Pressable>
         <Pressable role="button" onPress={onAction} style={({ pressed }) => [styles.center, { height: 50, paddingHorizontal: 26, borderRadius: 25, backgroundColor: pressed ? '#C7C7CC' : '#F5F5F7' }]}>
@@ -468,13 +468,13 @@ function Message({ icon, title, note, action, onAction }: { icon: IconName; titl
   );
 }
 
-function TopBar({ children }: { children: React.ReactNode }) {
+export function TopBar({ children }: { children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
   return <View pointerEvents="box-none" style={[styles.row, { position: 'absolute', left: 16, right: 16, top: insets.top + 10, gap: 8 }]}>{children}</View>;
 }
 
 /** The bottom of the live screen, over a fade to black so the words read over any video. */
-function BottomBar({ children, column }: { children: React.ReactNode; column?: boolean }) {
+export function BottomBar({ children, column }: { children: React.ReactNode; column?: boolean }) {
   const insets = useSafeAreaInsets();
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
@@ -486,7 +486,7 @@ function BottomBar({ children, column }: { children: React.ReactNode; column?: b
   );
 }
 
-function Glass({ children }: { children: React.ReactNode }) {
+export function Glass({ children }: { children: React.ReactNode }) {
   return <View style={[styles.row, { gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: '#00000073', borderWidth: 1, borderColor: '#FFFFFF26' }]}>{children}</View>;
 }
 
@@ -500,7 +500,7 @@ function LiveTag({ since, now }: { since?: number; now: number }) {
 }
 
 /** A round call button with its label under it. */
-function Round({ icon, label, onPress, isRed, isWhite, isBig }: { icon: IconName; label: string; onPress?: () => void; isRed?: boolean; isWhite?: boolean; isBig?: boolean }) {
+export function Round({ icon, label, onPress, isRed, isWhite, isBig }: { icon: IconName; label: string; onPress?: () => void; isRed?: boolean; isWhite?: boolean; isBig?: boolean }) {
   const size = isBig ? 72 : 58;
   return (
     <Pressable role="button" accessibilityLabel={label} onPress={onPress} style={{ alignItems: 'center', gap: 6 }}>
@@ -519,7 +519,7 @@ function Round({ icon, label, onPress, isRed, isWhite, isBig }: { icon: IconName
 }
 
 /** In Expo Go: video needs Huddle's own build. */
-function VideoNote() {
+export function VideoNote() {
   const insets = useSafeAreaInsets();
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: 16, right: 16, top: insets.top + 52, alignItems: 'center' }}>

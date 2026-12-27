@@ -17,6 +17,7 @@
 //   can't write or send chat requests anywhere in CineChat for 24 hours; a second time within 90 days, for a week. Never
 //   for life. When AI can't say, the owner decides on the review page, which only this computer can open.
 import { createHash, randomUUID } from 'node:crypto';
+import { makeDating } from './dating.mjs';
 import { makeGoLive } from './golive.mjs';
 
 const KEEP = 300; // the most messages kept per room or chat
@@ -300,6 +301,19 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
   /** Going online, matching people with providers, and calls: see golive.mjs. */
   const goLive = makeGoLive({ now, livekit, allowsTestPurchases, applicationOf: (id) => applications.get(id), blocks,
     block: (me, who) => blocked.set(me, new Set([...(blocked.get(me) ?? []), who])), isBlocked: (id) => (blockedUntil.get(id) ?? 0) > now() });
+  /** Video dates between people, and a private chat when both tap the heart: see dating.mjs. */
+  const dating = makeDating({ now, blocks, passFor: goLive.passFor, addReport: goLive.addReport,
+    block: (me, who) => blocked.set(me, new Set([...(blocked.get(me) ?? []), who])), isBlocked: (id) => (blockedUntil.get(id) ?? 0) > now(),
+    // A match opens a private chat, like an accepted chat request; one between the same two people is kept.
+    startChat: (a, b, names) => {
+      const together = [...threads.values()].find((thread) => thread.people.includes(a) && thread.people.includes(b));
+      if (together) return together.id;
+      if (threads.size >= MAX_THREADS) return undefined;
+      const thread = { id: randomUUID(), people: [a, b], names, room: 'dating', at: now(), lastAt: now(), channel: newChannel() };
+      thread.channel.thread = thread;
+      threads.set(thread.id, thread);
+      return thread.id;
+    } });
 
   /** What the phone sees of its own sign-up. */
   const ownView = (one) => one && { id: one.id, kind: one.kind, name: one.name, bio: one.bio, knownFor: one.knownFor, link: one.link, topics: one.topics, languages: one.languages,
@@ -361,6 +375,7 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
       return true;
     }
     if ((path.startsWith('live/') || path.startsWith('connect/')) && await goLive.handle(path, req, res, me, name, helpers)) return true;
+    if (path.startsWith('dating/') && await dating.handle(path, req, res, me, name, helpers)) return true;
     // Star Live: verified stars live with fans now, newest first. Stars get their tick on the Mac review page;
     // until one is approved and goes live, it's empty.
     if (path === 'stars/live' && req.method === 'GET') {
@@ -479,7 +494,12 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
     strikes: (strikes.get(one.userId) ?? []).filter((at) => now() - at < STRIKE_DAYS * DAY).length, blockedUntil: (blockedUntil.get(one.userId) ?? 0) > now() ? blockedUntil.get(one.userId) : undefined }));
   /** The review page: reports from calls, and the owner's decision on one. */
   talk.callReports = () => goLive.reports();
-  talk.decideCallReport = (id, decision) => goLive.decideReport(id, decision, strike);
+  talk.decideCallReport = (id, decision) => {
+    const about = goLive.reports().find((one) => one.id === id)?.about;
+    const isDone = goLive.decideReport(id, decision, strike);
+    if (isDone && decision === 'block' && about) dating.drop(about);
+    return isDone;
+  };
   talk.hasVideo = goLive.hasVideo;
   /** The review page: sign-ups to go live, waiting ones first, then the newest. */
   talk.applications = () => [...applications.values()].sort((a, b) => (a.status === 'waiting' ? 0 : 1) - (b.status === 'waiting' ? 0 : 1) || b.at - a.at)
