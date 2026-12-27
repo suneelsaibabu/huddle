@@ -134,7 +134,6 @@ function FollowedLiveRow({ live, open }: { live: FollowedLive[]; open: (page: 's
           <T size={12} tone={color.muted} numberOfLines={1}>{t('Find more')}</T>
         </Pressable>
       </ScrollView>
-      {live.length === 0 && <T size={12} tone={color.faint} style={{ paddingHorizontal: 4 }}>{t('People you follow show here when they go live.')}</T>}
     </View>
   );
 }
