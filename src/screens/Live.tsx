@@ -21,7 +21,6 @@ import { useStarsLive } from './StarLive.tsx';
 import { useFollowedLive } from './LiveFollow.tsx';
 import { connectTopics, countOnline, type FollowedLive } from '../core/liveConnect.ts';
 import { SwipeSheet } from '../ui/SwipeSheet.tsx';
-import { CinemaScene } from '../ui/CinemaScene.tsx';
 
 /** The Live tab opens on what it holds: CineChat, Star Live and Live Connect. Each opens as its own page, which swipes back here. */
 export function Live() {
@@ -217,6 +216,8 @@ const places: Record<string, { place: string; image: string; file: string; by: s
   Japanese: { place: 'Mount Fuji', image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/f/f8/View_of_Mount_Fuji_from_%C5%8Cwakudani_20211202.jpg/960px-View_of_Mount_Fuji_from_%C5%8Cwakudani_20211202.jpg', file: 'View_of_Mount_Fuji_from_Ōwakudani_20211202.jpg', by: 'Suicasmo', licence: 'CC BY-SA 4.0' },
 };
 
+const redCarpet = require('../../assets/live/red-carpet.jpg');
+
 /** The newest films of a language, from Reviews, to say what's being talked about. */
 const postersOf = (language: string): ReviewItem[] => app.reviews.items
   .filter((item) => item.category === 'Movies' && !item.isSample && isUnder(item, language))
@@ -264,7 +265,8 @@ export function CineChat() {
 
         {/* CineChat's banner: a red carpet premiere night, filling the banner, dark only under the words. */}
         <View style={{ borderRadius: 26, overflow: 'hidden', borderWidth: 1, borderColor: '#FFFFFF1A', backgroundColor: '#05060A' }}>
-          <CinemaScene />
+          {/* The photo the owner picked. Before release, swap in a copy with a licence for use in the app. */}
+          <Image aria-hidden source={redCarpet} contentFit="cover" contentPosition="center" transition={200} style={StyleSheet.absoluteFill} />
           {/* Dark only at the bottom, under the words, so the carpet and lights show through the whole banner. */}
           <View aria-hidden pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: '55%' }}>
             <Gradient vertical from="#00000000" to="#000000D9" radius={0} />
