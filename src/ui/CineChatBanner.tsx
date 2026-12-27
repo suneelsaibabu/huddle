@@ -61,13 +61,13 @@ export function CineChatBanner({ people = [], languages = [] }: { people?: Spotl
       <Svg width="100%" height="100%" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" style={StyleSheet.absoluteFill}>
         <Defs>
           <RadialGradient id="room" cx="50%" cy="30%" r="70%">
-            <Stop offset="0" stopColor={accent} stopOpacity="0.28" />
-            <Stop offset="0.55" stopColor="#3A0A1A" stopOpacity="0.35" />
+            <Stop offset="0" stopColor="#1A2340" stopOpacity="0.55" />
+            <Stop offset="0.55" stopColor="#070A16" stopOpacity="0.9" />
             <Stop offset="1" stopColor="#000" stopOpacity="1" />
           </RadialGradient>
           <RadialGradient id="screen" cx="50%" cy="45%" r="65%">
             <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.34" />
-            <Stop offset="0.6" stopColor="#FFD9E2" stopOpacity="0.12" />
+            <Stop offset="0.6" stopColor="#DDE6FF" stopOpacity="0.12" />
             <Stop offset="1" stopColor="#FFFFFF" stopOpacity="0.04" />
           </RadialGradient>
           <LinearGradient id="beam" x1="0" y1="1" x2="0" y2="0">
@@ -80,15 +80,18 @@ export function CineChatBanner({ people = [], languages = [] }: { people?: Spotl
           </LinearGradient>
         </Defs>
         <Rect x="0" y="0" width={W} height={H} fill="url(#room)" />
+        {/* A starry ceiling, like the old picture palaces: small stars, brighter ones here and there. */}
+        {stars.map(([x, y, r, o], i) => <Circle key={`s${i}`} cx={x} cy={y} r={r} fill="#FFFFFF" opacity={o} />)}
         <Polygon points={`${W * 0.5 - 30},${H} ${W * 0.5 + 30},${H} ${W * 0.8},${H * 0.56} ${W * 0.2},${H * 0.56}`} fill="url(#beam)" />
         <Rect x={W * screen.left} y={H * screen.top} width={W * screen.width} height={H * screen.height} rx="10" fill="url(#screen)" stroke="#FFFFFF" strokeOpacity="0.22" strokeWidth="2" />
-        {Array.from({ length: 15 }, (_, i) => <Circle key={`b${i}`} cx={40 + i * 82} cy={H * 0.86} r="30" fill="#140A0E" stroke="#FFFFFF" strokeOpacity="0.06" />)}
-        {Array.from({ length: 13 }, (_, i) => <Circle key={`f${i}`} cx={80 + i * 90} cy={H * 0.98} r="42" fill="#0A0507" stroke="#FFFFFF" strokeOpacity="0.05" />)}
+        {Array.from({ length: 15 }, (_, i) => <Circle key={`b${i}`} cx={40 + i * 82} cy={H * 0.86} r="30" fill="#0E1018" stroke="#FFFFFF" strokeOpacity="0.06" />)}
+        {Array.from({ length: 13 }, (_, i) => <Circle key={`f${i}`} cx={80 + i * 90} cy={H * 0.98} r="42" fill="#07080C" stroke="#FFFFFF" strokeOpacity="0.05" />)}
         <Rect x="0" y={H * 0.72} width={W} height={H * 0.28} fill="url(#floor)" />
       </Svg>
       <View pointerEvents="none" style={{ position: 'absolute', left: `${screen.left * 100}%`, top: `${screen.top * 100}%`, width: `${screen.width * 100}%`, height: `${screen.height * 100}%`, overflow: 'hidden', borderRadius: 6 }}>
         <Program still={still} people={people} />
       </View>
+      <Twinkles still={still} />
       <FilmStrip still={still} />
       {lanes.map((x, lane) => <Lane key={x} x={x} lane={lane} lines={lines} still={still} height={height} />)}
       <View style={{ position: 'absolute', left: 14, top: 22, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, height: 22, borderRadius: 11, backgroundColor: '#E5484D' }}>
@@ -345,6 +348,42 @@ function Credits({ still }: { still: boolean }) {
         <T bold size={20} tone={ink} style={{ marginTop: 8 }}>CineChat</T>
       </Animated.View>
     </View>
+  );
+}
+
+/** The stars on the ceiling, placed the same every time: [x, y, size, brightness], away from the screen. */
+const stars: [number, number, number, number][] = Array.from({ length: 70 }, (_, i) => {
+  const x = ((i * 977) % W);
+  const y = 18 + ((i * 613) % Math.round(H * 0.62));
+  const onScreen = x > W * 0.18 && x < W * 0.82 && y > H * 0.11 && y < H * 0.58;
+  return [x, onScreen ? (y * 0.1) + 16 : y, i % 9 === 0 ? 2.6 : i % 3 === 0 ? 1.7 : 1.1, i % 9 === 0 ? 0.95 : i % 3 === 0 ? 0.7 : 0.45];
+});
+/** A few stars that twinkle, in turn. */
+const twinkleAt = [[0.07, 0.2], [0.93, 0.16], [0.13, 0.48], [0.88, 0.44], [0.5, 0.05], [0.31, 0.06], [0.7, 0.07]] as const;
+function Twinkles({ still }: { still: boolean }) {
+  const time = useSharedValue(0);
+  useEffect(() => {
+    if (still) return;
+    time.value = withRepeat(withTiming(1, { duration: 3600, easing: Easing.inOut(Easing.sin) }), -1, true);
+    return () => cancelAnimation(time);
+  }, [still, time]);
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {twinkleAt.map(([x, y], i) => <Twinkle key={i} x={x} y={y} time={time} odd={i % 2 === 1} still={still} />)}
+    </View>
+  );
+}
+function Twinkle({ x, y, time, odd, still }: { x: number; y: number; time: SharedValue<number>; odd: boolean; still: boolean }) {
+  const look = useAnimatedStyle(() => {
+    const glow = still ? 0.7 : odd ? 1 - time.value : time.value;
+    return { opacity: 0.25 + glow * 0.75, transform: [{ scale: 0.6 + glow * 0.6 }] };
+  });
+  return (
+    <Animated.View style={[{ position: 'absolute', left: `${x * 100}%`, top: `${y * 100}%`, width: 8, height: 8, alignItems: 'center', justifyContent: 'center' }, look]}>
+      <View style={{ position: 'absolute', width: 8, height: 1.2, borderRadius: 1, backgroundColor: '#FFFFFF' }} />
+      <View style={{ position: 'absolute', width: 1.2, height: 8, borderRadius: 1, backgroundColor: '#FFFFFF' }} />
+      <View style={{ width: 3, height: 3, borderRadius: 1.5, backgroundColor: '#FFFFFF', shadowColor: '#FFFFFF', shadowOpacity: 1, shadowRadius: 4 }} />
+    </Animated.View>
   );
 }
 
