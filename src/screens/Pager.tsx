@@ -3,7 +3,6 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { t } from '../core/language.ts';
 import { ScrollHold } from '../ui/kit.tsx';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import { itemAt } from '../core/scrub.ts';
 import * as Haptics from 'expo-haptics';
 import { color } from '../ui/theme.ts';
 
@@ -59,20 +58,23 @@ export const Loop = forwardRef<LoopHandle, { pages: { id: string; content: React
 );
 
 /**
- * The dots under swiping pages. Tapping one goes to its page. Holding the row and sliding goes back and forth through the
+ * The dots under swiping pages. Tapping one goes to its page. Sliding sideways along the row, with no hold first, as on
+ * iPhone, goes back and forth through the
  * pages under the finger, quickly, with the page and the screen held still meanwhile.
  */
 export function Dots({ count, shown, go, names, onHold, tone = color.bright }: {
   count: number; shown: number; go: (index: number, isQuick?: boolean) => void; names?: string[]; onHold?: (isHeld: boolean) => void; tone?: string;
 }) {
-  const [width, setWidth] = useState(0);
   const [isHeld, setHeld] = useState(false);
   const holdScreen = useContext(ScrollHold);
   const holdPages = useContext(PageHold);
   const last = useRef(-1);
   const hold = (next: boolean) => { setHeld(next); holdScreen(next); holdPages(next); onHold?.(next); };
+  // Where the slide started and on which page: each short step from there, about the gap between two dots, is one page.
+  const start = useRef({ x: 0, index: 0 });
+  const step = 22;
   const pick = (x: number) => {
-    const index = itemAt(x, width, count);
+    const index = Math.max(0, Math.min(count - 1, start.current.index + Math.round((x - start.current.x) / step)));
     if (index === last.current) return;
     // A light tick with each step, as in the phone's own pickers.
     if (last.current !== -1) void Haptics.selectionAsync().catch(() => {});
@@ -80,10 +82,12 @@ export function Dots({ count, shown, go, names, onHold, tone = color.bright }: {
     go(index, true);
   };
   const slide = usePanGesture({
-    activateAfterLongPress: 180,
+    // Starts as soon as the finger moves a little sideways; a move up or down is left to the page, and a tap to the dot.
+    activeOffsetX: [-6, 6],
+    failOffsetY: [-12, 12],
     runOnJS: true,
     // A firmer tap when the hold starts, so the person knows they can slide now.
-    onActivate: (event) => { last.current = -1; void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); hold(true); pick(event.x); },
+    onActivate: (event) => { last.current = shown; start.current = { x: event.x - (event.translationX ?? 0), index: shown }; hold(true); pick(event.x); },
     onUpdate: (event) => pick(event.x),
     onDeactivate: () => { hold(false); last.current = -1; },
   });
@@ -92,8 +96,8 @@ export function Dots({ count, shown, go, names, onHold, tone = color.bright }: {
   const size = isHeld ? 8 : 6;
   return (
     <GestureDetector gesture={slide}>
-      <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} accessibilityLabel={t('Page {page} of {count}', { page: shown + 1, count })}
-        accessibilityHint={t('Hold and slide to go back and forth')} style={{ alignSelf: 'stretch', height: 30, justifyContent: 'center' }}>
+      <View accessibilityLabel={t('Page {page} of {count}', { page: shown + 1, count })}
+        accessibilityHint={t('Slide along the dots to go back and forth')} style={{ alignSelf: 'stretch', height: 30, justifyContent: 'center' }}>
         <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', alignSelf: 'center', gap: isHeld ? 7 : 6, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 12, backgroundColor: isHeld ? '#FFFFFF14' : undefined }}>
           {Array.from({ length: count }, (_, i) => (
             <Pressable key={i} role="button" accessibilityLabel={label(i)} hitSlop={8} onPress={() => go(i)}>
