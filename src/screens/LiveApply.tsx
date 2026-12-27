@@ -14,6 +14,7 @@ import { Icon } from '../ui/icons.tsx';
 import { T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { SwipeSheet } from '../ui/SwipeSheet.tsx';
+import { VerifiedBadge } from '../ui/VerifiedBadge.tsx';
 import { homeCountry, topicIcons } from './LiveConnect.tsx';
 import { talkFetch } from './MovieTalk.tsx';
 
@@ -49,9 +50,10 @@ export function useMyApplication() {
 export function GoLiveButton({ open }: { open: () => void }) {
   return (
     <Pressable role="button" accessibilityLabel={t('Go live')} hitSlop={6} onPress={() => { void Haptics.selectionAsync(); open(); }}
-      style={({ pressed }) => [styles.row, { gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: pressed ? '#C23A3F' : '#E5484D' }]}>
-      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: color.white }} />
-      <T bold size={14} style={{ lineHeight: 18 }}>{t('Go live')}</T>
+      style={({ pressed }) => [styles.row, { gap: 7, height: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: pressed ? '#D70015' : '#FF3B30',
+        transform: [{ scale: pressed ? 0.96 : 1 }], shadowColor: '#FF3B30', shadowOpacity: 0.45, shadowRadius: 10, shadowOffset: { width: 0, height: 3 } }]}>
+      <Icon name="video" size={17} color={color.white} />
+      <T bold size={15} tone={color.white} style={{ lineHeight: 19 }}>{t('Go live')}</T>
     </Pressable>
   );
 }
@@ -87,9 +89,11 @@ export function GoLiveSheet({ close }: { close: () => void }) {
         {options.map((option, index) => (
           <Pressable key={option.id} role="button" onPress={option.press}
             style={({ pressed }) => [styles.row, { gap: 14, paddingVertical: 14, paddingHorizontal: 4, borderRadius: 14, backgroundColor: pressed ? '#FFFFFF0D' : 'transparent' }]}>
-            <View style={[styles.center, { width: 46, height: 46, borderRadius: 23, backgroundColor: option.isRed ? '#E5484D' : option.id === 'tick' ? '#1D9BF0' : '#FFFFFF0F', borderWidth: option.isRed || option.id === 'tick' ? 0 : StyleSheet.hairlineWidth, borderColor: '#FFFFFF26' }]}>
-              <Icon name={option.icon} size={20} color={color.white} />
-            </View>
+            {option.id === 'tick' ? <View style={[styles.center, { width: 46, height: 46 }]}><VerifiedBadge size={42} /></View> : (
+              <View style={[styles.center, { width: 46, height: 46, borderRadius: 23, backgroundColor: option.isRed ? '#E5484D' : '#FFFFFF0F', borderWidth: option.isRed ? 0 : StyleSheet.hairlineWidth, borderColor: '#FFFFFF26' }]}>
+                <Icon name={option.icon} size={20} color={color.white} />
+              </View>
+            )}
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
               <T bold size={16}>{option.title}</T>
               <T size={13} tone={color.muted}>{option.about}</T>

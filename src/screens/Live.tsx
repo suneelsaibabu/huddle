@@ -11,7 +11,7 @@ import { t } from '../core/language.ts';
 import { findCountries, flagOf, languageOfRoom, roomsFor, talkCountries, talkRoomOf, type TalkInbox } from '../core/movieTalk.ts';
 import { countryOf } from '../core/aiLimit.ts';
 import { isUnder, type ReviewItem } from '../core/reviews.ts';
-import { serverURL } from '../storage.ts';
+import { load, save, serverURL } from '../storage.ts';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { Avatar, T, TabBarSpace, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
@@ -39,14 +39,26 @@ export function Live() {
   const followed = useFollowedLive();
   const dating = useDatingCount();
   const [isChoosing, setChoosing] = useState(false);
+  const showsTip = useGoLiveTip();
   const open = (livePage: 'cinechat' | 'stars' | 'connect' | 'dating') => { void Haptics.selectionAsync(); app.set({ livePage }); };
   return (
     <View style={{ flex: 1 }}>
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingTop: insets.top + 16, paddingBottom: barSpace + 24, gap: 14 }}>
       <View style={[styles.row, { gap: 10, paddingHorizontal: 4 }]}>
         <T bold size={30} style={{ flex: 1 }}>{t('Live')}</T>
-        <GoLiveButton open={() => setChoosing(true)} />
+        <GoLiveButton open={() => { showsTip.done(); setChoosing(true); }} />
       </View>
+      {/* Once, the first time: what the red button does. */}
+      {showsTip.isOn && (
+        <View style={{ alignItems: 'flex-end', marginTop: -6 }}>
+          <View style={{ width: 12, height: 12, marginRight: 40, marginBottom: -6, transform: [{ rotate: '45deg' }], backgroundColor: '#F5F5F7' }} />
+          <Pressable role="button" accessibilityLabel={t('Got it')} onPress={showsTip.done}
+            style={[styles.row, { gap: 10, maxWidth: 290, paddingVertical: 10, paddingLeft: 14, paddingRight: 10, borderRadius: 16, backgroundColor: '#F5F5F7' }]}>
+            <T size={14} tone="#000000" style={{ flex: 1, lineHeight: 19 }}>{t('Tap Go live to go live to everyone, take one-to-one calls, or ask for the blue tick.')}</T>
+            <Icon name="close" size={16} color="#00000099" />
+          </Pressable>
+        </View>
+      )}
       <FollowedLiveRow live={followed} open={open} />
       <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6, paddingHorizontal: 4 }}>{t('Categories').toUpperCase()}</T>
 
@@ -65,6 +77,14 @@ export function Live() {
     {isChoosing && <GoLiveSheet close={() => setChoosing(false)} />}
     </View>
   );
+}
+
+/** The tip under Go live shows once: until it's tapped or Go live is. */
+const goLiveTipKey = 'huddle.goLiveTipSeen';
+function useGoLiveTip() {
+  const [isOn, setOn] = useState(false);
+  useEffect(() => { void load<boolean>(goLiveTipKey).then((seen) => setOn(!seen)); }, []);
+  return { isOn, done: () => { setOn(false); save(goLiveTipKey, true); } };
 }
 
 /**

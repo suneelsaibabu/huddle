@@ -9,6 +9,7 @@ import { serverURL } from '../storage.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, T, TabBarSpace, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
+import { VerifiedBadge } from '../ui/VerifiedBadge.tsx';
 import { talkFetch } from './MovieTalk.tsx';
 import { FollowButton } from './LiveFollow.tsx';
 
@@ -62,7 +63,7 @@ export function StarLive() {
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
               <View style={[styles.row, { gap: 5 }]}>
                 <T bold size={16} numberOfLines={1} style={{ flexShrink: 1, lineHeight: 21 }}>{star.name}</T>
-                {star.isStar && <View style={[styles.center, { width: 16, height: 16, borderRadius: 8, backgroundColor: '#1D9BF0' }]}><Icon name="check" size={10} color={color.white} /></View>}
+                {star.isStar && <VerifiedBadge size={17} />}
               </View>
               {!!star.title && <T size={13} tone={color.muted} numberOfLines={2} style={{ lineHeight: 18 }}>{star.title}</T>}
               <T bold size={12} tone="#FF6961" style={{ lineHeight: 16 }}>{t('{count} watching', { count: star.viewers.toLocaleString() })}</T>

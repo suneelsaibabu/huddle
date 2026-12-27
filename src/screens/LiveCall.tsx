@@ -16,6 +16,7 @@ import { Avatar, T, styles } from '../ui/kit.tsx';
 import { LiveVideo, canPlayVideo, type VideoPass } from '../ui/LiveVideo.tsx';
 import { SwipeSheet } from '../ui/SwipeSheet.tsx';
 import { color } from '../ui/theme.ts';
+import { VerifiedBadge } from '../ui/VerifiedBadge.tsx';
 import { FollowButton } from './LiveFollow.tsx';
 import { Gradient, talkFetch } from './MovieTalk.tsx';
 import { topicIcons } from './LiveConnect.tsx';
@@ -294,7 +295,7 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
         <View style={{ flex: 1, gap: 2 }}>
           <View style={[styles.row, { gap: 6 }]}>
             <T bold size={20} numberOfLines={1} style={{ flexShrink: 1 }}>{start.name}</T>
-            {start.isStar && <View style={[styles.center, { width: 18, height: 18, borderRadius: 9, backgroundColor: '#1D9BF0' }]}><Icon name="check" size={11} color={color.white} /></View>}
+            {start.isStar && <VerifiedBadge size={20} />}
           </View>
           {!!live?.title && <T size={13} tone="#FFFFFFCC" numberOfLines={2}>{live.title}</T>}
         </View>
@@ -328,7 +329,7 @@ function OnCall({ call, now, coins, onExtend, needsCoins, onBuySkips, canSkip, o
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <View style={[styles.row, { gap: 6 }]}>
               <T bold size={22} numberOfLines={1} style={{ flexShrink: 1 }}>{other.name}</T>
-              {other.isOfficial && <View style={[styles.center, { width: 18, height: 18, borderRadius: 9, backgroundColor: '#1D9BF0' }]}><Icon name="check" size={11} color={color.white} /></View>}
+              {other.isOfficial && <VerifiedBadge size={20} />}
               {!!other.country && <T size={16}>{flagOf(other.country)}</T>}
             </View>
             <T size={13} tone="#FFFFFFB3" numberOfLines={2}>
