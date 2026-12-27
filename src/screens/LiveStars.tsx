@@ -16,6 +16,7 @@ import { color } from '../ui/theme.ts';
 import { VerifiedBadge } from '../ui/VerifiedBadge.tsx';
 import { FollowButton } from './LiveFollow.tsx';
 import { talkFetch } from './MovieTalk.tsx';
+import { MessageButton, PersonFacts, PersonPhoto, PersonSheet, usePerson, useShownFollowers } from './People.tsx';
 
 const liveRed = '#E5484D';
 const isConnected = () => !!serverURL && !!app.aiServer;
@@ -126,21 +127,25 @@ function PageTop({ title, sub, back }: { title: string; sub?: string; back: () =
   );
 }
 
-type StarPage = { star: StarCard & { bio?: string; languages?: string[] }; live: { title: string; viewers: number; startedAt: number; isCharity: boolean } | null };
+type LiveOn = { title: string; viewers: number; startedAt: number; isCharity: boolean } | null;
 
-/** A star's own page: who they are, followers, Follow and the bell, and Watch live when they're on. */
+/** Anyone's page, star or not: photo, name and tick, followers, about, Follow and the bell, Message for Friends,
+ * Watch live when they're on, and Report or Block. */
 export function StarProfile() {
   useApp();
   const insets = useSafeAreaInsets();
   const open = app.liveStar;
-  const [page, setPage] = useState<StarPage | null>();
+  const { person } = usePerson(open?.id);
+  const followers = useShownFollowers(person);
+  const [live, setLive] = useState<LiveOn>(null);
+  const [isActing, setActing] = useState(false);
   useEffect(() => {
     if (!open || !isConnected()) return;
     let isDone = false;
     const look = async () => {
       try {
         const response = await talkFetch(`stars/${encodeURIComponent(open.id)}`);
-        if (!isDone) setPage(response.ok ? ((await response.json()) as StarPage) : null);
+        if (!isDone) setLive(response.ok ? ((await response.json()) as { live: LiveOn }).live : null);
       } catch { /* tried again soon */ }
     };
     void look();
@@ -148,72 +153,67 @@ export function StarProfile() {
     return () => { isDone = true; clearInterval(timer); };
   }, [open]);
   const back = () => app.set({ livePage: open?.from ?? 'stars', liveStar: undefined });
-  const star = page?.star;
-  const name = star?.name ?? open?.name ?? '';
+  const name = person?.name ?? open?.name ?? '';
   const isFollowing = !!open && app.follows.includes(liveFollowID(open.id));
-  // The count from the server lags a follow made here by a moment: show the change at once.
-  const followers = star ? star.followers + (isFollowing === star.isFollowed ? 0 : isFollowing ? 1 : -1) : undefined;
   return (
     <View style={{ flex: 1, backgroundColor: color.black }}>
       <PageTop title={name} back={back} />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 40, gap: 18 }}>
-        {page === null ? (
+        {person === null ? (
           <T size={14} tone={color.muted} style={{ textAlign: 'center', paddingTop: 40 }}>{t('This profile isn’t available.')}</T>
         ) : (
           <>
             <View style={{ alignItems: 'center', gap: 10, paddingTop: 8 }}>
-              <LiveFace name={name} size={96} isLive={!!page?.live} />
+              <PersonPhoto photo={person?.photo} name={name} size={96} isLive={!!live} />
               <View style={[styles.row, { gap: 6, marginTop: 6 }]}>
                 <T bold size={24} numberOfLines={1} style={{ flexShrink: 1 }}>{name}</T>
-                {star?.isVerified && <VerifiedBadge size={22} />}
+                {person?.isVerified && <VerifiedBadge size={22} />}
               </View>
-              {!!star && <T size={14} tone={color.muted} style={{ textAlign: 'center' }}>{[star.knownFor || (star.field && t(starFieldNames[star.field])), star.country && flagOf(star.country)].filter(Boolean).join(' · ')}</T>}
-              {followers !== undefined && (
-                <T size={14}><T bold size={14}>{shortCount(Math.max(0, followers))}</T><T size={14} tone={color.muted}>{` ${t(followers === 1 ? 'follower' : 'followers')}`}</T></T>
-              )}
-              {!!open && (
-                <View style={[styles.row, { gap: 8, marginTop: 4 }]}>
-                  <FollowButton id={open.id} name={name} />
-                  <AlertBell id={open.id} name={name} />
+              {!!person && (!!person.knownFor || !!person.field) && <T size={14} tone={color.muted} style={{ textAlign: 'center' }}>{person.knownFor || (person.field && t(starFieldNames[person.field]))}</T>}
+              {person && (
+                <View style={[styles.row, { gap: 26 }]}>
+                  <View style={{ alignItems: 'center' }}><T bold size={17}>{shortCount(followers)}</T><T size={12} tone={color.muted}>{t('Followers')}</T></View>
+                  <View style={{ alignItems: 'center' }}><T bold size={17}>{shortCount(person.following)}</T><T size={12} tone={color.muted}>{t('Following')}</T></View>
                 </View>
               )}
-              {isFollowing && <T size={12} tone={color.faint} style={{ textAlign: 'center' }}>{t('Tap the bell to hear when {name} goes live.', { name })}</T>}
+              {person?.followsMe && <T size={12} tone={color.soft}>{isFollowing ? t('Friends · you follow each other') : t('Follows you')}</T>}
+              {!!open && person && (
+                <View style={[styles.row, { gap: 8, marginTop: 4, flexWrap: 'wrap', justifyContent: 'center' }]}>
+                  {person.canFollow && <FollowButton id={open.id} name={name} />}
+                  <AlertBell id={open.id} name={name} />
+                  <MessageButton person={person} />
+                </View>
+              )}
+              {isFollowing && person?.kind !== 'person' && <T size={12} tone={color.faint} style={{ textAlign: 'center' }}>{t('Tap the bell to hear when {name} goes live.', { name })}</T>}
             </View>
-            {page?.live && open && (
-              <Pressable role="button" onPress={() => app.set({ livePage: 'call', liveCall: { kind: 'watch', id: open.id, name, isStar: star?.isVerified } })}
+            {live && open && (
+              <Pressable role="button" onPress={() => app.set({ livePage: 'call', liveCall: { kind: 'watch', id: open.id, name, isStar: person?.isVerified } })}
                 style={({ pressed }) => [{ gap: 6, padding: 16, borderRadius: 20, backgroundColor: pressed ? '#3A1214' : '#2A0E10', borderWidth: 1, borderColor: '#E5484D66' }]}>
                 <View style={[styles.row, { gap: 8 }]}>
                   <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: liveRed }} />
-                  <T bold size={13} tone="#FF8A80">{t('LIVE NOW · {count} watching', { count: page.live.viewers.toLocaleString() })}</T>
-                  {page.live.isCharity && <T size={13}>❤️</T>}
+                  <T bold size={13} tone="#FF8A80">{t('LIVE NOW · {count} watching', { count: live.viewers.toLocaleString() })}</T>
+                  {live.isCharity && <T size={13}>❤️</T>}
                 </View>
-                {!!page.live.title && <T bold size={16} numberOfLines={2}>{page.live.title}</T>}
+                {!!live.title && <T bold size={16} numberOfLines={2}>{live.title}</T>}
                 <View style={[styles.row, styles.center, { gap: 8, height: 46, marginTop: 6, borderRadius: 23, backgroundColor: liveRed }]}>
                   <Icon name="live" size={17} color={color.white} /><T bold size={15}>{t('Watch live')}</T>
                 </View>
               </Pressable>
             )}
-            {!!star?.bio && (
-              <View style={{ gap: 6 }}>
-                <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6 }}>{t('About').toUpperCase()}</T>
-                <T size={15} style={{ lineHeight: 22 }}>{star.bio}</T>
-              </View>
-            )}
-            {!!star?.languages?.length && (
-              <View style={{ gap: 6 }}>
-                <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6 }}>{t('Languages').toUpperCase()}</T>
-                <T size={15}>{star.languages.map((one) => t(one)).join(' · ')}</T>
-              </View>
-            )}
-            {star?.isVerified && (
+            {person && <PersonFacts person={person} />}
+            {person?.isVerified && (
               <View style={[styles.row, { gap: 10, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card }]}>
                 <VerifiedBadge size={18} />
                 <T size={13} tone={color.soft} style={{ flex: 1, lineHeight: 18 }}>{t('Huddle checked this is really {name}.', { name })}</T>
               </View>
             )}
+            {!!open && person && (
+              <Pressable role="button" onPress={() => setActing(true)} style={[styles.center, { height: 40 }]}><T bold size={14} tone={color.muted}>{t('Report or block')}</T></Pressable>
+            )}
           </>
         )}
       </ScrollView>
+      {isActing && open && <PersonSheet id={open.id} name={name} close={() => setActing(false)} />}
     </View>
   );
 }

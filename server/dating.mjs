@@ -10,7 +10,7 @@ const DATE_MS = 2 * 3_600_000; // a date is closed after two hours whatever happ
 const PHOTO_MAX = 400_000; // bytes; the phone sends about 150 KB
 const PHOTOS_EACH = 6; // kept per person: the 3 on the profile, and new ones not saved yet
 
-export function makeDating({ now = Date.now, blocks, block, isBlocked, passFor, addReport, startChat }) {
+export function makeDating({ now = Date.now, blocks, block, isBlocked, passFor, addReport, startChat, closeChats }) {
   /** Each person's dating profile, by id. */
   const profiles = new Map();
   /** People looking for a date now: when they last asked, and who they skipped. */
@@ -112,6 +112,35 @@ export function makeDating({ now = Date.now, blocks, block, isBlocked, passFor, 
       dates.set(date.id, date);
       if (dates.size > 20_000) dates.delete(dates.keys().next().value);
       reply(res, 200, { date: viewOf(date, me) });
+      return true;
+    }
+    // A match's full dating profile, for Matches: only for two people who both tapped the heart, and not blocked.
+    const matchAsk = /^dating\/match\/([\w-]{1,80})$/.exec(path);
+    if (matchAsk && req.method === 'GET') {
+      const other = matchAsk[1];
+      const isMatch = [...dates.values()].some((one) => one.likes.size === 2 && one.people.includes(me) && one.people.includes(other));
+      const profile = profiles.get(other);
+      if (!isMatch || !profile || blocks(me, other) || blocks(other, me)) { reply(res, 404, { error: 'This profile isn’t available.' }); return true; }
+      reply(res, 200, { profile: { id: other, name: profile.name, age: profile.age, bio: profile.bio, country: profile.country, photos: shownPhotos(profile),
+        place: placeSeenBy(profile.place, profiles.get(me)?.place, profiles.get(me)?.country) } });
+      return true;
+    }
+    // Unmatching or reporting a match: they're blocked both ways, so the chat closes and they never meet again.
+    const leaveMatch = /^dating\/(unmatch|report)\/([\w-]{1,80})$/.exec(path);
+    if (leaveMatch && req.method === 'POST') {
+      const body = await bodyOf(req, res);
+      if (!body) return true;
+      const [, how, other] = leaveMatch;
+      const isMatch = [...dates.values()].some((one) => one.likes.size === 2 && one.people.includes(me) && one.people.includes(other));
+      if (!isMatch) { reply(res, 404, { error: 'This profile isn’t available.' }); return true; }
+      block(me, other);
+      closeChats?.(me, other);
+      if (how === 'report') {
+        const why = String(body.json?.why ?? '').replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim().slice(0, 300);
+        if (why === 'Inappropriate photo') for (const id of profiles.get(other)?.photos ?? []) { const photo = photos.get(id); if (photo) { photo.hidden = true; photo.reported = true; } }
+        addReport({ call: `match-${other}`, from: me, fromName: profiles.get(me)?.name ?? 'Someone', about: other, aboutName: profiles.get(other)?.name ?? 'Someone', topic: 'dating', why });
+      }
+      reply(res, 200, {});
       return true;
     }
     if (path === 'dating/count' && req.method === 'GET') { reply(res, 200, { looking: lookingCount() }); return true; }

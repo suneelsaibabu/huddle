@@ -20,6 +20,7 @@ import { VerifiedBadge } from '../ui/VerifiedBadge.tsx';
 import { FollowButton } from './LiveFollow.tsx';
 import { LiveProfileSheet, type LivePerson } from './LiveProfile.tsx';
 import { LiveComments } from './LiveChat.tsx';
+import { PersonSheet } from './People.tsx';
 import { GiftButton, GiftPop, GiftSheet, type GiftPopItem } from './LiveGifts.tsx';
 import { Gradient, talkFetch } from './MovieTalk.tsx';
 import { topicIcons } from './LiveConnect.tsx';
@@ -416,7 +417,9 @@ function OnCall({ call, now, coins, onExtend, needsCoins, onBuySkips, canSkip, o
       {!canPlayVideo() && <VideoNote />}
       {pops[0] && <GiftPop key={pops[0].id} item={pops[0]} onDone={() => setPops((before) => before.slice(1))} />}
       {isGifting && <GiftSheet to={other.id} name={other.name} close={() => setGifting(false)} onSent={(gift) => setPops((before) => [...before, { id: `mine-${gift}-${before.length}-${seenGifts.current?.size ?? 0}`, name: t('You'), gift }])} />}
-      {showsProfile && (
+      {/* The provider sees the caller's own public profile, and can follow them back. */}
+      {showsProfile && call.isProvider && <PersonSheet id={other.id} name={other.name} close={() => setShowsProfile(false)} note={t('Report or block ends the call.')} />}
+      {showsProfile && !call.isProvider && (
         <LiveProfileSheet now={now} reasons={reasons} canFollow={!call.isProvider} close={() => setShowsProfile(false)}
           person={{ ...other, isVerified: other.isOfficial }} live={{ kind: 'call', topic: call.topic, startedAt: call.startedAt }} onReport={onReport} onBlock={onBlock} />
       )}

@@ -731,3 +731,62 @@ test('stars: search approved stars by name or field, their page, and the Followi
   assert.equal((await get(`stars/${nova}`, 'fan')).status, 404);
   assert.deepEqual((await get('stars', 'fan')).stars.map((one) => one.name), ['Arjun Dev']);
 }));
+
+test('profiles: everyone has one; follow, Friends can message, remove a follower, Only me, a report hides the photo; dating matches see the dating profile', () => withTalk(async ({ post, get, base }) => {
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(800, 7)]).toString('base64');
+  assert.equal((await post('people/me', 'ana', { name: 'A', bio: '' })).error, 'Add your name.');
+  assert.match((await post('people/me', 'ana', { name: 'Ana', bio: 'Call me 555 123 4567' })).error, /phone numbers/);
+  const photo = (await post('people/photo', 'ana', { image: jpeg })).photo;
+  assert.equal((await post('people/me', 'ana', { name: 'Ana', bio: 'Loves travel', interests: ['travel', 'made-up'], languages: ['English'], country: 'US', city: 'Dallas', photo })).profile.interests.length, 1);
+  await post('people/me', 'ben', { name: 'Ben', bio: 'Hi' });
+  const ana = (await get('people/me', 'ana')).view.id;
+  const ben = (await get('people/me', 'ben')).view.id;
+  const seen = (await get(`people/${ana}`, 'ben')).person;
+  assert.equal(seen.city, 'Dallas');
+  assert.equal(seen.photo, photo);
+  assert.equal(JSON.stringify(seen).includes('phone'), false, 'no phone number anywhere');
+  // Following one way isn't enough to message; both ways makes Friends.
+  await post('live/followed', 'ben', { ids: [ana] });
+  assert.equal((await get('people/me', 'ana')).newFollowers[0].name, 'Ben', 'Ana hears Ben followed her');
+  assert.equal((await post(`people/${ana}/chat`, 'ben', {})).status, 403);
+  await post('live/followed', 'ana', { ids: [ben] });
+  assert.equal((await get(`people/${ana}`, 'ben')).person.isFriend, true);
+  const chat = (await post(`people/${ana}/chat`, 'ben', {})).chat;
+  assert.ok(chat);
+  assert.equal((await get('inbox', 'ana')).chats.find((one) => one.id === chat).room, 'friends');
+  assert.deepEqual((await get(`people/${ana}/followers`, 'ben')).people.map((one) => one.name), ['Ben']);
+  // Removing a follower keeps them out, even when their phone sends its list again.
+  await post(`people/followers/${ben}/remove`, 'ana', {});
+  await post('live/followed', 'ben', { ids: [ana] });
+  assert.equal((await get(`people/${ana}`, 'ben')).person.followers, 0);
+  // Only me: nobody can follow, and the rest of the profile is hidden.
+  await post('people/me', 'cat', { name: 'Cat', bio: 'Quiet', visibility: 'me' });
+  const cat = (await get('people/me', 'cat')).view.id;
+  await post('live/followed', 'ben', { ids: [cat] });
+  const catSeen = (await get(`people/${cat}`, 'ben')).person;
+  assert.equal(catSeen.followers, 0);
+  assert.equal(catSeen.bio, undefined);
+  assert.equal(catSeen.canFollow, false);
+  // A report hides the photo at once and blocks.
+  await post(`people/${ana}/report`, 'ben', { why: 'Inappropriate photo' });
+  assert.equal((await get(`people/${ana}`, 'ben')).status, 404);
+  assert.equal((await fetch(`${base}/people/photo/${photo}`, { headers: { authorization: `Bearer ${passOf('cat')}` } })).status, 404);
+  // Dating: a match sees the other's full dating profile; someone else doesn't.
+  const datingPhoto = async (user) => (await post('dating/photo', user, { image: jpeg })).id;
+  for (const [user, name, gender, want] of [['dee', 'Dee', 'f', 'm'], ['eli', 'Eli', 'm', 'f']]) {
+    await post('dating/profile', user, { profile: { name, age: 27, gender, want, ageMin: 18, ageMax: 40, scope: 'world', bio: 'Hello there', photos: [await datingPhoto(user)] } });
+  }
+  await post('dating/find', 'dee', {});
+  const date = (await post('dating/find', 'eli', {})).date;
+  assert.equal((await get(`dating/match/${date.other.id}`, 'eli')).status, 404, 'not before both tap the heart');
+  await post('dating/like', 'dee', { date: date.id });
+  await post('dating/like', 'eli', { date: date.id });
+  const match = (await get(`dating/match/${date.other.id}`, 'eli')).profile;
+  assert.equal(match.name, 'Dee');
+  assert.equal(match.photos.length, 1);
+  assert.equal((await get(`dating/match/${date.other.id}`, 'ben')).status, 404);
+  assert.equal((await get('inbox', 'eli')).chats.filter((one) => one.room === 'dating').length, 1);
+  await post(`dating/unmatch/${date.other.id}`, 'eli', {});
+  assert.equal((await get('inbox', 'eli')).chats.filter((one) => one.room === 'dating').length, 0, 'unmatching closes the chat');
+  assert.equal((await get(`dating/match/${date.other.id}`, 'eli')).status, 404);
+}));

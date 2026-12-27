@@ -301,6 +301,11 @@ export function CineChat() {
             <Icon name="back" size={22} />
           </Pressable>
           <T bold size={22} style={{ flex: 1 }}>{t('Live')}</T>
+          {/* Your public profile: what people you meet here see, your followers and who you follow. */}
+          <Pressable role="button" accessibilityLabel={t('Your profile')} onPress={() => app.set({ livePage: 'me' })} style={({ pressed }) => [styles.row, { gap: 6, height: 36, paddingLeft: 3, paddingRight: 12, borderRadius: 18, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#262628' : color.surface }]}>
+            <Avatar name={app.profile?.name ?? '?'} size={28} />
+            <T bold size={13}>{t('Profile')}</T>
+          </Pressable>
         </View>
 
         {/* CineChat's banner, drawn and animated in the app, edge to edge; the words sit below it. */}

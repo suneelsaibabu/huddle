@@ -23,6 +23,7 @@ export function makeReview({ talk, isBehindProxy }) {
       const isSignUp = decision === 'approve' || decision === 'decline';
       const isCall = decision === 'call-block' || decision === 'call-keep';
       const isPhoto = decision === 'photo-hide' || decision === 'photo-keep';
+      if (decision === 'profile-hide' || decision === 'profile-keep') { const done = talk.decideProfilePhoto?.(id, decision.slice('profile-'.length)); reply(res, done ? 200 : 400, {}); return true; }
       if (decision === 'charity-resume') { talk.resumeCharity?.(id); reply(res, 200, {}); return true; }
       const done = isSignUp ? talk.decideApplication(id, decision, note) : isCall ? talk.decideCallReport(id, decision.slice('call-'.length))
         : isPhoto ? talk.decideDatingPhoto(id, decision.slice('photo-'.length)) : talk.decide(id, decision);
@@ -68,6 +69,10 @@ export function makeReview({ talk, isBehindProxy }) {
         ${one.until ? `<footer>blocked until ${escape(when(one.until))}</footer>` : ''}
         ${one.status === 'waiting' ? `<div class="buttons"><button data-id="${escape(one.id)}" data-decision="call-block">Block them (24 hours, a week if again)</button><button data-id="${escape(one.id)}" data-decision="call-keep">Keep, it’s fine</button></div>` : ''}
       </article>`).join('');
+    // Profile photos: reported ones first, then the newest.
+    const profilePhotos = (talk.profilePhotos?.() ?? []).map((one) => `
+      <figure class="${one.hidden ? 'hidden' : ''}"><img alt="" src="data:image/jpeg;base64,${one.image}"><figcaption>${escape(one.name)}${one.reported ? ' · reported' : ''}${one.hidden ? ' · hidden' : ''}</figcaption>
+        <div class="buttons">${!one.hidden ? `<button data-id="${escape(one.id)}" data-decision="profile-hide">Hide</button>` : `<button data-id="${escape(one.id)}" data-decision="profile-keep">Show again</button>`}</div></figure>`).join('');
     // Charity lives on now, and each host's totals. Test mode until a donation partner is set up.
     const charityLives = (talk.charityLives?.() ?? []).map((one) => `
       <article class="${one.isPaused ? 'waiting' : 'kept'}">
@@ -106,6 +111,9 @@ ${signUps || '<p class="note">No sign-ups yet.</p>'}
 <h1 style="margin-top:28px">Call reports</h1>
 <p class="note">Reports from Live Connect calls. ${talk.hasVideo ? 'Video is on.' : 'Live video is off until LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET are in server/.env.'}</p>
 ${callReports || '<p class="note">No call reports yet.</p>'}
+<h1 style="margin-top:28px">Profile photos</h1>
+<p class="note">Everyone's public profile photo. Reported ones are hidden at once and show first. Hide anything with nudity, a child alone, someone else, or contact details.</p>
+${profilePhotos ? `<div class="photos">${profilePhotos}</div>` : '<p class="note">No profile photos yet.</p>'}
 <h1 style="margin-top:28px">Charity lives</h1>
 <p class="note">Test mode: the charities are made up and no money moves. A live reported as a misleading fundraiser stops taking donations until you resume it.</p>
 ${charityLives || '<p class="note">No charity lives on now.</p>'}

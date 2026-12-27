@@ -1,5 +1,7 @@
 // CineChat rooms and private chats: a live chat for each movie language, where people talk about films under their own
 // profile names, and one-to-one chats that open once someone accepts a chat request. The Live tab lists them.
+import { FollowButton } from './LiveFollow.tsx';
+import { PersonFacts, PersonPhoto, usePerson } from './People.tsx';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -568,6 +570,7 @@ function ProfileCard({ person, isHere, language, isPrivate, close, mention, ende
   const asked = inbox?.outgoing.find((one) => one.toId === person.userId);
   const [state, setState] = useState<string>('idle');
   const [openChat, setOpenChat] = useState<PrivateChat>();
+  const { person: seen } = usePerson(person.userId);
   const first = person.name.split(' ')[0] ?? person.name;
   const ask = async () => {
     setState('sending');
@@ -593,13 +596,23 @@ function ProfileCard({ person, isHere, language, isPrivate, close, mention, ende
       <Pressable aria-hidden onPress={close} style={{ flex: 1, justifyContent: 'flex-end', padding: 12, backgroundColor: '#000000B3' }}>
         <Pressable style={{ alignItems: 'center', gap: 12, padding: 20, borderRadius: 26, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: color.edge }}>
           <View>
-            <Avatar name={person.name} size={84} />
+            <PersonPhoto photo={seen?.photo} name={person.name} size={84} />
             {isHere && <View style={{ position: 'absolute', right: 4, bottom: 4, width: 18, height: 18, borderRadius: 9, backgroundColor: '#30D158', borderWidth: 3, borderColor: '#1C1C1E' }} />}
           </View>
           <View style={{ alignItems: 'center', gap: 2 }}>
             <T bold size={22} numberOfLines={1}>{person.name}</T>
             <T size={13} tone={isHere ? '#30D158' : color.muted}>{isHere ? t('In {language} CineChat now', { language: lookOf(language).name }) : t('Was here recently')}</T>
+            {!!seen && <T size={12} tone={color.muted}>{`${seen.followers.toLocaleString()} ${t(seen.followers === 1 ? 'follower' : 'followers')}${seen.followsMe ? ` · ${t('Follows you')}` : ''}`}</T>}
           </View>
+          {!!seen && !seen.isPrivate && (!!seen.bio || seen.interests.length > 0) && <View style={{ alignSelf: 'stretch' }}><PersonFacts person={seen} /></View>}
+          {!!seen && state !== 'blocked' && (
+            <View style={[styles.row, { gap: 8 }]}>
+              {seen.canFollow && <FollowButton id={person.userId} name={person.name} />}
+              <Pressable role="button" hitSlop={8} onPress={() => { close(); app.set({ tab: 'live', livePage: 'star', liveStar: { id: person.userId, name: person.name } }); }}>
+                <T bold size={13} tone={color.soft}>{t('See full profile')}</T>
+              </Pressable>
+            </View>
+          )}
           {state === 'blocked' ? <T size={14} tone={color.soft} style={{ textAlign: 'center' }}>{t('Blocked. You won’t see them or get chat requests from them.')}</T> : (
             <View style={{ alignSelf: 'stretch', gap: 8 }}>
               {!isPrivate && (chat
@@ -617,7 +630,7 @@ function ProfileCard({ person, isHere, language, isPrivate, close, mention, ende
               {!!problem && <T size={12} tone={color.dangerText} style={{ textAlign: 'center' }}>{t(problem)}</T>}
             </View>
           )}
-          <T size={11} tone={color.faint} style={{ textAlign: 'center' }}>{t('Only profile names are shown. Huddle never shares phone numbers. A private chat starts only if they accept.')}</T>
+          <T size={11} tone={color.faint} style={{ textAlign: 'center' }}>{t('Huddle never shares phone numbers. A private chat starts only if they accept.')}</T>
         </Pressable>
       </Pressable>
       {!!openChat && <MovieTalkRoom chat={openChat} close={() => { setOpenChat(undefined); close(); }} />}

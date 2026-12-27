@@ -6,7 +6,7 @@ import { BlurView } from 'expo-blur';
 import { File, Paths } from 'expo-file-system';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, TextInput, View, useWindowDimensions, type ImageStyle, type StyleProp } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
@@ -88,7 +88,7 @@ function useDatingProfile() {
 
 /** The pass for photos from Huddle's server, which shows them only to signed-in phones. */
 let photoPass: Promise<string> | undefined;
-function usePhotoHeaders() {
+export function usePhotoHeaders() {
   const [headers, setHeaders] = useState<Record<string, string>>();
   useEffect(() => {
     let isDone = false;
@@ -115,6 +115,7 @@ export function LiveDating() {
   const { profile, files, draft, keep } = useDatingProfile();
   const [isEditing, setEditing] = useState(false);
   const [chat, setChat] = useState<PrivateChat>();
+  const [seeing, setSeeing] = useState<{ id: string; name: string; chat: string }>();
   const isConnected = !!serverURL && !!app.aiServer;
   const matches = app.liveInbox?.chats.filter((one) => one.room === 'dating') ?? [];
   useEffect(() => { void refreshInbox(); }, []);
@@ -175,7 +176,9 @@ export function LiveDating() {
           {matches.map((one, i) => (
             <Pressable key={one.id} role="button" onPress={() => setChat({ kind: 'chat', id: one.id, withId: one.withId, name: one.name, language: 'English' })}
               style={({ pressed }) => [styles.row, { gap: 12, minHeight: 68, backgroundColor: pressed ? '#FFFFFF0D' : undefined }]}>
-              {one.photo ? <DatingPhoto id={one.photo} style={{ width: 46, height: 46, borderRadius: 23 }} /> : <Avatar name={one.name} size={46} />}
+              <Pressable role="button" accessibilityLabel={t('See {name}’s profile', { name: one.name })} hitSlop={6} onPress={() => setSeeing({ id: one.withId, name: one.name, chat: one.id })}>
+                {one.photo ? <DatingPhoto id={one.photo} style={{ width: 46, height: 46, borderRadius: 23 }} /> : <Avatar name={one.name} size={46} />}
+              </Pressable>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <T bold size={16} numberOfLines={1}>{one.name}</T>
                 {!!one.place && <T size={12} tone={color.soft} numberOfLines={1}>{placeLine(one.place)}</T>}
@@ -189,6 +192,7 @@ export function LiveDating() {
 
         <Rules />
       </ScrollView>
+      {!!seeing && <MatchProfile match={seeing} close={() => setSeeing(undefined)} message={() => { setChat({ kind: 'chat', id: seeing.chat, withId: seeing.id, name: seeing.name, language: 'English' }); setSeeing(undefined); }} />}
       {!!chat && <MovieTalkRoom chat={chat} close={() => { setChat(undefined); void refreshInbox(); }} />}
     </View>
   );
@@ -628,6 +632,80 @@ export function placeLine(place: SeenPlace | undefined, country?: string) {
   return [where, far].filter(Boolean).join(' · ');
 }
 
+type DatingCard = { id: string; name: string; age: number; bio: string; country?: string; place?: SeenPlace; photos: string[] };
+
+/** Someone's full dating profile: every photo, their age, where they are, and their bio. Only matches and dates see it. */
+function DatingProfileSheet({ person, close, children }: { person: DatingCard; close: () => void; children?: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const size = width - 40;
+  return (
+    <SwipeSheet close={close} style={{ maxHeight: '92%' }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 20, gap: 14 }}>
+        {person.photos.length > 0 && (
+          <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={{ width: size, borderRadius: 18 }}>
+            {person.photos.map((id) => <DatingPhoto key={id} id={id} style={{ width: size, height: size * 1.25 }} />)}
+          </ScrollView>
+        )}
+        {person.photos.length > 1 && <T size={12} tone={color.muted} style={{ textAlign: 'center' }}>{t('Swipe for more photos')}</T>}
+        <T bold size={24}>{`${person.name}, ${person.age}`}</T>
+        {(!!person.place || !!person.country) && (
+          <View style={[styles.row, { gap: 6 }]}><Icon name="pin" size={14} color={color.soft} /><T size={14} tone={color.soft}>{placeLine(person.place, person.country)}</T></View>
+        )}
+        {!!person.bio && <T size={15} style={{ lineHeight: 22 }}>{person.bio}</T>}
+        {children}
+        <T size={12} tone={color.faint} style={{ lineHeight: 17 }}>{t('Your dating profile is only shown to your dates and matches, never on your Huddle profile.')}</T>
+      </ScrollView>
+    </SwipeSheet>
+  );
+}
+
+/** A match's dating profile from Matches, with Message, Unmatch and Report. */
+function MatchProfile({ match, close, message }: { match: { id: string; name: string; chat: string }; close: () => void; message: () => void }) {
+  const [person, setPerson] = useState<DatingCard | null>();
+  const [isReporting, setReporting] = useState(false);
+  useEffect(() => {
+    let isDone = false;
+    void talkFetch(`dating/match/${encodeURIComponent(match.id)}`)
+      .then(async (response) => { if (!isDone) setPerson(response.ok ? ((await response.json()) as { profile: DatingCard }).profile : null); })
+      .catch(() => { if (!isDone) setPerson(null); });
+    return () => { isDone = true; };
+  }, [match.id]);
+  const leave = (how: 'unmatch' | 'report', why?: string) => {
+    void talkFetch(`dating/${how}/${encodeURIComponent(match.id)}`, { method: 'POST', body: JSON.stringify({ why }) }).catch(() => {}).finally(() => { void refreshInbox(); });
+    close();
+  };
+  if (person === undefined) return null;
+  if (person === null) {
+    return <SwipeSheet close={close}><T size={14} tone={color.muted} style={{ textAlign: 'center', padding: 30 }}>{t('This profile isn’t available.')}</T></SwipeSheet>;
+  }
+  return (
+    <DatingProfileSheet person={person} close={close}>
+      {isReporting ? (
+        <View style={{ gap: 2 }}>
+          <T bold size={16} style={{ paddingBottom: 6 }}>{t('Why are you reporting {name}?', { name: person.name })}</T>
+          {reportReasons.map((why) => (
+            <Pressable key={why} role="button" onPress={() => leave('report', why)} style={({ pressed }) => [{ paddingVertical: 13, borderBottomWidth: 0.5, borderColor: '#FFFFFF1F', opacity: pressed ? 0.6 : 1 }]}>
+              <T size={15}>{t(why)}</T>
+            </Pressable>
+          ))}
+        </View>
+      ) : (
+        <>
+          <Pressable role="button" onPress={message} style={({ pressed }) => [styles.row, styles.center, { gap: 8, height: 48, borderRadius: 24, backgroundColor: pressed ? '#C92E4D' : datingTint }]}>
+            <Icon name="chats" size={16} color={color.white} /><T bold size={15}>{t('Message {name}', { name: person.name })}</T>
+          </Pressable>
+          <View style={[styles.row, { gap: 22, justifyContent: 'center' }]}>
+            <Pressable role="button" hitSlop={8} onPress={() => leave('unmatch')}><T bold size={14} tone={color.soft}>{t('Unmatch')}</T></Pressable>
+            <Pressable role="button" hitSlop={8} onPress={() => setReporting(true)}><T bold size={14} tone="#FF6961">{t('Report')}</T></Pressable>
+          </View>
+          <T size={12} tone={color.faint} style={{ textAlign: 'center' }}>{t('Unmatching closes your chat, and you won’t meet again.')}</T>
+        </>
+      )}
+    </DatingProfileSheet>
+  );
+}
+
 function Group({ label, children }: { label: string; children: React.ReactNode }) {
   return <View style={{ gap: 8 }}><T bold size={13} tone={color.muted}>{label}</T>{children}</View>;
 }
@@ -680,6 +758,7 @@ export function DatingDate() {
   const [problem, setProblem] = useState<string>();
   const [chat, setChat] = useState<PrivateChat>();
   const [isReporting, setReporting] = useState(false);
+  const [seesProfile, setSeesProfile] = useState(false);
   const [viewing, setViewing] = useState<number>();
   const skipped = useRef<string[]>([]);
   const current = useRef<DateView | null>(null);
@@ -811,10 +890,11 @@ export function DatingDate() {
               ))}
             </View>
           )}
-          <View style={[styles.row, { gap: 8 }]}>
+          <Pressable role="button" accessibilityLabel={t('See {name}’s profile', { name: other.name })} onPress={() => setSeesProfile(true)} style={[styles.row, { gap: 8 }]}>
             <T bold size={24} numberOfLines={1} style={{ flexShrink: 1 }}>{`${other.name}, ${other.age}`}</T>
             {!other.place && !!other.country && <T size={18}>{flagOf(other.country)}</T>}
-          </View>
+            <Icon name="next" size={14} color="#FFFFFF99" />
+          </Pressable>
           {!!other.place && <View style={[styles.row, { gap: 5 }]}><Icon name="pin" size={13} color="#FFFFFFCC" /><T size={13} tone="#FFFFFFCC" numberOfLines={1}>{placeLine(other.place)}</T></View>}
           {!!other.bio && <T size={14} tone="#FFFFFFCC" numberOfLines={2}>{other.bio}</T>}
           {date.liked && !date.matched && <T size={13} tone="#FFFFFF99">{t('You liked {name}. If they like you too, it’s a match.', { name: other.name })}</T>}
@@ -828,6 +908,7 @@ export function DatingDate() {
       </BottomBar>
       {!canPlayVideo() && <VideoNote />}
       {viewing !== undefined && <PhotoViewer photos={other.photos} first={viewing} close={() => setViewing(undefined)} />}
+      {seesProfile && <DatingProfileSheet person={other} close={() => setSeesProfile(false)} />}
       {isReporting && (
         <SwipeSheet close={() => setReporting(false)} header={
           <View style={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: 10, gap: 4 }}>

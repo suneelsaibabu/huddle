@@ -20,6 +20,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { makeDating } from './dating.mjs';
 import { makeSpotlight } from './spotlight.mjs';
 import { makeGoLive } from './golive.mjs';
+import { makePeople } from './people.mjs';
 import { starFieldOf, starFields } from '../src/core/liveConnect.ts';
 
 const KEEP = 300; // the most messages kept per room or chat
@@ -311,13 +312,24 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
     const one = applications.get(id);
     const approved = one?.status === 'approved' ? one : undefined;
     const live = goLive.liveNow(id);
-    const name = approved?.name ?? live?.name ?? goLive.nameOf(id);
+    const name = approved?.name ?? live?.name ?? people.nameOf(id) ?? goLive.nameOf(id);
     if (!name) return undefined;
     return { id, name, kind: approved?.kind ?? 'creator', isVerified: approved?.kind === 'star', knownFor: approved?.kind === 'star' ? approved.knownFor : undefined,
       field: approved?.kind === 'star' ? starFieldOf(approved.field, approved.knownFor) : undefined, country: approved?.country, followers: followersOf.get(id)?.size ?? 0,
       isLive: !!live, isFollowed: (followingOf.get(me) ?? new Set()).has(id) };
   };
-  const setFollows = (me, ids) => {
+  /** A private chat between two people: from a match in Dating, or Friends who follow each other. One between the same two is kept. */
+  const startChat = (a, b, names, room) => {
+    const together = [...threads.values()].find((thread) => thread.people.includes(a) && thread.people.includes(b));
+    if (together) return together.id;
+    if (threads.size >= MAX_THREADS) return undefined;
+    const thread = { id: randomUUID(), people: [a, b], names, room, at: now(), lastAt: now(), channel: newChannel() };
+    thread.channel.thread = thread;
+    threads.set(thread.id, thread);
+    return thread.id;
+  };
+  const setFollows = (me, asked) => {
+    const ids = people.allowedFollows(me, asked);
     for (const id of followingOf.get(me) ?? []) followersOf.get(id)?.delete(me);
     followingOf.set(me, new Set(ids));
     for (const id of ids) followersOf.set(id, (followersOf.get(id) ?? new Set()).add(me));
@@ -328,16 +340,11 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
   /** Video dates between people, and a private chat when both tap the heart: see dating.mjs. */
   const dating = makeDating({ now, blocks, passFor: goLive.passFor, addReport: goLive.addReport,
     block: (me, who) => blocked.set(me, new Set([...(blocked.get(me) ?? []), who])), isBlocked: (id) => (blockedUntil.get(id) ?? 0) > now(),
-    // A match opens a private chat, like an accepted chat request; one between the same two people is kept.
-    startChat: (a, b, names) => {
-      const together = [...threads.values()].find((thread) => thread.people.includes(a) && thread.people.includes(b));
-      if (together) return together.id;
-      if (threads.size >= MAX_THREADS) return undefined;
-      const thread = { id: randomUUID(), people: [a, b], names, room: 'dating', at: now(), lastAt: now(), channel: newChannel() };
-      thread.channel.thread = thread;
-      threads.set(thread.id, thread);
-      return thread.id;
-    } });
+    startChat: (a, b, names) => startChat(a, b, names, 'dating'),
+    closeChats: (a, b) => { for (const [id, thread] of threads) if (thread.people.includes(a) && thread.people.includes(b)) threads.delete(id); } });
+  /** Everyone's public profile and who follows whom: see people.mjs. */
+  const people = makePeople({ now, blocks, block: (me, who) => blocked.set(me, new Set([...(blocked.get(me) ?? []), who])), followersOf, followingOf,
+    cardOf: (id, me) => starCard(id, me), startChat: (a, b, names) => startChat(a, b, names, 'friends'), addReport: goLive.addReport });
 
   /** What the phone sees of its own sign-up. */
   const ownView = (one) => one && { id: one.id, kind: one.kind, name: one.name, bio: one.bio, knownFor: one.knownFor, field: one.field, link: one.link, topics: one.topics, languages: one.languages,
@@ -408,6 +415,7 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
     if ((path.startsWith('live/') || path.startsWith('connect/')) && await goLive.handle(path, req, res, me, name, helpers)) return true;
     if (path.startsWith('dating/') && await dating.handle(path, req, res, me, name, helpers)) return true;
     if (path === 'spotlight') return spotlight.handle(req, res, helpers);
+    if (path.startsWith('people/') && await people.handle(path, req, res, me, name, helpers)) return true;
     // Star Live: verified stars live with fans now, newest first. Stars get their tick on the Mac review page;
     // until one is approved and goes live, it's empty.
     // Stars on Huddle: approved stars only, by most followers, found by name or what they're known for, and by field.
@@ -558,6 +566,8 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
   };
   talk.hasVideo = goLive.hasVideo;
   talk.datingPhotos = () => dating.photoList();
+  talk.profilePhotos = () => people.photoList();
+  talk.decideProfilePhoto = (id, decision) => people.decidePhoto(id, decision);
   talk.charityLives = () => goLive.charityLives();
   talk.charityTotals = () => goLive.charityTotals();
   talk.resumeCharity = (hostId) => goLive.resumeCharity(hostId);

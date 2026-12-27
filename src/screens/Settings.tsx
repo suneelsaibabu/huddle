@@ -35,6 +35,11 @@ export function Settings() {
         <View style={{ flex: 1 }}><Title size={22}>{t('Privacy and settings')}</Title></View>
       </View>
       <ScrollView keyboardDismissMode={dismissMode} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: insets.bottom + 24 }}>
+        <Heading text="Your Huddle profile" />
+        <View style={[styles.box, { paddingVertical: 4 }]}>
+          <PolicyRow label="Profile, followers and who can see it" onPress={() => app.set({ showsSettings: false, tab: 'live', livePage: 'me' })} />
+        </View>
+
         <Heading text="Language" />
         <LanguagePicker />
         <MoreLanguages />

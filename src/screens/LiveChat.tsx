@@ -15,6 +15,7 @@ import { GiftButton, GiftSheet, type GiftPopItem } from './LiveGifts.tsx';
 import { Coin } from './LivePlans.tsx';
 import { talkFetch } from './MovieTalk.tsx';
 import { CharityBar, DonateSheet, type CharityView } from './LiveCharity.tsx';
+import { PersonSheet } from './People.tsx';
 
 export type ChatLine = { id: string; seq: number; kind: 'comment' | 'join' | 'gift' | 'donation'; from: string; name: string; text?: string; isHost?: boolean; gift?: string; amount?: number };
 const shown = 7;
@@ -61,6 +62,7 @@ export function LiveComments({ hostId, hostName, canGift, onGift }: { hostId: st
   const { lines, pinned, isHost, topGifters, earned, charity, refresh, hideHere } = useLiveChat(hostId, onGift);
   const [isGifting, setGifting] = useState(false);
   const [isDonating, setDonating] = useState(false);
+  const [seeing, setSeeing] = useState<{ id: string; name: string }>();
   const [text, setText] = useState('');
   const [problem, setProblem] = useState<string>();
   const [isSending, setSending] = useState(false);
@@ -152,13 +154,15 @@ export function LiveComments({ hostId, hostName, canGift, onGift }: { hostId: st
       {!!problem && <T size={12} tone="#FF6961">{problem}</T>}
       {isDonating && charity && <DonateSheet hostId={hostId} charity={charity} close={() => setDonating(false)} onGiven={refresh} />}
       {isGifting && <GiftSheet to={hostId} name={hostName ?? ''} close={() => setGifting(false)} onSent={refresh} />}
-      {picked && <LineSheet line={picked} isHost={isHost} isPinned={pinned?.id === picked.id} close={() => setPicked(undefined)} act={(action, why) => void act(picked, action, why)} />}
+      {picked && <LineSheet line={picked} isHost={isHost} isPinned={pinned?.id === picked.id} close={() => setPicked(undefined)} act={(action, why) => void act(picked, action, why)}
+        see={picked.from && picked.from !== 'someone' ? () => { setPicked(undefined); setSeeing({ id: picked.from, name: picked.name }); } : undefined} />}
+      {seeing && <PersonSheet id={seeing.id} name={seeing.name} close={() => setSeeing(undefined)} />}
     </View>
   );
 }
 
 /** What can be done with one comment: the host pins or hides it; anyone else reports it. */
-function LineSheet({ line, isHost, isPinned, close, act }: { line: ChatLine; isHost: boolean; isPinned: boolean; close: () => void; act: (action: 'pin' | 'unpin' | 'hide' | 'report', why?: string) => void }) {
+function LineSheet({ line, isHost, isPinned, close, act, see }: { line: ChatLine; isHost: boolean; isPinned: boolean; close: () => void; see?: () => void; act: (action: 'pin' | 'unpin' | 'hide' | 'report', why?: string) => void }) {
   const [isReporting, setReporting] = useState(false);
   return (
     <SwipeSheet close={close} header={
@@ -170,6 +174,7 @@ function LineSheet({ line, isHost, isPinned, close, act }: { line: ChatLine; isH
       <View style={{ paddingHorizontal: 14, paddingBottom: 30, gap: 8 }}>
         {isReporting ? reportReasons.map((reason) => <Row key={reason} icon="flag" label={t(reason)} tone={color.dangerText} onPress={() => act('report', reason)} />) : (
           <>
+            {!!see && <Row icon="person" label={t('See profile')} onPress={see} />}
             {isHost && <Row icon="pin" label={isPinned ? t('Unpin') : t('Pin to the top')} onPress={() => act(isPinned ? 'unpin' : 'pin')} />}
             {isHost && <Row icon="eyeOff" label={t('Hide for everyone')} onPress={() => act('hide')} />}
             {!isHost && <Row icon="flag" label={t('Report comment')} tone={color.dangerText} onPress={() => setReporting(true)} />}
@@ -180,7 +185,7 @@ function LineSheet({ line, isHost, isPinned, close, act }: { line: ChatLine; isH
   );
 }
 
-function Row({ icon, label, tone, onPress }: { icon: 'pin' | 'eyeOff' | 'flag'; label: string; tone?: string; onPress: () => void }) {
+function Row({ icon, label, tone, onPress }: { icon: 'pin' | 'eyeOff' | 'flag' | 'person'; label: string; tone?: string; onPress: () => void }) {
   return (
     <Pressable role="button" onPress={onPress} style={({ pressed }) => [styles.row, { gap: 12, height: 52, paddingHorizontal: 14, borderRadius: 16, backgroundColor: pressed ? '#1C1D21' : color.card, borderWidth: 1, borderColor: color.edge }]}>
       <Icon name={icon} size={17} color={tone ?? color.white} />
