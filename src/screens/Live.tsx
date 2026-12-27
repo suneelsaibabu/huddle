@@ -50,9 +50,9 @@ export function Live() {
 
       {/* The categories as a list, line by line like Calls: an icon, the name and what it is, and who's there now. */}
       <View>
-        <CategoryRow icon="film" title="CineChat" about={t('Movie talk rooms by language')} note={requests > 0 ? t('{count} new chat requests', { count: String(requests) }) : undefined}
+        <CategoryRow icon="film" tint="#FF453A" title="CineChat" about={t('Movie talk rooms by language')} note={requests > 0 ? t('{count} new chat requests', { count: String(requests) }) : undefined}
           count={inRooms} label={t('in rooms')} onPress={() => open('cinechat')} accessibilityLabel={t('Open CineChat')} />
-        <CategoryRow icon="star" title={t('Star Live')} about={t('Verified stars live with fans')} count={stars.live.length} label={t('live now')}
+        <CategoryRow icon="star" tint="#F5C451" title={t('Star Live')} about={t('Verified stars live with fans')} count={stars.live.length} label={t('live now')}
           onPress={() => open('stars')} accessibilityLabel={t('Open Star Live')} />
         <CategoryRow icon="video" title={t('Live Connect')} isNew about={t('Video calls and group lives with verified people')} count={connect.people + connect.groups} label={t('online')}
           onPress={() => open('connect')} accessibilityLabel={t('Open Live Connect')} isLast />
@@ -96,14 +96,14 @@ function FollowedLiveRow({ live, open }: { live: FollowedLive[]; open: (page: 's
 }
 
 /** One category in the list: its icon, name and what it is, who's there now, and a thin line under it. */
-function CategoryRow({ icon, title, about, note, count, label, isNew, isLast, onPress, accessibilityLabel }: {
-  icon: IconName; title: string; about: string; note?: string; count: number; label: string; isNew?: boolean; isLast?: boolean; onPress: () => void; accessibilityLabel: string;
+function CategoryRow({ icon, tint, title, about, note, count, label, isNew, isLast, onPress, accessibilityLabel }: {
+  icon: IconName; /** The icon's colour, on a soft circle of the same colour. */ tint?: string; title: string; about: string; note?: string; count: number; label: string; isNew?: boolean; isLast?: boolean; onPress: () => void; accessibilityLabel: string;
 }) {
   return (
     <Pressable role="button" accessibilityLabel={accessibilityLabel} onPress={onPress}
       style={({ pressed }) => [styles.row, { gap: 14, paddingVertical: 14, paddingHorizontal: 4, borderRadius: 14, backgroundColor: pressed ? '#FFFFFF0D' : 'transparent' }]}>
-      <View style={[styles.center, { width: 48, height: 48, borderRadius: 24, backgroundColor: isNew ? '#F5F5F7' : color.surface, borderWidth: isNew ? 0 : 1, borderColor: color.edge }]}>
-        <Icon name={icon} size={22} color={isNew ? '#000000' : color.bright} />
+      <View style={[styles.center, { width: 48, height: 48, borderRadius: 24, backgroundColor: isNew ? '#F5F5F7' : tint ? `${tint}24` : color.surface, borderWidth: isNew ? 0 : 1, borderColor: tint ? `${tint}55` : color.edge }]}>
+        <Icon name={icon} size={22} color={isNew ? '#000000' : tint ?? color.bright} />
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <View style={[styles.row, { gap: 8 }]}>
