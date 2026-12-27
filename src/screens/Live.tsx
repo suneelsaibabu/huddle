@@ -234,13 +234,12 @@ export function CineChat() {
   const inbox = app.liveInbox;
   // The room photos load ahead, so the tiles show them at once.
   useEffect(() => { void Image.prefetch(Object.values(places).map((one) => one.image), 'memory-disk').catch(() => {}); }, []);
-  // Their own country's languages and English show; other countries' rooms wait behind More languages.
+  // Their own country's languages and English show; another country's rooms show when it's picked above the rooms.
   // The country picked above the rooms, else the person's own. Picking another shows that country's rooms.
   const [country, setCountry] = useState(countryOfPerson);
   const [isPickingCountry, setPickingCountry] = useState(false);
-  // Only the picked country's own rooms, and English; nothing from elsewhere unless More languages is tapped.
-  const { first: rooms, more } = roomsFor(country);
-  const [showsMore, setShowsMore] = useState(false);
+  // Only the picked country's own rooms, and English.
+  const { first: rooms } = roomsFor(country);
   const countryName = talkCountries.find((one) => one.id === country)?.name;
   const tile = (width - 40 - 12) / 2;
   const isConnected = !!serverURL && !!app.aiServer;
@@ -263,7 +262,7 @@ export function CineChat() {
           <T bold size={22} style={{ flex: 1 }}>{t('Live')}</T>
         </View>
 
-        {/* CineChat's banner: a cinema in the dark, the screen glowing over red seats, fading to black under the words. */}
+        {/* CineChat's banner: a red carpet premiere night, filling the banner, dark only under the words. */}
         <View style={{ borderRadius: 26, overflow: 'hidden', borderWidth: 1, borderColor: '#FFFFFF1A', backgroundColor: '#05060A' }}>
           <CinemaScene />
           {/* Dark only at the bottom, under the words, so the carpet and lights show through the whole banner. */}
@@ -355,15 +354,8 @@ export function CineChat() {
             </Pressable>
           </View>
           <View style={[styles.row, { flexWrap: 'wrap', gap: 12 }]}>
-            {[...rooms, ...(showsMore ? more : [])].map((language) => <RoomTile key={language} language={language} size={tile} online={counts[talkRoomOf(language)]?.online ?? 0} open={() => setRoom(language)} />)}
+            {rooms.map((language) => <RoomTile key={language} language={language} size={tile} online={counts[talkRoomOf(language)]?.online ?? 0} open={() => setRoom(language)} />)}
           </View>
-          {more.length > 0 && (
-            <Pressable role="button" accessibilityLabel={showsMore ? t('Fewer languages') : t('More languages')} onPress={() => setShowsMore(!showsMore)}
-              style={({ pressed }) => [styles.row, { alignSelf: 'center', gap: 8, marginTop: 4, paddingHorizontal: 18, height: 40, borderRadius: 20, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#2C2C2E' : color.surface }]}>
-              <Icon name="globe" size={16} color={color.soft} />
-              <T bold size={14} tone={color.soft}>{showsMore ? t('Fewer languages') : t('More languages · {names}', { names: more.map((language) => lookOf(language).name).join(' · ') })}</T>
-            </Pressable>
-          )}
         </View>
 
         <View style={[styles.row, { gap: 16, justifyContent: 'center' }]}>
