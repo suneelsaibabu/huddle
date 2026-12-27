@@ -17,7 +17,7 @@ import { Avatar, T, TabBarSpace, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { BigButton, Gradient, MovieTalkRoom, lookOf, talkFetch, talkPost, type PrivateChat } from './MovieTalk.tsx';
 import { Policy } from './Policy.tsx';
-import { homeCountry, useConnectOnline } from './LiveConnect.tsx';
+import { homeCountry, useConnectOnline, useDatingCount } from './LiveConnect.tsx';
 import { useStarsLive } from './StarLive.tsx';
 import { useFollowedLive } from './LiveFollow.tsx';
 import { connectTopics, countOnline, type FollowedLive } from '../core/liveConnect.ts';
@@ -36,8 +36,9 @@ export function Live() {
   const requests = app.liveInbox?.incoming.length ?? 0;
   const stars = useStarsLive();
   const followed = useFollowedLive();
+  const dating = useDatingCount();
   const [isChoosing, setChoosing] = useState(false);
-  const open = (livePage: 'cinechat' | 'stars' | 'connect') => { void Haptics.selectionAsync(); app.set({ livePage }); };
+  const open = (livePage: 'cinechat' | 'stars' | 'connect' | 'dating') => { void Haptics.selectionAsync(); app.set({ livePage }); };
   return (
     <View style={{ flex: 1 }}>
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingTop: insets.top + 16, paddingBottom: barSpace + 24, gap: 14 }}>
@@ -55,7 +56,9 @@ export function Live() {
         <CategoryRow icon="star" tint="#F5C451" title={t('Live now')} about={t('Stars and people live now')} count={stars.live.length} label={t('live now')}
           onPress={() => open('stars')} accessibilityLabel={t('Open Star Live')} />
         <CategoryRow icon="video" title={t('Live Connect')} isNew about={t('Video calls and group lives with verified people')} count={connect.people + connect.groups} label={t('online')}
-          onPress={() => open('connect')} accessibilityLabel={t('Open Live Connect')} isLast />
+          onPress={() => open('connect')} accessibilityLabel={t('Open Live Connect')} />
+        <CategoryRow icon="heart" tint="#FF375F" title={t('Dating')} about={t('Video dates with people 18+. Free')} count={dating} label={t('here now')}
+          onPress={() => open('dating')} accessibilityLabel={t('Open Dating')} isLast />
       </View>
     </ScrollView>
     {isChoosing && <GoLiveSheet close={() => setChoosing(false)} />}

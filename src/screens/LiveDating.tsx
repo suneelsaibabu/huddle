@@ -60,12 +60,12 @@ export function LiveDating() {
   useEffect(() => { void refreshInbox(); }, []);
 
   if (profile === null || isEditing) {
-    return <ProfileForm profile={profile ?? undefined} close={profile ? () => setEditing(false) : () => app.set({ livePage: 'connect' })}
+    return <ProfileForm profile={profile ?? undefined} close={profile ? () => setEditing(false) : () => app.set({ livePage: undefined })}
       saved={(next) => { keep(next); setEditing(false); }} removed={profile ? () => { keep(null); setEditing(false); } : undefined} />;
   }
   return (
     <View style={{ flex: 1, backgroundColor: color.black }}>
-      <Header title={t('Dating')} back={() => app.set({ livePage: 'connect' })} />
+      <Header title={t('Dating')} back={() => app.set({ livePage: undefined })} />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 30, gap: 18 }}>
         {!isConnected && <T size={13} tone={color.muted}>{t('Dating needs Huddle’s server, which isn’t connected right now.')}</T>}
 
