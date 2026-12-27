@@ -33,29 +33,24 @@ export function useMyApplication() {
   return [application, setApplication] as const;
 }
 
-/** The card that opens sign-up, or says where it is: in Live Connect for providers, in Star Live for stars. */
-export function SignUpCard({ kind }: { kind: LiveKind }) {
+/**
+ * The button at the top right of Live Connect and Star Live: Sign up, or where the sign-up is (Waiting, Approved,
+ * Sign up again). Tapping it opens the sign-up, or its status.
+ */
+export function SignUpButton({ kind }: { kind: LiveKind }) {
   const [application] = useMyApplication();
   const mine = application?.kind === kind ? application : undefined;
-  const title = mine?.status === 'waiting' ? t('Your sign-up is waiting for review')
-    : mine?.status === 'approved' ? (kind === 'star' ? t('You have the star’s tick') : t('You have the Official badge'))
-    : mine?.status === 'declined' ? t('Your sign-up wasn’t approved')
-    : kind === 'star' ? t('Are you a star? Go live with your fans') : t('Become a provider');
-  const sub = mine?.status === 'waiting' ? t('Huddle usually decides within 2 days.')
-    : mine?.status === 'approved' ? t('Going live comes with video calls, next.')
-    : mine?.status === 'declined' ? (mine.note ?? t('Tap to change it and send it again.'))
-    : kind === 'star' ? t('Actors, singers, players and creators. Verified by Huddle, free to join.') : t('Talk on video in topics you know. ID checked, 18+, free to join.');
+  const label = mine?.status === 'waiting' ? t('Waiting') : mine?.status === 'approved' ? t('Approved') : mine?.status === 'declined' ? t('Sign up again') : t('Sign up');
+  const isWhite = !mine;
+  const hint = mine?.status === 'waiting' ? t('Your sign-up is waiting for review') : mine?.status === 'approved' ? (kind === 'star' ? t('You have the star’s tick') : t('You have the Official badge'))
+    : mine?.status === 'declined' ? t('Your sign-up wasn’t approved') : kind === 'star' ? t('Go live as a star') : t('Become a provider');
   return (
-    <Pressable role="button" accessibilityLabel={title} onPress={() => app.set({ livePage: kind === 'star' ? 'apply-star' : 'apply-connect' })}
-      style={({ pressed }) => [styles.row, { gap: 12, padding: 14, borderRadius: 20, borderWidth: 1, borderStyle: mine ? 'solid' : 'dashed', borderColor: mine?.status === 'declined' ? '#FF7A7E66' : color.lineStrong, backgroundColor: pressed ? '#1C1D21' : color.panel }]}>
-      <View style={[styles.center, { width: 42, height: 42, borderRadius: 13, backgroundColor: mine?.status === 'approved' ? '#F5F5F7' : color.surface, borderWidth: 1, borderColor: color.edge }]}>
-        <Icon name={mine?.status === 'approved' ? 'check' : kind === 'star' ? 'star' : 'person'} size={19} color={mine?.status === 'approved' ? '#000000' : color.bright} />
-      </View>
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <T bold size={15} style={{ lineHeight: 20 }}>{title}</T>
-        <T size={12} tone={mine?.status === 'declined' ? color.dangerText : color.muted} numberOfLines={2} style={{ lineHeight: 17 }}>{sub}</T>
-      </View>
-      <Icon name="next" size={16} color={color.faint} />
+    <Pressable role="button" accessibilityLabel={hint} hitSlop={6} onPress={() => app.set({ livePage: kind === 'star' ? 'apply-star' : 'apply-connect' })}
+      style={({ pressed }) => [styles.row, { gap: 5, height: 36, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1,
+        borderColor: isWhite ? '#F5F5F7' : mine?.status === 'declined' ? '#FF7A7E66' : color.edge,
+        backgroundColor: isWhite ? (pressed ? '#C7C7CC' : '#F5F5F7') : pressed ? '#262628' : color.surface }]}>
+      {mine?.status === 'approved' && <Icon name="check" size={13} color={color.soft} />}
+      <T bold size={14} tone={isWhite ? '#000000' : mine?.status === 'declined' ? color.dangerText : color.soft} style={{ lineHeight: 18 }}>{label}</T>
     </Pressable>
   );
 }
