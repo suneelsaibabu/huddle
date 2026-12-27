@@ -599,3 +599,35 @@ test('followers are counted from what phones follow, and only the count is shown
   assert.equal(count.followers, 1, 'unfollowing counts down');
   assert.deepEqual(Object.keys(count).sort(), ['followers', 'status']);
 }));
+
+test('comments on a live: short and clean, a join note, the host pins and hides, and a report hides it for the reporter', () => withTalk(async ({ post, get, tick }) => {
+  await post('live/online', 'host3', { mode: 'group', title: 'Chat' }, 'Host Three');
+  const id = (await get('stars/live', 'fan')).live[0].id;
+  await post(`live/watch/${id}`, 'fan', {}, 'Fan');
+  const said = await post(`live/chat/${id}`, 'fan', { text: 'Hello  from Hyderabad 👋' }, 'Fan');
+  assert.equal(said.status, 200);
+  assert.equal(said.line.text, 'Hello from Hyderabad 👋');
+  assert.equal((await post(`live/chat/${id}`, 'fan', { text: 'again' }, 'Fan')).status, 429, 'one every 2 seconds');
+  tick(2500);
+  assert.equal((await post(`live/chat/${id}`, 'fan', { text: 'call me 555 123 4567' }, 'Fan')).status, 400);
+  assert.equal((await post(`live/chat/${id}`, 'fan', { text: 'x'.repeat(151) }, 'Fan')).status, 400);
+  assert.equal((await post(`live/chat/${id}`, 'fan', { text: '' }, 'Fan')).status, 400);
+  const host = await post(`live/chat/${id}`, 'host3', { text: 'Welcome!' }, 'Host Three');
+  assert.equal(host.line.isHost, true);
+  let seen = await get(`live/chat/${id}?after=0`, 'other');
+  assert.deepEqual(seen.lines.map((line) => line.kind), ['join', 'comment', 'comment']);
+  assert.equal(seen.lines[0].name, 'Fan');
+  assert.equal((await get(`live/chat/${id}?after=${seen.seq}`, 'other')).lines.length, 0, 'only new lines');
+  assert.equal((await post(`live/chat/${id}/${said.line.id}/pin`, 'fan', {})).status, 403, 'only the host pins');
+  assert.equal((await post(`live/chat/${id}/${said.line.id}/pin`, 'host3', {})).status, 200);
+  assert.equal((await get(`live/chat/${id}`, 'other')).pinned.id, said.line.id);
+  await post(`live/chat/${id}/${host.line.id}/report`, 'other', { why: 'Spam' });
+  seen = await get(`live/chat/${id}`, 'other');
+  assert.ok(seen.hidden.includes(host.line.id), 'hidden for the one who reported it');
+  assert.ok((await get(`live/chat/${id}`, 'fan')).lines.some((line) => line.id === host.line.id), 'others still see it');
+  await post(`live/chat/${id}/${said.line.id}/hide`, 'host3', {});
+  seen = await get(`live/chat/${id}`, 'fan');
+  assert.equal(seen.pinned, null);
+  assert.ok(seen.hidden.includes(said.line.id));
+  assert.ok(!seen.lines.some((line) => line.id === said.line.id));
+}));

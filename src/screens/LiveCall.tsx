@@ -3,7 +3,7 @@
 // in Huddle's own build, and Expo Go shows the person's picture instead.
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
@@ -19,6 +19,7 @@ import { color } from '../ui/theme.ts';
 import { VerifiedBadge } from '../ui/VerifiedBadge.tsx';
 import { FollowButton } from './LiveFollow.tsx';
 import { LiveProfileSheet, type LivePerson } from './LiveProfile.tsx';
+import { LiveComments } from './LiveChat.tsx';
 import { Gradient, talkFetch } from './MovieTalk.tsx';
 import { topicIcons } from './LiveConnect.tsx';
 import { Coin, liveCountry, useLiveWallet } from './LivePlans.tsx';
@@ -190,7 +191,7 @@ function Connecting({ start }: { start: Extract<LiveCallStart, { kind: 'connect'
 
 /** A provider online for calls, or a star or provider on a group live. */
 function Hosting({ start }: { start: Extract<LiveCallStart, { kind: 'host' }> }) {
-  const [online, setOnline] = useState<{ mode: 'call' | 'group'; topic?: ConnectTopic; startedAt: number; title?: string }>();
+  const [online, setOnline] = useState<{ id?: string; mode: 'call' | 'group'; topic?: ConnectTopic; startedAt: number; title?: string }>();
   const [call, setCall] = useState<Call | null>(null);
   const [video, setVideo] = useState<VideoPass | null>(null);
   const [problem, setProblem] = useState<string>();
@@ -242,6 +243,7 @@ function Hosting({ start }: { start: Extract<LiveCallStart, { kind: 'host' }> })
   const isGroup = start.mode === 'group';
   const me = app.profile?.name ?? '';
   return (
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
     <Stage tone={isGroup ? '#2A0E14' : '#0E1A16'}>
       {isGroup ? (
         <View style={{ flex: 1 }}>
@@ -256,11 +258,16 @@ function Hosting({ start }: { start: Extract<LiveCallStart, { kind: 'host' }> })
           title={endedBy ? t('{name} left the call', { name: endedBy }) : t('You’re online in {topic}', { topic: topicTitle(online?.topic ?? start.topic) })}
           note={online ? t('Online for {time} · people can call you now', { time: clock(online.startedAt, now) }) : t('Going online…')} />
       )}
-      <BottomBar>
-        <Round icon="hangUp" label={isGroup ? t('End live') : t('Go offline')} isRed onPress={leave} />
+      <BottomBar column={isGroup}>
+        {/* On a live, the host reads and answers comments, and pins or hides them. */}
+        {isGroup && online?.id && <LiveComments hostId={online.id} />}
+        <View style={[styles.row, { justifyContent: 'center', marginTop: isGroup ? 8 : 0 }]}>
+          <Round icon="hangUp" label={isGroup ? t('End live') : t('Go offline')} isRed onPress={leave} />
+        </View>
       </BottomBar>
       {!canPlayVideo() && <VideoNote />}
     </Stage>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -290,13 +297,16 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
 
   if (problem) return <Stage tone="#1A1B22"><Message icon="live" title={problem} action={t('Close')} onAction={leave} /></Stage>;
   return (
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
     <Stage tone="#2A0E14">
       <LiveVideo pass={video} sends={false} fallback={<Spotlight name={start.name} />} />
       <TopBar>
         <LiveTag since={live?.startedAt} now={now} />
         <Glass><Icon name="person" size={13} color={color.white} /><T bold size={13}>{t('{count} watching', { count: String(live?.viewers ?? 1) })}</T></Glass>
       </TopBar>
-      <BottomBar>
+      <BottomBar column>
+        <LiveComments hostId={start.id} />
+        <View style={[styles.row, { gap: 12, marginTop: 10 }]}>
         {/* Tap who's live to see their profile. */}
         <Pressable role="button" accessibilityLabel={t('See {name}’s profile', { name: start.name })} onPress={() => setShowsProfile(true)} style={{ flex: 1, gap: 2 }}>
           <View style={[styles.row, { gap: 6 }]}>
@@ -308,6 +318,7 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
         </Pressable>
         <FollowButton id={start.id} name={start.name} />
         <Round icon="close" label={t('Leave')} onPress={leave} />
+        </View>
       </BottomBar>
       {!canPlayVideo() && <VideoNote />}
       {showsProfile && (
@@ -318,6 +329,7 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
           onBlock={() => void talkFetch(`live/block/${encodeURIComponent(start.id)}`, { method: 'POST', body: '{}' }).catch(() => {}).finally(leave)} />
       )}
     </Stage>
+    </KeyboardAvoidingView>
   );
 }
 

@@ -6,8 +6,20 @@
 // signed with LIVEKIT_API_SECRET. Without LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET in server/.env, calls
 // still match, skip and end, and the phone says video isn't set up. Test version: kept in memory.
 import { createHmac, randomUUID } from 'node:crypto';
+import { offApp } from '../src/core/dating.ts';
 import { callExtension, coinPacks, skipPack, isPlanItem, planDays, priceOf, purchaseProblem, walletOf } from '../src/core/livePlans.ts';
 
+const CHAT_LENGTH = 150;
+const CHAT_KEEP = 300;
+/** A live's comments and join notes, newest last, numbered so phones ask only for what's new. */
+const newChat = () => ({ lines: [], seq: 0, pinned: undefined, lastBy: new Map(), hiddenFor: new Map(), hiddenIds: [] });
+const addLine = (chat, line) => {
+  const one = { id: randomUUID(), seq: ++chat.seq, ...line };
+  chat.lines.push(one);
+  if (chat.lines.length > CHAT_KEEP) chat.lines.shift();
+  return one;
+};
+const lineView = ({ id, seq, kind, from, name, text, isHost }) => ({ id, seq, kind, from, name, ...(text && { text }), ...(isHost && { isHost }) });
 const ONLINE_MS = 60_000; // an online provider who hasn't checked in for a minute is gone
 const CALL_MS = 2 * 3_600_000; // a call is closed after two hours whatever happens
 const TOKEN_MS = 2 * 3_600_000;
@@ -86,9 +98,9 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
       other.delete(me);
       const before = place.get(me);
       place.set(me, { id: me, name: approved?.name ?? name, kind, isVerified: !!approved, topic, gender: approved?.gender, country: approved?.country, mode, title: title || before?.title || '',
-        startedAt: before?.startedAt ?? now(), seenAt: now(), viewers: before?.viewers ?? new Map() });
+        startedAt: before?.startedAt ?? now(), seenAt: now(), viewers: before?.viewers ?? new Map(), chat: before?.chat ?? newChat() });
       const call = callOf(me);
-      reply(res, 200, { online: { mode, topic, title: place.get(me).title, startedAt: place.get(me).startedAt },
+      reply(res, 200, { online: { id: me, mode, topic, title: place.get(me).title, startedAt: place.get(me).startedAt },
         call: call ? viewOf(call, me) : null, video: mode === 'group' ? passFor(`group-${me}`, me, approved?.name ?? name, true) ?? null : null, hasVideo });
       return true;
     }
@@ -247,9 +259,58 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
       const host = groupLives.get(watching[1]);
       if (!fresh(host)) { reply(res, 404, { error: 'This live has ended.' }); return true; }
       if (blocks(host.id, me) || blocks(me, host.id)) { reply(res, 403, { error: 'You can’t watch this live.' }); return true; }
+      if (!host.viewers.has(me) && host.chat) addLine(host.chat, { kind: 'join', from: me, name: name || 'Someone' });
       host.viewers.set(me, now());
       reply(res, 200, { live: { id: host.id, name: host.name, title: host.title, kind: host.kind, isVerified: host.isVerified, topic: host.topic, startedAt: host.startedAt, viewers: viewersOf(host) },
         profile: publicProfile(applicationOf(host.id)), video: passFor(`group-${host.id}`, me, name || 'Viewer', false) ?? null, hasVideo });
+      return true;
+    }
+    // Comments on a live: anyone watching (or the host) can read and write them; the host can pin one or hide any.
+    // Short, with no links, phone numbers or other apps, at most one every 2 seconds per person.
+    const chatPath = /^live\/chat\/([\w-]{1,80})(?:\/([\w-]{1,80})\/(pin|unpin|hide|report))?$/.exec(path);
+    if (chatPath) {
+      const [, hostId, lineId, action] = chatPath;
+      const host = groupLives.get(hostId);
+      if (!fresh(host) || !host.chat) { reply(res, 404, { error: 'This live has ended.' }); return true; }
+      if (blocks(host.id, me) || blocks(me, host.id)) { reply(res, 403, { error: 'You can’t watch this live.' }); return true; }
+      const chat = host.chat;
+      if (req.method === 'GET' && !action) {
+        const after = Math.max(0, Number(new URL(req.url, 'http://x').searchParams.get('after')) || 0);
+        const hidden = chat.hiddenFor.get(me);
+        reply(res, 200, { lines: chat.lines.filter((line) => line.seq > after && !line.isHidden && !hidden?.has(line.id) && !blocks(me, line.from)).map(lineView),
+          pinned: chat.pinned && !chat.pinned.isHidden ? lineView(chat.pinned) : null, hidden: [...chat.hiddenIds, ...(hidden ?? [])].slice(-200), seq: chat.seq, isHost: me === host.id });
+        return true;
+      }
+      if (req.method !== 'POST') { reply(res, 405, { error: 'Not allowed' }); return true; }
+      const body = await bodyOf(req, res);
+      if (!body) return true;
+      if (!action) {
+        const text = String(body.json?.text ?? '').replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim();
+        if (!text) { reply(res, 400, { error: 'Write something first.' }); return true; }
+        if (text.length > CHAT_LENGTH) { reply(res, 400, { error: 'Keep it to 150 characters.' }); return true; }
+        if (offApp.test(text)) { reply(res, 400, { error: 'Leave out phone numbers, links and other apps.' }); return true; }
+        if (now() - (chat.lastBy.get(me) ?? 0) < 2000) { reply(res, 429, { error: 'Slow down a little.' }); return true; }
+        chat.lastBy.set(me, now());
+        if (chat.lastBy.size > 5000) chat.lastBy.clear();
+        const line = addLine(chat, { kind: 'comment', from: me, name: (me === host.id ? host.name : name) || 'Someone', text, isHost: me === host.id });
+        reply(res, 200, { line: lineView(line) });
+        return true;
+      }
+      const line = chat.lines.find((one) => one.id === lineId);
+      if (!line || line.kind !== 'comment') { reply(res, 404, { error: 'Not found' }); return true; }
+      if (action === 'report') {
+        chat.hiddenFor.set(me, (chat.hiddenFor.get(me) ?? new Set()).add(line.id));
+        const why = String(body.json?.why ?? '').replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim().slice(0, 300);
+        reports.unshift({ id: randomUUID(), call: `live-${hostId}`, from: me, fromName: name || 'Viewer', about: line.from, aboutName: line.name, topic: 'live comment', why: why ? `${why}: “${line.text}”` : `“${line.text}”`, at: now(), status: 'waiting' });
+        if (reports.length > 2000) reports.pop();
+        reply(res, 200, {});
+        return true;
+      }
+      if (me !== host.id) { reply(res, 403, { error: 'Only the host can do that.' }); return true; }
+      if (action === 'pin') chat.pinned = line;
+      if (action === 'unpin' && chat.pinned?.id === line.id) chat.pinned = undefined;
+      if (action === 'hide') { line.isHidden = true; chat.hiddenIds = [...chat.hiddenIds, line.id].slice(-100); if (chat.pinned?.id === line.id) chat.pinned = undefined; }
+      reply(res, 200, {});
       return true;
     }
     // Reporting or blocking the host of a live from their profile: they're hidden from this person, and a report
