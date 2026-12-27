@@ -263,17 +263,17 @@ export function CineChat() {
           <T bold size={22} style={{ flex: 1 }}>{t('Live')}</T>
         </View>
 
-        {/* CineChat's banner: the whole red carpet photo across the top, at its own shape so nothing is cut off or
-            stretched, fading into matte black; the words sit below it, on black, not over the picture. */}
-        <View style={{ borderRadius: 26, overflow: 'hidden', borderWidth: 1, borderColor: '#FFFFFF1A', backgroundColor: '#0A0A0B' }}>
+        {/* CineChat's banner: the whole red carpet photo edge to edge across the screen, at its own shape so nothing is
+            cut off or stretched, fading into black; the words sit below it, not over the picture. */}
+        <View style={{ marginHorizontal: -20, marginTop: -8 }}>
           {/* The photo the owner picked. Before release, swap in a copy with a licence for use in the app. */}
           <View aria-hidden style={{ width: '100%', aspectRatio: 1206 / 532 }}>
             <Image source={redCarpet} contentFit="cover" transition={200} style={StyleSheet.absoluteFill} />
-            <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: '35%' }}>
-              <Gradient vertical from="#0A0A0B00" to="#0A0A0B" radius={0} />
+            <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: '30%' }}>
+              <Gradient vertical from="#00000000" to="#000000" radius={0} />
             </View>
           </View>
-          <View style={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 16, gap: 6 }}>
+          <View style={{ paddingHorizontal: 20, paddingTop: 6, gap: 6 }}>
             <View style={[styles.row, { gap: 10 }]}>
               <View style={[styles.center, { width: 38, height: 38, borderRadius: 12, overflow: 'hidden' }]}>
                 <Gradient from="#FF375F" to="#BF5AF2" radius={12} />
