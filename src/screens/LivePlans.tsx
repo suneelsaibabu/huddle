@@ -241,24 +241,6 @@ export function LivePlans() {
 
         {!!problem && <T size={13} tone={color.dangerText}>{problem}</T>}
 
-        {/* The monthly spending limit. */}
-        <Pressable role="button" onPress={() => setPickingLimit(true)} style={({ pressed }) => [{ gap: 10, padding: 16, borderRadius: 20, borderWidth: 1, borderColor: limitUsed >= 0.8 ? '#F5C45166' : color.edge, backgroundColor: pressed ? '#1C1D21' : color.card }]}>
-          <View style={[styles.row, { gap: 10 }]}>
-            <Icon name="lock" size={18} color={color.soft} />
-            <View style={{ flex: 1 }}>
-              <T bold size={15}>{t('Monthly spending limit')}</T>
-              <T size={12} tone={color.muted}>{wallet?.limit ? t('{spent} of {limit} this month', { spent: money(wallet.spentThisMonth, wallet.currency), limit: money(wallet.limit, wallet.currency) }) : t('None set. Spent this month: {spent}', { spent: money(wallet?.spentThisMonth ?? 0, wallet?.currency ?? plan.currency) })}</T>
-            </View>
-            <Icon name="next" size={16} color={color.faint} />
-          </View>
-          {!!wallet?.limit && (
-            <View style={{ height: 6, borderRadius: 3, backgroundColor: '#FFFFFF1A', overflow: 'hidden' }}>
-              <View style={{ width: `${Math.min(100, Math.round(limitUsed * 100))}%`, height: 6, borderRadius: 3, backgroundColor: limitUsed >= 0.8 ? gold : '#3DD68C' }} />
-            </View>
-          )}
-          {limitUsed >= 0.8 && <T size={12} tone={gold}>{t('You’re close to your limit for this month.')}</T>}
-        </Pressable>
-
         {/* What they bought. */}
         <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6, marginTop: 6 }}>{t('Purchase history').toUpperCase()}</T>
         <View style={{ borderRadius: 20, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card, overflow: 'hidden' }}>
@@ -274,6 +256,16 @@ export function LivePlans() {
             </View>
           ))}
         </View>
+
+        {/* The monthly spending limit: optional, one small line. */}
+        <Pressable role="button" onPress={() => setPickingLimit(true)} style={({ pressed }) => [styles.row, { gap: 8, minHeight: 44, paddingHorizontal: 4, opacity: pressed ? 0.6 : 1 }]}>
+          <Icon name="lock" size={14} color={limitUsed >= 0.8 ? gold : color.muted} />
+          <T size={14} tone={limitUsed >= 0.8 ? gold : color.muted} style={{ flex: 1 }}>
+            {wallet?.limit ? t('Spending limit: {spent} of {limit} this month', { spent: money(wallet.spentThisMonth, wallet.currency), limit: money(wallet.limit, wallet.currency) }) : t('Spending limit: none')}
+          </T>
+          <Icon name="next" size={14} color={color.faint} />
+        </Pressable>
+        {limitUsed >= 0.8 && <T size={12} tone={gold} style={{ marginTop: -10, paddingHorizontal: 4 }}>{t('You’re close to your limit for this month.')}</T>}
 
         {hasPlan && (
           <Pressable role="button" onPress={() => void endPlan()} style={[styles.center, { height: 44 }]}>

@@ -1204,6 +1204,8 @@ export const words: Record<string, [te: string, hi: string, es: string, it: stri
   'Nudity or sexual content': ['నగ్నత లేదా లైంగిక కంటెంట్', 'नग्नता या यौन सामग्री', 'Desnudos o contenido sexual', 'Nudità o contenuti sessuali'],
   'Asked for money or gifts': ['డబ్బు లేదా గిఫ్ట్‌లు అడిగారు', 'पैसे या गिफ़्ट माँगे', 'Pidió dinero o regalos', 'Ha chiesto soldi o regali'],
   'Not who they say they are': ['వారు చెప్పినవారు కాదు', 'जो बताया, वो नहीं हैं', 'No es quien dice ser', 'Non è chi dice di essere'],
+  'Spending limit: {spent} of {limit} this month': ['ఖర్చు పరిమితి: ఈ నెల {limit} లో {spent}', 'खर्च सीमा: इस महीने {limit} में से {spent}', 'Límite de gasto: {spent} de {limit} este mes', 'Limite di spesa: {spent} di {limit} questo mese'],
+  'Spending limit: none': ['ఖర్చు పరిమితి: లేదు', 'खर्च सीमा: कोई नहीं', 'Límite de gasto: ninguno', 'Limite di spesa: nessuno'],
   'Speak to type': ['మాట్లాడి టైప్ చేయండి', 'बोलकर लिखें', 'Habla para escribir', 'Parla per scrivere'],
   'Turns what you say into text to check before sending.': ['మీరు చెప్పింది పంపే ముందు చూసుకునేలా టెక్స్ట్‌గా మారుస్తుంది.', 'आपकी बात को भेजने से पहले जांचने के लिए लिखित में बदलता है।', 'Convierte lo que dices en texto para revisarlo antes de enviar.', 'Trasforma ciò che dici in testo da controllare prima di inviare.'],
   'Type, or tap the mic and speak. Your words appear in the box to check before sending.': ['టైప్ చేయండి, లేదా మైక్ నొక్కి మాట్లాడండి. పంపే ముందు మీ మాటలు బాక్స్‌లో కనిపిస్తాయి.', 'लिखें, या माइक दबाकर बोलें। भेजने से पहले आपके शब्द बॉक्स में दिखेंगे।', 'Escribe, o toca el micro y habla. Tus palabras aparecen para revisarlas antes de enviar.', 'Scrivi, o tocca il microfono e parla. Le parole appaiono da controllare prima di inviare.'],
