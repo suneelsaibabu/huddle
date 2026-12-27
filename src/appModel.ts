@@ -159,7 +159,7 @@ class AppModel {
   showsReviews = false;
   reviewItemID?: string;
   /** The page open over the Live tab: CineChat, Star Live, Live Connect, or signing up to go live on one. */
-  livePage?: 'cinechat' | 'stars' | 'connect' | 'apply-connect' | 'apply-star' | 'call';
+  livePage?: 'cinechat' | 'stars' | 'connect' | 'apply-connect' | 'apply-star' | 'call' | 'plans';
   /** What the live screen is doing: connecting in a topic, online as a provider or star, or watching a live. */
   liveCall?: import('./screens/LiveCall.tsx').LiveCallStart;
   /** Movie and event languages the person cares about: their app language and every language chip they pick, plus English. */

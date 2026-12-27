@@ -58,7 +58,7 @@ const newChannel = () => ({ rev: 1, n: 1, messages: [], ids: new Set(), seen: ne
  * `keepHours` and `reportDays` say how long room messages, and reported ones, are kept.
  */
 /** `judge(words)` is AI's verdict on a reported message: 'breaks', 'fine', or undefined when it can't say. */
-export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false, keepHours = 3, reportDays = 7, judge = async () => undefined, livekit = {}, autoApprove = false } = {}) {
+export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false, keepHours = 3, reportDays = 7, judge = async () => undefined, livekit = {}, autoApprove = false, allowsTestPurchases = false } = {}) {
   const epoch = randomUUID();
   const rooms = new Map();
   const threads = new Map(); // private chats, by id
@@ -298,7 +298,7 @@ export function makeTalk({ now = Date.now, waitMs = 25_000, knows = () => false,
     return { form: { kind, name, bio, knownFor: kind === 'star' ? knownFor : undefined, link: kind === 'star' ? link : undefined, topics, languages, gender, country, birth: form.birth } };
   };
   /** Going online, matching people with providers, and calls: see golive.mjs. */
-  const goLive = makeGoLive({ now, livekit, applicationOf: (id) => applications.get(id), blocks,
+  const goLive = makeGoLive({ now, livekit, allowsTestPurchases, applicationOf: (id) => applications.get(id), blocks,
     block: (me, who) => blocked.set(me, new Set([...(blocked.get(me) ?? []), who])), isBlocked: (id) => (blockedUntil.get(id) ?? 0) > now() });
 
   /** What the phone sees of its own sign-up. */

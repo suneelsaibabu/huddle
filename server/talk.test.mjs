@@ -396,3 +396,53 @@ test('group lives and Star Live: an approved star goes live, viewers watch witho
   assert.equal(claims.iss, 'test-key');
   assert.equal(watch.video.url, 'wss://test.livekit.cloud');
 }, { livekit: { url: 'wss://test.livekit.cloud', key: 'test-key', secret: 'test-secret-0123456789' } }));
+
+test('Live Connect trial: 10 skips a day, 5-minute calls, 7 days; then the plan, coins and a spending limit', () => withTalk(async (helpers) => {
+  const { post, get, tick } = helpers;
+  await approve(helpers, 'asha', {});
+  const online = () => post('live/online', 'asha', { mode: 'call', topic: 'motivation' });
+  await online();
+  const find = async () => { await online(); return post('connect/find', 'zed', { topic: 'motivation', country: 'IN' }); };
+  // The trial starts with the first call; a trial call ends after 5 minutes.
+  const first = await find();
+  assert.equal(first.call.endsAt - first.call.startedAt, 5 * 60_000);
+  tick(5 * 60_000);
+  assert.equal((await get('connect/call', 'zed')).ended.how, 'time');
+  // Ten skips a day, then no more until tomorrow.
+  for (let i = 0; i < 10; i++) {
+    const call = await find();
+    assert.equal((await post('connect/leave', 'zed', { call: call.call.id, how: 'skip' })).status, 200);
+  }
+  const eleventh = await find();
+  const noSkip = await post('connect/leave', 'zed', { call: eleventh.call.id, how: 'skip' });
+  assert.equal(noSkip.status, 402);
+  assert.equal(noSkip.error, 'no-skips');
+  await post('connect/leave', 'zed', { call: eleventh.call.id, how: 'end' });
+  // After 7 days, calls need the plan.
+  tick(7 * 86_400_000);
+  await online();
+  assert.equal((await find()).error, 'needs-plan');
+  // Buying is off unless test purchases are on.
+  assert.equal((await post('live/buy', 'zed', { item: 'plan', country: 'IN' })).status, 501);
+}));
+
+test('Live Connect test purchases: the plan at the country’s price, coin packs with bonus coins, history, and the limit', () => withTalk(async (helpers) => {
+  const { post, get } = helpers;
+  await post('live/limit', 'zed', { limit: 150, country: 'IN' });
+  const plan = await post('live/buy', 'zed', { item: 'plan', country: 'IN' });
+  assert.equal(plan.wallet.history[0].amount, 99);
+  assert.equal(plan.wallet.history[0].currency, 'INR');
+  assert.equal(plan.wallet.callMinutes, 60);
+  assert.equal((await post('live/buy', 'zed', { item: 'plan', country: 'IN' })).status, 409, 'already has the plan');
+  const coins = await post('live/buy', 'zed', { item: 'coins-100', country: 'IN' });
+  assert.equal(coins.wallet.coins, 100);
+  assert.equal(coins.wallet.spentThisMonth, 148);
+  // ₹99 + ₹49 spent; another ₹49 would pass the ₹150 limit.
+  const over = await post('live/buy', 'zed', { item: 'coins-100', country: 'IN' });
+  assert.equal(over.status, 409);
+  assert.match(over.error, /spending limit/);
+  await post('live/limit', 'zed', { limit: null, country: 'IN' });
+  const big = await post('live/buy', 'zed', { item: 'coins-500', country: 'IN' });
+  assert.equal(big.wallet.coins, 100 + 550);
+  assert.equal((await get('live/wallet?country=IN', 'zed')).wallet.history.length, 3);
+}, { liveTestPurchases: true }));

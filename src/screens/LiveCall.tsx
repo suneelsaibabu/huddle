@@ -8,6 +8,7 @@ import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, wi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { connectTopics, type ConnectScope, type ConnectTopic, type TalkWith } from '../core/liveConnect.ts';
+import { liveTrial } from '../core/livePlans.ts';
 import { t } from '../core/language.ts';
 import { flagOf } from '../core/movieTalk.ts';
 import { Icon, type IconName } from '../ui/icons.tsx';
@@ -18,6 +19,7 @@ import { color } from '../ui/theme.ts';
 import { FollowButton } from './LiveFollow.tsx';
 import { Gradient, talkFetch } from './MovieTalk.tsx';
 import { topicIcons } from './LiveConnect.tsx';
+import { liveCountry } from './LivePlans.tsx';
 
 /** What the live screen is doing. */
 export type LiveCallStart =
@@ -26,7 +28,7 @@ export type LiveCallStart =
   | { kind: 'watch'; id: string; name: string };
 
 type Person = { id: string; name: string; bio?: string; topics?: string[]; languages?: string[]; country?: string; kind?: 'star' | 'connect'; knownFor?: string; isOfficial?: boolean };
-type Call = { id: string; topic?: ConnectTopic; startedAt: number; isProvider: boolean; other: Person; video?: VideoPass };
+type Call = { id: string; topic?: ConnectTopic; startedAt: number; endsAt?: number; isProvider: boolean; other: Person; video?: VideoPass };
 
 const topicTitle = (id?: string) => t(connectTopics.find((one) => one.id === id)?.title ?? 'Live');
 const reasons = ['Asked for contact details or money', 'Sexual or flirting', 'Hate, bullying or threats', 'Looks under 18', 'Something else'] as const;
@@ -60,12 +62,14 @@ function Connecting({ start }: { start: Extract<LiveCallStart, { kind: 'connect'
   const [call, setCall] = useState<Call | null>();
   const [problem, setProblem] = useState<string>();
   const [endedBy, setEndedBy] = useState<string>();
+  /** Why the free trial stops them here: it ended, no skips left today, or the call's 5 minutes are up. */
+  const [needsPlan, setNeedsPlan] = useState<'trial' | 'skips' | 'time'>();
   const [round, setRound] = useState(0);
   const skipped = useRef<string[]>([]);
   const current = useRef<Call | null>(null);
   const now = useNow(!!call);
   /** Looks for the next person. */
-  const next = () => { setCall(null); setEndedBy(undefined); setProblem(undefined); setRound((one) => one + 1); };
+  const next = () => { setCall(null); setEndedBy(undefined); setProblem(undefined); setNeedsPlan(undefined); setRound((one) => one + 1); };
 
   // Looks for someone each round; waits 4 seconds between tries while no one's free.
   useEffect(() => {
@@ -73,9 +77,10 @@ function Connecting({ start }: { start: Extract<LiveCallStart, { kind: 'connect'
     let timer: ReturnType<typeof setTimeout> | undefined;
     const find = async () => {
       try {
-        const response = await talkFetch('connect/find', { method: 'POST', body: JSON.stringify({ ...start, skipped: skipped.current }) });
+        const response = await talkFetch('connect/find', { method: 'POST', body: JSON.stringify({ ...start, country: start.country ?? liveCountry(), skipped: skipped.current }) });
         const answer = (await response.json()) as { call: Call | null; error?: string };
         if (isDone) return;
+        if (answer.error === 'needs-plan') { setNeedsPlan('trial'); return; }
         if (!response.ok) { setProblem(answer.error === 'blocked' ? t('You can’t connect right now because of a report.') : answer.error ?? t('Something went wrong. Try again.')); return; }
         if (answer.call) { current.current = answer.call; setCall(answer.call); void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }
         else timer = setTimeout(() => void find(), 4000);
@@ -91,8 +96,11 @@ function Connecting({ start }: { start: Extract<LiveCallStart, { kind: 'connect'
     let isDone = false;
     const timer = setInterval(async () => {
       try {
-        const answer = (await (await talkFetch('connect/call')).json()) as { call: Call | null };
-        if (!isDone && answer.call?.id !== call.id) { current.current = null; setEndedBy(call.other.name); setCall(null); }
+        const answer = (await (await talkFetch('connect/call')).json()) as { call: Call | null; ended?: { id: string; how: string } | null };
+        if (!isDone && answer.call?.id !== call.id) {
+          current.current = null; setCall(null);
+          if (answer.ended?.id === call.id && answer.ended.how === 'time' && !call.isProvider) setNeedsPlan('time'); else setEndedBy(call.other.name);
+        }
       } catch { /* looked at again soon */ }
     }, 3000);
     return () => { isDone = true; clearInterval(timer); };
@@ -106,17 +114,27 @@ function Connecting({ start }: { start: Extract<LiveCallStart, { kind: 'connect'
 
   const end = async (how: 'skip' | 'end' | 'block' | 'report', why?: string) => {
     const open = current.current;
-    current.current = null;
     if (open) {
+      const response = await talkFetch('connect/leave', { method: 'POST', body: JSON.stringify({ call: open.id, how, why, country: liveCountry() }) }).catch(() => undefined);
+      // Out of free skips: the call stays on, and the plans are offered.
+      if (response?.status === 402) { setNeedsPlan('skips'); return; }
       skipped.current = [...skipped.current, open.other.id].slice(-50);
-      await talkFetch('connect/leave', { method: 'POST', body: JSON.stringify({ call: open.id, how, why }) }).catch(() => {});
     }
+    current.current = null;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     if (how === 'skip') next();
     else if (how === 'end') leave();
     else { setCall(null); setEndedBy(undefined); setProblem(how === 'report' ? t('Reported and blocked. Huddle will look at it.') : t('Blocked. You won’t meet them again.')); }
   };
 
+  if (needsPlan && !(needsPlan === 'skips' && call)) {
+    return (
+      <Stage tone="#14233F">
+        <Message icon="sparkle" title={needsPlan === 'trial' ? t('Your free trial has ended') : t('Your {minutes} free minutes are up', { minutes: String(liveTrial.callMinutes) })}
+          note={t('Live Connect Plus gives unlimited skips and calls up to an hour.')} action={t('See plans')} onAction={() => app.set({ livePage: 'plans', liveCall: undefined })} />
+      </Stage>
+    );
+  }
   if (problem || endedBy) {
     return (
       <Stage tone="#1A1B22">
@@ -134,7 +152,7 @@ function Connecting({ start }: { start: Extract<LiveCallStart, { kind: 'connect'
       </Stage>
     );
   }
-  return <OnCall call={call} now={now} canSkip onSkip={() => void end('skip')} onEnd={() => void end('end')} onReport={(why) => void end('report', why)} onBlock={() => void end('block')} />;
+  return <OnCall call={call} now={now} canSkip outOfSkips={needsPlan === 'skips'} onPlans={() => app.set({ livePage: 'plans', liveCall: undefined })} onSkip={() => void end('skip')} onEnd={() => void end('end')} onReport={(why) => void end('report', why)} onBlock={() => void end('block')} />;
 }
 
 /** A provider online for calls, or a star or provider on a group live. */
@@ -260,7 +278,7 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
 }
 
 /** A call: the other person's video full screen, who they are on top, and the buttons at the bottom. */
-function OnCall({ call, now, canSkip, onSkip, onEnd, onReport, onBlock }: { call: Call; now: number; canSkip?: boolean; onSkip?: () => void; onEnd: () => void; onReport: (why: string) => void; onBlock: () => void }) {
+function OnCall({ call, now, canSkip, outOfSkips, onPlans, onSkip, onEnd, onReport, onBlock }: { call: Call; now: number; canSkip?: boolean; outOfSkips?: boolean; onPlans?: () => void; onSkip?: () => void; onEnd: () => void; onReport: (why: string) => void; onBlock: () => void }) {
   const [isReporting, setReporting] = useState(false);
   const other = call.other;
   return (
@@ -272,6 +290,9 @@ function OnCall({ call, now, canSkip, onSkip, onEnd, onReport, onBlock }: { call
           <T bold size={13} style={{ fontVariant: ['tabular-nums'] }}>{clock(call.startedAt, now)}</T>
         </Glass>
         {!!call.topic && <Glass><Icon name={topicIcons[call.topic]} size={13} color={color.white} /><T bold size={13}>{topicTitle(call.topic)}</T></Glass>}
+        {!call.isProvider && !!call.endsAt && call.endsAt - call.startedAt <= liveTrial.callMinutes * 60_000 && (
+          <Glass><Icon name="sparkle" size={12} color={call.endsAt - now < 60_000 ? '#F5C451' : color.white} /><T bold size={13} tone={call.endsAt - now < 60_000 ? '#F5C451' : color.white} style={{ fontVariant: ['tabular-nums'] }}>{t('{time} left', { time: clock(now, call.endsAt) })}</T></Glass>
+        )}
       </TopBar>
       <BottomBar column>
         <View style={[styles.row, { gap: 12 }]}>
@@ -287,6 +308,13 @@ function OnCall({ call, now, canSkip, onSkip, onEnd, onReport, onBlock }: { call
           </View>
           {!call.isProvider && <FollowButton id={other.id} name={other.name} />}
         </View>
+        {outOfSkips && (
+          <Pressable role="button" onPress={onPlans} style={[styles.row, { gap: 8, marginTop: 8, padding: 10, borderRadius: 14, backgroundColor: '#F5C4511F', borderWidth: 1, borderColor: '#F5C45155' }]}>
+            <Icon name="sparkle" size={14} color="#F5C451" />
+            <T size={13} tone="#F5C451" style={{ flex: 1 }}>{t('No free skips left today. Get Plus for unlimited skips.')}</T>
+            <Icon name="next" size={14} color="#F5C451" />
+          </Pressable>
+        )}
         <View style={[styles.row, { justifyContent: 'space-evenly', marginTop: 10 }]}>
           <Round icon="flag" label={t('Report')} onPress={() => setReporting(true)} />
           <Round icon="hangUp" label={t('End')} isRed isBig onPress={onEnd} />
@@ -373,13 +401,16 @@ function Ring({ delay, tint }: { delay: number; tint: string }) {
   return <Animated.View pointerEvents="none" style={[{ position: 'absolute', width: 260, height: 260, borderRadius: 130, borderWidth: 2, borderColor: tint }, look]} />;
 }
 
-function Message({ icon, title, action, onAction }: { icon: IconName; title: string; action: string; onAction: () => void }) {
+function Message({ icon, title, note, action, onAction }: { icon: IconName; title: string; note?: string; action: string; onAction: () => void }) {
   return (
     <View style={[styles.center, { flex: 1, gap: 22, paddingHorizontal: 32 }]}>
       <View style={[styles.center, { width: 84, height: 84, borderRadius: 28, backgroundColor: '#FFFFFF14', borderWidth: 1, borderColor: '#FFFFFF26' }]}>
         <Icon name={icon} size={34} color={color.white} />
       </View>
-      <T bold size={22} style={{ textAlign: 'center', lineHeight: 28 }}>{title}</T>
+      <View style={{ gap: 8 }}>
+        <T bold size={22} style={{ textAlign: 'center', lineHeight: 28 }}>{title}</T>
+        {!!note && <T size={14} tone={color.muted} style={{ textAlign: 'center', lineHeight: 20 }}>{note}</T>}
+      </View>
       <View style={[styles.row, { gap: 10 }]}>
         <Pressable role="button" onPress={leave} style={({ pressed }) => [styles.center, { height: 50, paddingHorizontal: 24, borderRadius: 25, borderWidth: 1, borderColor: '#FFFFFF33', backgroundColor: pressed ? '#FFFFFF1A' : 'transparent' }]}>
           <T bold size={15}>{t('Done')}</T>

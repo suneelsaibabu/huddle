@@ -1,0 +1,114 @@
+// Live Connect's free trial, monthly plan and coins, priced in each country's own money. Shared by the app and
+// Huddle's server, so the price shown is the price recorded. Test version: no money is charged anywhere.
+
+/** The free trial: 7 days from the first call, 10 skips a day, calls up to 5 minutes. */
+export const liveTrial = { days: 7, skipsPerDay: 10, callMinutes: 5 } as const;
+/** With the monthly plan: no skip limit, calls up to an hour, and following providers. */
+export const livePlanCallMinutes = 60;
+
+/** The monthly plan and the price of 100 coins, in each country's money. Countries not listed pay US prices. */
+export const livePrices = [
+  { id: 'US', currency: 'USD', month: 4.99, coins100: 0.99 },
+  { id: 'IN', currency: 'INR', month: 99, coins100: 49 },
+  { id: 'GB', currency: 'GBP', month: 3.99, coins100: 0.79 },
+  { id: 'AE', currency: 'AED', month: 19, coins100: 3.69 },
+  { id: 'ES', currency: 'EUR', month: 3.99, coins100: 0.89 },
+  { id: 'IT', currency: 'EUR', month: 3.99, coins100: 0.89 },
+  { id: 'MX', currency: 'MXN', month: 49, coins100: 15 },
+  { id: 'BR', currency: 'BRL', month: 12.9, coins100: 3.9 },
+  { id: 'ID', currency: 'IDR', month: 29000, coins100: 9000 },
+  { id: 'PH', currency: 'PHP', month: 99, coins100: 29 },
+  { id: 'MY', currency: 'MYR', month: 8.9, coins100: 2.9 },
+  { id: 'TH', currency: 'THB', month: 69, coins100: 19 },
+  { id: 'VN', currency: 'VND', month: 49000, coins100: 15000 },
+  { id: 'PK', currency: 'PKR', month: 299, coins100: 99 },
+  { id: 'BD', currency: 'BDT', month: 129, coins100: 49 },
+  { id: 'NG', currency: 'NGN', month: 1500, coins100: 500 },
+  { id: 'KE', currency: 'KES', month: 150, coins100: 49 },
+  { id: 'ZA', currency: 'ZAR', month: 39, coins100: 12 },
+] as const;
+export type LivePrice = (typeof livePrices)[number];
+export const livePriceIn = (country?: string): LivePrice => livePrices.find((one) => one.id === country) ?? livePrices[0];
+
+/** Coin packs: bigger packs give bonus coins. `times` is how many 100-coin prices the pack costs. */
+export const coinPacks = [
+  { id: 'coins-100', coins: 100, bonus: 0, times: 1 },
+  { id: 'coins-500', coins: 500, bonus: 50, times: 5 },
+  { id: 'coins-1000', coins: 1000, bonus: 200, times: 10 },
+  { id: 'coins-5000', coins: 5000, bonus: 1500, times: 50 },
+] as const;
+export type CoinPackID = (typeof coinPacks)[number]['id'];
+export type LiveItem = 'plan' | CoinPackID;
+
+/** What one thing costs in a country, rounded the way that country's prices are. */
+export function priceOf(item: LiveItem, country?: string) {
+  const price = livePriceIn(country);
+  if (item === 'plan') return { amount: price.month, currency: price.currency };
+  const pack = coinPacks.find((one) => one.id === item)!;
+  const raw = price.coins100 * pack.times;
+  const amount = Number.isInteger(price.coins100) ? Math.round(raw) : Math.round(raw * 100) / 100;
+  return { amount, currency: price.currency };
+}
+
+/** Money as the person's phone writes it: ₹99, $4.99, £3.99. */
+export function moneyText(amount: number, currency: string, locale = 'en') {
+  try {
+    return new Intl.NumberFormat(locale, { style: 'currency', currency, minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 }).format(amount);
+  } catch { return `${currency} ${amount}`; }
+}
+
+/** Spending limits to pick from, in the country's money: about $10, $25 and $50 a month. */
+export function spendingLimitsIn(country?: string) {
+  const price = livePriceIn(country);
+  const unit = price.month / 4.99;
+  const round = (amount: number) => (amount >= 100 ? Math.round(amount / 50) * 50 : amount >= 10 ? Math.round(amount / 5) * 5 : Math.round(amount));
+  return [10, 25, 50].map((dollars) => round(dollars * unit));
+}
+
+/** A person's Live Connect account: trial, plan, coins, what they bought, and their spending limit. */
+export type LiveWallet = {
+  trial: { startedAt?: number; endsAt?: number; isOver: boolean; skipsLeft: number };
+  plan?: { until: number; country: string };
+  coins: number;
+  /** Most recent first. */
+  history: { id: string; item: LiveItem; amount: number; currency: string; coins?: number; at: number }[];
+  /** A monthly spending limit, in the country's money; none if unset. */
+  limit?: number;
+  spentThisMonth: number;
+  currency: string;
+  canCall: boolean;
+  callMinutes: number;
+  canSkip: boolean;
+  canFollow: boolean;
+};
+
+const DAY = 86_400_000;
+const startOfDay = (time: number) => { const day = new Date(time); day.setHours(0, 0, 0, 0); return day.getTime(); };
+const startOfMonth = (time: number) => { const day = new Date(time); day.setDate(1); day.setHours(0, 0, 0, 0); return day.getTime(); };
+
+/** The rules, on what's stored for one person: when the trial started, the plan, skips today and purchases. */
+export type WalletRecord = { trialStartedAt?: number; plan?: { until: number; country: string }; coins: number; skips: number[]; history: LiveWallet['history']; limit?: number; currency?: string };
+
+export function walletOf(record: WalletRecord, now: number, country?: string): LiveWallet {
+  const trialEnds = record.trialStartedAt ? record.trialStartedAt + liveTrial.days * DAY : undefined;
+  const hasPlan = !!record.plan && record.plan.until > now;
+  const isOver = !!trialEnds && now >= trialEnds;
+  const skipsToday = record.skips.filter((at) => at >= startOfDay(now)).length;
+  const currency = record.currency ?? livePriceIn(country).currency;
+  const spentThisMonth = Math.round(record.history.filter((one) => one.at >= startOfMonth(now) && one.currency === currency).reduce((sum, one) => sum + one.amount, 0) * 100) / 100;
+  return {
+    trial: { startedAt: record.trialStartedAt, endsAt: trialEnds, isOver, skipsLeft: Math.max(0, liveTrial.skipsPerDay - skipsToday) },
+    plan: hasPlan ? record.plan : undefined, coins: record.coins, history: record.history.slice(0, 100), limit: record.limit, spentThisMonth, currency,
+    canCall: hasPlan || !isOver, callMinutes: hasPlan ? livePlanCallMinutes : liveTrial.callMinutes,
+    canSkip: hasPlan || (!isOver && skipsToday < liveTrial.skipsPerDay), canFollow: hasPlan || !isOver,
+  };
+}
+
+/** Why a purchase can't go ahead, if it can't: over the spending limit, or a plan already on. */
+export function purchaseProblem(record: WalletRecord, item: LiveItem, now: number, country?: string): string | undefined {
+  const wallet = walletOf(record, now, country);
+  const { amount, currency } = priceOf(item, country);
+  if (item === 'plan' && wallet.plan) return 'You already have the Live Connect plan.';
+  if (wallet.limit !== undefined && currency === wallet.currency && wallet.spentThisMonth + amount > wallet.limit) return 'This would go over your monthly spending limit.';
+  return undefined;
+}

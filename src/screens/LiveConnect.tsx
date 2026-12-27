@@ -14,6 +14,8 @@ import { T, TabBarSpace, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { talkFetch } from './MovieTalk.tsx';
 import { SignUpButton } from './LiveApply.tsx';
+import { useLiveWallet } from './LivePlans.tsx';
+import { liveTrial } from '../core/livePlans.ts';
 
 /** Each topic's icon. */
 export const topicIcons: Record<ConnectTopic, IconName> = {
@@ -51,6 +53,7 @@ export function LiveConnect() {
   const insets = useSafeAreaInsets();
   const barSpace = useContext(TabBarSpace);
   const { online } = useConnectOnline();
+  const { wallet } = useLiveWallet();
   const [scope, setScope] = useState<ConnectScope>('my');
   const [gender, setGender] = useState<TalkWith>('any');
   const [topic, setTopic] = useState<ConnectTopic>('motivation');
@@ -83,6 +86,7 @@ export function LiveConnect() {
       </View>
 
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 16, gap: 10 }}>
+        {isConnected && <TrialBanner wallet={wallet} />}
         <Switch label={t('Where people are from')} options={[
           { id: 'my', title: countryName ? `${flagOf(country ?? '')} ${t('My country')}` : t('My country') },
           { id: 'world', title: `🌍 ${t('Worldwide')}` },
@@ -153,5 +157,30 @@ function Switch({ label, options, picked, pick }: { label: string; options: { id
         );
       })}
     </View>
+  );
+}
+
+/** The trial or plan, at the top of Live Connect. Tapping it opens plans and coins. */
+function TrialBanner({ wallet }: { wallet?: ReturnType<typeof useLiveWallet>['wallet'] }) {
+  const [now] = useState(() => Date.now());
+  const hasPlan = !!wallet?.plan;
+  const isOver = !!wallet?.trial.isOver && !hasPlan;
+  const daysLeft = wallet?.trial.endsAt ? Math.max(0, Math.ceil((wallet.trial.endsAt - now) / 86_400_000)) : liveTrial.days;
+  const title = hasPlan ? t('Live Connect Plus') : isOver ? t('Your free trial has ended') : !wallet?.trial.startedAt ? t('{days} days free, starting with your first call', { days: String(liveTrial.days) })
+    : daysLeft === 1 ? t('1 day left of your free trial') : t('{days} days left of your free trial', { days: String(daysLeft) });
+  const detail = hasPlan ? t('Unlimited skips · calls up to an hour') : isOver ? t('Get Plus to keep connecting')
+    : t('{count} skips left today · calls up to {minutes} min', { count: String(wallet?.trial.skipsLeft ?? liveTrial.skipsPerDay), minutes: String(liveTrial.callMinutes) });
+  return (
+    <Pressable role="button" accessibilityLabel={`${title}. ${detail}`} onPress={() => app.set({ livePage: 'plans' })}
+      style={({ pressed }) => [styles.row, { gap: 12, padding: 12, borderRadius: 18, borderWidth: 1, borderColor: isOver ? '#E5484D66' : hasPlan ? '#3DD68C55' : color.edge, backgroundColor: pressed ? '#1C1D21' : color.card }]}>
+      <View style={[styles.center, { width: 38, height: 38, borderRadius: 12, backgroundColor: hasPlan ? '#3DD68C' : isOver ? '#E5484D' : '#F5F5F7' }]}>
+        <Icon name={hasPlan ? 'check' : 'sparkle'} size={18} color={isOver ? color.white : '#000000'} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <T bold size={14} numberOfLines={1}>{title}</T>
+        <T size={12} tone={color.muted} numberOfLines={1}>{detail}</T>
+      </View>
+      {!hasPlan && <View style={[styles.center, { height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: '#F5F5F7' }]}><T bold size={13} tone="#000000">{t('Plans')}</T></View>}
+    </Pressable>
   );
 }

@@ -1,5 +1,6 @@
 // Following people who go live: one Follow button for stars and Live Connect providers, and the list of those
 // followed who are live now, for the circles at the top of Live.
+import { knownWallet } from './LivePlans.tsx';
 import { useEffect, useState } from 'react';
 import { Pressable } from 'react-native';
 import { app, useApp } from '../appModel.ts';
@@ -16,7 +17,7 @@ export function FollowButton({ id, name }: { id: string; name: string }) {
   useApp();
   const isFollowing = app.follows.includes(liveFollowID(id));
   return (
-    <Pressable role="button" accessibilityLabel={t(isFollowing ? 'Unfollow {name}' : 'Follow {name}', { name })} onPress={() => app.follow(liveFollowID(id), !isFollowing)}
+    <Pressable role="button" accessibilityLabel={t(isFollowing ? 'Unfollow {name}' : 'Follow {name}', { name })} onPress={() => (!isFollowing && knownWallet()?.canFollow === false ? app.set({ livePage: 'plans', liveCall: undefined }) : app.follow(liveFollowID(id), !isFollowing))}
       style={({ pressed }) => [styles.row, { gap: 5, height: 34, paddingHorizontal: 13, borderRadius: 17, borderWidth: 1,
         borderColor: isFollowing ? color.edge : '#F5F5F7', backgroundColor: isFollowing ? (pressed ? '#262628' : color.surface) : (pressed ? '#C7C7CC' : '#F5F5F7') }]}>
       {isFollowing && <Icon name="check" size={13} color={color.soft} />}
