@@ -3,7 +3,7 @@
 // review page. Until an ID check partner is connected, those two steps say so, and no ID photo is taken.
 import * as Haptics from 'expo-haptics';
 import { createContext, useContext, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { connectTopics, formProblem, idTypesFor, liveLanguages, type LiveApplication, type LiveForm, type LiveKind } from '../core/liveConnect.ts';
@@ -49,9 +49,10 @@ export function useMyApplication() {
  * The button at the top right of Live Connect and Star Live: Sign up, or where the sign-up is (Waiting, Approved,
  * Sign up again). Tapping it opens the sign-up, or its status.
  */
-export function SignUpButton({ kind }: { kind: LiveKind }) {
+export function SignUpButton({ choose }: { /** With no sign-up yet: asks which kind, provider or star. */ choose: () => void }) {
   const [application] = useMyApplication();
-  const mine = application?.kind === kind ? application : undefined;
+  const mine = application ?? undefined;
+  const kind: LiveKind = mine?.kind ?? 'connect';
   const label = mine?.status === 'waiting' ? t('Waiting') : mine?.status === 'approved' ? t('Approved') : mine?.status === 'declined' ? t('Sign up again') : t('Sign up');
   const isWhite = !mine;
   const hint = mine?.status === 'waiting' ? t('Your sign-up is waiting for review') : mine?.status === 'approved' ? (kind === 'star' ? t('You have the star’s tick') : t('You have the Official badge'))
@@ -69,12 +70,47 @@ export function SignUpButton({ kind }: { kind: LiveKind }) {
     );
   }
   return (
-    <Pressable role="button" accessibilityLabel={hint} hitSlop={6} onPress={() => app.set({ livePage: kind === 'star' ? 'apply-star' : 'apply-connect' })}
+    <Pressable role="button" accessibilityLabel={mine ? hint : t('Sign up to go live')} hitSlop={6} onPress={() => (mine ? app.set({ livePage: kind === 'star' ? 'apply-star' : 'apply-connect' }) : choose())}
       style={({ pressed }) => [styles.row, { gap: 5, height: 36, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1,
         borderColor: isWhite ? '#F5F5F7' : mine?.status === 'declined' ? '#FF7A7E66' : color.edge,
         backgroundColor: isWhite ? (pressed ? '#C7C7CC' : '#F5F5F7') : pressed ? '#262628' : color.surface }]}>
       <T bold size={14} tone={isWhite ? '#000000' : mine?.status === 'declined' ? color.dangerText : color.soft} style={{ lineHeight: 18 }}>{label}</T>
     </Pressable>
+  );
+}
+
+/** With no sign-up yet: which kind, a Live Connect provider or a star on Star Live. */
+export function SignUpChooser({ close }: { close: () => void }) {
+  const insets = useSafeAreaInsets();
+  const pick = (kind: LiveKind) => { close(); app.set({ livePage: kind === 'star' ? 'apply-star' : 'apply-connect' }); };
+  const options = [
+    { kind: 'connect' as const, icon: 'video' as const, title: t('Become a provider'), about: t('Take one-to-one calls or host group lives on Live Connect') },
+    { kind: 'star' as const, icon: 'star' as const, title: t('Go live as a star'), about: t('For actors, singers, players and creators, with the star’s tick') },
+  ];
+  return (
+    <SwipeSheet close={close} header={
+      <View style={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: 6, gap: 4 }}>
+        <T bold size={20}>{t('Sign up to go live')}</T>
+        <T size={13} tone={color.muted}>{t('Free to join. Huddle checks your ID and approves you first.')}</T>
+      </View>
+    }>
+      <View style={{ paddingHorizontal: 14, paddingBottom: insets.bottom + 16 }}>
+        {options.map((option, index) => (
+          <Pressable key={option.kind} role="button" onPress={() => pick(option.kind)}
+            style={({ pressed }) => [styles.row, { gap: 14, paddingVertical: 14, paddingHorizontal: 4, borderRadius: 14, backgroundColor: pressed ? '#FFFFFF0D' : 'transparent' }]}>
+            <View style={[styles.center, { width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFFFFF0F', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF26' }]}>
+              <Icon name={option.icon} size={20} color={color.bright} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <T bold size={16}>{option.title}</T>
+              <T size={13} tone={color.muted}>{option.about}</T>
+            </View>
+            <Icon name="next" size={16} color={color.faint} />
+            {index === 0 && <View pointerEvents="none" style={{ position: 'absolute', left: 64, right: 4, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.hairline }} />}
+          </Pressable>
+        ))}
+      </View>
+    </SwipeSheet>
   );
 }
 
@@ -125,7 +161,7 @@ export function LiveApply({ kind }: { kind: LiveKind }) {
   const filled: LiveForm = { ...form, birth };
   const change = (part: Partial<LiveForm>) => { setProblem(undefined); setForm({ ...form, ...part }); };
   const toggle = <V,>(list: V[], one: V, most: number) => (list.includes(one) ? list.filter((item) => item !== one) : list.length < most ? [...list, one] : list);
-  const close = () => app.set({ livePage: kind === 'star' ? 'stars' : 'connect' });
+  const close = () => app.set({ livePage: undefined });
   const mine = application?.kind === kind ? application : undefined;
   const showsStatus = !!mine && !isEditing;
   const countryName = talkCountries.find((one) => one.id === country)?.name;

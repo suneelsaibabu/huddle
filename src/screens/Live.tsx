@@ -1,5 +1,6 @@
 // The Live tab, beside Chats: live places to talk with people. It opens on its categories, CineChat, Star Live and Live Connect,
 // and each opens as a page over it.
+import { SignUpButton, SignUpChooser } from './LiveApply.tsx';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { useContext, useEffect, useState } from 'react';
@@ -35,15 +36,14 @@ export function Live() {
   const requests = app.liveInbox?.incoming.length ?? 0;
   const stars = useStarsLive();
   const followed = useFollowedLive();
+  const [isChoosing, setChoosing] = useState(false);
   const open = (livePage: 'cinechat' | 'stars' | 'connect') => { void Haptics.selectionAsync(); app.set({ livePage }); };
   return (
+    <View style={{ flex: 1 }}>
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingTop: insets.top + 16, paddingBottom: barSpace + 24, gap: 14 }}>
       <View style={[styles.row, { gap: 10, paddingHorizontal: 4 }]}>
         <T bold size={30} style={{ flex: 1 }}>{t('Live')}</T>
-        <View style={[styles.row, { gap: 6, paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: '#FF453A26' }]}>
-          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#FF453A' }} />
-          <T bold size={12} tone="#FF6961">{t('LIVE')}</T>
-        </View>
+        <SignUpButton choose={() => setChoosing(true)} />
       </View>
       <FollowedLiveRow live={followed} open={open} />
       <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6, paddingHorizontal: 4 }}>{t('Categories').toUpperCase()}</T>
@@ -58,6 +58,8 @@ export function Live() {
           onPress={() => open('connect')} accessibilityLabel={t('Open Live Connect')} isLast />
       </View>
     </ScrollView>
+    {isChoosing && <SignUpChooser close={() => setChoosing(false)} />}
+    </View>
   );
 }
 

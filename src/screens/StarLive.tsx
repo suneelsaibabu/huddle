@@ -11,7 +11,6 @@ import { Avatar, T, TabBarSpace, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { talkFetch } from './MovieTalk.tsx';
 import { FollowButton } from './LiveFollow.tsx';
-import { SignUpButton } from './LiveApply.tsx';
 
 /** A star live now, as the server lists them. */
 export type StarOnAir = { id: string; name: string; title: string; viewers: number; startedAt: number };
@@ -53,7 +52,6 @@ export function StarLive() {
             {isConnected ? t('{count} live now', { count: String(live.length) }) : t('Star Live needs Huddle’s server, which isn’t connected right now.')}
           </T>
         </View>
-        <SignUpButton kind="star" />
       </View>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: barSpace + 24, gap: 10 }}>
         <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6 }}>{t('Live now').toUpperCase()}</T>

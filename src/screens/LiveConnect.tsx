@@ -13,7 +13,6 @@ import { Icon, type IconName } from '../ui/icons.tsx';
 import { T, TabBarSpace, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { talkFetch } from './MovieTalk.tsx';
-import { SignUpButton } from './LiveApply.tsx';
 import { useLiveWallet } from './LivePlans.tsx';
 import { liveTrial } from '../core/livePlans.ts';
 
@@ -82,7 +81,6 @@ export function LiveConnect() {
             <T size={12} tone={color.muted} numberOfLines={1} style={{ flex: 1, lineHeight: 16 }}>{onlineLine}</T>
           </View>
         </View>
-        <SignUpButton kind="connect" />
       </View>
 
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 16, gap: 10 }}>
