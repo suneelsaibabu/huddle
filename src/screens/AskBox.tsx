@@ -1,6 +1,7 @@
-import { View, useWindowDimensions } from 'react-native';
+import { Pressable, View, useWindowDimensions } from 'react-native';
 import { t } from '../core/language.ts';
-import { GrowingInput, NeonFrame, RoundButton, useQuickText } from '../ui/kit.tsx';
+import { GrowingInput, NeonFrame, styles, useQuickText } from '../ui/kit.tsx';
+import { Icon } from '../ui/icons.tsx';
 import { color } from '../ui/theme.ts';
 import type { useVoice } from './useVoice.ts';
 import { SpeechLanguagePicker } from './Dictate.tsx';
@@ -21,10 +22,20 @@ export function AskBox({ text: outside, setText: push, submit, voice }: { text: 
         // Grows taller with a long question, to a third of the screen, then scrolls inside.
         style={{ borderRadius: 24, paddingHorizontal: 16, paddingVertical: 14, fontSize: 16, color: color.white }} />
       </NeonFrame>
-      {voice.isListening || !text.trim()
-        ? <RoundButton icon="wave" label={voice.isListening ? 'Stop listening' : 'Speak to type'} hint="Hold to change the language." finish="silver" selected={voice.isListening}
-            onPress={voice.isListening ? voice.stop : voice.start} onLongPress={() => { voice.stop(); setChoosing(true); }} />
-        : <RoundButton icon="send" label="Ask AI" finish="silver" onPress={() => submit(text)} />}
+      {/* Matte black with a white icon, as the rest of the app; it turns white while listening, and Send is white. */}
+      {voice.isListening || !text.trim() ? (
+        <Pressable role="button" accessibilityLabel={t(voice.isListening ? 'Stop listening' : 'Speak to type')} accessibilityHint={t('Hold to change the language.')}
+          onPress={voice.isListening ? voice.stop : voice.start} onLongPress={() => { voice.stop(); setChoosing(true); }}
+          style={({ pressed }) => [styles.center, { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: voice.isListening ? '#F5F5F7' : '#FFFFFF26',
+            backgroundColor: voice.isListening ? '#F5F5F7' : pressed ? '#1C1C1E' : '#0A0A0B' }]}>
+          <Icon name="wave" size={20} color={voice.isListening ? '#000000' : color.white} />
+        </Pressable>
+      ) : (
+        <Pressable role="button" accessibilityLabel={t('Ask AI')} onPress={() => submit(text)}
+          style={({ pressed }) => [styles.center, { width: 48, height: 48, borderRadius: 24, backgroundColor: pressed ? '#C7C7CC' : '#F5F5F7' }]}>
+          <Icon name="send" size={19} color="#000000" />
+        </Pressable>
+      )}
       {isChoosing && <SpeechLanguagePicker close={() => setChoosing(false)} />}
     </View>
   );

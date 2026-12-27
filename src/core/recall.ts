@@ -1,13 +1,14 @@
 // Finds what was said in the person's own chats, by friend, day and words. It works on the phone, with what the phone has.
 import { localeOf, translate, type Language } from './language.ts';
 import { fold, matcher, tokensOf } from './understand.ts';
+import { findDoc, type MessageBody, type Room } from './room.ts';
 
 export type RecallChat = { id: string; name: string; me: string; messages: { sender: string; sentAt: number; text: string }[] };
 export type RecallLine = { chat: string; isMe: boolean; at: number; text: string };
 export type Recall = { /** The messages themselves, as an answer. */ text: string; lines: RecallLine[] };
 
-const talking = matcher('talk* discuss* said say says told mention* conversation* convers* chatted hablam* hablé dijo dijiste dijimos parlat* detto disse మాట్లాడ* అన్నా* చెప్పా* matlad* cheppa* बात* कहा बोला* baat kaha');
-const asking = matcher('what when did remind remember which was que cuando cosa quando ఏమి ఏం ఎప్పుడు emi eppudu क्या कब kya kab');
+const talking = matcher('send sent sending shar* summar* summer* recap* gist doc docs document* file* sheet* photo* pic* picture* image* link* video* voice* location* message* msg* texted talk* discuss* said say says told mention* conversation* convers* chatted hablam* hablé dijo dijiste dijimos parlat* detto disse మాట్లాడ* అన్నా* చెప్పా* matlad* cheppa* बात* कहा बोला* baat kaha');
+const asking = matcher('find show list get give summar* summer* recap* gist any all what when did remind remember which was que cuando cosa quando ఏమి ఏం ఎప్పుడు emi eppudu क्या कब kya kab');
 const small = matcher('what when did do does remind remember me my i we us you the a an of on in at to with about that this day days year month week last ago and or our friend* chat* was were is had have it for from so ai yesterday today que cuando con el la de en cosa quando il di');
 const ago = matcher('ago');
 const yesterday = matcher('yesterday ayer ieri ninna నిన్న* कल kal');
@@ -60,6 +61,20 @@ export function pastIn(text: string, now: Date): Range | undefined {
 
 const mostShown = 8;
 
+/** Words that ask for one kind of message, and the mark its line starts with (see `lineOf`). */
+const kinds: [ReturnType<typeof matcher>, string][] = [
+  [matcher('doc docs document* file* sheet* spreadsheet* pdf*'), '📄'],
+  [matcher('photo* pic* picture* image* imag*'), '📷'],
+  [matcher('voice* audio* recording*'), '🎤'],
+  [matcher('location* address* place* map*'), '📍'],
+  [matcher('poll* vote*'), '📊'],
+  [matcher('gif* sticker*'), '✨'],
+];
+const links = matcher('link* url* website* site*');
+const sending = matcher('send sent sending shar* texted');
+const iWord = matcher('i');
+const meWord = matcher('me');
+
 /** Answers "what did I talk about with Alex on December 11?". Nothing if the question isn't about a past chat. `openID` is the friend's chat it was asked in. */
 export function recallIn(question: string, chats: RecallChat[], now: Date, language: Language, openID?: string): Recall | undefined {
   const tokens = tokensOf(question);
@@ -72,8 +87,17 @@ export function recallIn(question: string, chats: RecallChat[], now: Date, langu
   const dayLabel = (at: number) => new Date(at).toLocaleDateString(localeOf(language), { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
   const who = from.length === 1 ? from[0].name : translate(language, 'your friends');
 
-  const inRange = range ? all.filter(({ at }) => at >= range.from && at < range.to) : all;
-  const words = tokens.filter((token) => !small(token) && !talking(token) && !asking(token) && token.plain.length > 3 && !/\d/.test(token.plain) && !from.some(({ name }) => fold(name).includes(token.plain))
+  const timed = range ? all.filter(({ at }) => at >= range.from && at < range.to) : all;
+  // "What did I send Alex" is about the person's own messages; "what did Alex send me", the friend's.
+  const isSending = tokens.some(sending);
+  const bySide = isSending && tokens.some(iWord) ? timed.filter((line) => line.isMe) : isSending && tokens.some(meWord) ? timed.filter((line) => !line.isMe) : timed;
+  // "The doc I sent Alex" looks only at docs; "links", only at messages with a link.
+  const marks = kinds.filter(([test]) => tokens.some(test)).map(([, mark]) => mark);
+  const wantsLinks = tokens.some(links);
+  const inRange = marks.length || wantsLinks
+    ? bySide.filter(({ text }) => marks.some((mark) => text.startsWith(mark)) || (wantsLinks && /https?:\/\/|www\./i.test(text)))
+    : bySide;
+  const words = tokens.filter((token) => !small(token) && !talking(token) && !asking(token) && !kinds.some(([test]) => test(token)) && !links(token) && token.plain.length > 3 && !/\d/.test(token.plain) && !from.some(({ name }) => fold(name).includes(token.plain))
     && ![...months, ...weekdays].some((forms) => forms.includes(token.plain) || forms[0].startsWith(token.plain))).map((token) => token.plain.replace(/s$/, ''));
   const about = words.length ? inRange.filter(({ text }) => words.some((word) => fold(text).includes(word))) : [];
   const lines = about.length ? about : range || !words.length ? inRange : [];
@@ -89,4 +113,32 @@ export function recallIn(question: string, chats: RecallChat[], now: Date, langu
     return `${isNew ? `${translate(language, 'With {who} on {day}:', { who: line.chat, day })}\n` : ''}• ${line.isMe ? translate(language, 'You') : line.chat}: ${line.text}`;
   }).join('\n');
   return { lines: lines.slice(-150), text };
+}
+
+/**
+ * One message as a line of words to search and show: its words, or for anything else what it is and its name, with a mark
+ * at the start (📄 a doc, 📷 a photo…) so a question about one kind finds only that kind. Doc changes and notices are left out.
+ */
+export function lineOf(body: MessageBody, room: Room): string | undefined {
+  switch (body.kind) {
+    case 'text': case 'sharedAnswer': return body.text;
+    case 'doc': {
+      const doc = findDoc(room, body.docID);
+      if (!doc) return '📄 Doc';
+      const start = doc.rows.flat().filter(Boolean).join(' ').replace(/\s+/g, ' ').slice(0, 160);
+      return `📄 ${doc.kind === 'sheet' ? 'Sheet' : 'Doc'}: ${doc.title}${start ? ` — ${start}` : ''}`;
+    }
+    case 'photo': return '📷 Photo';
+    case 'voice': return `🎤 Voice message (${Math.round(body.seconds)}s)`;
+    case 'location': return `📍 Location${body.label ? `: ${body.label}` : ''}`;
+    case 'place': return `📍 Place: ${body.place.name}`;
+    case 'event': return `📍 Event: ${body.event.name}, ${body.event.venue}`;
+    case 'poll': {
+      const poll = room.polls?.find((one) => one.id === body.pollID);
+      return `📊 Poll${poll ? `: ${poll.question}` : ''}`;
+    }
+    case 'gif': return `✨ GIF${body.title ? `: ${body.title}` : ''}`;
+    case 'sticker': return '✨ Sticker';
+    default: return undefined;
+  }
 }

@@ -7,7 +7,7 @@ import { dateIn, dateLimits, dueToday, tidyDate, wishAsk, type PendingWish, type
 import { inviteCodeOf, rewardFirstBooking, startReferral, useCode, type Referral } from './core/referral.ts';
 import { hearsOverSpeech, listen } from './voice';
 import { mouthFor } from './speak.ts';
-import { recallIn } from './core/recall.ts';
+import { lineOf, recallIn } from './core/recall.ts';
 import { readable, spokenAnswer, spokenBody } from './core/spoken.ts';
 import { Talk, type EarEvents } from './core/talk.ts';
 import { ShopChat, shopBooking } from './core/shops.ts';
@@ -991,8 +991,9 @@ class AppModel {
 
   /** Answers "what did I talk about with Alex on December 11?" from the chats on this phone. */
   private recall(question: string, language: Language, chatID?: string): Promise<string> | undefined {
+    // Every kind of message counts, not only words: a doc, photo or place is found by what it is and its name.
     const chats = this.sessions.filter((session) => session.friend).map(({ id, friendName: name, me, room }) => ({
-      id, name, me, messages: room.messages.flatMap(({ sender, sentAt, body }) => (body.kind === 'text' || body.kind === 'sharedAnswer' ? [{ sender, sentAt, text: body.text }] : [])),
+      id, name, me, messages: room.messages.flatMap(({ sender, sentAt, body }) => { const text = lineOf(body, room); return text ? [{ sender, sentAt, text }] : []; }),
     }));
     const found = recallIn(question, chats, new Date(), language, chatID);
     if (!found) return undefined;

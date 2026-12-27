@@ -217,16 +217,18 @@ export function RoundButton({ icon, label, hint, onPress, onLongPress, onPressOu
   icon: IconName; label: string; hint?: string; onPress: () => void; onLongPress?: () => void; onPressOut?: () => void; finish?: Finish; size?: number; disabled?: boolean; danger?: boolean; selected?: boolean;
   /** Black and white: lit is white with a black icon, as when chatting with AI. */ plain?: boolean;
 }) {
-  const litWhen = (pressed: boolean) => !danger && (finish === 'silver' || !!selected || (pressed && !disabled));
+  // Matte black with a white icon, as across the app. White with a black icon when it's Send, chosen (such as while
+  // listening) or chatting with AI. No blue.
+  const isWhite = !danger && (!!selected || (finish === 'silver' && (icon === 'send' || plain)));
   return (
     <Pressable role="button" accessibilityLabel={t(label)} accessibilityHint={hint} aria-disabled={disabled} aria-selected={selected} disabled={disabled}
       onPress={onPress} onLongPress={onLongPress} onPressOut={onPressOut}
       style={({ pressed }) => [styles.round, {
         width: size, height: size, borderRadius: size / 2, opacity: disabled ? 0.45 : 1, transform: [{ scale: pressed ? 0.94 : 1 }],
-        // Blue when it's the main action, chosen or pressed; dark gray otherwise.
-        backgroundColor: danger ? color.danger : litWhen(pressed) ? (plain ? (pressed ? '#D1D1D6' : '#FFFFFF') : pressed ? color.accentPressed : color.accent) : color.raised,
+        borderWidth: 1, borderColor: danger ? color.danger : isWhite ? '#F5F5F7' : '#FFFFFF26',
+        backgroundColor: danger ? color.danger : isWhite ? (pressed ? '#D1D1D6' : '#F5F5F7') : pressed ? '#1C1C1E' : '#0A0A0B',
       }]}>
-      {({ pressed }) => <Icon name={icon} size={size * 0.44} color={plain && !danger && litWhen(pressed) ? '#000000' : color.white} />}
+      <Icon name={icon} size={size * 0.44} color={isWhite ? '#000000' : color.white} />
     </Pressable>
   );
 }

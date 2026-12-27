@@ -12,7 +12,7 @@ import { t, translate, type Values } from '../core/language.ts';
 import { isTripReady, pickupLabel, uberLink, type Trip } from '../core/rides.ts';
 import { AppLink } from './HandOff.tsx';
 import { Icon } from '../ui/icons.tsx';
-import { Button, PlainButton, Shortcut, T, Title, Wallpaper, styles, KeyboardScreen, dismissMode } from '../ui/kit.tsx';
+import { Button, PlainButton, T, Title, Wallpaper, styles, KeyboardScreen, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { isSampleVoice } from '../voice';
 import { SendTo } from './SendTo.tsx';
@@ -33,7 +33,6 @@ export function AskAI() {
   // Moves down for something new at the end, not while an order is being filled in.
   const last = aiChat.turns[aiChat.turns.length - 1];
   // Open on a new chat; folded once there's a conversation, unless the person chose.
-  const showsShortcuts = app.showsAIShortcuts ?? !aiChat.turns.length;
   const newest = `${last?.id} ${!!(last?.answer || last?.problem)}`;
   const shown = useRef('');
   const showNewest = () => {
@@ -76,20 +75,7 @@ export function AskAI() {
           <T bold size={12} tone={color.soft} style={{ flex: 1 }}>
             {voice.isListening ? `${t('Listening…')}${isSampleVoice ? ` (${t('sample voice in this preview')})` : ''}` : t(voice.problem ?? 'Only you see this')}
           </T>
-          {/* The shortcuts fold away so the chat has the room; tap to open or close them. */}
-          <Pressable role="button" aria-expanded={showsShortcuts} accessibilityLabel={t(showsShortcuts ? 'Hide shortcuts' : 'Show shortcuts')} hitSlop={10}
-            onPress={() => app.setShowsAIShortcuts(!showsShortcuts)} style={[styles.row, { gap: 4, paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: color.raised }]}>
-            <T bold size={12} tone={color.soft}>{t('Shortcuts')}</T>
-            <Icon name={showsShortcuts ? 'down' : 'up'} size={13} color={color.soft} />
-          </Pressable>
         </View>
-        {showsShortcuts && (
-          <View style={{ flexDirection: 'row', gap: 4 }}>
-            <Shortcut icon="car" label="Uber ride" hint={t('Starts a ride question to AI')} onPress={() => aiChat.setDraft(`${t('Uber to')} `)} />
-            <Shortcut icon="food" label="Food near me" hint={t('Asks AI for places to eat nearby')} onPress={() => void aiChat.ask(t('Restaurants near me'))} />
-            <Shortcut icon="ticket" label="Book something" hint={t('Starts a booking question to AI')} onPress={() => aiChat.setDraft(`${t('Book')} `)} />
-          </View>
-        )}
         {!!aiChat.editingID && (
           <View style={[styles.row, { gap: 8 }]}>
             <Icon name="compose" size={13} color={color.soft} />

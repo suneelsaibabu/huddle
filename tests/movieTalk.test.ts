@@ -111,3 +111,21 @@ test('a status AI wrote too long is cut at a sentence or a whole word, never mid
   assert.ok([...cut].length <= 140 && cut.endsWith('word…'));
   assert.equal(fitStatus('Short and sweet.'), 'Short and sweet.');
 });
+
+test('asking AI what I sent a friend finds my own messages, and a doc only when a doc is asked for', async () => {
+  const { recallIn } = await import('../src/core/recall.ts');
+  const day = new Date(2026, 11, 20, 12).getTime();
+  const chats = [{ id: 'c1', name: 'Alex', me: 'me', messages: [
+    { sender: 'me', sentAt: day, text: '📄 Doc: Trip plan — Day 1 beach' },
+    { sender: 'alex', sentAt: day + 1000, text: 'Looks great!' },
+    { sender: 'me', sentAt: day + 2000, text: 'See you at 7' },
+  ] }];
+  const now = new Date(2026, 11, 26);
+  const mine = recallIn('Find what did i send alex', chats, now, 'en');
+  assert.ok(mine && mine.lines.every((line) => line.isMe) && mine.lines.length === 2);
+  const doc = recallIn('find the doc I sent Alex', chats, now, 'en');
+  assert.ok(doc && doc.lines.length === 1 && doc.lines[0]!.text.includes('Trip plan'));
+  const theirs = recallIn('what did Alex send me', chats, now, 'en');
+  assert.ok(theirs && theirs.lines.every((line) => !line.isMe));
+  assert.ok(recallIn('summarize my chat with Alex', chats, now, 'en'));
+});
