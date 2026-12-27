@@ -58,7 +58,8 @@ export function StarLive() {
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: barSpace + 24, gap: 10 }}>
         <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6 }}>{t('Live now').toUpperCase()}</T>
         {live.map((star) => (
-          <View key={star.id} style={[styles.row, { gap: 12, padding: 12, borderRadius: 20, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card }]}>
+          <Pressable key={star.id} role="button" accessibilityLabel={t('Watch {name} live', { name: star.name })} onPress={() => app.set({ livePage: 'call', liveCall: { kind: 'watch', id: star.id, name: star.name } })}
+            style={({ pressed }) => [styles.row, { gap: 12, padding: 12, borderRadius: 20, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#1C1D21' : color.card }]}>
             <View style={{ padding: 2, borderRadius: 30, backgroundColor: '#E5484D' }}><Avatar name={star.name} size={52} /></View>
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
               <View style={[styles.row, { gap: 5 }]}>
@@ -69,7 +70,7 @@ export function StarLive() {
               <T bold size={12} tone="#FF6961" style={{ lineHeight: 16 }}>{t('{count} watching', { count: star.viewers.toLocaleString() })}</T>
             </View>
             <FollowButton id={star.id} name={star.name} />
-          </View>
+          </Pressable>
         ))}
         {live.length === 0 && (
           <View style={{ alignItems: 'center', gap: 10, paddingVertical: 36, paddingHorizontal: 20, borderRadius: 24, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card }}>

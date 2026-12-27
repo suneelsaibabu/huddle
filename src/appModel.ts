@@ -159,7 +159,9 @@ class AppModel {
   showsReviews = false;
   reviewItemID?: string;
   /** The page open over the Live tab: CineChat, Star Live, Live Connect, or signing up to go live on one. */
-  livePage?: 'cinechat' | 'stars' | 'connect' | 'apply-connect' | 'apply-star';
+  livePage?: 'cinechat' | 'stars' | 'connect' | 'apply-connect' | 'apply-star' | 'call';
+  /** What the live screen is doing: connecting in a topic, online as a provider or star, or watching a live. */
+  liveCall?: import('./screens/LiveCall.tsx').LiveCallStart;
   /** Movie and event languages the person cares about: their app language and every language chip they pick, plus English. */
   pickedLanguages: string[] = [];
   /** The movie languages the person chose themselves, if they did. Then only these show as chips and in searches. */
@@ -254,7 +256,7 @@ class AppModel {
   private changed = () => { this.version++; this.listeners.forEach((listener) => listener()); };
 
   /** Changes what's on screen: `app.set({ tab: 'you' })`. */
-  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'call' | 'showsArchived' | 'note' | 'talkInBar' | 'showsBookings' | 'bookingCode' | 'livePage'>>) {
+  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'call' | 'showsArchived' | 'note' | 'talkInBar' | 'showsBookings' | 'bookingCode' | 'livePage' | 'liveCall'>>) {
     Object.assign(this, values);
     this.changed();
   }

@@ -60,7 +60,8 @@
           "speechRecognitionPermission": "Huddle turns what you say to AI into text."
         }
       ],
-      "expo-image"
+      "expo-image",
+      "@livekit/react-native-expo-plugin"
     ]
   }
 }

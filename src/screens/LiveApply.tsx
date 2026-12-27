@@ -1,6 +1,7 @@
 // Signing up to go live: as a Live Connect provider, or as a star on Star Live. Free to join. Four steps: a profile,
 // an ID check, a live selfie, then Huddle's review. The badge or tick shows only after the owner approves on the
 // review page. Until an ID check partner is connected, those two steps say so, and no ID photo is taken.
+import * as Haptics from 'expo-haptics';
 import { createContext, useContext, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -44,12 +45,23 @@ export function SignUpButton({ kind }: { kind: LiveKind }) {
   const isWhite = !mine;
   const hint = mine?.status === 'waiting' ? t('Your sign-up is waiting for review') : mine?.status === 'approved' ? (kind === 'star' ? t('You have the star’s tick') : t('You have the Official badge'))
     : mine?.status === 'declined' ? t('Your sign-up wasn’t approved') : kind === 'star' ? t('Go live as a star') : t('Become a provider');
+  if (mine?.status === 'approved') {
+    // Approved: the button goes online (providers) or live (stars). Holding it shows the sign-up.
+    const go = () => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); app.set({ livePage: 'call', liveCall: { kind: 'host', mode: kind === 'star' ? 'group' : 'call', topic: kind === 'connect' ? mine.topics[0] : undefined } }); };
+    return (
+      <Pressable role="button" accessibilityLabel={kind === 'star' ? t('Go live') : t('Go online')} accessibilityHint={t('Hold to see your sign-up')} hitSlop={6} onPress={go}
+        onLongPress={() => app.set({ livePage: kind === 'star' ? 'apply-star' : 'apply-connect' })}
+        style={({ pressed }) => [styles.row, { gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: kind === 'star' ? (pressed ? '#C23A3F' : '#E5484D') : pressed ? '#2FB574' : '#3DD68C' }]}>
+        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: kind === 'star' ? color.white : '#000000' }} />
+        <T bold size={14} tone={kind === 'star' ? color.white : '#000000'} style={{ lineHeight: 18 }}>{kind === 'star' ? t('Go live') : t('Go online')}</T>
+      </Pressable>
+    );
+  }
   return (
     <Pressable role="button" accessibilityLabel={hint} hitSlop={6} onPress={() => app.set({ livePage: kind === 'star' ? 'apply-star' : 'apply-connect' })}
       style={({ pressed }) => [styles.row, { gap: 5, height: 36, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1,
         borderColor: isWhite ? '#F5F5F7' : mine?.status === 'declined' ? '#FF7A7E66' : color.edge,
         backgroundColor: isWhite ? (pressed ? '#C7C7CC' : '#F5F5F7') : pressed ? '#262628' : color.surface }]}>
-      {mine?.status === 'approved' && <Icon name="check" size={13} color={color.soft} />}
       <T bold size={14} tone={isWhite ? '#000000' : mine?.status === 'declined' ? color.dangerText : color.soft} style={{ lineHeight: 18 }}>{label}</T>
     </Pressable>
   );

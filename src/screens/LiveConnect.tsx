@@ -124,7 +124,7 @@ export function LiveConnect() {
       </ScrollView>
 
       <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: Math.max(barSpace, insets.bottom) + 10, gap: 8, borderTopWidth: 1, borderTopColor: '#1F2024' }}>
-        <Pressable role="button" disabled={!canConnect} accessibilityLabel={t('Connect · {topic}', { topic: t(topicTitle) })}
+        <Pressable role="button" disabled={!canConnect} onPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); app.set({ livePage: 'call', liveCall: { kind: 'connect', topic, gender, scope, country } }); }} accessibilityLabel={t('Connect · {topic}', { topic: t(topicTitle) })}
           style={({ pressed }) => [styles.row, { justifyContent: 'center', gap: 8, height: 52, borderRadius: 26, backgroundColor: !canConnect ? color.surface : pressed ? '#C7C7CC' : '#F5F5F7', borderWidth: 1, borderColor: canConnect ? '#F5F5F7' : color.edge }]}>
           <Icon name="video" size={19} color={canConnect ? '#000000' : color.faint} />
           <T bold size={16} tone={canConnect ? '#000000' : color.faint} style={{ lineHeight: 20 }}>

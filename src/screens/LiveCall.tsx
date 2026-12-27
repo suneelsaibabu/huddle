@@ -1,0 +1,456 @@
+// The live screens: connecting with someone in a Live Connect topic, a provider online waiting for calls, a star or
+// provider on a group live, and a fan watching one. Who's there comes from Huddle's server; video goes through LiveKit
+// in Huddle's own build, and Expo Go shows the person's picture instead.
+import * as Haptics from 'expo-haptics';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, View } from 'react-native';
+import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { app, useApp } from '../appModel.ts';
+import { connectTopics, type ConnectScope, type ConnectTopic, type TalkWith } from '../core/liveConnect.ts';
+import { t } from '../core/language.ts';
+import { flagOf } from '../core/movieTalk.ts';
+import { Icon, type IconName } from '../ui/icons.tsx';
+import { Avatar, T, styles } from '../ui/kit.tsx';
+import { LiveVideo, canPlayVideo, type VideoPass } from '../ui/LiveVideo.tsx';
+import { SwipeSheet } from '../ui/SwipeSheet.tsx';
+import { color } from '../ui/theme.ts';
+import { FollowButton } from './LiveFollow.tsx';
+import { Gradient, talkFetch } from './MovieTalk.tsx';
+import { topicIcons } from './LiveConnect.tsx';
+
+/** What the live screen is doing. */
+export type LiveCallStart =
+  | { kind: 'connect'; topic: ConnectTopic; gender: TalkWith; scope: ConnectScope; country?: string }
+  | { kind: 'host'; mode: 'call' | 'group'; topic?: ConnectTopic }
+  | { kind: 'watch'; id: string; name: string };
+
+type Person = { id: string; name: string; bio?: string; topics?: string[]; languages?: string[]; country?: string; kind?: 'star' | 'connect'; knownFor?: string; isOfficial?: boolean };
+type Call = { id: string; topic?: ConnectTopic; startedAt: number; isProvider: boolean; other: Person; video?: VideoPass };
+
+const topicTitle = (id?: string) => t(connectTopics.find((one) => one.id === id)?.title ?? 'Live');
+const reasons = ['Asked for contact details or money', 'Sexual or flirting', 'Hate, bullying or threats', 'Looks under 18', 'Something else'] as const;
+
+/** Seconds since a time, as 3:07. */
+const clock = (since: number, now: number) => { const seconds = Math.max(0, Math.floor((now - since) / 1000)); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; };
+
+function useNow(isOn: boolean) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!isOn) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [isOn]);
+  return now;
+}
+
+export function LiveCall() {
+  useApp();
+  const start = app.liveCall;
+  if (!start) return null;
+  return start.kind === 'connect' ? <Connecting start={start} /> : start.kind === 'host' ? <Hosting start={start} /> : <Watching start={start} />;
+}
+
+const leave = () => app.set({ livePage: start0(), liveCall: undefined });
+/** Where the live screen goes back to. */
+const start0 = () => (app.liveCall?.kind === 'watch' || (app.liveCall?.kind === 'host' && app.liveCall.mode === 'group' && !app.liveCall.topic) ? 'stars' : 'connect');
+
+/** Someone connecting in a topic: looking, then on a call; skip goes to the next person. */
+function Connecting({ start }: { start: Extract<LiveCallStart, { kind: 'connect' }> }) {
+  const [call, setCall] = useState<Call | null>();
+  const [problem, setProblem] = useState<string>();
+  const [endedBy, setEndedBy] = useState<string>();
+  const [round, setRound] = useState(0);
+  const skipped = useRef<string[]>([]);
+  const current = useRef<Call | null>(null);
+  const now = useNow(!!call);
+  /** Looks for the next person. */
+  const next = () => { setCall(null); setEndedBy(undefined); setProblem(undefined); setRound((one) => one + 1); };
+
+  // Looks for someone each round; waits 4 seconds between tries while no one's free.
+  useEffect(() => {
+    let isDone = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const find = async () => {
+      try {
+        const response = await talkFetch('connect/find', { method: 'POST', body: JSON.stringify({ ...start, skipped: skipped.current }) });
+        const answer = (await response.json()) as { call: Call | null; error?: string };
+        if (isDone) return;
+        if (!response.ok) { setProblem(answer.error === 'blocked' ? t('You can’t connect right now because of a report.') : answer.error ?? t('Something went wrong. Try again.')); return; }
+        if (answer.call) { current.current = answer.call; setCall(answer.call); void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }
+        else timer = setTimeout(() => void find(), 4000);
+      } catch { if (!isDone) timer = setTimeout(() => void find(), 4000); }
+    };
+    void find();
+    return () => { isDone = true; clearTimeout(timer); };
+  }, [round, start]);
+
+  // While on a call, notices when the other person leaves.
+  useEffect(() => {
+    if (!call) return;
+    let isDone = false;
+    const timer = setInterval(async () => {
+      try {
+        const answer = (await (await talkFetch('connect/call')).json()) as { call: Call | null };
+        if (!isDone && answer.call?.id !== call.id) { current.current = null; setEndedBy(call.other.name); setCall(null); }
+      } catch { /* looked at again soon */ }
+    }, 3000);
+    return () => { isDone = true; clearInterval(timer); };
+  }, [call]);
+
+  // Leaving the screen ends the call.
+  useEffect(() => () => {
+    const open = current.current;
+    if (open) void talkFetch('connect/leave', { method: 'POST', body: JSON.stringify({ call: open.id, how: 'end' }) }).catch(() => {});
+  }, []);
+
+  const end = async (how: 'skip' | 'end' | 'block' | 'report', why?: string) => {
+    const open = current.current;
+    current.current = null;
+    if (open) {
+      skipped.current = [...skipped.current, open.other.id].slice(-50);
+      await talkFetch('connect/leave', { method: 'POST', body: JSON.stringify({ call: open.id, how, why }) }).catch(() => {});
+    }
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    if (how === 'skip') next();
+    else if (how === 'end') leave();
+    else { setCall(null); setEndedBy(undefined); setProblem(how === 'report' ? t('Reported and blocked. Huddle will look at it.') : t('Blocked. You won’t meet them again.')); }
+  };
+
+  if (problem || endedBy) {
+    return (
+      <Stage tone="#1A1B22">
+        <Message icon={problem ? 'flag' : 'hangUp'} title={problem ?? t('{name} left the call', { name: endedBy ?? '' })}
+          action={t('Next person')} onAction={next} />
+      </Stage>
+    );
+  }
+  if (!call) {
+    return (
+      <Stage tone="#14151C">
+        <Searching icon={topicIcons[start.topic]} title={t('Finding someone in {topic}', { topic: topicTitle(start.topic) })}
+          note={start.scope === 'world' ? t('Worldwide') : start.country ? `${flagOf(start.country)} ${t('My country')}` : t('My country')} />
+        <BottomBar><Round icon="close" label={t('Cancel')} onPress={leave} /></BottomBar>
+      </Stage>
+    );
+  }
+  return <OnCall call={call} now={now} canSkip onSkip={() => void end('skip')} onEnd={() => void end('end')} onReport={(why) => void end('report', why)} onBlock={() => void end('block')} />;
+}
+
+/** A provider online for calls, or a star or provider on a group live. */
+function Hosting({ start }: { start: Extract<LiveCallStart, { kind: 'host' }> }) {
+  const [online, setOnline] = useState<{ mode: 'call' | 'group'; topic?: ConnectTopic; startedAt: number; title?: string }>();
+  const [call, setCall] = useState<Call | null>(null);
+  const [video, setVideo] = useState<VideoPass | null>(null);
+  const [problem, setProblem] = useState<string>();
+  const [endedBy, setEndedBy] = useState<string>();
+  const current = useRef<Call | null>(null);
+  const now = useNow(true);
+
+  useEffect(() => {
+    let isDone = false;
+    const checkIn = async () => {
+      try {
+        const response = await talkFetch('live/online', { method: 'POST', body: JSON.stringify({ mode: start.mode, topic: start.topic }) });
+        const answer = (await response.json()) as { online?: typeof online; video?: VideoPass | null; error?: string };
+        if (isDone) return;
+        if (!response.ok) { setProblem(answer.error ?? t('Something went wrong. Try again.')); return; }
+        setOnline(answer.online); setVideo(answer.video ?? null);
+      } catch { /* tried again soon */ }
+    };
+    const look = async () => {
+      if (start.mode !== 'call') return;
+      try {
+        const answer = (await (await talkFetch('connect/call')).json()) as { call: Call | null };
+        if (isDone) return;
+        const was = current.current;
+        if (answer.call && answer.call.id !== was?.id) { current.current = answer.call; setCall(answer.call); setEndedBy(undefined); void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }
+        else if (!answer.call && was) { current.current = null; setCall(null); setEndedBy(was.other.name); }
+      } catch { /* looked at again soon */ }
+    };
+    void checkIn();
+    const pings = setInterval(() => void checkIn(), 20_000);
+    const looks = setInterval(() => void look(), 3000);
+    return () => {
+      isDone = true; clearInterval(pings); clearInterval(looks);
+      void talkFetch('live/offline', { method: 'POST', body: '{}' }).catch(() => {});
+    };
+  }, [start]);
+
+  const end = async (how: 'end' | 'block' | 'report', why?: string) => {
+    const open = current.current;
+    current.current = null;
+    setCall(null);
+    if (open) await talkFetch('connect/leave', { method: 'POST', body: JSON.stringify({ call: open.id, how, why }) }).catch(() => {});
+    setEndedBy(undefined);
+  };
+
+  if (problem) return <Stage tone="#1A1B22"><Message icon="flag" title={problem} action={t('Close')} onAction={leave} /></Stage>;
+  if (call) return <OnCall call={call} now={now} onEnd={() => void end('end')} onReport={(why) => void end('report', why)} onBlock={() => void end('block')} />;
+
+  const isGroup = start.mode === 'group';
+  const me = app.profile?.name ?? '';
+  return (
+    <Stage tone={isGroup ? '#2A0E14' : '#0E1A16'}>
+      {isGroup ? (
+        <View style={{ flex: 1 }}>
+          <LiveVideo pass={video} sends isSolo fallback={<Spotlight name={me} />} />
+          <TopBar>
+            <LiveTag since={online?.startedAt} now={now} />
+            <Glass><Icon name="person" size={13} color={color.white} /><T bold size={13}>{t('Only you are on camera')}</T></Glass>
+          </TopBar>
+        </View>
+      ) : (
+        <Searching icon={start.topic ? topicIcons[start.topic] : 'video'} isOnline
+          title={endedBy ? t('{name} left the call', { name: endedBy }) : t('You’re online in {topic}', { topic: topicTitle(online?.topic ?? start.topic) })}
+          note={online ? t('Online for {time} · people can call you now', { time: clock(online.startedAt, now) }) : t('Going online…')} />
+      )}
+      <BottomBar>
+        <Round icon="hangUp" label={isGroup ? t('End live') : t('Go offline')} isRed onPress={leave} />
+      </BottomBar>
+      {!canPlayVideo() && <VideoNote />}
+    </Stage>
+  );
+}
+
+/** A fan watching a group live: the host's video, with nobody else on camera. */
+function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> }) {
+  const [live, setLive] = useState<{ title?: string; viewers: number; startedAt: number }>();
+  const [video, setVideo] = useState<VideoPass | null>(null);
+  const [problem, setProblem] = useState<string>();
+  const now = useNow(true);
+  useEffect(() => {
+    let isDone = false;
+    const look = async () => {
+      try {
+        const response = await talkFetch(`live/watch/${encodeURIComponent(start.id)}`, { method: 'POST', body: '{}' });
+        const answer = (await response.json()) as { live?: typeof live; video?: VideoPass | null; error?: string };
+        if (isDone) return;
+        if (!response.ok) { setProblem(answer.error ?? t('This live has ended.')); return; }
+        setLive(answer.live); setVideo((before) => before ?? answer.video ?? null);
+      } catch { /* tried again soon */ }
+    };
+    void look();
+    const timer = setInterval(() => void look(), 20_000);
+    return () => { isDone = true; clearInterval(timer); };
+  }, [start]);
+
+  if (problem) return <Stage tone="#1A1B22"><Message icon="live" title={problem} action={t('Close')} onAction={leave} /></Stage>;
+  return (
+    <Stage tone="#2A0E14">
+      <LiveVideo pass={video} sends={false} fallback={<Spotlight name={start.name} />} />
+      <TopBar>
+        <LiveTag since={live?.startedAt} now={now} />
+        <Glass><Icon name="person" size={13} color={color.white} /><T bold size={13}>{t('{count} watching', { count: String(live?.viewers ?? 1) })}</T></Glass>
+      </TopBar>
+      <BottomBar>
+        <View style={{ flex: 1, gap: 2 }}>
+          <View style={[styles.row, { gap: 6 }]}>
+            <T bold size={20} numberOfLines={1} style={{ flexShrink: 1 }}>{start.name}</T>
+            <View style={[styles.center, { width: 18, height: 18, borderRadius: 9, backgroundColor: '#1D9BF0' }]}><Icon name="check" size={11} color={color.white} /></View>
+          </View>
+          {!!live?.title && <T size={13} tone="#FFFFFFCC" numberOfLines={2}>{live.title}</T>}
+        </View>
+        <FollowButton id={start.id} name={start.name} />
+        <Round icon="close" label={t('Leave')} onPress={leave} />
+      </BottomBar>
+      {!canPlayVideo() && <VideoNote />}
+    </Stage>
+  );
+}
+
+/** A call: the other person's video full screen, who they are on top, and the buttons at the bottom. */
+function OnCall({ call, now, canSkip, onSkip, onEnd, onReport, onBlock }: { call: Call; now: number; canSkip?: boolean; onSkip?: () => void; onEnd: () => void; onReport: (why: string) => void; onBlock: () => void }) {
+  const [isReporting, setReporting] = useState(false);
+  const other = call.other;
+  return (
+    <Stage tone="#101119">
+      <LiveVideo pass={call.video} sends fallback={<Spotlight name={other.name} />} />
+      <TopBar>
+        <Glass>
+          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#3DD68C' }} />
+          <T bold size={13} style={{ fontVariant: ['tabular-nums'] }}>{clock(call.startedAt, now)}</T>
+        </Glass>
+        {!!call.topic && <Glass><Icon name={topicIcons[call.topic]} size={13} color={color.white} /><T bold size={13}>{topicTitle(call.topic)}</T></Glass>}
+      </TopBar>
+      <BottomBar column>
+        <View style={[styles.row, { gap: 12 }]}>
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <View style={[styles.row, { gap: 6 }]}>
+              <T bold size={22} numberOfLines={1} style={{ flexShrink: 1 }}>{other.name}</T>
+              {other.isOfficial && <View style={[styles.center, { width: 18, height: 18, borderRadius: 9, backgroundColor: '#1D9BF0' }]}><Icon name="check" size={11} color={color.white} /></View>}
+              {!!other.country && <T size={16}>{flagOf(other.country)}</T>}
+            </View>
+            <T size={13} tone="#FFFFFFB3" numberOfLines={2}>
+              {call.isProvider ? t('Connected with you in {topic}', { topic: topicTitle(call.topic) }) : other.bio ?? (other.languages ?? []).join(' · ')}
+            </T>
+          </View>
+          {!call.isProvider && <FollowButton id={other.id} name={other.name} />}
+        </View>
+        <View style={[styles.row, { justifyContent: 'space-evenly', marginTop: 10 }]}>
+          <Round icon="flag" label={t('Report')} onPress={() => setReporting(true)} />
+          <Round icon="hangUp" label={t('End')} isRed isBig onPress={onEnd} />
+          {canSkip ? <Round icon="next" label={t('Skip')} isWhite onPress={onSkip} /> : <Round icon="eyeOff" label={t('Block')} onPress={onBlock} />}
+        </View>
+      </BottomBar>
+      {!canPlayVideo() && <VideoNote />}
+      {isReporting && (
+        <SwipeSheet close={() => setReporting(false)} header={
+          <View style={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: 10, gap: 4 }}>
+            <T bold size={18}>{t('Report {name}', { name: other.name })}</T>
+            <T size={13} tone={color.muted}>{t('The call ends and you won’t meet them again. Huddle looks at every report.')}</T>
+          </View>
+        }>
+          <View style={{ paddingHorizontal: 14, paddingBottom: 24, gap: 8 }}>
+            {reasons.map((reason) => (
+              <Pressable key={reason} role="button" onPress={() => { setReporting(false); onReport(reason); }}
+                style={({ pressed }) => [styles.row, { gap: 12, minHeight: 52, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#1C1D21' : color.card }]}>
+                <Icon name="flag" size={16} color={color.dangerText} />
+                <T bold size={15} style={{ flex: 1 }}>{t(reason)}</T>
+                <Icon name="next" size={16} color={color.faint} />
+              </Pressable>
+            ))}
+            <Pressable role="button" onPress={() => { setReporting(false); onBlock(); }} style={[styles.center, { height: 48 }]}>
+              <T bold size={15} tone={color.soft}>{t('Just block, don’t report')}</T>
+            </Pressable>
+          </View>
+        </SwipeSheet>
+      )}
+    </Stage>
+  );
+}
+
+/** The live screen's background: black with a soft glow of colour from the top. */
+function Stage({ tone, children }: { tone: string; children: React.ReactNode }) {
+  return (
+    <View style={{ flex: 1, backgroundColor: '#000' }}>
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: '70%' }}>
+        <Gradient vertical from={tone} to="#00000000" radius={0} />
+      </View>
+      {children}
+    </View>
+  );
+}
+
+/** The person's picture, big and glowing, where their video would be. */
+function Spotlight({ name }: { name: string }) {
+  return (
+    <View style={[styles.center, { flex: 1 }]}>
+      <View style={{ padding: 6, borderRadius: 999, borderWidth: 1, borderColor: '#FFFFFF26' }}>
+        <View style={{ padding: 6, borderRadius: 999, borderWidth: 1, borderColor: '#FFFFFF40' }}>
+          <Avatar name={name || '?'} size={148} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** Rings pulsing out from the topic's icon while looking for someone, or while online waiting. */
+function Searching({ icon, title, note, isOnline }: { icon: IconName; title: string; note: string; isOnline?: boolean }) {
+  return (
+    <View style={[styles.center, { flex: 1, gap: 30, paddingHorizontal: 28 }]}>
+      <View style={[styles.center, { width: 260, height: 260 }]}>
+        {[0, 1, 2].map((ring) => <Ring key={ring} delay={ring * 700} tint={isOnline ? '#3DD68C' : '#F5F5F7'} />)}
+        <View style={[styles.center, { width: 96, height: 96, borderRadius: 48, backgroundColor: isOnline ? '#3DD68C' : '#F5F5F7' }]}>
+          <Icon name={icon} size={38} color="#000000" />
+        </View>
+      </View>
+      <View style={{ gap: 8, alignItems: 'center' }}>
+        <T bold size={24} style={{ textAlign: 'center', lineHeight: 30 }}>{title}</T>
+        <T size={14} tone={color.muted} style={{ textAlign: 'center' }}>{note}</T>
+      </View>
+    </View>
+  );
+}
+
+function Ring({ delay, tint }: { delay: number; tint: string }) {
+  const grow = useSharedValue(0);
+  useEffect(() => {
+    grow.value = withDelay(delay, withRepeat(withTiming(1, { duration: 2100, easing: Easing.out(Easing.quad) }), -1, false));
+    return () => cancelAnimation(grow);
+  }, [delay, grow]);
+  const look = useAnimatedStyle(() => ({ opacity: 0.5 * (1 - grow.value), transform: [{ scale: 0.4 + grow.value * 0.75 }] }));
+  return <Animated.View pointerEvents="none" style={[{ position: 'absolute', width: 260, height: 260, borderRadius: 130, borderWidth: 2, borderColor: tint }, look]} />;
+}
+
+function Message({ icon, title, action, onAction }: { icon: IconName; title: string; action: string; onAction: () => void }) {
+  return (
+    <View style={[styles.center, { flex: 1, gap: 22, paddingHorizontal: 32 }]}>
+      <View style={[styles.center, { width: 84, height: 84, borderRadius: 28, backgroundColor: '#FFFFFF14', borderWidth: 1, borderColor: '#FFFFFF26' }]}>
+        <Icon name={icon} size={34} color={color.white} />
+      </View>
+      <T bold size={22} style={{ textAlign: 'center', lineHeight: 28 }}>{title}</T>
+      <View style={[styles.row, { gap: 10 }]}>
+        <Pressable role="button" onPress={leave} style={({ pressed }) => [styles.center, { height: 50, paddingHorizontal: 24, borderRadius: 25, borderWidth: 1, borderColor: '#FFFFFF33', backgroundColor: pressed ? '#FFFFFF1A' : 'transparent' }]}>
+          <T bold size={15}>{t('Done')}</T>
+        </Pressable>
+        <Pressable role="button" onPress={onAction} style={({ pressed }) => [styles.center, { height: 50, paddingHorizontal: 26, borderRadius: 25, backgroundColor: pressed ? '#C7C7CC' : '#F5F5F7' }]}>
+          <T bold size={15} tone="#000000">{action}</T>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+function TopBar({ children }: { children: React.ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return <View pointerEvents="box-none" style={[styles.row, { position: 'absolute', left: 16, right: 16, top: insets.top + 10, gap: 8 }]}>{children}</View>;
+}
+
+/** The bottom of the live screen, over a fade to black so the words read over any video. */
+function BottomBar({ children, column }: { children: React.ReactNode; column?: boolean }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: -80, bottom: 0 }}>
+        <Gradient vertical from="#00000000" to="#000000E6" radius={0} />
+      </View>
+      <View style={[column ? { gap: 4 } : [styles.row, { gap: 12, justifyContent: 'center' }], { paddingHorizontal: 20, paddingBottom: insets.bottom + 14, paddingTop: 8 }]}>{children}</View>
+    </View>
+  );
+}
+
+function Glass({ children }: { children: React.ReactNode }) {
+  return <View style={[styles.row, { gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: '#00000073', borderWidth: 1, borderColor: '#FFFFFF26' }]}>{children}</View>;
+}
+
+function LiveTag({ since, now }: { since?: number; now: number }) {
+  return (
+    <View style={[styles.row, { gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: '#E5484D' }]}>
+      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: color.white }} />
+      <T bold size={13} style={{ letterSpacing: 0.4, fontVariant: ['tabular-nums'] }}>{since ? `${t('LIVE')} · ${clock(since, now)}` : t('LIVE')}</T>
+    </View>
+  );
+}
+
+/** A round call button with its label under it. */
+function Round({ icon, label, onPress, isRed, isWhite, isBig }: { icon: IconName; label: string; onPress?: () => void; isRed?: boolean; isWhite?: boolean; isBig?: boolean }) {
+  const size = isBig ? 72 : 58;
+  return (
+    <Pressable role="button" accessibilityLabel={label} onPress={onPress} style={{ alignItems: 'center', gap: 6 }}>
+      {({ pressed }) => (
+        <>
+          <View style={[styles.center, { width: size, height: size, borderRadius: size / 2, transform: [{ scale: pressed ? 0.94 : 1 }],
+            backgroundColor: isRed ? (pressed ? '#C23A3F' : '#E5484D') : isWhite ? (pressed ? '#C7C7CC' : '#F5F5F7') : pressed ? '#FFFFFF33' : '#FFFFFF1F',
+            borderWidth: isRed || isWhite ? 0 : 1, borderColor: '#FFFFFF33' }]}>
+            <Icon name={icon} size={isBig ? 30 : 24} color={isWhite ? '#000000' : color.white} />
+          </View>
+          <T bold size={12} tone="#FFFFFFCC">{label}</T>
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+/** In Expo Go: video needs Huddle's own build. */
+function VideoNote() {
+  const insets = useSafeAreaInsets();
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', left: 16, right: 16, top: insets.top + 52, alignItems: 'center' }}>
+      <View style={[styles.row, { gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: '#00000080', borderWidth: 1, borderColor: '#FFFFFF1F' }]}>
+        <Icon name="videoOff" size={13} color={color.muted} />
+        <T size={12} tone={color.muted}>{t('Video works in Huddle’s own app, not Expo Go')}</T>
+      </View>
+    </View>
+  );
+}
