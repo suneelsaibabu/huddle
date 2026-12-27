@@ -22,6 +22,7 @@ import { useStarsLive } from './StarLive.tsx';
 import { useFollowedLive } from './LiveFollow.tsx';
 import { connectTopics, countOnline, type FollowedLive } from '../core/liveConnect.ts';
 import { SwipeSheet } from '../ui/SwipeSheet.tsx';
+import { CineChatBanner } from '../ui/CineChatBanner.tsx';
 
 /** The Live tab opens on what it holds: CineChat, Star Live and Live Connect. Each opens as its own page, which swipes back here. */
 export function Live() {
@@ -202,7 +203,6 @@ const places: Record<string, { place: string; image: string; file: string; by: s
   Japanese: { place: 'Mount Fuji', image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/f/f8/View_of_Mount_Fuji_from_%C5%8Cwakudani_20211202.jpg/960px-View_of_Mount_Fuji_from_%C5%8Cwakudani_20211202.jpg', file: 'View_of_Mount_Fuji_from_Ōwakudani_20211202.jpg', by: 'Suicasmo', licence: 'CC BY-SA 4.0' },
 };
 
-const redCarpet = require('../../assets/live/red-carpet.jpg');
 
 /** The newest films of a language, from Reviews, to say what's being talked about. */
 const postersOf = (language: string): ReviewItem[] => app.reviews.items
@@ -251,16 +251,9 @@ export function CineChat() {
           <T bold size={22} style={{ flex: 1 }}>{t('Live')}</T>
         </View>
 
-        {/* CineChat's banner: the whole red carpet photo edge to edge across the screen, at its own shape so nothing is
-            cut off or stretched, fading into black; the words sit below it, not over the picture. */}
+        {/* CineChat's banner, drawn and animated in the app, edge to edge; the words sit below it. */}
         <View style={{ marginHorizontal: -20, marginTop: -8 }}>
-          {/* The photo the owner picked. Before release, swap in a copy with a licence for use in the app. */}
-          <View aria-hidden style={{ width: '100%', aspectRatio: 1206 / 532 }}>
-            <Image source={redCarpet} contentFit="cover" transition={200} style={StyleSheet.absoluteFill} />
-            <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: '30%' }}>
-              <Gradient vertical from="#00000000" to="#000000" radius={0} />
-            </View>
-          </View>
+          <CineChatBanner />
           <View style={{ paddingHorizontal: 20, paddingTop: 6, gap: 6 }}>
             <View style={[styles.row, { gap: 10 }]}>
               <View style={[styles.center, { width: 38, height: 38, borderRadius: 12, overflow: 'hidden' }]}>
