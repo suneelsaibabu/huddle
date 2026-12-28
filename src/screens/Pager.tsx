@@ -48,16 +48,23 @@ export const Loop = forwardRef<LoopHandle, { pages: { id: string; content: React
     const slots = loops ? [{ ...pages[count - 1]!, id: `${pages[count - 1]!.id}-before` }, ...pages, { ...pages[0]!, id: `${pages[0]!.id}-after` }] : pages;
     return (
       <PageHold.Provider value={setHeld}>
-      <ScrollView ref={scroll} style={fitsShown && heights[pages[shownIndex]?.id ?? ''] ? { height: heights[pages[shownIndex]!.id] } : undefined} scrollEnabled={!isHeld && !isHeldOutside} horizontal pagingEnabled snapToInterval={width} snapToAlignment="start" decelerationRate="fast" disableIntervalMomentum showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
+      <ScrollView ref={scroll} style={fitsShown ? { flexGrow: 0, height: heights[pages[shownIndex]?.id ?? ''] ?? undefined } : undefined} scrollEnabled={!isHeld && !isHeldOutside} horizontal pagingEnabled snapToInterval={width} snapToAlignment="start" decelerationRate="fast" disableIntervalMomentum showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
         contentOffset={{ x: (loops ? first + 1 : first) * width, y: 0 }}
         onContentSizeChange={() => { if (!placed.current && loops) { placed.current = true; scroll.current?.scrollTo({ x: (shown.current + 1) * width, animated: false }); } }}
         onScroll={(event) => tell(Math.round(event.nativeEvent.contentOffset.x / width))}
         onMomentumScrollEnd={(event) => settle(event.nativeEvent.contentOffset.x)}
         onScrollEndDrag={(event) => { if (!event.nativeEvent.velocity?.x) settle(event.nativeEvent.contentOffset.x); }}>
         {slots.map(({ id, content }, slot) => (
-          <View key={id} style={[{ width, overflow: 'hidden' }, fitsShown && { alignSelf: 'flex-start' }, pageStyle]}
-            onLayout={fitsShown ? (event) => { const page = pages[real(slot)]!.id; const tall = Math.ceil(event.nativeEvent.layout.height); if (slot === (loops ? real(slot) + 1 : slot)) setHeights((before) => (before[page] === tall ? before : { ...before, [page]: tall })); } : undefined}>
-            {content}
+          <View key={id} style={[{ width, overflow: 'hidden' }, fitsShown && { alignSelf: 'flex-start' }, pageStyle]}>
+            {/* Measured inside the page, so the height is the card's own, never one stretched to a taller card. */}
+            {fitsShown ? (
+              <View onLayout={(event) => {
+                if (slot !== (loops ? real(slot) + 1 : slot)) return;
+                const page = pages[real(slot)]!.id;
+                const tall = Math.ceil(event.nativeEvent.layout.height);
+                setHeights((before) => (before[page] === tall ? before : { ...before, [page]: tall }));
+              }}>{content}</View>
+            ) : content}
           </View>
         ))}
       </ScrollView>

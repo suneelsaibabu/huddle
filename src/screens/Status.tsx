@@ -291,7 +291,7 @@ function ReviewsCard() {
   const gifts = latestOf('Gifts').filter((item) => !rest.includes(item) && !heroes.includes(item)).slice(0, 8);
   const rating = (item: ReviewItem) => item.ratingCount ? `★ ${item.avgRating.toFixed(1)}` : t('New');
   return (
-    <View style={{ flex: 1, gap: 14 }}>
+    <View style={{ gap: 14 }}>
       <View style={[styles.row, { justifyContent: 'space-between' }]}>
         <Title size={22}>{t('Reviews')}</Title>
         <Pressable role="button" hitSlop={8} onPress={() => app.openReviews()} style={[styles.row, { gap: 2 }]}>
@@ -399,7 +399,7 @@ function News({ topic, post, isNear }: { topic: string; post: (text: string, sou
   const { news, problem } = loaded ?? {};
   const caution = cautionFor(topic);
   return (
-    <View style={[styles.box, { flex: 1, gap: 12, padding: 16 }]}>
+    <View style={[styles.box, { gap: 12, padding: 16 }]}>
       <Title size={20}>{t(topic)}</Title>
       {news && <T size={13} tone={color.muted}>{[t('Summarized by AI at {time}. It can make mistakes, so check the source.', { time: timeLabel(news.at) }), caution && t(caution)].filter(Boolean).join(' ')}</T>}
       <View aria-live="polite" style={{ gap: 10 }}>
@@ -425,7 +425,7 @@ function News({ topic, post, isNear }: { topic: string; post: (text: string, sou
 function SampleNews({ topic, post }: { topic: string; post: (text: string, source: string, url?: string) => void }) {
   const card = cardFor(topic);
   return (
-    <View style={[styles.box, { flex: 1, gap: 12, padding: 16 }]}>
+    <View style={[styles.box, { gap: 12, padding: 16 }]}>
       <View style={[styles.row, { justifyContent: 'space-between' }]}>
         <View style={{ flex: 1 }}><Title size={20}>{t(topic)}</Title></View>
         <T size={12} tone={color.soft} style={{ borderWidth: 1, borderColor: color.lineStrong, borderRadius: 10, paddingHorizontal: 8 }}>Sample</T>
