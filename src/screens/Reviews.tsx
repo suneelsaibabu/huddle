@@ -165,8 +165,17 @@ function SearchResults({ query, open, category }: { query: string; open: (catego
   const where = chips[0]?.category ?? category;
   const typed = query.trim().slice(0, 40);
   const isLoading = app.isLoadingReviews(where, typed);
+  // A product few loaded items match, such as "kily matt foundation", is looked up on the web once the typing stops.
+  useEffect(() => {
+    if (typed.length < 3 || items.length >= 3) return;
+    const timer = setTimeout(() => void app.searchProduct(typed), 1000);
+    return () => clearTimeout(timer);
+  }, [typed, items.length]);
+  const product = app.productFor(typed);
+  const isProduct = product?.found?.isProduct;
   return (
     <View style={{ gap: 14 }}>
+      {!!product && <ProductResult query={typed} product={product} />}
       {chips.length > 0 && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
           {chips.map(({ category: name, chip }) => (
@@ -182,11 +191,80 @@ function SearchResults({ query, open, category }: { query: string; open: (catego
         <View style={{ borderRadius: 14, backgroundColor: ui.card, overflow: 'hidden' }}>
           {items.map((item, i) => <ItemRow key={item.id} item={item} isLast={i === items.length - 1} showsCategory />)}
         </View>
-      ) : <T size={14} tone={ui.second}>{t('Nothing here matches “{query}” yet.', { query: typed })}</T>}
-      {isLoading ? (
+      ) : !product && <T size={14} tone={ui.second}>{t('Nothing here matches “{query}” yet.', { query: typed })}</T>}
+      {isProduct ? null : isLoading ? (
         <View style={[styles.row, { gap: 10 }]}><AIWave size={5} tint={tintOf[where]} /><T size={13} tone={ui.second}>{t('Huddle is searching for the newest from {brand}…', { brand: typed })}</T></View>
       ) : typed.length > 1 && (
         <Pill label={t('Search Huddle for “{query}” in {category}', { query: typed, category: t(where) })} icon="sparkle" onPress={() => void app.loadReviewItems(where, typed, true)} />
+      )}
+    </View>
+  );
+}
+
+/**
+ * A product found on the web for what was typed: its right name, the best price and where, the other stores cheapest
+ * first, each with Buy, and a few similar ones. Prices come from the web, so the store's page has the final word.
+ */
+function ProductResult({ query, product }: { query: string; product: NonNullable<ReturnType<typeof app.productFor>> }) {
+  if (product.isLoading) return <View style={[styles.row, { gap: 10 }]}><AIWave size={5} tint="#32D74B" /><T size={13} tone={ui.second} style={{ flex: 1 }}>{t('Finding the best price for “{query}”…', { query })}</T></View>;
+  if (product.problem) return <T size={13} tone={ui.second}>{t(product.problem)}</T>;
+  const found = product.found;
+  if (!found?.isProduct) return null;
+  const item = app.reviews.items.find((one) => one.id === found.itemID);
+  const [best, ...others] = found.offers;
+  const buy = (offer: typeof best) => { if (item) app.countDeal({ ...item, store: offer!.store }, 'buy'); void Linking.openURL(offer!.link); };
+  const isSpelledOtherwise = !found.title.toLowerCase().includes(query.toLowerCase());
+  return (
+    <View style={{ gap: 10 }}>
+      {isSpelledOtherwise && <T size={13} tone={ui.second}>{t('Showing results for')} <Text style={{ fontWeight: '700', color: ui.label }}>{found.title}</Text></T>}
+      <View style={{ borderRadius: 18, backgroundColor: ui.card, padding: 14, gap: 12 }}>
+        <Pressable role="button" disabled={!item} onPress={() => item && openItem(item)} style={({ pressed }) => [styles.row, { gap: 12, alignItems: 'flex-start', opacity: pressed ? 0.75 : 1 }]}>
+          {item ? <Picture item={item} width={84} height={84} radius={14} /> : null}
+          <View style={{ flex: 1, gap: 3 }}>
+            <T bold size={16}>{found.title}</T>
+            {!!found.brand && <T size={13} tone={ui.second}>{found.brand}</T>}
+            <View style={[styles.row, { gap: 6, flexWrap: 'wrap', marginTop: 2 }]}>
+              <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: '#32D74B26' }}><T bold size={11} tone="#32D74B">{t('Best price')}</T></View>
+              <T bold size={18} tone="#32D74B">{best!.price}</T>
+              {!!best!.wasPrice && <Text style={{ fontSize: 13, color: '#8E8E93', textDecorationLine: 'line-through' }}>{best!.wasPrice}</Text>}
+              <T size={13} tone={ui.second}>{t('at {store}', { store: best!.store })}</T>
+            </View>
+            {item && <Looking item={item} />}
+          </View>
+        </Pressable>
+        <Pill label={t('Buy at {store}', { store: best!.store })} icon="tag" filled onPress={() => buy(best)} />
+        {others.length > 0 && (
+          <View style={{ borderRadius: 12, backgroundColor: ui.raised, overflow: 'hidden' }}>
+            {others.map((offer, i) => (
+              <Pressable key={offer.store} role="link" accessibilityLabel={t('Buy at {store}', { store: offer.store })} onPress={() => buy(offer)}
+                style={({ pressed }) => [styles.row, { gap: 10, paddingHorizontal: 12, minHeight: 46, borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderColor: ui.line, opacity: pressed ? 0.7 : 1 }]}>
+                <T bold size={14} style={{ flex: 1 }}>{offer.store}</T>
+                {!!offer.wasPrice && <Text style={{ fontSize: 12, color: '#8E8E93', textDecorationLine: 'line-through' }}>{offer.wasPrice}</Text>}
+                <T bold size={14} tone={ui.label}>{offer.price}</T>
+                <Icon name="next" size={13} color={ui.second} />
+              </Pressable>
+            ))}
+          </View>
+        )}
+        <T size={11} tone={ui.second}>{t('Prices are from the web and can change. Check the store’s page before you buy.')}</T>
+      </View>
+      {found.similar.length > 0 && (
+        <View style={{ gap: 6 }}>
+          <T bold size={15}>{t('Similar')}</T>
+          <View style={{ borderRadius: 14, backgroundColor: ui.card, overflow: 'hidden' }}>
+            {found.similar.map((one, i) => (
+              <Pressable key={one.link} role="link" onPress={() => void Linking.openURL(one.link)}
+                style={({ pressed }) => [styles.row, { gap: 10, paddingHorizontal: 12, minHeight: 52, borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderColor: ui.line, opacity: pressed ? 0.7 : 1 }]}>
+                <View style={{ flex: 1 }}>
+                  <T bold size={14} numberOfLines={1}>{one.title}</T>
+                  <T size={12} tone={ui.second} numberOfLines={1}>{[one.brand, one.store].filter(Boolean).join(' · ')}</T>
+                </View>
+                {!!one.price && <T bold size={14} tone="#32D74B">{one.price}</T>}
+                <Icon name="next" size={13} color={ui.second} />
+              </Pressable>
+            ))}
+          </View>
+        </View>
       )}
     </View>
   );

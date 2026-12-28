@@ -38,6 +38,9 @@ const liveMoviesSchema = strictObject({ movies: { type: 'array', items: strictOb
 }) } });
 const webEventsSchema = strictObject({ events: { type: 'array', items: strictObject({ name: string, day: string, time: string, venue: string, city: string, price: string, url: string }) } });
 const reviewItemsSchema = strictObject({ items: { type: 'array', items: strictObject({ title: string, brand: string, releaseDate: string, about: string, update: string, price: string, wasPrice: string, store: string, buyLink: string, video: string, language: string, director: string, star: string, wikipediaTitle: string, link: string }) } });
+const offer = strictObject({ store: string, price: string, wasPrice: string, link: string });
+const productSchema = strictObject({ isProduct: { type: 'boolean' }, title: string, brand: string, category: { type: 'string', enum: ['Beauty', 'Phones', 'Tech', 'Cars', 'Products'] }, about: string,
+  offers: { type: 'array', items: offer }, similar: { type: 'array', items: strictObject({ title: string, brand: string, store: string, price: string, link: string }) } });
 const webPlacesSchema = strictObject({ places: { type: 'array', items: strictObject({
   name: string, address: string, phone: string, rating: { type: 'number' }, ratings: { type: 'integer' }, isOpen: { type: 'boolean' },
   kind: string, about: string, website: string, hours: { type: 'array', items: string },
@@ -718,6 +721,47 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
       .replace(/stores such as Sephora, Ulta, Nordstrom, Macy's, Amazon and Target/g, `stores such as ${stores.beauty}`)
       .replace(/such as at Sephora, Ulta or the brand's own site/g, `such as at ${stores.beauty} or the brand's own site`);
   };
+  /** Product searches already done, shared by everyone in a country for 6 hours. */
+  const productsFound = new Map();
+  /** A price's number, such as 18.5 from "$18.50" or 1299 from "₹1,299", to put the cheapest first. */
+  const amountOf = (value) => { const number = Number(String(value ?? '').replace(/[^0-9.]/g, '')); return Number.isFinite(number) && number > 0 ? number : Infinity; };
+  const isLink = (value) => typeof value === 'string' && /^https:\/\//.test(value) && URL.canParse(value);
+  /**
+   * What a person typed in Reviews search, such as "kily matt foundation": the exact product it means, its price at up
+   * to 6 stores in their country, cheapest first, and a few similar ones. Not a product (a movie, a song): isProduct false.
+   */
+  const productSearch = async (id, body) => {
+    const query = text(body.query, 80).replace(/\s+/g, ' ');
+    if (query.length < 3) throw new Problem(400, 'request');
+    const place = placeOf(body);
+    const country = place?.country || 'US';
+    const key = `${query.toLowerCase()}|${country}`;
+    const kept = productsFound.get(key);
+    if (kept && now() - kept.at < 6 * 3_600_000) return kept.value;
+    const stores = (localStores[country] ?? { big: 'Amazon, Walmart, Target, Best Buy, Costco', beauty: 'Sephora, Ulta, Amazon, Target and the brand\'s own site' });
+    const found = await searchWeb(id, `Today is ${dayOf(now())}. Someone searched a shopping and reviews app for <search>${query.replace(/[<>]/g, ' ')}</search>. It may be misspelled or short, such as "kily matt foundation" for Kylie Cosmetics Matte Liquid Foundation.
+Work out the one real product they most likely mean. If it is not a product you can buy (such as a movie, a song, a place or a person), set isProduct false and leave the rest empty.
+Otherwise give its exact full name as the maker calls it, the brand, its category, and one short sentence about it.
+Then find its price today at up to 6 different stores that sell it in country ${country}, such as ${/beauty|makeup|skin|foundation|lip|perfume|serum/i.test(query) ? stores.beauty : stores.big}, or the brand's own store. For each: the store's name, the price now with its currency sign, the usual price if it is on sale (else empty), and the link to that exact product's page at that store from the search results (never a search page, list or deals site). Leave out a store whose price you didn't see.
+Also give up to 4 similar products people might like instead, each with its brand, one store, its price there and the link to its page.`, productSchema, place, 3, 6000);
+    const offers = (Array.isArray(found.offers) ? found.offers : []).filter((one) => one?.store && one.price && isLink(one.link))
+      .map((one) => ({ store: text(one.store, 40), price: text(one.price, 20), ...(one.wasPrice && amountOf(one.wasPrice) > amountOf(one.price) && { wasPrice: text(one.wasPrice, 20) }), link: one.link }))
+      .filter((one, i, all) => all.findIndex((other) => other.store.toLowerCase() === one.store.toLowerCase()) === i)
+      .sort((a, b) => amountOf(a.price) - amountOf(b.price)).slice(0, 6);
+    const title = text(found.title, 120);
+    const value = !found.isProduct || !title || !offers.length ? { isProduct: false } : {
+      isProduct: true, title, brand: text(found.brand, 60), category: found.category, about: text(found.about, 240), offers,
+      similar: (Array.isArray(found.similar) ? found.similar : []).filter((one) => one?.title && isLink(one.link)).slice(0, 4)
+        .map((one) => ({ title: text(one.title, 120), brand: text(one.brand, 60), store: text(one.store, 40), price: text(one.price, 20), link: one.link })),
+    };
+    if (value.isProduct) {
+      const name = title;
+      value.image = (await googlePictureOf(`${value.brand && !title.toLowerCase().includes(value.brand.toLowerCase()) ? `${value.brand} ` : ''}${title}`, name)) || (await previewPictureOf(offers[0].link, name)) || undefined;
+    }
+    if (productsFound.size > 2000) productsFound.clear();
+    productsFound.set(key, { at: now(), value });
+    return value;
+  };
   /** How many items a search asks for: more for beauty, makeup and its deals, where people keep looking. */
   const manyOf = (category, brand) => (category === 'Movies' ? 10 : category === 'Beauty' || (category === 'Deals' && /^(beauty|skincare|fragrance|makeup)/i.test(brand)) ? 16 : 6);
   const reviewItems = async (id, body) => {
@@ -1117,7 +1161,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     try {
       if (method === 'POST' && path === 'accounts') return { status: 200, body: join(address) };
       if (!isKnown) throw new Problem(401, 'phone');
-      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST news/summary': () => newsSummary(id, body), 'POST news/digest': () => newsDigest(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST movies': () => liveMovies(id, body), 'POST reviews/items': () => reviewItems(id, body), 'POST reviews/pictures': () => reviewPictures(id, body), 'POST bookings': () => keepBookings(id, body), 'POST reviews/stats': () => dealStats?.record(id, body.events, text(body.country, 2)) ?? { looking: {} }, 'POST reviews/looking': () => dealStats?.lookingAt(body.items, text(body.country, 2)) ?? { looking: {} } }[`${method} ${path}`];
+      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST news/summary': () => newsSummary(id, body), 'POST news/digest': () => newsDigest(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST movies': () => liveMovies(id, body), 'POST reviews/items': () => reviewItems(id, body), 'POST reviews/pictures': () => reviewPictures(id, body), 'POST bookings': () => keepBookings(id, body), 'POST reviews/product': () => productSearch(id, body), 'POST reviews/stats': () => dealStats?.record(id, body.events, text(body.country, 2)) ?? { looking: {} }, 'POST reviews/looking': () => dealStats?.lookingAt(body.items, text(body.country, 2)) ?? { looking: {} } }[`${method} ${path}`];
       const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];
       // A question counts as one of the customer's answers, so the phone is told what's left.
       if (action && method === 'POST') return { status: 200, body: { ...(await askDesk(id, name, action, body)), ...(action === 'answer' && { use: useOf(id) }) } };

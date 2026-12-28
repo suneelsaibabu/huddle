@@ -395,3 +395,26 @@ test('Claude suggests changes to a shared doc, which count as one answer and are
   await assert.rejects(ana.server.editDoc({ kind: 'slides', rows: [] }, 'hi', 'en'));
   assert.equal(asked.length, 1);
 }));
+
+test('a typed product is spelled right, its stores come cheapest first, and only real links stay', () => withAI({}, async ({ asked, phone, reply }) => {
+  const ana = phone();
+  const found = { isProduct: true, title: 'Kylie Cosmetics Matte Liquid Foundation', brand: 'Kylie Cosmetics', category: 'Beauty', about: 'A matte foundation.',
+    offers: [
+      { store: 'Sephora', price: '$32.00', wasPrice: '', link: 'https://www.sephora.com/product/kylie-matte' },
+      { store: 'Ulta', price: '$24.00', wasPrice: '$32.00', link: 'https://www.ulta.com/p/kylie-matte' },
+      { store: 'Fake', price: '$1.00', wasPrice: '', link: 'javascript:alert(1)' },
+      { store: 'Ulta', price: '$25.00', wasPrice: '', link: 'https://www.ulta.com/p/again' },
+    ],
+    similar: [{ title: 'Fenty Pro Filt’r Foundation', brand: 'Fenty Beauty', store: 'Sephora', price: '$40.00', link: 'https://www.sephora.com/fenty' }] };
+  reply({ content: [{ type: 'text', text: JSON.stringify(found) }] });
+  const result = await ana.server.productSearch('kily matt foundation', { city: 'Frisco', region: 'Texas', country: 'US' });
+  assert.equal(result.title, 'Kylie Cosmetics Matte Liquid Foundation');
+  assert.deepEqual(result.offers.map(({ store, price }) => `${store} ${price}`), ['Ulta $24.00', 'Sephora $32.00'], 'cheapest first, one per store, no bad links');
+  assert.equal(result.offers[0].wasPrice, '$32.00');
+  assert.match(asked.at(-1).body.messages[0].content, /<search>kily matt foundation<\/search>[\s\S]*country US, such as Sephora, Ulta/);
+  // The same search again is shared, with no second AI call.
+  await ana.server.productSearch('Kily Matt Foundation', { city: 'Frisco', country: 'US' });
+  assert.equal(asked.length, 1);
+  reply({ content: [{ type: 'text', text: JSON.stringify({ ...found, isProduct: false }) }] });
+  assert.equal((await ana.server.productSearch('pushpa 2', { city: 'Frisco', country: 'US' })).isProduct, false, 'a movie is not a product');
+}));

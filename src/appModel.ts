@@ -39,7 +39,7 @@ import { exactLocation, roughLocation, roughPlace, watchLocation } from './rough
 import { showDayIn } from './core/catalog.ts';
 import { sampleEvents, type EventAsk, type LiveEvent } from './core/events.ts';
 import { samplePlaces, type Place, type PlaceAsk } from './core/places.ts';
-import { AIServer, ServerProblem, type DealEvent, type NewsWhere } from './core/aiServer.ts';
+import { AIServer, ServerProblem, type DealEvent, type NewsWhere, type ProductFound } from './core/aiServer.ts';
 import { forgetClaudeKey, load, save, serverPassStore, serverURL } from './storage.ts';
 import { deletePhoto, photoURI } from './postMedia.ts';
 import { showMyPhoto } from './ui/myPhoto.ts';
@@ -1402,6 +1402,34 @@ class AppModel {
       // Today's AI spending ran out: wait an hour, quietly.
       if (problem instanceof ServerProblem && (problem.code === 'budget' || problem.code === 'limit')) { this.reviewsPausedUntil = Date.now() + 10 * 60_000; }
     } finally { this.loadingReviews.delete(name); this.changed(); }
+  }
+  /** Products searched for in Reviews, by what was typed: the product found with its best prices, or why not. */
+  private products = new Map<string, { found?: ProductFound & { itemID?: string }; problem?: string; isLoading?: boolean }>();
+  productFor(query: string) { return this.products.get(query.trim().toLowerCase()); }
+  /**
+   * Looks a typed product up on the web, once per search: its exact name, its price at stores in the person's country,
+   * cheapest first. The product is added to Reviews too, so it can be opened, rated and counted like any other.
+   */
+  async searchProduct(query: string) {
+    const key = query.trim().toLowerCase();
+    if (!this.aiServer || key.length < 3 || this.products.has(key)) return;
+    this.products.set(key, { isLoading: true });
+    this.changed();
+    try {
+      const found: ProductFound & { itemID?: string } = await this.aiServer.productSearch(query.trim(), await roughPlace());
+      if (found.isProduct) {
+        const best = found.offers[0]!;
+        this.keepReviews(await this.reviewSource.addWebItems(found.category, [{ title: found.title, brand: found.brand, about: found.about, image: found.image, releaseDate: new Date().toISOString().slice(0, 10),
+          price: best.price, wasPrice: best.wasPrice, store: best.store, buyLink: best.link, link: best.link }], Date.now()));
+        found.itemID = this.reviews.items.find((item) => item.category === found.category && item.title.toLowerCase() === found.title.toLowerCase())?.id;
+      }
+      this.products.set(key, { found });
+    } catch (error) {
+      this.products.set(key, { problem: error instanceof Error ? error.message : 'Couldn’t search right now. Try again.' });
+      // A problem can be tried again later.
+      setTimeout(() => { if (this.products.get(key)?.problem) this.products.delete(key); }, 60_000);
+    }
+    this.changed();
   }
   /** Whether real items for a category or brand are still being looked up. */
   isLoadingReviews(category: ReviewCategory, brand?: string) { return this.loadingReviews.has(`${category}:${brand ?? ''}`); }
