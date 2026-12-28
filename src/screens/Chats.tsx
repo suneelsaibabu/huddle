@@ -13,6 +13,7 @@ import { timeLabel } from '../core/catalog.ts';
 import { clockOf } from '../core/room.ts';
 import type { ChatSession } from '../core/session.ts';
 import { BusinessCards } from './BusinessCards.tsx';
+import { PageChatRows } from './RealBusiness.tsx';
 import { BusinessRow } from './Business.tsx';
 import { newsFeed } from '../core/listing.ts';
 import { memberText } from './Groups.tsx';
@@ -110,8 +111,9 @@ export function Chats() {
               <T size={13} tone={color.muted}>{archived.length}</T>
             </Pressable>
           )}
+          {!app.showsArchived && (filter === 'All' || filter === 'Unread') && <PageChatRows query={query} onlyUnread={filter === 'Unread'} />}
           {visible.map((session) => <Row key={session.id} session={session} showOptions={() => setOptionsFor(session)} />)}
-          {!visible.length && !command && <T tone={color.muted} style={{ textAlign: 'center', paddingVertical: 32 }}>{t('No chats here')}</T>}
+          {!visible.length && !app.pageChats.length && !command && <T tone={color.muted} style={{ textAlign: 'center', paddingVertical: 32 }}>{t('No chats here')}</T>}
         </View>}
         {!app.showsArchived && !!query && (
           <>
@@ -127,6 +129,7 @@ export function Chats() {
         {showsBox && filter === 'Businesses' && (
           <View style={[box, tallBox]}>
             <BusinessCards />
+            <PageChatRows />
             {app.businesses.filter((chat) => chat.hasStarted || app.follows.includes(chat.info.id)).map((chat) => <BusinessRow key={chat.info.id} chat={chat} />)}
             {findBusinesses}
           </View>

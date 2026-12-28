@@ -16,6 +16,8 @@ export type PublicPage = {
   status?: 'live' | 'rejected'; reason?: string; isClosed?: boolean;
 };
 export type PageMessage = { id: string; from: 'customer' | 'business'; text: string; at: number; kind?: 'booking' | 'confirmed' };
+/** A customer's chat with a business, in their Chats list. */
+export type MyPageChat = { id: string; name: string; kind: BusinessKind; logo?: string; last: string; lastFrom: PageMessage['from']; at: number; unread: number };
 export type InboxChat = { id: string; name: string; last: string; at: number; unread: number };
 
 const hourText = (hour: number) => {

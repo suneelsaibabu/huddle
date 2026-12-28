@@ -187,6 +187,20 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
       if (chat) chat.customerSeen = now();
       return { messages: chat?.messages ?? [] };
     },
+    /** A customer's chats with businesses, newest first, for their Chats list: new is what the business wrote since they last looked. */
+    myChats(id) {
+      tidyChats();
+      const chats = Object.values(saved.chats).filter((chat) => chat.customer === id && saved.pages[chat.page] && isShown(saved.pages[chat.page]))
+        .sort((a, b) => b.at - a.at).map((chat) => {
+          const page = saved.pages[chat.page].page;
+          const last = chat.messages.at(-1);
+          return {
+            id: chat.page, name: page.name, kind: page.kind, ...(page.logo && { logo: page.logo }), last: last?.text.slice(0, 120) ?? '', lastFrom: last?.from ?? 'customer', at: chat.at,
+            unread: chat.messages.filter((message) => message.from === 'business' && message.at > (chat.customerSeen ?? 0)).length,
+          };
+        });
+      return { chats };
+    },
     /** The business's chats, newest first: the customer's name, the last message, and how many are new. */
     inbox(id, body) {
       const page = ownedBy(id, body);

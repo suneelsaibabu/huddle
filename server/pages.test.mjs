@@ -87,3 +87,19 @@ test('a customer’s message reaches the business, and its reply reaches only th
   assert.deepEqual(pages.reply('ben', { chat: anas.id, text: 'hi' }), { problem: 'request' }, 'only the business replies');
   assert.equal(pages.inbox('owner').chats.find((chat) => chat.name === 'Ana').unread, 0);
 });
+
+test('a customer’s chats with businesses list for them alone, with what the business wrote since they looked', async () => {
+  let time = 1_000;
+  const pages = makePages({ file: undefined, now: () => time, check: async () => ({ ok: true }), fetchPage: async () => '' });
+  const { page } = await pages.publish('owner', { isCorrect: true, key: 'bussy', name: 'Bussy Salon', kind: 'Salon', about: 'Haircuts', links: {}, locations: [] });
+  pages.send('ana', { id: page.id, name: 'Ana', text: 'Open Sunday?' });
+  assert.deepEqual(pages.myChats('bo').chats, [], 'only Ana sees her chat');
+  const [chat] = pages.inbox('owner', { key: 'bussy' }).chats;
+  time += 1000;
+  pages.reply('owner', { key: 'bussy', chat: chat.id, text: 'Yes, 10 to 4.' });
+  const [mine] = pages.myChats('ana').chats;
+  assert.deepEqual([mine.name, mine.last, mine.lastFrom, mine.unread], ['Bussy Salon', 'Yes, 10 to 4.', 'business', 1]);
+  time += 1000;
+  pages.chat('ana', { id: page.id });
+  assert.equal(pages.myChats('ana').chats[0].unread, 0, 'read once opened');
+});

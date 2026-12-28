@@ -15,6 +15,8 @@ import { BookingFormSheet } from './BookingFormSheet.tsx';
 import { PageLinkButtons, RequestForm, requestKinds, type RequestKind } from './Business.tsx';
 
 const refreshMs = 4000;
+/** The Chats list checks for business replies less often than an open chat. */
+const listRefreshMs = 15_000;
 const Logo = ({ page, size }: { page: Pick<PublicPage, 'name' | 'logo'>; size: number }) => (page.logo
   ? <Image source={{ uri: `data:image/jpeg;base64,${page.logo}` }} accessibilityLabel={t('{business} logo', { business: page.name })} style={{ width: size, height: size, borderRadius: size * 0.25, backgroundColor: color.field }} />
   : <Avatar name={page.name} size={size} />);
@@ -26,6 +28,28 @@ const Badge = ({ page }: { page: PublicPage }) => (
   </View>
 );
 const timeOf = (at: number) => new Date(at).toLocaleTimeString(localeOf(app.language), { hour: 'numeric', minute: '2-digit' });
+
+/** This person's chats with real businesses, in the Chats list. Kept fresh while the list shows. */
+export function PageChatRows({ query = '', onlyUnread = false }: { query?: string; onlyUnread?: boolean }) {
+  useRefresh(() => app.loadPageChats(), [], listRefreshMs);
+  const chats = app.pageChats.filter((chat) => (!query || chat.name.toLowerCase().includes(query)) && (!onlyUnread || chat.unread > 0));
+  return chats.map((chat) => (
+    <Pressable key={chat.id} role="button" onPress={() => app.set({ pageChatID: chat.id })}
+      style={({ pressed }) => [styles.row, styles.divider, { gap: 12, paddingVertical: 10, opacity: pressed ? 0.7 : 1 }]}>
+      <Logo page={chat} size={52} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <View style={styles.row}>
+          <T bold size={16} numberOfLines={1} style={{ flex: 1 }}>{chat.name}</T>
+          <T size={12} tone={chat.unread ? color.accent : color.faint}>{timeOf(chat.at)}</T>
+        </View>
+        <View style={styles.row}>
+          <T size={14} tone={color.muted} numberOfLines={1} style={{ flex: 1 }}>{chat.lastFrom === 'customer' ? `${t('You')}: ` : ''}{chat.last}</T>
+          {chat.unread > 0 && <View style={[styles.center, { minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 10, backgroundColor: color.accent }]}><T bold size={11}>{chat.unread}</T></View>}
+        </View>
+      </View>
+    </Pressable>
+  ));
+}
 
 /** Real businesses for the search in the Businesses tab: by name or kind, or near you when nothing is typed. */
 export function FoundBusinesses({ search }: { search: string }) {
@@ -115,14 +139,14 @@ function Bubbles({ messages, mine }: { messages: PageMessage[]; mine: PageMessag
 }
 
 /** Keeps a chat current while it's open. */
-function useRefresh(load: () => Promise<void>, deps: unknown[]) {
+function useRefresh(load: () => Promise<void>, deps: unknown[], every = refreshMs) {
   const latest = useRef(load);
   useEffect(() => { latest.current = load; });
   useEffect(() => {
     void latest.current();
-    const timer = setInterval(() => void latest.current(), refreshMs);
+    const timer = setInterval(() => void latest.current(), every);
     return () => clearInterval(timer);
-  }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [...deps, every]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 function Composer({ send, placeholder }: { send: (text: string) => Promise<void>; placeholder: string }) {
@@ -175,7 +199,7 @@ export function RealChat() {
   return (
     <KeyboardScreen>
       <View style={[styles.row, { gap: 12, paddingHorizontal: 16, paddingVertical: 8 }]}>
-        <RoundButton icon="back" label="Back" onPress={() => app.set({ pageChatID: undefined })} />
+        <RoundButton icon="back" label="Back" onPress={() => { app.set({ pageChatID: undefined }); void app.loadPageChats(); }} />
         <View style={{ flex: 1 }}>
           <T bold size={17}>{name}</T>
           <T size={12} tone={color.muted}>{t(isMine ? 'Your business, as customers see it' : 'Its people answer here')}</T>

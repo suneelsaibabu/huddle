@@ -1,4 +1,4 @@
-import type { InboxChat, PageMessage, PublicPage } from './pages.ts';
+import type { InboxChat, MyPageChat, PageMessage, PublicPage } from './pages.ts';
 import type { ReviewItem } from './reviews.ts';
 import type { WebItem } from './reviews.ts';
 import { tidyLiveMovies, type LiveMovies } from './liveMovies.ts';
@@ -156,6 +156,7 @@ export class AIServer {
   async page(id: string): Promise<PublicPage> { return (await this.call('pages/get', 'POST', { id }, true) as { page: PublicPage }).page; }
   async followPage(id: string, on: boolean): Promise<PublicPage> { return (await this.call('pages/follow', 'POST', { id, on }, true) as { page: PublicPage }).page; }
   async writeTo(id: string, name: string, text: string, kind?: 'booking'): Promise<PageMessage[]> { return (await this.call('pages/send', 'POST', { id, name, text, kind }, true) as { messages: PageMessage[] }).messages; }
+  async myPageChats(): Promise<MyPageChat[]> { return (await this.call('pages/chats', 'POST', {}, true) as { chats: MyPageChat[] }).chats; }
   async chatWith(id: string): Promise<PageMessage[]> { return (await this.call('pages/chat', 'POST', { id }, true) as { messages: PageMessage[] }).messages; }
   async createAd(body: Record<string, unknown>): Promise<Ad> { return (await this.call('ads', 'POST', body, true) as { ad: Ad }).ad; }
   async myServerAds(): Promise<Ad[]> { const found = await this.call('ads/mine', 'GET', undefined, true) as { ads?: Ad[] }; return found.ads ?? []; }

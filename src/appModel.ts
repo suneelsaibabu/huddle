@@ -17,7 +17,7 @@ import { Bookings, bookingAskIn, isProposal, type InboxEntry, type MyBooking } f
 import { useSyncExternalStore } from 'react';
 import type { Region } from './core/countries.ts';
 import { AIChat, fitStatus, polishAsk, statusAsk } from './core/aiChat.ts';
-import { pageBody, type PublicPage } from './core/pages.ts';
+import { pageBody, type MyPageChat, type PublicPage } from './core/pages.ts';
 import { huddleAssistant, localAnswer, withFinders, type Answer } from './core/assistant.ts';
 import { answersLeft, count, countryOf, countsFor, pricesIn, searchPacks, topUpAnswers, usageToday, type AIUse, type CountryPrices, type Period, type SearchPack } from './core/aiLimit.ts';
 import { businessChats, businessFor, type AnyBusinessChat, type BusinessAccount } from './core/directory.ts';
@@ -859,6 +859,12 @@ class AppModel {
     this.changed();
   }
 
+  /** This person's chats with real businesses, for the Chats list. */
+  pageChats: MyPageChat[] = [];
+  async loadPageChats() {
+    if (!this.aiServer) return;
+    try { this.pageChats = await this.aiServer.myPageChats(); this.changed(); } catch { /* the list keeps what it had */ }
+  }
   /** Pages customers found, and the one open. */
   foundPages: PublicPage[] = [];
   /** A customer's chat with a found business, by its page. */
