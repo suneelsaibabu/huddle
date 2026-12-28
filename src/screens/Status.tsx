@@ -76,6 +76,7 @@ export function Status() {
   return (
     <Page title="Status">
       <People shown={shown} show={setShown} addMedia={() => void addMedia()} />
+      {app.businessAccount && <Button small label="Post a business card" icon="store" finish="graphite" onPress={() => app.set({ createsAd: true })} />}
       <View style={[styles.row, { alignItems: 'flex-end' }]}>
         {/* The same gray as ✦ beside it, so the row matches. */}
         <Pressable role="button" accessibilityLabel={t('Add a photo or video')} onPress={() => void addMedia()}
@@ -111,7 +112,7 @@ export function Status() {
       {app.businessAccount && <View style={[styles.box, { padding: 14, gap: 10 }]}>
         <T bold size={16}>{app.businessAccount.name}</T>
         <T size={13} tone={color.muted}>{t('Post to your followers for free, or pay to reach people who like what you offer.')}</T>
-        <Button small label="Post to Status" finish="graphite" onPress={() => app.set({ createsAd: true })} />
+        <Button small label="Post a business card" icon="store" finish="graphite" onPress={() => app.set({ createsAd: true })} />
       </View>}
       <T size={13} tone={color.faint}>Friends' updates and ads marked Sample are samples. In version one your updates stay on this phone, so friends can't see them yet.</T>
     </Page>

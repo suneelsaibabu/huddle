@@ -17,6 +17,7 @@ import type { IconName } from '../ui/icons.tsx';
 import { color } from '../ui/theme.ts';
 import { AdVideo } from './HuddleVideos.tsx';
 import { Chips } from './BusinessAccount.tsx';
+import { Icon } from '../ui/icons.tsx';
 
 export function FollowButton({ id, name }: { id: string; name: string }) {
   const follows = app.follows.includes(id);
@@ -62,13 +63,35 @@ function Body({ ad }: { ad: Ad }) {
   );
 }
 
+/** 1,240 as "1.2K", in the person's language. */
+const shortCount = (count: number) => new Intl.NumberFormat(localeOf(app.language), { notation: 'compact', maximumFractionDigits: 1 }).format(count);
+const cardCount = (count: AdCount | undefined) => (count === undefined ? '0' : typeof count === 'number' ? shortCount(count) : t(count));
+
+/**
+ * Real counts only. The business sees its own views and taps ("under 10" for few). Everyone else sees views once
+ * there are 20 or more. Samples show none, because their counts would be made up.
+ */
+function CardCounts({ ad }: { ad: Ad }) {
+  const text = ad.isMine
+    ? ad.stats ? t('{views} views · {taps} taps', { views: cardCount(ad.stats.views), taps: cardCount(ad.stats.taps) })
+      : ad.views !== undefined ? t('{seen} of {views} views', { seen: shortCount(ad.seen ?? 0), views: shortCount(ad.views) }) : undefined
+    : ad.seenBy ? t('{views} views', { views: shortCount(ad.seenBy) }) : undefined;
+  if (!text) return null;
+  return (
+    <View style={[styles.row, { gap: 6 }]}>
+      <Icon name="eye" size={13} color={color.muted} />
+      <T size={12} tone={color.muted}>{text}</T>
+    </View>
+  );
+}
+
 /** What a followed business, or the person's own, shows when it's tapped in the row on top of Status. */
 export function BusinessPosts({ ads }: { ads: Ad[] }) {
   if (!ads.length) return <T tone={color.muted}>{t('Nothing new from this business.')}</T>;
   return ads.map((ad) => (
     <View key={ad.id} style={{ gap: 10, paddingVertical: 4 }}>
       <Body ad={ad} />
-      <T size={12} tone={color.muted}>{ad.name} · {ad.isMine ? `${t(ad.video ? 'Huddle video' : ad.isPaid ? 'Paid ad' : 'For followers')} · ${ad.views !== undefined ? t('{seen} of {views} views', { seen: ad.seen ?? 0, views: ad.views }) : t('Ends {date}', { date: dateText(ad.endsAt) })}` : t('You follow this business')}</T>
+      <T size={12} tone={color.muted}>{ad.name} · {ad.isMine ? `${t(ad.video ? 'Huddle video' : ad.isPaid ? 'Paid ad' : 'Business card for followers')} · ${ad.views !== undefined ? t('{seen} of {views} views', { seen: ad.seen ?? 0, views: ad.views }) : t('Ends {date}', { date: dateText(ad.endsAt) })}` : t('You follow this business')}</T>
       <View style={styles.row}>
         {ad.isMine ? <Button small label="Remove" hint={t('Remove {title}', { title: ad.title })} finish="graphite" onPress={() => app.removeAd(ad.id)} style={{ flex: 1 }} /> : <><AskButton ad={ad} /><FollowButton id={ad.businessID} name={ad.name} /></>}
       </View>
@@ -98,6 +121,7 @@ export function SponsoredCard({ shown: { ad, because }, video }: { shown: ShownA
       </View>
       {video}
       {video ? <Words ad={ad} /> : <Body ad={ad} />}
+      <CardCounts ad={ad} />
       {!ad.isMine && <View style={styles.row}><AskButton ad={ad} /><FollowButton id={ad.businessID} name={ad.name} /></View>}
       {isOpen && (
         <View style={{ gap: 10, paddingTop: 10, borderTopWidth: 1, borderColor: color.line }}>
@@ -240,10 +264,12 @@ export function CreateAd() {
       <View style={[styles.row, { gap: 12 }]}>
         <RoundButton icon="back" label="Back" onPress={() => app.set({ createsAd: false })} />
         <View style={{ flex: 1 }}>
-          <Title size={22}>{t('Post to Status')}</Title>
+          <Title size={22}>{t('Business card')}</Title>
           <T size={13} tone={color.muted}>{name}</T>
         </View>
       </View>
+      <Chips options={['Card', 'Video'] as const} chosen={isVideo ? 'Video' : 'Card'} onChoose={(value) => change(setAudience)(value === 'Video' ? 'video' : 'followers')} />
+      <T size={12} tone={color.muted}>{t(isVideo ? 'A video of 30 seconds or less, in the Huddle spot on Status.' : 'A photo with a title, details and a button, on Status.')}</T>
       <View style={[styles.row, { gap: 8, alignItems: 'flex-start' }]}>
         <Field label="Ad title" value={title} maxLength={adTitleLength} onChangeText={change(setTitle)} style={{ flex: 1 }} />
         {/* AI writes the title and the details together. */}
@@ -267,7 +293,7 @@ export function CreateAd() {
       )}
       <T bold size={13} tone={color.muted}>{t('Who sees it')}</T>
       <View role="radiogroup" style={{ gap: 8 }}>
-        {audiences.map((audience) => {
+        {audiences.filter((audience) => (audience.id === 'video') === isVideo).map((audience) => {
           const isChosen = audience.id === audienceID;
           const price = audience.id !== 'followers' ? t('From {price}', { price: priceOf(adLengths[0], audience.id === 'video') }) : t('Free');
           return (
@@ -519,7 +545,7 @@ export function AdResults() {
                 {!!stats.price && taps > 0 && <T size={13} tone={color.soft}>{t('About {price} per tap so far ({total} paid).', { price: perTap(stats.price, taps), total: stats.price })}</T>}
                 {stats.places.length > 0 && <T size={13} tone={color.soft}>{t('Best places: {places}', { places: stats.places.map((place) => `${place.name} (${place.views.toLocaleString(localeOf(app.language))})`).join(', ') })}</T>}
                 {bestDay(stats) && <T size={13} tone={color.soft}>{t('Best day: {day}', { day: bestDay(stats)! })}</T>}
-                <T size={11} tone={color.faint}>{t('Totals only. A person counts once a day, small numbers show as “under 10”, and no one’s name or details are ever shown.')}</T>
+                <T size={11} tone={color.faint}>{t('Totals only. Each person counts as one view, however often they see it. Small numbers show as “under 10”, and no one’s name or details are ever shown.')}</T>
               </>
             )}
             {ad.status === 'live' && <Button small label="Stop this ad" finish="graphite" onPress={() => void app.stopAd(ad.id)} />}

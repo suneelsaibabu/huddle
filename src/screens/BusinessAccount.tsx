@@ -203,9 +203,9 @@ function AccountPage({ top }: { top: () => void }) {
           </View>
         ) : <Button small label="End test plan" finish="graphite" onPress={() => setEnding(true)} />}
       </Section>
-      <Section title={t('Ads on Status')}>
+      <Section title={t('Business cards')}>
         <T size={14} tone={color.soft}>{t('Post to your followers for free, or pay to reach people who like what you offer.')}</T>
-        <Button small label="Post to Status" onPress={() => app.set({ createsAd: true })} />
+        <Button small label="Post a business card" onPress={() => app.set({ createsAd: true })} />
         <AdResults />
       </Section>
       <Section title={t('Bookings and locations')}>

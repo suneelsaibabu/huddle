@@ -59,6 +59,9 @@ function hoursOf(body) {
   return { ...(from !== undefined && to !== undefined && from < to && { from, to }), ...(days.length && days.length < 7 && { days }) };
 }
 
+/** Views are shown on the card for everyone only from this many. */
+export const fewestShown = 20;
+
 export function makeAds({ file, now = Date.now, allowsTestPurchases = false, fetchPage, check } = {}) {
   let saved = { secret: randomBytes(24).toString('hex'), ads: {}, areas: {} };
   if (file && existsSync(file)) { try { saved = { ...saved, ...JSON.parse(readFileSync(file, 'utf8')) }; } catch { /* starts again */ } }
@@ -100,6 +103,8 @@ export function makeAds({ file, now = Date.now, allowsTestPurchases = false, fet
     id: ad.id, businessID: `ad-business-${ad.business}`, name: ad.name, title: ad.title, text: ad.text, interest: ad.interest, action: ad.action,
     area: ad.area, ...(ad.language && { language: ad.language }), ...(ad.hours && { hours: ad.hours }), isPaid: true, endsAt: ad.endsAt, isReal: true,
     ...(ad.picture && { picture: ad.picture }),
+    // Everyone sees how many times it was viewed, rounded down to tens, and only from 20, so no one can be picked out.
+    ...(ad.stats.views >= fewestShown && { seenBy: Math.floor(ad.stats.views / 10) * 10 }),
     ...(ad.owner === id && { isMine: true }),
   });
 
@@ -221,7 +226,7 @@ export function makeAds({ file, now = Date.now, allowsTestPurchases = false, fet
       const people = each.reduce((sum, one) => sum + one, 0) / each.length;
       return people < fewestReach ? { few: true } : { people: Math.round(people / 100) * 100 };
     },
-    /** What phones saw and did, as counts. A view counts once a day for each phone. */
+    /** What phones saw and did, as counts. A view counts once for each phone, for good. */
     record(id, events) {
       const today = dayOf(now());
       const code = codeOf(id);
@@ -231,8 +236,12 @@ export function makeAds({ file, now = Date.now, allowsTestPurchases = false, fet
         const counts = (ad.stats.days[today] ??= { people: [] });
         const place = clean(event.city, 60);
         if (event.kind === 'view') {
-          if (!Array.isArray(counts.people) || counts.people.includes(code)) continue;
-          counts.people.push(code);
+          // One person is one view, for good. Seeing it again is kept only as Huddle's own total, never shown to anyone.
+          const viewer = createHash('sha256').update(`${saved.secret}|${ad.id}|${id}`).digest('hex').slice(0, 16);
+          ad.viewers ??= [];
+          if (ad.viewers.includes(viewer)) { ad.stats.repeats = (ad.stats.repeats ?? 0) + 1; continue; }
+          ad.viewers.push(viewer);
+          if (Array.isArray(counts.people) && !counts.people.includes(code)) counts.people.push(code);
           ad.stats.views += 1;
         }
         counts[event.kind] = (counts[event.kind] ?? 0) + 1;

@@ -49,21 +49,21 @@ test('ads need a payment, a real action, and pass the honesty check', async () =
   assert.equal((await off.create('owner', ask())).problem, 'payment', 'no test purchases on a real server');
 });
 
-test('a business sees only totals: views once a day per person, taps, follows and hides, and small numbers as "under 10"', async () => {
+test('a business sees only totals: views once per person, taps, follows and hides, and small numbers as "under 10"', async () => {
   const { ads, later } = made();
   const { ad } = await ads.create('owner', ask());
   for (let i = 0; i < 12; i++) ads.record(`phone${i}`, [{ ad: ad.id, kind: 'view', city: 'Frisco' }, { ad: ad.id, kind: 'view', city: 'Frisco' }]);
   ads.record('phone1', [{ ad: ad.id, kind: 'tap', city: 'Frisco' }, { ad: ad.id, kind: 'follow' }]);
   ads.record('owner', [{ ad: ad.id, kind: 'view' }]);
   let [mine] = ads.mine('owner').ads;
-  assert.equal(mine.stats.views, 12, 'each phone counts once a day, and the owner not at all');
+  assert.equal(mine.stats.views, 12, 'each phone counts once, and the owner not at all');
   assert.equal(mine.stats.reached, 12);
   assert.equal(mine.stats.taps, 'under 10');
   assert.deepEqual(mine.stats.places, [{ name: 'Frisco', views: 12, taps: 1 }]);
   later(day);
   ads.record('phone1', [{ ad: ad.id, kind: 'view' }]);
   [mine] = ads.mine('owner').ads;
-  assert.equal(mine.stats.views, 13, 'a new day counts again');
+  assert.equal(mine.stats.views, 12, 'a new day doesn’t count again');
   assert.equal(ads.mine('someone else').ads.length, 0);
 });
 
@@ -102,4 +102,17 @@ test('an ad’s photo is checked with its words, shown to phones, and only a sma
   assert.equal(ads.near('someone', { country: 'US' }).ads[0].picture, photo);
   assert.deepEqual(await ads.create('owner', ask({ picture: 'not a photo' })), { problem: 'request' });
   assert.deepEqual(await ads.create('owner', ask({ picture: `/9j/${'A'.repeat(200_000)}` })), { problem: 'request' }, 'too large');
+});
+
+test('one person is one view for good; seeing it again is only Huddle’s own count, and everyone sees views from 20', async () => {
+  const { ads, later } = made();
+  const { ad } = await ads.create('owner', ask());
+  for (let day = 0; day < 3; day++) { ads.record('ana', [{ ad: ad.id, kind: 'view' }]); later(86_400_000); }
+  assert.equal(ads.mine('owner').ads[0].stats.views, 'under 10');
+  assert.equal(ads.near('ana', { country: 'US' }).ads[0].seenBy, undefined, 'too few to show');
+  for (let i = 0; i < 24; i++) ads.record(`phone-${i}`, [{ ad: ad.id, kind: 'view' }, { ad: ad.id, kind: 'view' }]);
+  const report = ads.mine('owner').ads[0];
+  assert.equal(report.stats.views, 25, 'each phone once');
+  assert.equal(report.stats.repeats, undefined, 'repeats never go to the business');
+  assert.equal(ads.near('ana', { country: 'US' }).ads[0].seenBy, 20, 'rounded down to tens');
 });
