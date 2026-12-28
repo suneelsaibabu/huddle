@@ -94,12 +94,12 @@ function goBack(): boolean {
   else if (app.showsSettings) app.set({ showsSettings: false });
   else if (app.createsAd) app.set({ createsAd: false });
   else if (app.connectsBusinessData) app.set({ connectsBusinessData: false });
+  else if (app.pageChatID) app.set({ pageChatID: undefined });
+  else if (app.openPageID) app.set({ openPageID: undefined });
   else if (app.showsInbox) app.set({ showsInbox: false });
   else if (app.showsBusinessAccount) app.set({ showsBusinessAccount: false });
   else if (app.bookingCode) app.set({ bookingCode: undefined });
   else if (app.showsBookings) app.set({ showsBookings: false });
-  else if (app.pageChatID) app.set({ pageChatID: undefined });
-  else if (app.openPageID) app.set({ openPageID: undefined });
   else if (app.showsBusinessPage) app.set({ showsBusinessPage: false });
   else if (app.businessID) app.set({ businessID: undefined });
   else if (app.showsGroups) app.set({ showsGroups: false, groupStart: undefined });
@@ -120,11 +120,12 @@ function openPage(): { key: string; view: ReactNode } | undefined {
   if (app.showsSettings) return { key: 'settings', view: <Settings /> };
   if (app.createsAd && app.businessAccount) return { key: 'ad', view: <CreateAd /> };
   if (app.connectsBusinessData && app.businessAccount) return { key: 'data', view: <BusinessData /> };
+  // Opened from the business account, a found business or a business card: over whichever opened it.
+  if (app.pageChatID) return { key: `real-chat-${app.pageChatID}`, view: <RealChat /> };
+  if (app.openPageID) return { key: `real-${app.openPageID}`, view: <RealPage /> };
   if (app.showsInbox && app.businessAccount) return { key: 'inbox', view: <Inbox /> };
   if (app.showsBusinessAccount) return { key: 'account', view: <BusinessAccount /> };
   if (app.showsBookings) return { key: 'bookings', view: <MyBookings /> };
-  if (app.pageChatID) return { key: `real-chat-${app.pageChatID}`, view: <RealChat /> };
-  if (app.openPageID) return { key: `real-${app.openPageID}`, view: <RealPage /> };
   if (app.openBusiness) return app.showsBusinessPage ? { key: `page-${app.businessID}`, view: <BusinessPage chat={app.openBusiness} /> }
     : { key: `business-${app.businessID}`, view: <BusinessChat key={app.businessID} chat={app.openBusiness} /> };
   if (app.showsGroups) return { key: 'groups', view: <Groups /> };
