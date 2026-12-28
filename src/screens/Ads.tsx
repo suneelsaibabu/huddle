@@ -85,6 +85,18 @@ function CardCounts({ ad }: { ad: Ad }) {
   );
 }
 
+/** The same size as a video card's video: the business's photo, a sample's picture, or its kind's icon. */
+export const cardAspect = 4 / 3;
+function Media({ ad }: { ad: Ad }) {
+  const source = ad.picture ? { uri: `data:image/jpeg;base64,${ad.picture}` } : !ad.isMine ? stillOf(ad.businessID) : undefined;
+  return (
+    <View aria-hidden style={[styles.center, { width: '100%', aspectRatio: cardAspect, borderRadius: 14, overflow: 'hidden', backgroundColor: color.field }]}>
+      {source ? <Image source={source} resizeMode="cover" style={{ width: '100%', height: '100%' }} />
+        : <Icon name={pictureOf[ad.interest] ?? 'store'} size={56} color={color.bright} />}
+    </View>
+  );
+}
+
 /** What a followed business, or the person's own, shows when it's tapped in the row on top of Status. */
 export function BusinessPosts({ ads }: { ads: Ad[] }) {
   if (!ads.length) return <T tone={color.muted}>{t('Nothing new from this business.')}</T>;
@@ -119,8 +131,9 @@ export function SponsoredCard({ shown: { ad, because }, video }: { shown: ShownA
         </View>
         <PlainButton icon="more" label={t('About this ad from {name}', { name: ad.name })} tone={color.muted} onPress={() => setOpen(!isOpen)} />
       </View>
-      {video}
-      {video ? <Words ad={ad} /> : <Body ad={ad} />}
+      {/* Every card has the same shape, so they line up as they're swiped: the picture or video, then the words. */}
+      {video ?? <Media ad={ad} />}
+      <Words ad={ad} />
       <CardCounts ad={ad} />
       {!ad.isMine && <View style={styles.row}><AskButton ad={ad} /><FollowButton id={ad.businessID} name={ad.name} /></View>}
       {isOpen && (

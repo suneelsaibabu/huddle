@@ -7,7 +7,7 @@ import type { Ad } from '../core/ads.ts';
 import { t } from '../core/language.ts';
 import { RoundButton, T } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
-import { SponsoredCard } from './Ads.tsx';
+import { SponsoredCard, cardAspect } from './Ads.tsx';
 import { Pager } from './Pager.tsx';
 
 /** The Huddle spot on Status: video ads that businesses pay for. Only the one on screen plays, and it starts without sound. */
@@ -43,7 +43,7 @@ export function AdVideo({ ad, isShown = true, onEnd }: { ad: Pick<Ad, 'video' | 
   useEffect(() => { if (plays) player.play(); else player.pause(); }, [player, plays]);
   useEffect(() => { player.muted = isMuted || !isShown; }, [player, isMuted, isShown]);
   return (
-    <View style={{ width: '100%', aspectRatio: 4 / 5, borderRadius: 14, overflow: 'hidden', backgroundColor: color.field }}>
+    <View style={{ width: '100%', aspectRatio: cardAspect, borderRadius: 14, overflow: 'hidden', backgroundColor: color.field }}>
       <VideoView player={player} contentFit="cover" nativeControls={false} playsInline style={{ width: '100%', height: '100%' }} />
       <View style={{ position: 'absolute', right: 10, bottom: 10, flexDirection: 'row', gap: 8 }}>
         <RoundButton icon={isPaused ? 'play' : 'pause'} label={isPaused ? 'Play video' : 'Pause video'} onPress={() => setPaused(!isPaused)} />
