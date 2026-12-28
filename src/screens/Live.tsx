@@ -43,7 +43,7 @@ export function Live() {
   const open = (livePage: 'cinechat' | 'stars' | 'connect' | 'dating') => { void Haptics.selectionAsync(); app.set({ livePage }); };
   return (
     <View style={{ flex: 1 }}>
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingTop: insets.top + 16, paddingBottom: barSpace + 24, gap: 14 }}>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, padding: 16, paddingTop: insets.top + 16, paddingBottom: barSpace + 24, gap: 14 }}>
       <View style={[styles.row, { gap: 10, paddingHorizontal: 4 }]}>
         <T bold size={30} style={{ flex: 1 }}>{t('Live')}</T>
         <GoLiveButton open={() => { showsTip.done(); setChoosing(true); }} />
@@ -67,16 +67,20 @@ export function Live() {
       <FollowedLiveRow live={followed} open={open} />
       <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6, paddingHorizontal: 4 }}>{t('Categories').toUpperCase()}</T>
 
-      {/* The categories as a list, line by line like Calls: an icon, the name and what it is, and who's there now. */}
-      <View>
-        <CategoryRow icon="film" tint="#FF453A" title="CineChat" about={t('Movie talk rooms by language')} note={requests > 0 ? t('{count} new chat requests', { count: String(requests) }) : undefined}
-          count={inRooms} label={t('in rooms')} onPress={() => open('cinechat')} accessibilityLabel={t('Open CineChat')} />
-        <CategoryRow icon="star" tint="#F5C451" title={t('Live now')} about={t('Stars and people live now')} count={stars.live.length} label={t('live now')}
-          onPress={() => open('stars')} accessibilityLabel={t('Open Star Live')} />
-        <CategoryRow icon="video" title={t('Live Connect')} isNew about={t('Video calls and group lives with verified people')} count={connect.people + connect.groups} label={t('online')}
-          onPress={() => open('connect')} accessibilityLabel={t('Open Live Connect')} />
-        <CategoryRow icon="heart" tint="#FF375F" title={t('Dating')} about={t('Video dates with people 18+. Free')} count={dating} label={t('here now')}
-          onPress={() => open('dating')} accessibilityLabel={t('Open Dating')} isLast />
+      {/* The four categories as boxes, two by two, filling the rest of the screen. */}
+      <View style={{ flex: 1, gap: 12, minHeight: 360 }}>
+        <View style={{ flex: 1, flexDirection: 'row', gap: 12 }}>
+          <CategoryTile icon="film" tint="#FF453A" title="CineChat" about={t('Movie talk rooms by language')} note={requests > 0 ? t('{count} new chat requests', { count: String(requests) }) : undefined}
+            count={inRooms} label={t('in rooms')} onPress={() => open('cinechat')} accessibilityLabel={t('Open CineChat')} />
+          <CategoryTile icon="star" tint="#F5C451" title={t('Live now')} about={t('Stars and people live now')} count={stars.live.length} label={t('live now')}
+            onPress={() => open('stars')} accessibilityLabel={t('Open Star Live')} />
+        </View>
+        <View style={{ flex: 1, flexDirection: 'row', gap: 12 }}>
+          <CategoryTile icon="video" tint="#F5F5F7" title={t('Live Connect')} isNew about={t('Video calls and group lives with verified people')} count={connect.people + connect.groups} label={t('online')}
+            onPress={() => open('connect')} accessibilityLabel={t('Open Live Connect')} />
+          <CategoryTile icon="heart" tint="#FF375F" title={t('Dating')} about={t('Video dates with people 18+. Free')} count={dating} label={t('here now')}
+            onPress={() => open('dating')} accessibilityLabel={t('Open Dating')} />
+        </View>
       </View>
     </ScrollView>
     {isChoosing && <GoLiveSheet close={() => setChoosing(false)} />}
@@ -157,41 +161,34 @@ function FollowedLiveRow({ live, open }: { live: FollowedLive[]; open: (page: 's
   );
 }
 
-/** One category in the list: its icon, name and what it is, who's there now, and a thin line under it. */
-function CategoryRow({ icon, tint, title, about, note, count, label, isNew, isLast, onPress, accessibilityLabel }: {
-  icon: IconName; /** The icon's colour, on a soft circle of the same colour. */ tint?: string; title: string; about: string; note?: string; count: number; label: string; isNew?: boolean; isLast?: boolean; onPress: () => void; accessibilityLabel: string;
+/** One category as a box: its icon and who's there now on top, its name and what it is at the bottom. */
+function CategoryTile({ icon, tint, title, about, note, count, label, isNew, onPress, accessibilityLabel }: {
+  icon: IconName; /** The icon's colour, on a soft circle of the same colour. */ tint: string; title: string; about: string; note?: string; count: number; label: string; isNew?: boolean; onPress: () => void; accessibilityLabel: string;
 }) {
   return (
     <Pressable role="button" accessibilityLabel={accessibilityLabel} onPress={onPress}
-      style={({ pressed }) => [styles.row, { gap: 14, paddingVertical: 14, paddingHorizontal: 4, borderRadius: 14, backgroundColor: pressed ? '#FFFFFF0D' : 'transparent' }]}>
-      <View style={[styles.center, { width: 48, height: 48, borderRadius: 24, backgroundColor: isNew ? '#F5F5F7' : tint ? `${tint}24` : color.surface, borderWidth: isNew ? 0 : 1, borderColor: tint ? `${tint}55` : color.edge }]}>
-        <Icon name={icon} size={22} color={isNew ? '#000000' : tint ?? color.bright} />
+      style={({ pressed }) => ({ flex: 1, justifyContent: 'space-between', padding: 14, borderRadius: 22, overflow: 'hidden', backgroundColor: pressed ? '#16171B' : '#0E0F12', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF2E', transform: [{ scale: pressed ? 0.98 : 1 }] })}>
+      {/* A soft glow of the category's colour from the top corner. */}
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: '70%' }}>
+        <Gradient vertical from={`${tint}1F`} to="#00000000" radius={0} />
       </View>
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <View style={[styles.row, { gap: 8 }]}>
-          <T bold size={17} numberOfLines={1} style={{ flexShrink: 1, lineHeight: 22 }}>{title}</T>
-          {isNew && <View style={{ borderRadius: 9, paddingHorizontal: 7, paddingVertical: 1, backgroundColor: color.bright }}><T bold size={11} tone="#000000" style={{ lineHeight: 15 }}>{t('New')}</T></View>}
+      <View style={[styles.row, { alignItems: 'flex-start', justifyContent: 'space-between' }]}>
+        <View style={[styles.center, { width: 46, height: 46, borderRadius: 23, backgroundColor: isNew ? '#F5F5F7' : `${tint}24`, borderWidth: isNew ? 0 : 1, borderColor: `${tint}55` }]}>
+          <Icon name={icon} size={22} color={isNew ? '#000000' : tint} />
         </View>
-        <T size={13} tone={color.muted} numberOfLines={1} style={{ lineHeight: 18 }}>{about}</T>
-        {!!note && <T bold size={12} tone="#FF6961" style={{ lineHeight: 16 }}>{note}</T>}
+        {isNew && <View style={{ borderRadius: 9, paddingHorizontal: 7, paddingVertical: 1, backgroundColor: color.bright }}><T bold size={11} tone="#000000" style={{ lineHeight: 15 }}>{t('New')}</T></View>}
       </View>
-      <OnlineCount count={count} label={label} />
-      <Icon name="next" size={16} color={color.faint} />
-      {!isLast && <View pointerEvents="none" style={{ position: 'absolute', left: 66, right: 4, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.hairline }} />}
+      <View style={{ gap: 4 }}>
+        <T bold size={18} numberOfLines={1} style={{ lineHeight: 23 }}>{title}</T>
+        <T size={12} tone={color.muted} numberOfLines={2} style={{ lineHeight: 16 }}>{about}</T>
+        {!!note && <T bold size={12} tone="#FF6961" numberOfLines={1} style={{ lineHeight: 16 }}>{note}</T>}
+        <View style={[styles.row, { gap: 5, marginTop: 6 }]}>
+          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: count > 0 ? '#3DD68C' : color.lineStrong }} />
+          <T bold size={13}>{count.toLocaleString()}</T>
+          <T size={12} tone={color.faint} numberOfLines={1} style={{ flexShrink: 1 }}>{label}</T>
+        </View>
+      </View>
     </Pressable>
-  );
-}
-
-/** A green dot and how many are here now; gray when no one is. */
-function OnlineCount({ count, label }: { count: number; label: string }) {
-  return (
-    <View style={{ alignItems: 'flex-end', gap: 1 }}>
-      <View style={[styles.row, { gap: 5 }]}>
-        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: count > 0 ? '#3DD68C' : color.lineStrong }} />
-        <T bold size={15}>{count.toLocaleString()}</T>
-      </View>
-      <T size={11} tone={color.faint}>{label}</T>
-    </View>
   );
 }
 
