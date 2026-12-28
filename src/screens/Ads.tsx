@@ -74,7 +74,7 @@ const cardCount = (count: AdCount | undefined) => (count === undefined ? '0' : t
 function CardCounts({ ad }: { ad: Ad }) {
   const text = ad.isMine
     ? ad.stats ? t('{views} views · {taps} taps', { views: cardCount(ad.stats.views), taps: cardCount(ad.stats.taps) })
-      : ad.views !== undefined ? t('{seen} of {views} views', { seen: shortCount(ad.seen ?? 0), views: shortCount(ad.views) }) : undefined
+      : ad.views !== undefined ? t('{views} views', { views: shortCount(ad.seen ?? 0) }) : undefined
     : ad.seenBy ? t('{views} views', { views: shortCount(ad.seenBy) }) : undefined;
   if (!text) return null;
   return (
