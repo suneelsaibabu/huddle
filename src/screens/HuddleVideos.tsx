@@ -5,7 +5,7 @@ import { videoSource } from '../adVideos.ts';
 import { app } from '../appModel.ts';
 import type { Ad } from '../core/ads.ts';
 import { t } from '../core/language.ts';
-import { Button, RoundButton, T } from '../ui/kit.tsx';
+import { RoundButton, T } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { SponsoredCard } from './Ads.tsx';
 import { Pager } from './Pager.tsx';
@@ -21,8 +21,6 @@ export function HuddleVideos() {
         content: <SponsoredCard shown={shown} video={<AdVideo ad={shown.ad} isShown={i === index} />} />,
       }))} />
       {!videoAds.length && <T tone={color.muted}>{t('No videos right now.')}</T>}
-      {app.businessAccount && <Button small label="Post a video ad" icon="video" finish="graphite"
-        onPress={() => app.set({ createsAd: true, statusStart: 'huddle' })} />}
     </View>
   );
 }
