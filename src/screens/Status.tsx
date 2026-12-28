@@ -5,7 +5,10 @@ import { hotToday, itemsIn, pollIn, reviewCategories, type ReviewCategory, type 
 import { BuyChip, DealPrice, Picture, PollBox, categoryIcons, tintOf } from './Reviews.tsx';
 import { app } from '../appModel.ts';
 import { timeLabel } from '../core/catalog.ts';
-import { cardFor, cautionFor, maxTopics, tidyTopics, topicIdeas, topicNameLength, type Story, type Topic } from '../core/news.ts';
+import { cardFor, cautionFor, maxTopics, relatedFor, tidyTopics, topicIdeas, topicNameLength, type Story, type Topic } from '../core/news.ts';
+import { SwipeSheet } from '../ui/SwipeSheet.tsx';
+import { AIWave } from '../ui/AIWave.tsx';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { makeID } from '../core/room.ts';
 import { Avatar, Button, Choice, Field, GrowingInput, Metal, Page, PlainButton, T, Thumb, Title, styles } from '../ui/kit.tsx';
 import type { IconName } from '../ui/icons.tsx';
@@ -393,32 +396,126 @@ function ReviewsCard() {
 
 function News({ topic, post, isNear }: { topic: string; post: (text: string, source: string, url?: string) => void; /** On screen or next to it. Others wait, so nobody pays for news that isn't read. */ isNear: boolean }) {
   const isReal = !!app.aiServer;
-  useEffect(() => { if (isNear) void app.loadNews(topic); }, [topic, isNear, app.language]);
+  const all = app.newsOn(topic);
+  // The filters: narrower parts of the topic, such as Fitness on Health. "All" is the whole topic.
+  const filters = relatedFor(topic, all?.news?.related);
+  const [picked, setPicked] = useState(() => recall(`status:focus:${topic}`));
+  const focus = picked > 0 ? filters[picked - 1] ?? '' : '';
+  const [isDigest, setDigest] = useState(false);
+  const [reading, setReading] = useState<Story>();
+  useEffect(() => { if (isNear) void app.loadNews(topic, false, focus); }, [topic, isNear, focus, app.language]);
   if (!isReal) return <SampleNews topic={topic} post={post} />;
-  const loaded = app.newsOn(topic);
+  const loaded = app.newsOn(topic, focus);
   const { news, problem } = loaded ?? {};
   const caution = cautionFor(topic);
+  const pick = (index: number) => { setPicked(index); remember(`status:focus:${topic}`, index); };
   return (
     <View style={[styles.box, { gap: 12, padding: 16 }]}>
-      <Title size={20}>{t(topic)}</Title>
+      <View style={[styles.row, { gap: 8 }]}>
+        <View style={{ flex: 1 }}><Title size={20}>{t(topic)}</Title></View>
+        {/* The card's news as one short read, in the language picked at the top. */}
+        {!!news?.stories.length && (
+          <Pressable role="button" accessibilityLabel={t('Sum up today')} onPress={() => setDigest(true)}
+            style={({ pressed }) => [styles.row, { gap: 5, height: 32, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1, borderColor: color.lineStrong, backgroundColor: pressed ? '#FFFFFF1F' : '#FFFFFF0D' }]}>
+            <Icon name="sparkle" size={13} color={color.white} /><T bold size={13}>{t('Sum up today')}</T>
+          </Pressable>
+        )}
+      </View>
+      {filters.length > 0 && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {['All', ...filters].map((name, i) => {
+            const isOn = picked === i || (i === 0 && !focus);
+            return (
+              <Pressable key={name} role="radio" aria-checked={isOn} onPress={() => pick(i)}
+                style={{ height: 30, paddingHorizontal: 12, borderRadius: 15, justifyContent: 'center', borderWidth: 1, borderColor: isOn ? '#F5F5F7' : color.lineStrong, backgroundColor: isOn ? '#F5F5F7' : 'transparent' }}>
+                <T bold size={13} tone={isOn ? '#000000' : color.soft}>{t(name)}</T>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
       {news && <T size={13} tone={color.muted}>{[t('Summarized by AI at {time}. It can make mistakes, so check the source.', { time: timeLabel(news.at) }), caution && t(caution)].filter(Boolean).join(' ')}</T>}
       <View aria-live="polite" style={{ gap: 10 }}>
-        {!news && !problem && <T tone={color.soft}>{t('Getting the latest news…')}</T>}
+        {!news && !problem && <View style={[styles.row, { gap: 10 }]}><AIWave size={6} /><T tone={color.soft}>{t('Getting the latest news…')}</T></View>}
         {!!problem && <T tone={color.soft}>{t(problem)}</T>}
-        {!!problem && <Button small label="Try again" finish="graphite" onPress={() => void app.loadNews(topic, true)} />}
+        {!!problem && <Button small label="Try again" finish="graphite" onPress={() => void app.loadNews(topic, true, focus)} />}
         {news && !news.stories.length && (
           <View style={{ gap: 10 }}>
-            <T tone={color.soft}>{t('Nothing new on {topic} in the last month.', { topic: t(topic) })}</T>
-            <AppLink label={t('Search the web for {topic}', { topic: t(topic) })} url={`https://www.google.com/search?tbm=nws&q=${encodeURIComponent(t(topic))}`} />
-            <Button small label="Try again" finish="graphite" onPress={() => void app.loadNews(topic, true)} />
+            <T tone={color.soft}>{t('Nothing new on {topic} in the last month.', { topic: t(focus || topic) })}</T>
+            <AppLink label={t('Search the web for {topic}', { topic: t(focus || topic) })} url={`https://www.google.com/search?tbm=nws&q=${encodeURIComponent(`${t(topic)} ${focus}`.trim())}`} />
+            <Button small label="Try again" finish="graphite" onPress={() => void app.loadNews(topic, true, focus)} />
           </View>
         )}
       </View>
       {/* Up to 6 stories, all in the card; the card grows with them and Status scrolls, with no scrolling inside. */}
       <View style={{ gap: 12, paddingBottom: 4 }}>
-        {news?.stories.map((story) => <Item key={story.url} story={story} post={post} topic={topic} />)}
+        {news?.stories.map((story) => <Item key={story.url} story={story} post={post} topic={topic} summarize={() => setReading(story)} />)}
       </View>
+      {isDigest && <SummarySheet title={t('{topic} today', { topic: t(focus || topic) })} load={() => app.summarizeNews(topic, focus).then(({ lines }) => ({ lines }))} close={() => setDigest(false)} caution={caution} />}
+      {reading && <SummarySheet title={reading.headline} story={reading} post={post} load={() => app.summarizeStory(reading.url!, topic)} close={() => setReading(undefined)} caution={caution} />}
     </View>
+  );
+}
+
+type Summary = { points?: string[]; isUnreadable?: boolean; lines?: { text: string; source: string; url: string }[] };
+
+/** A story in a few points, or a card's news in a few lines, by AI in the language picked at the top. Drag down to close. */
+function SummarySheet({ title, story, post, load, close, caution }: { title: string; story?: Story; post?: (text: string, source: string, url?: string) => void; load: () => Promise<Summary>; close: () => void; caution?: string }) {
+  const insets = useSafeAreaInsets();
+  const [summary, setSummary] = useState<Summary>();
+  const [problem, setProblem] = useState<string>();
+  const [tries, setTries] = useState(0);
+  const language = app.language;
+  // Written again when the language at the top changes.
+  useEffect(() => {
+    let isDone = false;
+    void load().then((value) => { if (!isDone) { setSummary(value); setProblem(undefined); } }, (error: Error) => { if (!isDone) setProblem(error.message); });
+    return () => { isDone = true; setSummary(undefined); };
+  }, [language, tries]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <SwipeSheet close={close} header={
+      <View style={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: 10, gap: 4 }}>
+        <View style={[styles.row, { gap: 6 }]}><Icon name="sparkle" size={14} color={color.soft} /><T bold size={12} tone={color.soft}>{t('Summed up by AI')}</T></View>
+        <T bold size={18} numberOfLines={3}>{title}</T>
+        {!!story && <T size={12} tone={color.muted}>{[story.source, story.date].filter(Boolean).join(' · ')}</T>}
+      </View>
+    }>
+      <View style={{ paddingHorizontal: 18, paddingBottom: insets.bottom + 16, gap: 12 }}>
+        {!summary && !problem && <View style={[styles.row, { gap: 10, paddingVertical: 10 }]}><AIWave size={7} /><T tone={color.soft}>{t('AI is reading it…')}</T></View>}
+        {!!problem && (
+          <View style={{ gap: 10 }}>
+            <T tone={color.soft}>{t(problem)}</T>
+            <Button small label="Try again" finish="graphite" onPress={() => { setProblem(undefined); setTries((n) => n + 1); }} />
+          </View>
+        )}
+        {summary?.isUnreadable && (
+          <View style={{ gap: 8 }}>
+            <T tone={color.soft}>{t('This site doesn’t let apps read the article, or it’s behind a paywall. Here’s the short summary:')}</T>
+            {!!story?.summary && <T size={15} style={{ lineHeight: 21 }}>{story.summary}</T>}
+          </View>
+        )}
+        {summary?.points?.map((point, i) => (
+          <View key={i} style={[styles.row, { gap: 10, alignItems: 'flex-start' }]}>
+            <View style={{ width: 6, height: 6, borderRadius: 3, marginTop: 8, backgroundColor: color.white }} />
+            <T size={15} style={{ flex: 1, lineHeight: 21 }}>{point}</T>
+          </View>
+        ))}
+        {summary?.lines?.map((line, i) => (
+          <Pressable key={i} role="link" accessibilityLabel={`${line.text} ${line.source}`} onPress={() => void Linking.openURL(line.url).catch(() => {})}
+            style={({ pressed }) => [{ gap: 3, paddingVertical: 8, borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderColor: color.line, opacity: pressed ? 0.7 : 1 }]}>
+            <T size={15} style={{ lineHeight: 21 }}>{line.text}</T>
+            <T size={12} tone={color.muted}>{`${line.source} ›`}</T>
+          </Pressable>
+        ))}
+        {(summary || problem) && <T size={12} tone={color.faint}>{[t('AI can make mistakes, so check the source.'), caution && t(caution)].filter(Boolean).join(' ')}</T>}
+        {!!story?.url && (
+          <View style={[styles.row, { gap: 6 }]}>
+            <AppLink isQuiet label={t('Read the article')} url={story.url} />
+            {post && <Button small label="Post" finish="graphite" onPress={() => { post(story.headline, story.source, story.url); close(); }} />}
+          </View>
+        )}
+      </View>
+    </SwipeSheet>
   );
 }
 
@@ -451,7 +548,7 @@ const topicPictures: [RegExp, IconName][] = [
 ];
 const pictureFor = (topic: string): IconName => topicPictures.find(([words]) => words.test(topic))?.[1] ?? 'globe';
 
-function Item({ story, post, topic }: { story: Story; post: (text: string, source: string, url?: string) => void; topic: string }) {
+function Item({ story, post, topic, summarize }: { story: Story; post: (text: string, source: string, url?: string) => void; topic: string; /** Opens AI's few points on it. */ summarize?: () => void }) {
   const isPosted = app.posts.some((item) => item.text === story.headline && item.source === story.source);
   const postIt = <Button small label={isPosted ? 'Posted' : 'Post'} hint={isPosted ? `Posted: ${story.headline}` : `Post to my status: ${story.headline}`} finish="graphite" disabled={isPosted} onPress={() => post(story.headline, story.source, story.url)} />;
   return (
@@ -470,6 +567,12 @@ function Item({ story, post, topic }: { story: Story; post: (text: string, sourc
       {!!story.url && (
         <View style={[styles.row, { gap: 6 }]}>
           <AppLink isQuiet label={t('Read the article')} url={story.url} />
+          {summarize && (
+            <Pressable role="button" accessibilityLabel={t('Summarize with AI: {headline}', { headline: story.headline })} onPress={summarize}
+              style={({ pressed }) => [styles.row, { gap: 5, height: 40, paddingHorizontal: 12, borderRadius: 20, borderWidth: 1, borderColor: color.lineStrong, backgroundColor: pressed ? '#FFFFFF1F' : '#FFFFFF0D' }]}>
+              <Icon name="sparkle" size={14} color={color.white} /><T bold size={14}>{t('Sum up')}</T>
+            </Pressable>
+          )}
           {postIt}
         </View>
       )}

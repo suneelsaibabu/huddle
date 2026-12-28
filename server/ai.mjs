@@ -8,10 +8,10 @@ import { askPrompt, askSchema, rules } from '../src/core/claudeTasks.ts';
 import { docPrompt, docRules, docSchema } from '../src/core/docAI.ts';
 import { docText, tidyContent } from '../src/core/docs.ts';
 import { findCountry } from '../src/core/countries.ts';
-import { topicNameLength } from '../src/core/news.ts';
+import { isPolitics, topicNameLength } from '../src/core/news.ts';
 import { cityIn, eventsFrom, geohash, searchFor } from './events.mjs';
 import { makeDesk } from './desk.mjs';
-import { maxSearches, newsRequest, newsVersion, storiesFrom, withPictures } from './news.mjs';
+import { articleText, digestRequest, maxSearches, newsRequest, newsVersion, relatedFrom, storiesFrom, summaryRequest, withPictures } from './news.mjs';
 import { isBuiltIn, nameOf } from '../src/core/language.ts';
 import { moreLanguages } from '../src/core/moreLanguages.ts';
 import { makeTranslator } from './words.mjs';
@@ -60,6 +60,10 @@ const recordingsPerPhone = 400;
 const price = ({ input, output }, tokensIn, tokensOut) => (tokensIn * input + tokensOut * output) / 1e6;
 const mostForNews = maxSearches * webSearchPrice + price(haiku, 100_000, maxTokens);
 const mostForDeskAnswer = price(haiku, 20_000, 2000);
+const mostForSummary = price(haiku, 8_000, 1200);
+/** Article summaries and card summaries, for one phone in a day. Each one is kept and shared, so asking again is free. */
+const summariesPerPhone = 60;
+const summaryLastsMs = 6 * 3_600_000;
 const mostForWords = price(haiku, 10_000, 16_000);
 /** A doc longer than this is too long to send to AI, about 12,000 tokens. */
 const maxDocCharacters = 40_000;
@@ -824,7 +828,9 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     if (!topic) throw new Problem(400, 'request');
     const language = isLanguage(body.language) ? body.language : 'en';
     const country = findCountry(body.country)?.id ?? 'OTHER';
-    const key = [topic.toLowerCase(), language, country].join('|');
+    // A narrower part of the topic, picked from the card's filters, such as Fitness on Health.
+    const focus = text(body.focus, 30).replace(/\s+/g, ' ');
+    const key = [topic.toLowerCase(), language, country, ...(focus ? [focus.toLowerCase()] : [])].join('|');
     const kept = saved.news[key];
     // Stories saved before pictures were looked up get theirs once.
     if (kept && !kept.pictured) { await withPictures(kept.stories, get); kept.pictured = true; }
@@ -839,7 +845,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
       const count = asked.phones.get(id) ?? 0;
       if (!noLimits && (count >= newTopicsPerPhone)) throw new Problem(429, 'topics');
       asked.phones.set(id, count + 1);
-      writing.set(key, writeNews({ topic, language, country, now: now() }, key).finally(() => writing.delete(key)));
+      writing.set(key, writeNews({ topic, focus, language, country, now: now() }, key).finally(() => writing.delete(key)));
     }
     try {
       return { card: await writing.get(key) };
@@ -860,7 +866,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
       try {
         const message = await callClaude(haiku, { ...newsRequest(about), output_config: { effort: 'low' } }, (dollars) => { cost = dollars; costs(dollars); });
         if (message.stop_reason !== 'tool_use') throw new Error(message.stop_reason);
-        const card = { at: about.now, stories: await withPictures(storiesFrom(message.content), get), pictured: true, version: newsVersion };
+        const card = { at: about.now, stories: await withPictures(storiesFrom(message.content), get), related: relatedFrom(message.content), pictured: true, version: newsVersion };
         for (const [name, { at }] of Object.entries(saved.news)) if (now() - at > 86_400_000) delete saved.news[name];
         saved.news[key] = card;
         return card;
@@ -872,6 +878,88 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
         spent.news += cost - mostForNews;
       }
     });
+  };
+
+  /** Summaries already written, shared by everyone: an article's by its link and language, a card's by its news and language. */
+  const summaries = new Map();
+  let summaryCounts = { day: '', phones: new Map() };
+  /** Counts one more summary for the phone today, unless testing without limits. */
+  const countSummary = (id) => {
+    const day = dayOf(now());
+    if (summaryCounts.day !== day) summaryCounts = { day, phones: new Map() };
+    const count = summaryCounts.phones.get(id) ?? 0;
+    if (!noLimits && count >= summariesPerPhone) throw new Problem(429, 'summaries');
+    summaryCounts.phones.set(id, count + 1);
+  };
+  const keptSummary = (key) => { const one = summaries.get(key); return one && now() - one.at < summaryLastsMs ? one.value : undefined; };
+  const keepSummary = (key, value) => { if (summaries.size > 3000) summaries.clear(); summaries.set(key, { at: now(), value }); return value; };
+  /** Writes one summary with Claude, within the half of the day's dollars that news may use. */
+  const summarize = (request, tool) => {
+    spend(0);
+    if (!noLimits && (saved.spent.news ?? 0) + mostForSummary > dailyDollars / 2) throw new Problem(503, 'budget');
+    return billed(mostForSummary, async (costs) => {
+      let cost = mostForSummary;
+      saved.spent.news = (saved.spent.news ?? 0) + cost;
+      try {
+        const message = await callClaude(haiku, request, (dollars) => { cost = dollars; costs(dollars); });
+        const shown = message.content.find((block) => block.type === 'tool_use' && block.name === tool);
+        if (!shown) throw new Problem(502, 'summary');
+        return shown.input;
+      } finally {
+        saved.spent.news += cost - mostForSummary;
+      }
+    });
+  };
+  /** A story shown on a Status card, found by its link, so only articles Huddle showed are ever opened. */
+  const shownStory = (url) => {
+    for (const card of Object.values(saved.news)) for (const story of card.stories ?? []) if (story.url === url) return story;
+    return undefined;
+  };
+  /**
+   * One article in a few points, in the reader's language. Huddle opens the article's public page; if the site doesn't
+   * give the page to apps, or it's behind a paywall, it says so instead, and the card's short summary stays.
+   */
+  const newsSummary = async (id, body) => {
+    const url = text(body.url, 2000);
+    const language = isLanguage(body.language) ? body.language : 'en';
+    const story = shownStory(url);
+    if (!story) throw new Problem(404, 'summary');
+    const key = `story|${url}|${language}`;
+    const kept = keptSummary(key);
+    if (kept) return kept;
+    let article = '';
+    try {
+      const response = await get(url, { signal: AbortSignal.timeout(6000), headers: { accept: 'text/html', 'user-agent': 'Mozilla/5.0 (compatible; HuddleNews/1.0)' } });
+      if (response?.ok) article = articleText((await response.text()).slice(0, 1_500_000));
+    } catch { /* not readable */ }
+    if (article.length < 600) return { points: [], isUnreadable: true };
+    countSummary(id);
+    const { points } = await summarize(summaryRequest({ headline: story.headline, article, language, isPolitical: isPolitics(`${body.topic ?? ''} ${story.headline}`) }), 'show_summary');
+    const tidy = (Array.isArray(points) ? points : []).map((point) => text(point, 300)).filter(Boolean).slice(0, 6);
+    if (!tidy.length) throw new Problem(502, 'summary');
+    return keepSummary(key, { points: tidy });
+  };
+  /** A card's stories as one short read, in the reader's language, each line with the story it came from. */
+  const newsDigest = async (id, body) => {
+    const topic = text(body.topic, topicNameLength).replace(/\s+/g, ' ');
+    const language = isLanguage(body.language) ? body.language : 'en';
+    const country = findCountry(body.country)?.id ?? 'OTHER';
+    const focus = text(body.focus, 30).replace(/\s+/g, ' ');
+    const newsKey = [topic.toLowerCase(), language, country, ...(focus ? [focus.toLowerCase()] : [])].join('|');
+    const card = saved.news[newsKey];
+    if (!topic || !card?.stories?.length) throw new Problem(404, 'summary');
+    const key = `card|${newsKey}|${card.at}`;
+    const kept = keptSummary(key);
+    if (kept) return kept;
+    countSummary(id);
+    const { lines } = await summarize(digestRequest({ topic: focus ? `${topic}: ${focus}` : topic, stories: card.stories, language, isPolitical: isPolitics(topic) }), 'show_digest');
+    const tidy = (Array.isArray(lines) ? lines : []).flatMap((line) => {
+      const story = card.stories[Number(line?.story) - 1];
+      const said = text(line?.text, 300);
+      return said && story ? [{ text: said, source: story.source, url: story.url }] : [];
+    }).slice(0, 5);
+    if (!tidy.length) throw new Problem(502, 'summary');
+    return keepSummary(key, { lines: tidy });
   };
 
   const askForDesk = (request) => billed(mostForDeskAnswer, (costs) => callClaude(haiku, { max_tokens: 2000, ...request }, costs));
@@ -993,7 +1081,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     try {
       if (method === 'POST' && path === 'accounts') return { status: 200, body: join(address) };
       if (!isKnown) throw new Problem(401, 'phone');
-      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST movies': () => liveMovies(id, body), 'POST reviews/items': () => reviewItems(id, body), 'POST reviews/pictures': () => reviewPictures(id, body), 'POST bookings': () => keepBookings(id, body) }[`${method} ${path}`];
+      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST news/summary': () => newsSummary(id, body), 'POST news/digest': () => newsDigest(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST movies': () => liveMovies(id, body), 'POST reviews/items': () => reviewItems(id, body), 'POST reviews/pictures': () => reviewPictures(id, body), 'POST bookings': () => keepBookings(id, body) }[`${method} ${path}`];
       const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];
       // A question counts as one of the customer's answers, so the phone is told what's left.
       if (action && method === 'POST') return { status: 200, body: { ...(await askDesk(id, name, action, body)), ...(action === 'answer' && { use: useOf(id) }) } };

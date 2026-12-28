@@ -914,18 +914,28 @@ class AppModel {
 
   /** Real news for each Status topic, by topic and language. */
   private news = new Map<string, { news?: News; problem?: string; loadedAt: number }>();
-  private newsKey(topic: string) { return `${topic.trim().toLowerCase()}|${this.language}`; }
-  newsOn(topic: string) { return this.news.get(this.newsKey(topic)); }
-  /** Gets a topic's news, at most every half hour. The server decides when it's written again. */
-  async loadNews(topic: string, isRetry = false) {
-    const key = this.newsKey(topic);
+  private newsKey(topic: string, focus = '') { return `${topic.trim().toLowerCase()}|${this.language}|${focus.trim().toLowerCase()}`; }
+  /** A Status card's news, or with `focus` the news on one of its filters, such as Fitness on Health. */
+  newsOn(topic: string, focus = '') { return this.news.get(this.newsKey(topic, focus)); }
+
+  async loadNews(topic: string, isRetry = false, focus = '') {
+    const key = this.newsKey(topic, focus);
     const had = this.news.get(key);
     if (!this.aiServer || (had && !isRetry && Date.now() - had.loadedAt < 30 * 60_000)) return;
     this.news.set(key, { news: had?.news, loadedAt: Date.now() });
     this.changed();
-    const loaded = await this.aiServer.news(topic, this.language, this.prices.id).then((news) => ({ news }), (error: Error) => ({ news: had?.news, problem: error.message }));
+    const loaded = await this.aiServer.news(topic, this.language, this.prices.id, focus || undefined).then((news) => ({ news }), (error: Error) => ({ news: had?.news, problem: error.message }));
     this.news.set(key, { ...loaded, loadedAt: Date.now() });
     this.changed();
+  }
+  /** One story in a few points, or a card's news as one short read, in the person's language. */
+  summarizeStory(url: string, topic: string) {
+    if (!this.aiServer) return Promise.reject(new Error('Summaries need Huddle’s server.'));
+    return this.aiServer.newsSummary(url, this.language, topic);
+  }
+  summarizeNews(topic: string, focus = '') {
+    if (!this.aiServer) return Promise.reject(new Error('Summaries need Huddle’s server.'));
+    return this.aiServer.newsDigest(topic, this.language, this.prices.id, focus || undefined);
   }
 
   private async findPlaces(ask: PlaceAsk, language: Language): Promise<Place[] | undefined> {

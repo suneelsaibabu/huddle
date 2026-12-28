@@ -36,6 +36,8 @@ const problems: Record<string, string> = {
   languages: "That's enough new languages for today. Try again tomorrow.",
   news: "Couldn't get the news. Try again in a few minutes.",
   topics: "That's enough new topics for today. Try again tomorrow.",
+  summary: "Couldn't sum this up. Try again.",
+  summaries: "That's enough summaries for today. Try again tomorrow.",
   off: "Huddle AI isn't set up on the server yet.",
   'doc-size': 'This doc is too long for AI to change. Edit it by hand, or ask about a shorter one.',
   'hear-off': 'Speaking to type uses the phone’s own speech recognition, which Expo Go doesn’t include. It works in Huddle’s own app build. You can type instead.',
@@ -157,7 +159,13 @@ export class AIServer {
   /** The person's own Huddle AI asking a business's system. Each question counts as one of their answers; the business never pays for them. */
   readonly deskFor = (business: string): Desk => (action, body) => this.call(`business/${business}/${action}`, 'POST', body);
 
-  async news(topic: string, language: string, country?: string): Promise<News> { return (await this.call('news', 'POST', { topic, language, country })).card; }
+  async news(topic: string, language: string, country?: string, focus?: string): Promise<News> { return (await this.call('news', 'POST', { topic, language, country, ...(focus && { focus }) })).card; }
+  /** One article in a few points, in the person's language. `isUnreadable` when its site doesn't give the page to apps. */
+  async newsSummary(url: string, language: string, topic: string): Promise<{ points: string[]; isUnreadable?: boolean }> { return this.call('news/summary', 'POST', { url, language, topic }); }
+  /** A card's stories as one short read, each line with the story it's from. */
+  async newsDigest(topic: string, language: string, country?: string, focus?: string): Promise<{ lines: { text: string; source: string; url: string }[] }> {
+    return this.call('news/digest', 'POST', { topic, language, country, ...(focus && { focus }) });
+  }
 
   /** Simple requests are handled on the phone, for free. Only the rest goes to Claude. */
   readonly assistant: Understander = {

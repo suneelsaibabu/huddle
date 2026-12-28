@@ -324,6 +324,43 @@ test('news leaves half of the day\'s dollars for answers', () => withAI({ dailyD
   await ana.ask();
 }));
 
+test('news filters, a story summed up from its own page, a blocked page, and a card summed up, in the reader\'s language', async () => {
+  const pages = { 'https://a.example/1': `<html><nav>Menu</nav><article><h1>Clinics</h1>${'<p>Clinics in the city will open on Sundays from next month, the health office said. </p>'.repeat(12)}</article></html>` };
+  const opened = [];
+  const fetcher = async (url) => { opened.push(String(url)); return pages[url] ? new Response(pages[url]) : new Response('no', { status: 403 }); };
+  await withAI({ fetch: fetcher }, async ({ asked, phone, reply }) => {
+    const ana = phone();
+    reply({ ...newsReply([story('https://a.example/1'), story('https://b.example/1', 'Paywalled story')], [article('a.example', 1), article('b.example', 1)]),
+      content: [...newsReply([], []).content.slice(0, 2), { type: 'web_search_tool_result', tool_use_id: 's', content: [article('a.example', 1), article('b.example', 1)] },
+        { type: 'tool_use', id: 't', name: 'show_news', input: { stories: [story('https://a.example/1'), story('https://b.example/1', 'Paywalled story')], related: ['Fitness', 'fitness', 'Nutrition'] } }] });
+    const card = await ana.server.news('Health', 'hi', 'IN', 'Fitness');
+    assert.deepEqual(card.related, ['Fitness', 'Nutrition'], 'repeats dropped');
+    assert.match(asked[0].body.messages[0].content, /<focus>Fitness<\/focus>/);
+    await ana.server.news('Health', 'hi', 'IN', 'Fitness');
+    assert.equal(asked.length, 1, 'a filter is kept like a card');
+
+    reply({ stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'u', name: 'show_summary', input: { points: ['क्लिनिक रविवार को खुलेंगे।', 'अगले महीने से।'] } }] });
+    const summed = await ana.server.newsSummary('https://a.example/1', 'hi', 'Health');
+    assert.deepEqual(summed.points, ['क्लिनिक रविवार को खुलेंगे।', 'अगले महीने से।']);
+    const prompt = asked[1].body.messages[0].content;
+    assert.match(prompt, /Hindi|हिन्दी|हिंदी/);
+    assert.match(prompt, /open on Sundays/);
+    assert.doesNotMatch(prompt, /Menu/, 'only the article, not the page around it');
+    await ana.server.newsSummary('https://a.example/1', 'hi', 'Health');
+    assert.equal(asked.length, 2, 'the same summary is kept');
+    const blocked = await ana.server.newsSummary('https://b.example/1', 'hi', 'Health');
+    assert.deepEqual([blocked.points, blocked.isUnreadable], [[], true], 'a page apps can’t read says so');
+    assert.equal(asked.length, 2, 'and costs nothing');
+    await assert.rejects(ana.server.newsSummary('https://not-shown.example/x', 'hi', 'Health'), { code: 'summary' });
+    assert.equal(opened.includes('https://not-shown.example/x'), false, 'only articles Huddle showed are opened');
+
+    reply({ stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'd', name: 'show_digest', input: { lines: [{ text: 'क्लिनिक खुलेंगे।', story: 1 }, { text: 'Made up', story: 9 }] } }] });
+    const digest = await ana.server.newsDigest('Health', 'hi', 'IN', 'Fitness');
+    assert.deepEqual(digest.lines, [{ text: 'क्लिनिक खुलेंगे।', source: 'a.example', url: 'https://a.example/1' }], 'each line links to a story on the card');
+    assert.equal(ana.use.used, 0, 'not one of the person’s answers');
+  });
+});
+
 test('strangers and nonsense are turned away', () => withAI({}, async ({ url, phone }) => {
   const post = (path, body, pass) => fetch(`${url()}/ai/${path}`, { method: 'POST', body, headers: pass ? { authorization: `Bearer ${pass}` } : {} }).then((response) => response.status);
   assert.equal(await post('ask', '{"question":"hi"}'), 401);

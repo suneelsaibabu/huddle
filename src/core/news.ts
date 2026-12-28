@@ -4,13 +4,23 @@ export type Topic = { id: string; name: string; isOn: boolean };
 /** `url` is the article a real summary came from. */
 export type Story = { headline: string; source: string; summary?: string; url?: string; date?: string; /** The story's own preview picture, from its site. */ image?: string };
 /** Written at `at`. */
-export type News = { at: number; stories: Story[] };
+export type News = { at: number; stories: Story[]; /** Narrower parts of the topic AI suggested, for the card's filters. */ related?: string[] };
 export type NewsCard = { note: string; figures?: { name: string; value: string; change: string }[]; stories: Story[] };
 
 export const maxTopics = 10;
 export const topicNameLength = 24;
 export const defaultTopics: Topic[] = ['Health', 'Politics', 'Markets and news'].map((name) => ({ id: name, name, isOn: true }));
 export const topicIdeas = ['Sports', 'Technology', 'Movies', 'Music', 'Food', 'Travel'];
+
+/** Narrower parts of the usual topics, for the filters under a card's title. Other topics use what AI suggests. */
+const relatedTopics: [RegExp, string[]][] = [
+  [/health|medic/i, ['Medicine', 'Fitness', 'Nutrition', 'Mental health', 'Research']],
+  [/politic|election|government/i, ['World', 'US', 'India', 'Elections', 'Policy']],
+  [/market|business|money|stock|econom/i, ['Stocks', 'Economy', 'Companies', 'Crypto']],
+  [/sport/i, ['Cricket', 'Football', 'Basketball', 'Tennis']],
+  [/tech/i, ['AI', 'Phones', 'Apps', 'Science']],
+];
+export const relatedFor = (topic: string, suggested?: string[]) => relatedTopics.find(([words]) => words.test(topic))?.[1] ?? (suggested ?? []).slice(0, 5);
 
 /** Politics shows every story from each of these sides, so no side stands alone. */
 export const viewpoints = ['Left-leaning outlet', 'Center outlet', 'Right-leaning outlet'];
