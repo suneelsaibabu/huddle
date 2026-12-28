@@ -4,6 +4,7 @@ import * as Location from 'expo-location';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { pickVideo, pictureOf as stillOf } from '../adVideos.ts';
+import { pickAdPhoto } from '../pictureFiles.ts';
 import { adLengths, adTextLength, adTitleLength, followerPostDays, interests, type Ad, type AdArea, type AdCount, type AdHours, type AdLength, type Interest, type ShownAd, videoFactor } from '../core/ads.ts';
 import { roughPlace } from '../roughLocation.ts';
 import { businessPrice } from '../core/directory.ts';
@@ -50,7 +51,9 @@ function Body({ ad }: { ad: Ad }) {
   return (
     <View style={[styles.row, { gap: 14, alignItems: 'center' }]}>
       <View style={{ flex: 1 }}><Words ad={ad} /></View>
-      {stillOf(ad.businessID) && !ad.isMine
+      {ad.picture
+        ? <Image source={{ uri: `data:image/jpeg;base64,${ad.picture}` }} aria-hidden style={{ width: 76, height: 76, borderRadius: 16, backgroundColor: color.field }} />
+        : stillOf(ad.businessID) && !ad.isMine
         ? <Image source={stillOf(ad.businessID)} aria-hidden style={{ width: 76, height: 76, borderRadius: 16, backgroundColor: color.field }} />
         : <Thumb icon={pictureOf[ad.interest] ?? 'store'} />}
     </View>
@@ -173,6 +176,7 @@ export function CreateAd() {
   const [interest, setInterest] = useState<Interest>();
   const [audienceID, setAudience] = useState<(typeof audiences)[number]['id']>(app.statusStart === 'huddle' ? 'video' : 'followers');
   const [video, setVideo] = useState<string>();
+  const [picture, setPicture] = useState<string>();
   const [problem, setProblem] = useState<string>();
   const [isPosting, setPosting] = useState(false);
   const isPaid = audienceID !== 'followers';
@@ -196,7 +200,7 @@ export function CreateAd() {
     if (isReal) {
       try {
         const placed = await app.placeAd({ title: words.title, text: words.text, interest: interest!, ...real.ad(), language: languages.find((item) => item.name === language)?.id,
-          views: length.views, days: length.days, price: priceOf(length) });
+          views: length.views, days: length.days, price: priceOf(length), ...(picture && { picture }) });
         if (placed.status === 'rejected') { setRejected(placed.reason ?? 'This ad can’t go live.'); setConfirming(false); setPosting(false); return; }
         app.set({ createsAd: false, showsBusinessAccount: true });
       } catch (error) {
@@ -206,12 +210,19 @@ export function CreateAd() {
       return;
     }
     try {
-      await app.postAd({ title: words.title, text: words.text, interest: interest ?? interests[0], isPaid, video: isVideo ? video : undefined,
+      await app.postAd({ title: words.title, text: words.text, interest: interest ?? interests[0], isPaid, video: isVideo ? video : undefined, picture: isVideo ? undefined : picture,
         country: isPaid ? countryPrices.find((item) => item.name === country)?.id : undefined, language: isPaid ? languages.find((item) => item.name === language)?.id : undefined, days: isPaid ? length.days : followerPostDays, ...(isPaid && { views: length.views }) });
     } catch {
       setPosting(false);
       setProblem('Couldn’t save that video. Check the space on your phone and try again.');
     }
+  };
+  const choosePicture = async () => {
+    const picked = await pickAdPhoto();
+    if (!picked) return;
+    setConfirming(false);
+    setProblem('problem' in picked ? picked.problem : undefined);
+    if ('image' in picked) setPicture(picked.image);
   };
   const chooseVideo = async () => {
     const picked = await pickVideo();
@@ -232,6 +243,18 @@ export function CreateAd() {
       </View>
       <Field label="Ad title" value={title} maxLength={adTitleLength} onChangeText={change(setTitle)} />
       <Field label="Details (optional)" value={text} maxLength={adTextLength} multiline onChangeText={change(setText)} style={{ minHeight: 84, paddingTop: 14 }} />
+      {!isVideo && (
+        <View style={[styles.row, { gap: 12 }]}>
+          {picture
+            ? <Image source={{ uri: `data:image/jpeg;base64,${picture}` }} accessibilityLabel={t('Your ad’s photo')} style={{ width: 76, height: 76, borderRadius: 16, backgroundColor: color.field }} />
+            : <Thumb icon={interest ? pictureOf[interest] : 'store'} />}
+          <View style={{ flex: 1, gap: 6 }}>
+            <Button small label={picture ? 'Change photo' : 'Add a photo'} icon="image" finish="graphite" onPress={() => void choosePicture()} />
+            {picture ? <PlainButton label="Remove photo" onPress={() => { setPicture(undefined); setConfirming(false); }} />
+              : <T size={12} tone={color.muted}>{t('Your product or shop. It shows beside your words, and Huddle checks it before it goes live.')}</T>}
+          </View>
+        </View>
+      )}
       <T bold size={13} tone={color.muted}>{t('Who sees it')}</T>
       <View role="radiogroup" style={{ gap: 8 }}>
         {audiences.map((audience) => {

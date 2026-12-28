@@ -893,7 +893,7 @@ class AppModel {
   /** About how many people a day an area has on Huddle, liking an interest: only from 100, rounded. */
   adReach(area: AdArea, interest?: string, language?: string) { return this.aiServer?.adReach({ area, interest, language }) ?? Promise.resolve({ few: true }); }
   /** A paid ad for Huddle's server: AI checks it, the business's website is checked, and it's paid (a test purchase for now). */
-  async placeAd(ad: { title: string; text: string; interest: string; area: AdArea; hours?: AdHours; action: AdAction; website?: string; language?: string; views: number; days: number; price: string }): Promise<Ad> {
+  async placeAd(ad: { title: string; text: string; interest: string; picture?: string; area: AdArea; hours?: AdHours; action: AdAction; website?: string; language?: string; views: number; days: number; price: string }): Promise<Ad> {
     if (!this.aiServer || !this.businessAccount) throw new Error('Placing ads needs Huddle’s server.');
     const placed = await this.aiServer.createAd({ ...ad, name: this.businessAccount.name, testPurchase: true });
     this.serverAds = [placed, ...this.serverAds];
@@ -912,7 +912,7 @@ class AppModel {
   adsBy(businessID: string) { return sampleAds.filter((ad) => ad.businessID === businessID); }
 
   /** A free post for followers, or a paid ad after the person's yes. A real ad needs a payment, a check and a server to reach others. */
-  async postAd({ days, ...ad }: Pick<Ad, 'title' | 'text' | 'interest' | 'isPaid' | 'video' | 'country' | 'language' | 'views'> & { days: number }) {
+  async postAd({ days, ...ad }: Pick<Ad, 'title' | 'text' | 'interest' | 'isPaid' | 'video' | 'picture' | 'country' | 'language' | 'views'> & { days: number }) {
     if (!this.businessAccount) return;
     const id = makeID();
     const video = ad.video && await keepVideo(ad.video, id);

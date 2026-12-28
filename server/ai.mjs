@@ -184,15 +184,18 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
   /** Counted, and also within the day's dollars. */
   /** Whether an ad is honest and allowed, checked by AI before it goes live. If AI can't answer, it waits. */
   const adCheckSchema = strictObject({ ok: { type: 'boolean' }, reason: string });
-  const checkAd = (ad) => billed(price(haiku, 1500, 300), async (costs) => {
+  const checkAd = (ad, picture) => billed(price(haiku, picture ? 2500 : 1500, 300), async (costs) => {
     const message = await callClaude(haiku, {
       max_tokens: 300,
       system: 'You check ads for a chat app before they go live. Allow ordinary, honest ads by a business about itself. Turn down: adult or sexual content, '
         + 'drugs, weapons, gambling, political or religious ads, health or medical claims (cures, weight loss, "guaranteed results"), get-rich or money schemes, '
         + 'fake discounts or urgency (such as "90% off everything, today only" with no reason to believe it), pretending to be another brand, hate, or anything aimed at children. '
+        + 'When there is a photo, check it too: turn down nudity or sexual images, violence, another brand\'s logo passed off as theirs, or a photo that has nothing to do with the ad. '
         + 'Give ok, and when it is not ok, one short, kind sentence the business can act on.',
       output_config: { format: { type: 'json_schema', schema: adCheckSchema } },
-      messages: [{ role: 'user', content: `<ad>${JSON.stringify(ad).replace(/[<>]/g, ' ')}</ad>` }],
+      messages: [{ role: 'user', content: picture
+        ? [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: picture } }, { type: 'text', text: `<ad>${JSON.stringify(ad).replace(/[<>]/g, ' ')}</ad>` }]
+        : `<ad>${JSON.stringify(ad).replace(/[<>]/g, ' ')}</ad>` }],
     }, costs);
     return JSON.parse(message.content.filter((block) => block.type === 'text').pop().text);
   }).catch(() => ({ ok: false, reason: 'We couldn’t check this ad right now. Try again in a few minutes.' }));

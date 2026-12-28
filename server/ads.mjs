@@ -99,6 +99,7 @@ export function makeAds({ file, now = Date.now, allowsTestPurchases = false, fet
   const shown = (ad, id) => ({
     id: ad.id, businessID: `ad-business-${ad.business}`, name: ad.name, title: ad.title, text: ad.text, interest: ad.interest, action: ad.action,
     area: ad.area, ...(ad.language && { language: ad.language }), ...(ad.hours && { hours: ad.hours }), isPaid: true, endsAt: ad.endsAt, isReal: true,
+    ...(ad.picture && { picture: ad.picture }),
     ...(ad.owner === id && { isMine: true }),
   });
 
@@ -149,12 +150,15 @@ export function makeAds({ file, now = Date.now, allowsTestPurchases = false, fet
       if (!title || !name || !interest || !area || !views || !kind || !value || !label) return { problem: 'request' };
       // Paying: in the finished app, a payment page on the web. Until then only test purchases, and only on a test server.
       if (!body.testPurchase || !allowsTestPurchases) return { problem: 'payment' };
-      const checked = check ? await check({ name, title, text, label }) : { ok: true };
+      // A JPEG photo, as base64, at most about 150 KB.
+      const picture = typeof body.picture === 'string' && body.picture.length <= 200_000 && /^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(body.picture) ? body.picture : undefined;
+      if (body.picture !== undefined && !picture) return { problem: 'request' };
+      const checked = check ? await check({ name, title, text, label }, picture) : { ok: true };
       const isReal = await verify(name, website);
       const ad = {
         id: `ad-${randomBytes(8).toString('hex')}`, owner: id, business: createHash('sha256').update(`${saved.secret}|${id}|${name.toLowerCase()}`).digest('hex').slice(0, 12),
         name, title, text, interest, area, action: { kind, label, value }, ...(clean(body.language, 5) && { language: clean(body.language, 5) }), ...(hoursOf(body.hours) && { hours: hoursOf(body.hours) }),
-        views, endsAt: now() + days * day, createdAt: now(), ...(clean(body.price, 20) && { price: clean(body.price, 20) }),
+        views, endsAt: now() + days * day, createdAt: now(), ...(picture && { picture }), ...(clean(body.price, 20) && { price: clean(body.price, 20) }),
         // Live once AI found nothing wrong and the business is checked: by its website, or on a test server by the test purchase.
         status: !checked.ok ? 'rejected' : 'live', ...(!checked.ok && { reason: clean(checked.reason, 200) }),
         verified: isReal ? 'website' : 'test', stats: { views: 0, days: {}, places: {} },

@@ -91,3 +91,15 @@ test('reach is shown only from 100 people, rounded, and follows the area, intere
   assert.deepEqual(ads.reach({ area: { kind: 'region', country: 'US', region: 'texas' } }), { people: 300 });
   assert.deepEqual(ads.reach({ area: { kind: 'country', country: 'IN' } }), { few: true });
 });
+
+test('an ad’s photo is checked with its words, shown to phones, and only a small JPEG is taken', async () => {
+  const photo = `/9j/${'A'.repeat(400)}`;
+  const checked = [];
+  const { ads } = made({ check: async (ad, picture) => { checked.push(picture); return { ok: true }; } });
+  const { ad } = await ads.create('owner', ask({ picture: photo }));
+  assert.equal(ad.status, 'live');
+  assert.equal(checked[0], photo, 'AI looks at the photo too');
+  assert.equal(ads.near('someone', { country: 'US' }).ads[0].picture, photo);
+  assert.deepEqual(await ads.create('owner', ask({ picture: 'not a photo' })), { problem: 'request' });
+  assert.deepEqual(await ads.create('owner', ask({ picture: `/9j/${'A'.repeat(200_000)}` })), { problem: 'request' }, 'too large');
+});

@@ -15,6 +15,26 @@ export async function pickPicture(): Promise<{ uri: string } | { problem: string
   }
 }
 
+/** An ad's photo: square, 600 px and about 100 KB, saved again as a new JPEG so where it was taken is left out. */
+export async function pickAdPhoto(): Promise<{ image: string } | { problem: string } | undefined> {
+  try {
+    const { assets } = await launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 1, exif: false });
+    if (!assets?.length) return undefined;
+    const [{ uri, width, type }] = assets;
+    if (type && type !== 'image') return { problem: 'Couldn’t open that picture. Try another one.' };
+    const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
+    for (const [size, compress] of [[600, 0.7], [600, 0.5], [480, 0.45]] as const) {
+      const made = await manipulateAsync(uri, width > size ? [{ resize: { width: size } }] : [], { compress, format: SaveFormat.JPEG, base64: true });
+      if (made.base64 && made.base64.length <= adPhotoLength) return { image: made.base64 };
+    }
+    return { problem: 'That picture is too large. Try another one.' };
+  } catch {
+    return { problem: 'Couldn’t open that picture. Try another one.' };
+  }
+}
+/** The most an ad's photo can be, as base64 text (about 150 KB). */
+export const adPhotoLength = 200_000;
+
 /** A photo for a friend, made small enough to send in one chat message: at most 1080 px wide, as other chat apps do. */
 export async function pickChatPhoto(): Promise<{ image: string; width: number; height: number } | { problem: string } | undefined> {
   try {
