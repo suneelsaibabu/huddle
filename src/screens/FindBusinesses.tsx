@@ -6,9 +6,10 @@ import type { BusinessInfo } from '../core/business.ts';
 import { t } from '../core/language.ts';
 import { fold } from '../core/understand.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Button, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
+import { Avatar, Button, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
-import { BusinessRow, LocationCard } from './Business.tsx';
+import { AskPage, BusinessRow, LocationCard, PageLinkButtons } from './Business.tsx';
+import { startListing } from './BusinessAccount.tsx';
 import { nearbyListings, samplePoint, type Listing } from '../core/listing.ts';
 
 /** By name, by type in English or the app's language, or by what it offers. */
@@ -37,6 +38,7 @@ export function FindBusinesses() {
         <TextInput accessibilityLabel={t('Search businesses')} placeholder={t('Name, or what you need, like burgers')} placeholderTextColor={color.faint} value={search} onChangeText={setSearch}
           keyboardAppearance="dark" style={{ flex: 1, minWidth: 0, height: 44, color: color.white, fontSize: 16 }} />
       </View>
+      <YourBusiness />
       {!!near.length && (
         <>
           <T bold size={13} tone={color.muted}>{t('Near you')}</T>
@@ -53,5 +55,33 @@ export function FindBusinesses() {
       </View>
       <T size={12} tone={color.faint}>{t('These businesses are made up, to show how it works.')}</T>
     </ScrollView>
+  );
+}
+
+/** The person's own business, as customers will see it: there from the moment it's launched, even with no stores yet. */
+function YourBusiness() {
+  const account = app.businessAccount;
+  if (!account) return null;
+  const page = account.owns ? undefined : startListing(account);
+  const stores = page?.locations.length ?? 0;
+  return (
+    <>
+      <T bold size={13} tone={color.muted}>{t('Your business')}</T>
+      <View style={[styles.box, { padding: 14, gap: 10 }]}>
+        <View style={[styles.row, { gap: 10 }]}>
+          <Avatar name={account.name} size={44} />
+          <View style={{ flex: 1 }}>
+            <T bold size={16}>{account.name}</T>
+            <T size={13} tone={color.muted}>{account.owns ? t('{place} store of {brand}', { place: account.owns.location.name, brand: account.owns.brandName })
+              : [t(account.kind), page?.isBrand ? t('{count} stores joined', { count: stores }) : ''].filter(Boolean).join(' · ')}</T>
+          </View>
+        </View>
+        {!!page?.about && <T size={14} tone={color.soft}>{page.about}</T>}
+        <PageLinkButtons links={{ ...page?.links, ...(page?.website && { website: page.website }) }} />
+        {page && <AskPage listing={page} />}
+        <T size={12} tone={color.faint}>{t('Only you see it until Huddle checks it’s yours.')}</T>
+        <Button small label="Edit your page" finish="graphite" onPress={() => app.set({ findsBusinesses: false, showsBusinessAccount: true })} />
+      </View>
+    </>
   );
 }

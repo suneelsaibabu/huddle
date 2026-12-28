@@ -52,6 +52,8 @@ export function formFor(kind: BusinessKind): BookingForm {
     case 'Airline': return {
       people: { label: 'Passengers', min: 1, max: 9 },
       fields: [
+        field('text', 'From', [], { required: true }),
+        field('text', 'To', [], { required: true }),
         field('choice', 'Cabin', [option('Economy'), option('Premium economy', 120), option('Business', 450)], { required: true, perPerson: true }),
         field('extras', 'Bags and extras', [option('Checked bag', 35), option('Extra legroom seat', 40), option('Priority boarding', 15)]),
         field('choice', 'Meal', [option('Regular'), option('Vegetarian'), option('Vegan'), option('Gluten free')]),
@@ -61,6 +63,8 @@ export function formFor(kind: BusinessKind): BookingForm {
     case 'Bus company': return {
       people: { label: 'Passengers', min: 1, max: 10 },
       fields: [
+        field('text', 'From', [], { required: true }),
+        field('text', 'To', [], { required: true }),
         field('times', 'Departure', ['6:00 AM', '10:00 AM', '2:00 PM', '9:00 PM'].map((time) => option(time)), { required: true }),
         field('extras', 'Extras', [option('Extra bag', 10), option('Snack box', 6)]),
         field('yesno', 'Travel insurance', [], { perPerson: true, cents: 300 }),

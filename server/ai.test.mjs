@@ -474,3 +474,20 @@ test('a business places an ad through Huddle\'s server: AI checks it, another ph
   assert.deepEqual([mine.stats.views, mine.stats.taps], ['under 10', 'under 10']);
   await assert.rejects(shop.server.createAd({ name: 'X', title: 'Y', interest: 'Food', area, views: 1000, action: { kind: 'call', label: 'Call', value: '12345678' } }), /Paying for ads/);
 }));
+
+test('a question about a business is answered only from its own page, read once and kept for 6 hours', async () => {
+  const menu = `<html><body><h1>Menu</h1>${'<p>Margherita pizza $12. Vegan pizza with cashew cheese $14. Garlic bread $5.</p>'.repeat(4)}</body></html>`;
+  const opened = [];
+  const fetcher = async (url) => { opened.push(String(url)); return String(url).includes('menu') ? new Response(menu) : new Response('no', { status: 404 }); };
+  await withAI({ fetch: fetcher }, async ({ asked, phone, reply }) => {
+    const ana = phone();
+    reply({ content: [{ type: 'text', text: 'Yes, a vegan pizza with cashew cheese for $14.' }] });
+    assert.match(await ana.server.askPage('https://thistle.example/menu', 'Thistle', 'Any vegan pizza?', 'en'), /vegan pizza/);
+    assert.match(asked[0].body.messages[0].content, /<page>.*Vegan pizza with cashew cheese \$14/);
+    assert.match(asked[0].body.system, /only from this business's own page/);
+    await ana.server.askPage('https://thistle.example/menu', 'Thistle', 'Garlic bread?', 'en');
+    assert.equal(opened.length, 1, 'the page is kept');
+    assert.equal(await ana.server.askPage('https://thistle.example/gone', 'Thistle', 'Open?', 'en'), '', 'an unreadable page asks nothing of Claude');
+    assert.equal(asked.length, 2);
+  });
+});

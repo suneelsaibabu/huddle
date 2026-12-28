@@ -5,12 +5,13 @@ import { app, mostBusinesses } from '../appModel.ts';
 import { AdResults } from './Ads.tsx';
 import type { Period } from '../core/aiLimit.ts';
 import { businessKinds, type BusinessKind } from '../core/business.ts';
+import { linkKinds, linkWords, mainLinkOf, planGuide, tidyLink, type GuideAnswer, type PageLinks } from '../core/pageLinks.ts';
 import { brandTotal, businessPlans, fitsPlan, locationPlan, minutePack, minutePackPrice, planFor, planOf, planPrice, type BusinessAccount as Account, type BusinessPlan } from '../core/directory.ts';
 import {
   claimed, ended, hoursIn, invitedBy, isStale, itemsAt, longestNews, newsKinds, postNews, sampleInviteCode, withLocation, wordsFor, type BrandLocation, type Listing, type NewsKind, type SyncMode, mostOfferPercent, tidyOffer } from '../core/listing.ts';
 import { localeOf, t } from '../core/language.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Avatar, Button, Field, KeyboardScreen, Metal, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
+import { Avatar, Button, Field, KeyboardScreen, Metal, PlainButton, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { Picture } from '../ui/Picture.tsx';
 import { logoFor } from '../core/pictures.ts';
@@ -44,7 +45,8 @@ export const startListing = (account: Account): Listing =>
 /** Buys the plan and launches the page, then shows the welcome. */
 const launch = (account: Account, top: () => void) => {
   Keyboard.dismiss();
-  app.setBusinessAccount({ ...account, listing: { ...startListing(account), launchedAt: Date.now() } });
+  const { links, ...rest } = account as Account & { links?: PageLinks };
+  app.setBusinessAccount({ ...rest, listing: { ...startListing(rest), ...(links && { links }), launchedAt: Date.now() } });
   top();
 };
 
@@ -56,65 +58,104 @@ const priceText = (plan: BusinessPlan | typeof locationPlan, period: Period) =>
 const locationPrice = () => planPrice(locationPlan, 'month', app.prices, localeOf(app.language));
 
 export const syncText: Record<SyncMode, string> = { upload: 'Update by uploading a file or typing it in', daily: 'Reads your file link every day', hourly: 'Reads your file link every hour', live: 'Live link to your own system' };
-/** What a plan includes. AI answers aren't on the list: customers' own Huddle AI asks, on their plans. */
-const includesText = (plan: BusinessPlan) => [
-  plan.id === 'brand' ? t('Brand page, shared menu and deals. Each location’s owner adds it for {price} a month', { price: locationPrice() })
-    : t(plan.locations === 1 ? '1 location' : 'Up to {count} locations', { count: number(plan.locations) }),
-  t(syncText[plan.sync]),
-  t(plan.seats === 1 ? '1 person answering chats' : '{count} people answering chats', { count: number(plan.seats) }),
-  t('{count} call minutes a month', { count: number(plan.callMinutes) }),
-].join(' · ');
-const locationIncludes = () => t('Your location’s hours, local menu changes and bookings, chats with {seats} people answering, and {minutes} call minutes a month', { seats: locationPlan.seats, minutes: number(locationPlan.callMinutes) });
+/** What a plan includes, and who its call minutes are for. AI answers aren't on the list: customers' own Huddle AI asks, on their plans. */
+const includesText = (plan: BusinessPlan) => (plan.id === 'brand'
+  ? [t('Head office page, shared deals and news'), t('{count} call minutes for your head-office line: complaints and questions about the brand', { count: number(plan.callMinutes) }),
+    t('{count} people answering chats', { count: number(plan.seats) }), t('Each store’s owner joins for {price} a month, with their own chat and calls', { price: locationPrice() })]
+  : plan.id === 'chain'
+    ? [t('One company, up to {count} stores you own', { count: number(plan.locations) }), t('{count} call minutes a month, shared by your stores', { count: number(plan.callMinutes) }),
+      t('{count} people answering chats', { count: number(plan.seats) })]
+    : [t(plan.locations === 1 ? '1 location' : 'Up to {count} locations', { count: number(plan.locations) }), t(plan.seats === 1 ? '1 person answering chats' : '{count} people answering chats', { count: number(plan.seats) }),
+      t('{count} call minutes a month', { count: number(plan.callMinutes) })]).join(' · ');
+const locationIncludes = () => t('Your store under the brand, your own chat with {seats} people answering, and {minutes} call minutes a month. The brand’s deals and news are shared with you', { seats: locationPlan.seats, minutes: number(locationPlan.callMinutes) });
 
+/** Launching a page in a few short steps: what it is, its main link, and the plan that fits. */
 function SignUp({ toEnd, top }: { toEnd: () => void; top: () => void }) {
+  const [answer, setAnswer] = useState<GuideAnswer>();
   const [name, setName] = useState('');
   const [kind, setKind] = useState<BusinessKind>();
+  const [link, setLink] = useState('');
   const [period, setPeriod] = useState<Period>('month');
   const [plan, setPlan] = useState<BusinessPlan>(businessPlans[0]);
   const [isConfirming, setConfirming] = useState(false);
-  const canChoose = !!name.trim() && !!kind;
+  const main = kind ? mainLinkOf[kind] : undefined;
+  const tidy = tidyLink(link);
+  const isLinkOK = !link.trim() || !!tidy;
+  const canChoose = !!name.trim() && !!kind && isLinkOK;
+  const account = (): Account => ({ name: name.trim(), kind: kind!, plan: plan.id, period, ...(tidy && main && { links: { [main]: tidy } }) });
+  const pick = (value: GuideAnswer) => {
+    setAnswer(value);
+    setConfirming(false);
+    if (value !== 'join') setPlan(businessPlans.find((item) => item.id === value) ?? businessPlans[0]);
+  };
   return (
     <>
-      <T size={14} tone={color.muted}>{t('List your menu, prices, deals, locations and hours. Customers’ own Huddle AI finds you and answers from your data, and your people take the chats and calls it can’t.')}</T>
-      <Field label="Business name" value={name} onChangeText={(value) => { setName(value); setConfirming(false); }} maxLength={40} />
-      <T bold size={13} tone={color.muted}>{t('Type of business')}</T>
-      <Chips options={businessKinds} chosen={kind} onChoose={(value) => { setKind(value); setConfirming(false); }} />
-      <T bold size={13} tone={color.muted}>{t('Plan')}</T>
-      <Chips options={['Monthly', 'Yearly'] as const} chosen={period === 'month' ? 'Monthly' : 'Yearly'} onChoose={(value) => { setPeriod(value === 'Monthly' ? 'month' : 'year'); setConfirming(false); }} />
-      {period === 'year' && <T bold size={13}>{t('2 months free')}</T>}
+      <T size={14} tone={color.muted}>{t('Launch your page in a minute. Add a link to your menu, shop or bookings: customers open it for today’s prices, and their Huddle AI reads it to answer them. Orders, returns and complaints come to you in chat.')}</T>
+      <T bold size={15}>{t('1. Which fits you?')}</T>
       <View role="radiogroup" style={{ gap: 8 }}>
-        {businessPlans.map((item) => {
-          const isChosen = item === plan;
+        {planGuide.map((item) => {
+          const isChosen = item.id === answer;
           return (
-            <Pressable key={item.id} role="radio" aria-checked={isChosen} onPress={() => { setPlan(item); setConfirming(false); }}
-              accessibilityLabel={`${t(item.name)}, ${priceText(item, period)}, ${includesText(item)}`}
-              style={[styles.row, { padding: 14, borderRadius: 16, borderWidth: 1.5, borderColor: isChosen ? color.bright : color.line, backgroundColor: color.field }]}>
-              <View style={{ flex: 1, gap: 2 }}>
-                <T bold size={16}>{t(item.name)}</T>
-                <T size={13} tone={color.muted}>{includesText(item)}</T>
-              </View>
-              <T bold size={15}>{priceText(item, period)}</T>
+            <Pressable key={item.id} role="radio" aria-checked={isChosen} onPress={() => pick(item.id)}
+              style={[styles.row, { gap: 10, padding: 14, borderRadius: 16, borderWidth: 1.5, borderColor: isChosen ? color.bright : color.line, backgroundColor: color.field }]}>
+              <Icon name={isChosen ? 'check' : 'next'} size={16} color={isChosen ? color.bright : color.faint} />
+              <T bold={isChosen} size={15} style={{ flex: 1 }}>{t(item.question)}</T>
             </Pressable>
           );
         })}
       </View>
-      <T size={13} tone={color.muted}>{t('You never pay for AI answers: customers’ own Huddle AI asks, on their own plans. Every plan is found the same way in nearby and AI search. Customers don’t pay to message or call you.')}</T>
-      <JoinBrand />
-      {isConfirming && canChoose ? (
-        <View style={[styles.box, { padding: 14, gap: 8 }]}>
-          <T bold size={15}>{t('Get {plan} for {name}: {price}?', { plan: t(plan.name), name: name.trim(), price: priceText(plan, period) })}</T>
-          <T size={13} tone={color.muted}>{t(period === 'year' ? 'Renews every year until you cancel.' : 'Renews every month until you cancel.')}</T>
-          <T size={13} tone={color.muted}>{t('Test version: no money is charged. Plans and prices are samples.')}</T>
-          <View style={styles.row}>
-            <Button small label="Confirm test purchase" onPress={() => kind && launch({ name: name.trim(), kind, plan: plan.id, period }, top)} style={{ flex: 1 }} />
-            <Button small label="Cancel" finish="graphite" onPress={() => setConfirming(false)} />
-          </View>
-        </View>
-      ) : (
+      {answer === 'join' && <JoinBrand isOpen />}
+      {!!answer && answer !== 'join' && (
         <>
-          {!canChoose && <T size={13} tone={color.soft}>{t('Add a name and type to go on.')}</T>}
-          <Button label={!plan.factor ? 'Start free' : 'Continue'} disabled={!canChoose}
-            onPress={() => { if (!kind) return; if (!plan.factor) return launch({ name: name.trim(), kind, plan: plan.id, period }, top); Keyboard.dismiss(); setConfirming(true); toEnd(); }} />
+          <T bold size={15}>{t('2. Your business')}</T>
+          <Field label="Business name" value={name} onChangeText={(value) => { setName(value); setConfirming(false); }} maxLength={40} />
+          <Chips options={businessKinds} chosen={kind} onChoose={(value) => { setKind(value); setConfirming(false); }} />
+          {main && (
+            <>
+              <Field label={`${t(linkWords[main].field)} (${t('optional')})`} value={link} onChangeText={(value) => { setLink(value); setConfirming(false); }} autoCapitalize="none" keyboardType="url" maxLength={300} />
+              {!isLinkOK && <T size={13} tone={color.dangerText}>{t('That doesn’t look like a web link. Try something like yourshop.com/menu.')}</T>}
+              <T size={12} tone={color.muted}>{t('Your own page, so prices are always current. You can add more links later.')}</T>
+            </>
+          )}
+          <T bold size={15}>{t('3. Your plan')}</T>
+          <Chips options={['Monthly', 'Yearly'] as const} chosen={period === 'month' ? 'Monthly' : 'Yearly'} onChoose={(value) => { setPeriod(value === 'Monthly' ? 'month' : 'year'); setConfirming(false); }} />
+          {period === 'year' && <T bold size={13}>{t('2 months free')}</T>}
+          <View role="radiogroup" style={{ gap: 8 }}>
+            {businessPlans.map((item) => {
+              const isChosen = item === plan;
+              const isSuggested = item.id === answer || (answer === 'local' && item.id === 'free');
+              return (
+                <Pressable key={item.id} role="radio" aria-checked={isChosen} onPress={() => { setPlan(item); setConfirming(false); }}
+                  accessibilityLabel={`${t(item.name)}, ${priceText(item, period)}, ${includesText(item)}`}
+                  style={[styles.row, { padding: 14, borderRadius: 16, borderWidth: 1.5, borderColor: isChosen ? color.bright : color.line, backgroundColor: color.field, opacity: isSuggested || isChosen ? 1 : 0.6 }]}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <T bold size={16}>{t(item.name)}</T>
+                    <T size={13} tone={color.muted}>{includesText(item)}</T>
+                  </View>
+                  <T bold size={15}>{priceText(item, period)}</T>
+                </Pressable>
+              );
+            })}
+          </View>
+          {plan.id === 'chain' && <T size={13} tone={color.soft}>{t('Own one franchise store of a brand? Pick “I own one store of a brand” above and join with its code instead.')}</T>}
+          <T size={13} tone={color.muted}>{t('You never pay for AI answers: customers’ own Huddle AI asks, on their own plans. Customers don’t pay to message or call you.')}</T>
+          {isConfirming && canChoose ? (
+            <View style={[styles.box, { padding: 14, gap: 8 }]}>
+              <T bold size={15}>{t('Get {plan} for {name}: {price}?', { plan: t(plan.name), name: name.trim(), price: priceText(plan, period) })}</T>
+              <T size={13} tone={color.muted}>{t(period === 'year' ? 'Renews every year until you cancel.' : 'Renews every month until you cancel.')}</T>
+              <T size={13} tone={color.muted}>{t('Test version: no money is charged. Plans and prices are samples.')}</T>
+              <View style={styles.row}>
+                <Button small label="Confirm test purchase" onPress={() => launch(account(), top)} style={{ flex: 1 }} />
+                <Button small label="Cancel" finish="graphite" onPress={() => setConfirming(false)} />
+              </View>
+            </View>
+          ) : (
+            <>
+              {!canChoose && <T size={13} tone={color.soft}>{t('Add a name and type to go on.')}</T>}
+              <Button label={!plan.factor ? 'Launch free' : 'Continue'} disabled={!canChoose}
+                onPress={() => { if (!plan.factor) return launch(account(), top); Keyboard.dismiss(); setConfirming(true); toEnd(); }} />
+            </>
+          )}
         </>
       )}
     </>
@@ -172,7 +213,8 @@ function AccountPage({ top }: { top: () => void }) {
           : t('Add your menu or products, deals and locations so customers’ AI can answer from them.')}</T>
         {listing && isStale(listing, Date.now()) && <T size={13} tone={color.dangerText}>{t('Your data hasn’t been updated in a while, so customers may see old prices. Update it now.')}</T>}
         {account.data && <T size={13} tone={color.muted}>{t('{source}: sample connected', { source: t(account.data.source) })}</T>}
-        <Button small label={listing?.items.length ? t('Update your {list}', { list: t(wordsFor(account.kind).list).toLowerCase() }) : t('Add your {list}', { list: t(wordsFor(account.kind).list).toLowerCase() })} finish={listing?.items.length ? 'graphite' : 'silver'} onPress={() => app.set({ connectsBusinessData: true })} />
+        <T size={12} tone={color.muted}>{t('Optional. Your links are enough for most businesses. Add items by hand only if you want AI to answer from them exactly.')}</T>
+        <Button small label={listing?.items.length ? t('Update your {list}', { list: t(wordsFor(account.kind).list).toLowerCase() }) : t('Advanced: add your {list} by hand', { list: t(wordsFor(account.kind).list).toLowerCase() })} finish={listing?.items.length ? 'graphite' : 'silver'} onPress={() => app.set({ connectsBusinessData: true })} />
       </Section>
       <Section title={t('Before customers can find you')}>
         <Todo text={t('Huddle checks that the business is yours')} />
@@ -210,8 +252,8 @@ function ChangePlan({ to }: { to: BusinessPlan }) {
 }
 
 /** The owner of one location of a brand, such as a franchise, joins with the code the brand sent them. */
-function JoinBrand() {
-  const [isOpen, setOpen] = useState(false);
+function JoinBrand({ isOpen: startsOpen = false }: { isOpen?: boolean }) {
+  const [isOpen, setOpen] = useState(startsOpen);
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [isConfirming, setConfirming] = useState(false);
@@ -360,7 +402,7 @@ function Launched({ page, keep }: { page: Listing; keep: (next: Listing) => void
   const steps: [string, boolean][] = [
     ['Add your logo', !!page.logo],
     [page.isBrand ? 'Tell your brand’s story' : 'Say what you do', !!page.about.trim()],
-    [`Add your ${words.list.toLowerCase()}`, page.items.length > 0],
+    [`Add your ${linkWords[mainLinkOf[page.kind]].field.toLowerCase()}`, !!page.links?.[mainLinkOf[page.kind]] || page.items.length > 0],
     [page.isBrand ? 'Invite your location owners' : 'Add your locations and hours', page.locations.length > 0],
     ['Send your first news to followers', !!page.news?.length],
   ];
@@ -384,18 +426,31 @@ function PageDetails({ page, isBrand, keep }: { page: Listing; isBrand: boolean;
   const [about, setAbout] = useState(page.about);
   const [history, setHistory] = useState(page.history ?? '');
   const [website, setWebsite] = useState(page.website ?? '');
+  const [links, setLinks] = useState<Record<string, string>>(() => ({ ...page.links }));
   const [saved, setSaved] = useState(false);
-  const isSite = !website.trim() || /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(\/\S*)?$/i.test(website.trim());
-  const changed = about !== page.about || history !== (page.history ?? '') || website !== (page.website ?? '');
+  const isSite = !website.trim() || !!tidyLink(website);
+  // Its main page first, such as a restaurant's menu, then the others it may have.
+  const kinds = [mainLinkOf[page.kind], ...linkKinds.filter((one) => one !== mainLinkOf[page.kind])];
+  const [showsAll, setShowsAll] = useState(false);
+  const areLinksOK = kinds.every((one) => !links[one]?.trim() || !!tidyLink(links[one]!));
+  const changed = about !== page.about || history !== (page.history ?? '') || website !== (page.website ?? '') || kinds.some((one) => (links[one] ?? '') !== (page.links?.[one] ?? ''));
   return (
     <Section title={t(isBrand ? 'Your brand page' : 'Your page')}>
       <Field label={isBrand ? 'What your brand is about' : 'What you do'} value={about} onChangeText={(value) => { setAbout(value); setSaved(false); }} maxLength={160} multiline />
       {isBrand && <Field label="Your story, such as how it started" value={history} onChangeText={(value) => { setHistory(value); setSaved(false); }} maxLength={600} multiline />}
       <Field label="Website (optional)" value={website} onChangeText={(value) => { setWebsite(value); setSaved(false); }} autoCapitalize="none" keyboardType="url" maxLength={120} />
       {!isSite && <T size={13} tone={color.dangerText}>{t('Use your website’s https link.')}</T>}
-      <Button small label={saved ? 'Saved' : 'Save'} disabled={!changed || !isSite} onPress={() => {
+      <T bold size={13} tone={color.muted}>{t('Your links')}</T>
+      <T size={12} tone={color.muted}>{t('Customers open these for today’s prices, and their Huddle AI reads them to answer questions. You never type your menu or prices into Huddle.')}</T>
+      {(showsAll ? kinds : kinds.slice(0, 1)).map((one) => (
+        <Field key={one} label={linkWords[one].field} value={links[one] ?? ''} onChangeText={(value) => { setLinks({ ...links, [one]: value }); setSaved(false); }} autoCapitalize="none" keyboardType="url" maxLength={300} />
+      ))}
+      {!showsAll && <PlainButton label="Add another link" onPress={() => setShowsAll(true)} />}
+      {!areLinksOK && <T size={13} tone={color.dangerText}>{t('That doesn’t look like a web link. Try something like yourshop.com/menu.')}</T>}
+      <Button small label={saved ? 'Saved' : 'Save'} disabled={!changed || !isSite || !areLinksOK} onPress={() => {
         Keyboard.dismiss();
-        keep({ ...page, about: about.trim(), history: history.trim() || undefined, website: website.trim() || undefined });
+        const kept = Object.fromEntries(kinds.map((one) => [one, tidyLink(links[one] ?? '')]).filter(([, value]) => value));
+        keep({ ...page, about: about.trim(), history: history.trim() || undefined, website: tidyLink(website), links: Object.keys(kept).length ? kept : undefined });
         setSaved(true);
       }} />
       <T size={12} tone={color.muted}>{t('Keep it about your business. No phone numbers or home addresses of your people, and nothing customers could mistake for another brand.')}</T>
@@ -447,6 +502,8 @@ function FollowerNews({ page, keep }: { page: Listing; keep: (next: Listing) => 
         value={text} onChangeText={(value) => { setText(value); setSent(false); }} maxLength={longestNews} multiline />
       <Button small label="Send to followers" disabled={!text.trim()} onPress={send} />
       {sent && <T size={13} tone={color.soft} aria-live="polite">{t('Sent. Followers see it in their chat with you.')}</T>}
+      {/* To reach people who don't follow yet: the same news as a paid card on Status, in the area the business picks. */}
+      <Button small label="Boost on Status to reach more people" icon="sparkle" finish="graphite" onPress={() => app.set({ createsAd: true })} />
       {page.news?.slice(0, 3).map((news) => (
         <T key={news.id} size={13} tone={color.muted}>{`${t(news.kind)} · ${new Date(news.at).toLocaleDateString(localeOf(app.language), { month: 'short', day: 'numeric' })} · ${news.text}`}</T>
       ))}

@@ -339,6 +339,7 @@ class AppModel {
     this.otherBusinesses = (await load<BusinessAccount[]>('otherBusinesses')) ?? [];
     this.myGroups = myGroups ?? [];
     this.savedPlaces = savedPlaces ?? {};
+    void load<Record<string, string>>('storePicks').then((picks) => { if (picks) this.storePicks = picks; });
     void load<{ day: string; counts: Record<string, number> }>('adShows').then((shows) => { if (shows?.day === new Date().toDateString()) this.adShows = shows; });
     this.myAds = (myAds ?? []).filter((ad) => !ad.video || wasKept(ad.video));
     this.follows = follows ?? [];
@@ -810,6 +811,18 @@ class AppModel {
     this.changed();
   }
 
+  /** The store each brand's chat is connected to, so it opens there next time. */
+  storePicks: Record<string, string> = {};
+  pickStore(chatID: string, placeID: string) {
+    if (this.storePicks[chatID] === placeID) return;
+    this.storePicks = { ...this.storePicks, [chatID]: placeID };
+    save('storePicks', this.storePicks);
+  }
+  /** A question about a business's own page, such as its menu, answered by AI from that page. */
+  askPage(link: string, name: string, question: string) {
+    if (!this.aiServer) return Promise.reject(new Error('Asking needs Huddle’s server.'));
+    return this.aiServer.askPage(link, name, question, this.language);
+  }
   /** Hides a business's ads, and counts it for a real business's totals. */
   hideAdsOf(ad: Ad) {
     this.adEvent(ad, 'hide');
@@ -1550,14 +1563,15 @@ class AppModel {
   private wishTimer?: ReturnType<typeof setInterval>;
 
   /** Asks a small hotel for a room, once one is free that day. Its owner confirms; the sample hotels say yes after a moment. */
-  requestRoom(rooms: RoomCounts, booking: MyBooking): string | undefined {
+  /** `waits`: customer care confirms it in the chat, rather than the hotel's owner after a moment. */
+  requestRoom(rooms: RoomCounts, booking: MyBooking, waits = false): string | undefined {
     const day = dayKey(booking.startsAt);
     const taken = this.bookings.list.filter((item) => item.businessID === booking.businessID && item.status !== 'cancelled' && dayKey(item.startsAt) === day)
       .reduce((sum, item) => sum + roomsFor(item.people), 0);
     if (roomsLeft(rooms, day, taken) < roomsFor(booking.people)) return 'No rooms left that day. Try another day.';
     const cents = booking.paidCents;
     this.bookings.add({ ...booking, isRequest: true, paidCents: 0, history: [{ text: 'Asked the hotel', at: Date.now() }] });
-    if (booking.businessID !== 'mine') setTimeout(() => this.bookings.confirmRequest(booking.code, cents), 6000);
+    if (booking.businessID !== 'mine' && !waits) setTimeout(() => this.bookings.confirmRequest(booking.code, cents), 6000);
     return undefined;
   }
 

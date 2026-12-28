@@ -3,6 +3,7 @@
 import type { RoomCounts } from './hotels.ts';
 import type { BusinessKind } from './business.ts';
 import type { Picture } from './pictures.ts';
+import type { PageLinks } from './pageLinks.ts';
 import type { BookingRules } from './bookings.ts';
 import type { SeatPlan } from './seatPlans.ts';
 import { formFor, type BookingForm } from './bookingForm.ts';
@@ -46,6 +47,7 @@ export type Listing = {
   /** What customers fill in when they book: how many people, then the business's own questions. */ bookingForm?: BookingForm;
   /** The brand's story for its page: how it started and what it stands for. */ history?: string;
   /** The business's own website, shown on its page. */ website?: string;
+  /** Its own pages, such as its menu or flights: customers open them, and AI reads them, so nothing is typed into Huddle. */ links?: PageLinks;
   /** A small hotel's rooms, run in Huddle: bookings come as requests its owner confirms. */ rooms?: RoomCounts;
   /** A discount the business gives Huddle users, from its own pocket, such as a local restaurant partner's 10% off. */ huddleOffer?: HuddleOffer;
   /** Closed for now by the business: customers and their AI don't find it until it reopens. */ isClosed?: boolean;

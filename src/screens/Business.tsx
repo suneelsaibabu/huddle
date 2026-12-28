@@ -19,10 +19,12 @@ import { localeOf, t } from '../core/language.ts';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { Button, Field, Metal, PlainButton, RoundButton, T, Title, styles, KeyboardScreen, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
+import { AIWave } from '../ui/AIWave.tsx';
 import { BookingFormSheet } from './BookingFormSheet.tsx';
-import { bookingCodeOf, bookingFrom } from '../core/bookingForm.ts';
+import { bookingCodeOf, bookingFrom, formFor } from '../core/bookingForm.ts';
 import { usualRules } from '../core/bookings.ts';
-import { dealsAt, itemsAt, locationsByDistance, openState, samplePoint, type ListingMatch, type OpenState } from '../core/listing.ts';
+import { dealsAt, itemsAt, locationsByDistance, openState, samplePoint, type Listing, type ListingMatch, type OpenState } from '../core/listing.ts';
+import { linkKinds, linkWords, type PageLinks } from '../core/pageLinks.ts';
 
 const call = (info: Pick<BusinessInfo, 'name'>) => app.set({ call: { name: info.name, isVideo: false } });
 const dollars = (amount: number) => `$${Math.abs(amount)}`;
@@ -74,6 +76,7 @@ export function BusinessPage({ chat }: { chat: AnyBusinessChat }) {
         <Button label="Chat" icon="chats" onPress={() => app.set({ showsBusinessPage: false })} style={{ flex: 1 }} />
         <Button label="Call" icon="phone" finish="graphite" onPress={() => call(info)} style={{ flex: 1 }} />
       </View>
+      <PageLinkButtons links={app.listings.find((item) => item.chatID === info.id)?.links} />
       <OfferBadge chatID={info.id} />
       <BookButton chatID={info.id} name={info.name} />
       <View style={styles.row}><FollowButton id={info.id} name={info.name} /></View>
@@ -147,7 +150,11 @@ function BrandNewsCards({ chatID }: { chatID: string }) {
 /** Books with the business using its own form: how many people, then its questions. Or its own site, when it uses one. */
 function BookButton({ chatID, name }: { chatID: string; name: string }) {
   const [isOpen, setOpen] = useState(false);
-  const listing = app.listings.find((item) => item.chatID === chatID);
+  const chat = app.businesses.find((one) => one.info.id === chatID);
+  // Airlines, buses, cinemas and venues without listed data still take a booking form, which goes to customer care.
+  const listing = app.listings.find((item) => item.chatID === chatID)
+    ?? (chat && ['Airline', 'Bus company', 'Cinema', 'Event venue'].includes(chat.info.kind)
+      ? { id: chatID, kind: chat.info.kind, bookingForm: formFor(chat.info.kind), huddleOffer: undefined, rooms: undefined, bookingRules: undefined, logo: undefined, isClosed: false } : undefined);
   const form = listing?.bookingForm;
   if (!listing || !form || listing.isClosed) return null;
   return (
@@ -155,13 +162,25 @@ function BookButton({ chatID, name }: { chatID: string; name: string }) {
       <Button label={form.siteOnly ? 'Book on their site' : 'Book'} icon="ticket" onPress={() => setOpen(true)} />
       {isOpen && <BookingFormSheet form={form} businessName={name} offer={listing.huddleOffer} asks={!!listing.rooms} close={() => setOpen(false)} book={(answers) => {
         const booking = bookingFrom(form, answers, { id: chatID, name, kind: listing.kind, rules: listing.bookingRules ?? usualRules, picture: listing.logo, offer: listing.huddleOffer }, new Date(), bookingCodeOf());
-        // A small hotel that runs its rooms here: check a room is free that day, then ask its owner.
-        if (listing.rooms) return app.requestRoom(listing.rooms, booking);
-        app.bookings.add(booking);
+        // A small hotel that runs its rooms here: check a room is free that day first.
+        const problem = listing.rooms ? app.requestRoom(listing.rooms, booking, true) : undefined;
+        if (problem) return problem;
+        if (!listing.rooms) app.bookings.add({ ...booking, isRequest: true, paidCents: 0, history: [{ text: 'Sent to customer care', at: Date.now() }] });
+        // Huddle is only the channel: customer care gets every detail in the chat, asks if anything should change, and
+        // confirms it from the business's own side once the customer says it's final.
+        setOpen(false);
+        app.set({ businessID: chatID, showsBusinessPage: false, findsBusinesses: false });
+        app.openBusiness?.handOffBooking(summaryOf(booking), () => app.bookings.confirmRequest(booking.code, booking.paidCents), app.language);
         return undefined;
       }} />}
     </>
   );
+}
+
+/** What customer care reads in the chat: the booking request, with everything the customer filled in. */
+function summaryOf(booking: ReturnType<typeof bookingFrom>) {
+  const when = new Date(booking.startsAt).toLocaleString(localeOf(app.language), { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return [t('Booking request {code}', { code: booking.code }), `${t(booking.title, booking.titleValues)} · ${when}`, booking.detail].filter(Boolean).join('\n');
 }
 
 /** The business's updates on its page, newest first: new items, offers and news. Only to read. */
@@ -227,6 +246,11 @@ export function BusinessChat({ chat }: { chat: AnyBusinessChat }) {
   const [text, setText] = useState('');
   const send = (question: string) => { if (question.trim()) { setText(''); app.askBusiness(question.trim()); } };
   useEffect(() => { scroll.current?.scrollToEnd({ animated: true }); }, [chat.messages.length]);
+  const [request, setRequest] = useState<RequestKind>();
+  // A brand's chat opens at the store picked last time, and remembers a new pick.
+  const store = chat instanceof ShopChat ? chat.place : undefined;
+  useEffect(() => { if (chat instanceof ShopChat && app.storePicks[info.id]) chat.usePlace(app.storePicks[info.id]!); }, [chat, info.id]);
+  useEffect(() => { if (store) app.pickStore(info.id, store.id); }, [store, info.id]);
 
   return (
     <KeyboardScreen style={{ backgroundColor: color.black }}>
@@ -245,13 +269,28 @@ export function BusinessChat({ chat }: { chat: AnyBusinessChat }) {
       <ScrollView keyboardDismissMode={dismissMode} ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1, justifyContent: 'flex-end' }} keyboardShouldPersistTaps="handled"
         onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
         <T size={11} tone={color.faint} style={{ alignSelf: 'center', textAlign: 'center', borderWidth: 1, borderColor: color.line, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>{t('Sample chat · {business} is made up, so its prices are too', { business: info.name })}</T>
+        {store && (
+          <View style={[styles.box, { padding: 12, gap: 8, alignSelf: 'stretch' }]}>
+            <View style={[styles.row, { gap: 8 }]}>
+              <Icon name="check" size={16} color="#30D158" />
+              <T bold size={14} style={{ flex: 1 }}>{t('You’re connected to {brand} · {store}', { brand: info.name, store: store.name })}</T>
+            </View>
+            <T size={12} tone={color.muted}>{t('Chats and calls go to this store. Complaints can go to the brand’s head office.')}</T>
+            <View style={styles.row}>
+              <Button small label="Change store" finish="graphite" onPress={() => (chat as ShopChat).changePlace(app.language)} style={{ flex: 1 }} />
+              <Button small label="Contact head office" finish="graphite" onPress={() => setRequest('Complaint')} style={{ flex: 1 }} />
+            </View>
+          </View>
+        )}
         <BrandNewsCards chatID={info.id} />
         {chat.messages.map((message) => <Message key={message.id} message={message} chat={chat} />)}
         {chat.isLooking && <T aria-live="polite" size={13} tone={color.muted}>{t('Checking with {name}…', { name: info.name })}</T>}
       </ScrollView>
 
       <View style={{ paddingTop: 10, paddingBottom: insets.bottom + 12, gap: 10, backgroundColor: color.black, borderTopWidth: 1, borderColor: '#1F2024' }}>
+        {request && <RequestForm kind={request} hasStore={!!store} close={() => setRequest(undefined)} send={(message) => { setRequest(undefined); app.askBusiness(message); }} />}
         <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, paddingHorizontal: 12 }}>
+          {requestKinds.map((kind) => <Chip key={kind} text={t(kind)} onPress={() => setRequest(kind)} />)}
           {chat.isWithPerson
             ? <Chip text={t('Back to AI')} onPress={() => chat.backToAI(app.language)} />
             : [...(chat instanceof ShopChat && chat.place ? [<Chip key="place" text={t('Change location')} onPress={() => chat.changePlace(app.language)} />] : []), ...info.quickAsks.map((ask) => <Chip key={ask} text={t(ask)} onPress={() => send(t(ask))} />)]}
@@ -265,6 +304,83 @@ export function BusinessChat({ chat }: { chat: AnyBusinessChat }) {
         </View>
       </View>
     </KeyboardScreen>
+  );
+}
+
+/** What a customer can ask a business for in its chat. Each starts with a short form, so the business has what it needs. */
+const requestKinds = ['Order', 'Return or exchange', 'Complaint', 'Question'] as const;
+type RequestKind = (typeof requestKinds)[number];
+const requestAsks: Record<RequestKind, { number?: string; details: string }> = {
+  Order: { details: 'What would you like, and when?' },
+  'Return or exchange': { number: 'Order or receipt number', details: 'What’s wrong, and would you like a refund or an exchange?' },
+  Complaint: { number: 'Order or booking number (optional)', details: 'What happened?' },
+  Question: { details: 'Your question' },
+};
+function RequestForm({ kind, hasStore, close, send }: { kind: RequestKind; hasStore: boolean; close: () => void; send: (message: string) => void }) {
+  const [number, setNumber] = useState('');
+  const [details, setDetails] = useState('');
+  const [toHead, setToHead] = useState(false);
+  const ask = requestAsks[kind];
+  const message = () => [
+    kind === 'Complaint' && hasStore && toHead ? t('Complaint for the head office') : t(kind),
+    number.trim() && `${t(ask.number!.replace(' (optional)', ''))}: ${number.trim()}`,
+    details.trim(),
+  ].filter(Boolean).join('\n');
+  return (
+    <View style={[styles.box, { marginHorizontal: 12, padding: 12, gap: 8 }]}>
+      <View style={styles.row}>
+        <T bold size={15} style={{ flex: 1 }}>{t(kind)}</T>
+        <PlainButton icon="close" label="Close" onPress={close} />
+      </View>
+      {kind === 'Complaint' && hasStore && (
+        <View style={[styles.row, { gap: 8 }]}>
+          <Chip text={(toHead ? '' : '✓ ') + t('This store')} onPress={() => setToHead(false)} />
+          <Chip text={(toHead ? '✓ ' : '') + t('Head office')} onPress={() => setToHead(true)} />
+        </View>
+      )}
+      {!!ask.number && <Field label={ask.number} value={number} onChangeText={setNumber} maxLength={30} autoCapitalize="characters" />}
+      <Field label={ask.details} value={details} onChangeText={setDetails} maxLength={400} multiline />
+      <Button small label="Send" disabled={!details.trim() || (kind === 'Return or exchange' && !number.trim())} onPress={() => send(message())} />
+    </View>
+  );
+}
+
+/** A business's own pages, such as its menu or flights, opened on its site so the prices are today's. */
+export function PageLinkButtons({ links }: { links?: PageLinks }) {
+  const shown = linkKinds.filter((kind) => links?.[kind]);
+  if (!shown.length && !links?.website) return null;
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {shown.map((kind) => <Button key={kind} small label={t(linkWords[kind].button)} icon="globe" finish="graphite" onPress={() => void Linking.openURL(links![kind]!)} style={{ flexGrow: 1 }} />)}
+      {!!links?.website && <Button small label="Website" icon="globe" finish="graphite" onPress={() => void Linking.openURL(links.website!)} style={{ flexGrow: 1 }} />}
+    </View>
+  );
+}
+
+/** Ask about a business's own page, such as "do they have vegan pizza?": AI answers only from that page. */
+export function AskPage({ listing }: { listing: Pick<Listing, 'name' | 'kind' | 'links'> }) {
+  const link = listing.links && linkKinds.map((kind) => listing.links![kind]).find(Boolean);
+  const [question, setQuestion] = useState('');
+  const [answer, setAnswer] = useState<string>();
+  const [isAsking, setAsking] = useState(false);
+  if (!link || !app.aiServer) return null;
+  const ask = async () => {
+    setAsking(true);
+    setAnswer(undefined);
+    try {
+      setAnswer(await app.askPage(link, listing.name, question.trim()) || t('Couldn’t read their page right now. Ask them in chat.'));
+    } catch (error) {
+      setAnswer(error instanceof Error ? error.message : t('Couldn’t ask right now. Try again.'));
+    }
+    setAsking(false);
+  };
+  return (
+    <View style={{ gap: 8 }}>
+      <Field label="Ask about their page, such as “Do they have vegan options?”" value={question} onChangeText={setQuestion} maxLength={300} onSubmitEditing={() => void ask()} />
+      <Button small label="Ask" icon="sparkle" finish="graphite" disabled={!question.trim() || isAsking} onPress={() => void ask()} />
+      {isAsking && <AIWave size={5} />}
+      {!!answer && <T size={14} tone={color.soft} aria-live="polite">{answer}</T>}
+    </View>
   );
 }
 

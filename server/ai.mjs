@@ -202,6 +202,36 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     return response?.ok ? (await response.text()).slice(0, 300_000) : '';
   };
   const ads = makeAds({ file: adsFile, now, allowsTestPurchases, fetchPage, check: checkAd });
+  /** A business's own pages, read as text and kept for 6 hours, so prices come from the business and stay current. */
+  const pagesRead = new Map();
+  const askPage = async (id, body) => {
+    const link = typeof body.link === 'string' && /^https:\/\/[^\s<>]+$/.test(body.link) ? body.link.slice(0, 300) : '';
+    const question = text(body.question, 300);
+    if (!link || !question) throw new Problem(400, 'request');
+    let page = pagesRead.get(link);
+    if (!page || now() - page.at > 6 * 3_600_000) {
+      let words = '';
+      try {
+        const html = await fetchPage(link);
+        words = (articleText(html) || html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).trim().slice(0, 12_000);
+      } catch { /* not readable */ }
+      page = { at: now(), words };
+      if (pagesRead.size > 500) pagesRead.clear();
+      pagesRead.set(link, page);
+    }
+    if (page.words.length < 80) return { answer: '', isUnreadable: true };
+    const use = useOf(id);
+    if (!noLimits && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
+    return paid(id, price(haiku, 6000, 400), countsFor(use, now()), async (costs) => {
+      const message = await callClaude(haiku, {
+        max_tokens: 400,
+        system: `${rules}\nAnswer the customer's question only from this business's own page. If the page doesn't say, say so in one sentence and suggest asking the business in chat. Short: at most 3 sentences. Answer in ${nameOf(isLanguage(body.language) ? body.language : 'en')}.`,
+        metadata: { user_id: id },
+        messages: [{ role: 'user', content: `<business>${text(body.name, 60)}</business>\n<page>${page.words.replace(/[<>]/g, ' ')}</page>\n<question>${question.replace(/[<>]/g, ' ')}</question>` }],
+      }, costs);
+      return { answer: message.content.filter((block) => block.type === 'text').map((block) => block.text).join(' ').trim() };
+    });
+  };
   const adsAnswer = (result) => { if (result.problem) throw new Problem(result.problem === 'payment' ? 402 : 400, result.problem); return result; };
 
   /** When Claude last said the account is out of credit, for the owner's page. */
@@ -1237,7 +1267,7 @@ Also give up to 4 similar products people might like instead, each with its bran
       if (method === 'POST' && path === 'accounts') return { status: 200, body: join(address) };
       if (!isKnown) throw new Problem(401, 'phone');
       const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST news/summary': () => newsSummary(id, body), 'POST news/digest': () => newsDigest(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST movies': () => liveMovies(id, body), 'POST reviews/items': () => reviewItems(id, body), 'POST reviews/pictures': () => reviewPictures(id, body), 'POST bookings': () => keepBookings(id, body), 'POST reviews/product': () => productSearch(id, body), 'POST reviews/stats': () => dealStats?.record(id, body.events, text(body.country, 2)) ?? { looking: {} }, 'POST reviews/looking': () => dealStats?.lookingAt(body.items, text(body.country, 2)) ?? { looking: {} },
-        'POST ads': async () => adsAnswer(await ads.create(id, body)), 'GET ads/mine': () => ads.mine(id), 'POST ads/near': () => ads.near(id, body), 'POST ads/reach': () => ads.reach(body),
+        'POST business/ask': () => askPage(id, body), 'POST ads': async () => adsAnswer(await ads.create(id, body)), 'GET ads/mine': () => ads.mine(id), 'POST ads/near': () => ads.near(id, body), 'POST ads/reach': () => ads.reach(body),
         'POST ads/events': () => ads.record(id, body.events), 'POST ads/remove': () => adsAnswer(ads.remove(id, body.id)) }[`${method} ${path}`];
       const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];
       // A question counts as one of the customer's answers, so the phone is told what's left.

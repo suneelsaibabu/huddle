@@ -38,16 +38,19 @@ test('saving tidies names and prices and drops empty options', () => {
 
 test('customers must answer what’s required, and the total counts per-person prices for everyone', () => {
   const form = formFor('Airline');
-  const [cabin, extras, , insurance] = form.fields;
+  const [from, to, cabin, extras, , insurance] = form.fields;
   let answers = { ...startAnswers(form), people: 2 };
+  assert.deepEqual(answersProblem(form, answers), { text: 'Pick {field}.', values: { field: 'From' } }, 'where from and to come first');
+  answers = { ...answers, picks: { [from!.id]: 'Dallas', [to!.id]: 'Hyderabad' } };
   assert.deepEqual(answersProblem(form, answers), { text: 'Pick {field}.', values: { field: 'Cabin' } });
   const premium = cabin!.options.find((choice) => choice.name === 'Premium economy')!;
   const bag = extras!.options.find((choice) => choice.name === 'Checked bag')!;
-  answers = { ...answers, picks: { [cabin!.id]: premium.id, [extras!.id]: { [bag.id]: 3 }, [insurance!.id]: true } };
+  answers = { ...answers, picks: { ...answers.picks, [cabin!.id]: premium.id, [extras!.id]: { [bag.id]: 3 }, [insurance!.id]: true } };
   assert.equal(answersProblem(form, answers), undefined);
   // Premium economy and insurance for each of 2 passengers, and the 3 bags asked for: 2 × 120 + 2 × 25 + 3 × 35.
   assert.equal(answersCents(form, answers), (2 * 120 + 2 * 25 + 3 * 35) * 100);
   assert.ok(answerLines(form, answers).includes('Travel insurance: Yes'));
+  assert.ok(answerLines(form, answers).includes('From: Dallas'));
   assert.deepEqual(answersProblem(form, { ...answers, people: 12 }), { text: 'Pick from {min} to {max}.', values: { min: 1, max: 9 } });
 });
 

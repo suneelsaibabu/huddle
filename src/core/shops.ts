@@ -322,6 +322,11 @@ export class ShopChat extends BusinessChat<ShopBody, ShopQuote> {
     this.add('ai', { kind: 'places' });
   }
   changePlace(language: Language) { this.askPlace('', language); }
+  /** The store picked last time for this brand, set quietly when the chat opens again. */
+  usePlace(id: string) {
+    const place = this.shop.places?.find((item) => item.id === id);
+    if (place && !this.place) this.place = place;
+  }
 
   /** Shows that location's menu, with what they'd already asked for in the order. */
   choosePlace(id: string, language: Language) {

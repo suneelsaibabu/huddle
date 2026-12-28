@@ -136,6 +136,10 @@ export class AIServer {
     const found = await this.call('ads/near', 'POST', body, true) as { ads?: Ad[] };
     return Array.isArray(found.ads) ? found.ads : [];
   }
+  /** Answers a question from a business's own public page, such as its menu: read once and kept for 6 hours. */
+  async askPage(link: string, name: string, question: string, language: string): Promise<string> {
+    return (await this.call('business/ask', 'POST', { link, name, question, language }) as { answer: string }).answer;
+  }
   async createAd(body: Record<string, unknown>): Promise<Ad> { return (await this.call('ads', 'POST', body, true) as { ad: Ad }).ad; }
   async myServerAds(): Promise<Ad[]> { const found = await this.call('ads/mine', 'GET', undefined, true) as { ads?: Ad[] }; return found.ads ?? []; }
   async adReach(body: { area: AdArea; interest?: string; language?: string }): Promise<{ people?: number; few?: boolean }> { return this.call('ads/reach', 'POST', body, true); }

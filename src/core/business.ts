@@ -57,6 +57,8 @@ const fillers = matcher('please it that the order do go now thanks thank you yes
 const isOnly = (text: string, main: Matcher) => { const tokens = tokensOf(text); return tokens.length <= 6 && tokens.some(main) && tokens.every((token) => main(token) || fillers(token)); };
 /** A plain yes, with nothing else asked for. */
 export const isYes = (text: string) => isOnly(text, yes);
+/** "That's final", "no changes", "confirm it": the customer is happy with a booking as it is. */
+export const isFinal = (text: string) => isYes(text) || /\b(final|that'?s (it|all|fine)|no changes?|nothing (else|to change)|confirm|go ahead|book it|looks good|perfect)\b/i.test(text);
 export const isNo = (text: string) => isOnly(text, no);
 
 const places = ['first 1st nearest closest primero primera primo prima cerca* vicin* modati daggar* pehla pehli మొదటి* దగ్గర* पहला पहली पास', 'second 2nd segund* second* rendo* doosra doosri రెండో* రెండవ* दूसरा दूसरी', 'third 3rd tercer* terz* moodo* teesra teesri మూడో* మూడవ* तीसरा तीसरी'].map(matcher);
@@ -290,8 +292,37 @@ export abstract class BusinessChat<Body, Quote extends BaseQuote> {
     this.offered = undefined;
     this.add('me', { kind: 'text', text });
     if (doNow) doNow();
+    else if (this.isWithPerson && this.booking && isFinal(text)) this.finishBooking(language);
     else if (this.isWithPerson) this.letPersonReply(language);
     else this.answer(text, language);
+  }
+
+  /** A booking form the customer sent, waiting for them to say it's final. The business confirms it from its side. */
+  booking?: { summary: string; confirm: () => void };
+  /**
+   * The customer sent a booking form: customer care gets it in this chat with every detail, and asks if anything should
+   * change. Nothing is booked until the customer says it's final and the business confirms it from its own system.
+   */
+  handOffBooking(summary: string, confirm: () => void, language: Language) {
+    clearTimeout(this.timer);
+    this.isLooking = false;
+    this.check = undefined;
+    this.booking = { summary, confirm };
+    this.add('me', { kind: 'text', text: summary });
+    if (!this.isWithPerson) { this.isWithPerson = true; this.asked++; }
+    this.timer = setTimeout(() => {
+      this.hasMetPerson = true;
+      this.say('Hi, I’m {name} from customer care. I have your booking request with all its details. Is there anything you’d like to change, or is this final?', language, { name: this.info.person }, 'person');
+    }, this.delay);
+  }
+  private finishBooking(language: Language) {
+    const booking = this.booking!;
+    this.booking = undefined;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      booking.confirm();
+      this.say('Thank you. I’ve confirmed it on our side. You’ll find it in My bookings, and you can message me here if anything changes. (Sample reply)', language, {}, 'person');
+    }, this.delay);
   }
 
   /** What a short reply to the last answer does: a yes or no to the offer shown last, or a pick from the choices shown. */
