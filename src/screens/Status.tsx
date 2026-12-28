@@ -9,7 +9,7 @@ import { cardFor, cautionFor, maxTopics, relatedFor, tidyTopics, topicIdeas, top
 import { SwipeSheet } from '../ui/SwipeSheet.tsx';
 import { AIWave } from '../ui/AIWave.tsx';
 import { StatusBackdrop, backgroundOf, glowOn, inkOn, statusBackgrounds } from '../ui/statusBackgrounds.tsx';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { makeID } from '../core/room.ts';
 import { Avatar, Button, Choice, Field, GrowingInput, Metal, Page, PlainButton, T, Thumb, Title, styles } from '../ui/kit.tsx';
 import type { IconName } from '../ui/icons.tsx';
@@ -668,7 +668,17 @@ type Styled = { text: string; font?: string; background?: string };
  * A text status full screen, as friends will see it: tap a background or a font below and it changes at once, so each
  * can be tried. Post posts it; ✕ goes back to the box, keeping what was picked.
  */
-function TextStudio({ text: startText, font: startFont, background: startBackground, close, post }: Styled & { close: (picked: Styled) => void; post: (picked: Styled) => void }) {
+type StudioProps = Styled & { close: (picked: Styled) => void; post: (picked: Styled) => void };
+function TextStudio(props: StudioProps) {
+  // A modal covers the whole phone, so it measures the clock and notch itself, keeping the buttons clear of them.
+  return (
+    <Modal visible animationType="slide" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={() => props.close(props)}>
+      <SafeAreaProvider><StudioScreen {...props} /></SafeAreaProvider>
+    </Modal>
+  );
+}
+
+function StudioScreen({ text: startText, font: startFont, background: startBackground, close, post }: StudioProps) {
   const insets = useSafeAreaInsets();
   const [text, setText] = useState(startText);
   const [font, setFont] = useState(startFont);
@@ -676,7 +686,6 @@ function TextStudio({ text: startText, font: startFont, background: startBackgro
   const [tab, setTab] = useState<'background' | 'font'>('background');
   const ink = inkOn(background);
   return (
-    <Modal visible animationType="slide" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={() => close({ text, font, background })}>
       <View style={{ flex: 1, backgroundColor: '#000000' }}>
         <StatusBackdrop id={background} fallback={color.surface} />
         <View style={[styles.row, { position: 'absolute', left: 16, right: 16, top: insets.top + 10, zIndex: 2 }]}>
@@ -734,6 +743,5 @@ function TextStudio({ text: startText, font: startFont, background: startBackgro
           {tab === 'background' && <T size={12} tone="#FFFFFFB3" style={{ textAlign: 'center' }}>{background ? t(backgroundOf(background)?.name ?? '') : t('No background')}</T>}
         </View>
       </View>
-    </Modal>
   );
 }
