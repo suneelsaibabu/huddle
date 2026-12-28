@@ -39,6 +39,7 @@ const problems: Record<string, string> = {
   summary: "Couldn't sum this up. Try again.",
   summaries: "That's enough summaries for today. Try again tomorrow.",
   off: "Huddle AI isn't set up on the server yet.",
+  paused: 'Huddle AI is paused for a while. Chats, calls and saved items still work. Try again later.',
   'doc-size': 'This doc is too long for AI to change. Edit it by hand, or ask about a shorter one.',
   'hear-off': 'Speaking to type uses the phone’s own speech recognition, which Expo Go doesn’t include. It works in Huddle’s own app build. You can type instead.',
   hear: 'Couldn’t turn that into text. Try again, or type instead.',

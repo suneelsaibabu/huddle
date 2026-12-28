@@ -186,6 +186,8 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     } catch (error) {
       // An answer with a status means Claude did no work. After a lost connection it might have, so that stays counted as spent.
       if (error.status) costs(0);
+      // An account out of credit turns everything down: said plainly, so it isn't mistaken for a bad connection.
+      if (error.status === 400 && /credit balance/i.test(error.message ?? '')) { log('Claude: the account is out of credit. Add credit in the Claude Console, under Plans & Billing.'); throw new Problem(503, 'paused'); }
       log(`Claude: ${error.status ?? error.name}`);
       throw new Problem(502, 'claude');
     }
