@@ -79,7 +79,8 @@ export function BusinessPosts({ ads }: { ads: Ad[] }) {
 /** A paid ad among the updates, always marked, with why it's here and a way to hide it. */
 export function SponsoredCard({ shown: { ad, because }, video }: { shown: ShownAd; video?: ReactNode }) {
   // Each time a paid ad shows on Status counts as one view. In the finished app the server counts them, across all phones.
-  useEffect(() => { if (ad.isMine) app.sawAd(ad.id); else app.adEvent(ad, 'view'); }, [ad]);
+  // Once per showing: counting a view gives the ad a new copy, so it must not count again for that copy.
+  useEffect(() => { if (ad.isMine) app.sawAd(ad.id); else app.adEvent(ad, 'view'); }, [ad.id]);
   const [isOpen, setOpen] = useState(false);
   const [isReported, setReported] = useState(false);
   return (
