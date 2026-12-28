@@ -10,31 +10,32 @@ const search = (request) => request.tools.find((tool) => tool.name === 'web_sear
 test('a card mixes a little local news, the country and the world, searching the wider area', () => {
   const request = ask({ city: 'Frisco', region: 'Texas' });
   const words = request.messages[0].content;
-  assert.match(words, /2 from near the reader, in <area>Frisco, Texas, United States<\/area> \(its wider metro area/);
-  assert.match(words, /only if there is real local news/);
-  assert.match(words, /If there is no local news, use more from United States and the world instead/);
+  assert.match(words, /near: news on it in <area>Frisco, Texas, United States<\/area>, its wider metro area/);
+  assert.match(words, /national: news on it across United States as a whole.*Always 2 stories/);
+  assert.match(words, /world: news on it from other countries.*Always 2 stories/);
+  const lists = request.tools.find((tool) => tool.name === 'show_news').input_schema.required;
+  assert.deepEqual(lists, ['near', 'national', 'world', 'related'], 'three lists, so the country is never left out');
   assert.deepEqual(search(request).user_location, { type: 'approximate', country: 'US', city: 'Frisco', region: 'Texas' });
   assert.match(words, /Write in తెలుగు/);
 });
 
 test('without a city it is the country and the world', () => {
   const request = ask({});
-  assert.match(request.messages[0].content, /4 from United States, then 2 from around the world/);
+  assert.match(request.messages[0].content, /national, news on it across United States from its national outlets, 4 stories/);
   assert.deepEqual(search(request).user_location, { type: 'approximate', country: 'US' });
 });
 
-test('each story keeps where it is from, and nothing else', () => {
+test('stories come in order, near, national, world, each saying where it is from', () => {
   const url = 'https://www.example-news.com/a';
   const content = [
     { type: 'web_search_tool_result', content: [{ url }, { url: 'https://other.example/b' }] },
-    { type: 'tool_use', name: 'show_news', input: { related: [], stories: [
-      { headline: 'Council votes', summary: 'The council voted.', url, where: 'near' },
-      { headline: 'Odd', summary: 'Odd one.', url: 'https://other.example/b', where: 'moon' },
-    ] } },
+    { type: 'tool_use', name: 'show_news', input: { related: [], world: [{ headline: 'Summit ends', summary: 'Leaders met.', url: 'https://other.example/b' }],
+      near: [{ headline: 'Council votes', summary: 'The council voted.', url }], national: [] } },
   ];
-  const [near, odd] = storiesFrom(content);
-  assert.equal(near.where, 'near');
-  assert.equal(odd.where, undefined);
+  assert.deepEqual(storiesFrom(content).map(({ where }) => where), ['near', 'world']);
+  // Cards written before, as one list, still read.
+  const old = [content[0], { type: 'tool_use', name: 'show_news', input: { related: [], stories: [{ headline: 'Odd', summary: 'Odd one.', url, where: 'moon' }] } }];
+  assert.equal(storiesFrom(old)[0].where, undefined);
 });
 
 test('sports filters follow the country; politics and health are the same everywhere', () => {
