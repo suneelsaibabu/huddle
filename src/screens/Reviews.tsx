@@ -221,6 +221,7 @@ function ProductResult({ query, product }: { query: string; product: NonNullable
     <View style={{ gap: 10 }}>
       {isSpelledOtherwise && <T size={13} tone={ui.second}>{t('Showing results for')} <Text style={{ fontWeight: '700', color: ui.label }}>{found.title}</Text></T>}
       <View style={{ borderRadius: 18, backgroundColor: ui.card, padding: 14, gap: 12 }}>
+        <PriceNotice />
         <Pressable role="button" disabled={!item} onPress={() => item && openItem(item)} style={({ pressed }) => [styles.row, { gap: 12, alignItems: 'flex-start', opacity: pressed ? 0.75 : 1 }]}>
           {item ? <Picture item={item} width={84} height={84} radius={14} /> : null}
           <View style={{ flex: 1, gap: 3 }}>
@@ -237,7 +238,6 @@ function ProductResult({ query, product }: { query: string; product: NonNullable
         </Pressable>
         <Pill label={t('Buy at {store}', { store: best!.store })} icon="tag" filled onPress={() => buy(best!)} />
         <OfferRows offers={others} buy={buy} />
-        <T size={11} tone={ui.second}>{t('Prices are from the web and can change. Check the store’s page before you buy.')}</T>
       </View>
       {found.similar.length > 0 && (
         <View style={{ gap: 6 }}>
@@ -257,6 +257,16 @@ function ProductResult({ query, product }: { query: string; product: NonNullable
           </View>
         </View>
       )}
+    </View>
+  );
+}
+
+/** Prices found on the web can be out of date by the time someone taps: the store's own page has the real one. */
+function PriceNotice() {
+  return (
+    <View style={[styles.row, { gap: 8, alignItems: 'flex-start', padding: 10, borderRadius: 12, backgroundColor: '#FF9F0A14', borderWidth: 1, borderColor: '#FF9F0A40' }]}>
+      <Icon name="tag" size={13} color="#FF9F0A" />
+      <T size={12} tone="#FFB340" style={{ flex: 1 }}>{t('Prices change often, so the store’s price may be lower or higher than shown here. Tap a store to see its price now before you buy.')}</T>
     </View>
   );
 }
@@ -293,8 +303,8 @@ function StorePrices({ item }: { item: ReviewItem }) {
   return (
     <View style={{ gap: 8 }}>
       <T bold size={16}>{t('Prices at other stores')}</T>
+      <PriceNotice />
       <OfferRows offers={found.offers} buy={buy} bestFirst />
-      <T size={11} tone={ui.second}>{t('Prices are from the web and can change. Check the store’s page before you buy.')}</T>
     </View>
   );
 }
