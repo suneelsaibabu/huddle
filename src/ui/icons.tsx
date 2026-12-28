@@ -18,6 +18,7 @@ export const iconPaths = {
   check: 'M5 12l5 5 9-10',
   plus: 'M12 5v14M5 12h14',
   crop: 'M6 2v16h16M2 6h16v16',
+  eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM15 12a3 3 0 11-6 0 3 3 0 016 0',
   sliders: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
   undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3',
   rotate: 'M20 11a8 8 0 10-2.3 5.7M20 4v7h-7',

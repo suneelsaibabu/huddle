@@ -4,6 +4,7 @@
 import { useEventListener } from 'expo';
 import { useVideoPlayer } from 'expo-video';
 import { PlayingVideo, useTrim } from './NewStatus.tsx';
+import { StatusBackdrop, glowOn, inkOn } from '../ui/statusBackgrounds.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, Linking, Modal, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,7 +16,7 @@ import { fontStyle } from '../ui/statusFonts.ts';
 import { color } from '../ui/theme.ts';
 import type { PostCard } from '../appModel.ts';
 
-export type StoryItem = { id: string; kind: 'text' | 'image' | 'video'; text?: string; uri?: string; /** A video's trim, look and sound. */ edit?: import('../postMedia.ts').VideoEdit; time: string; url?: string; source?: string; card?: PostCard; font?: string };
+export type StoryItem = { id: string; kind: 'text' | 'image' | 'video'; text?: string; uri?: string; /** A video's trim, look and sound. */ edit?: import('../postMedia.ts').VideoEdit; /** A text status's background. */ background?: string; time: string; url?: string; source?: string; card?: PostCard; font?: string };
 export type StoryPerson = { id: string; name: string; isMe?: boolean; items: StoryItem[] };
 
 /** Photos and words stay this long. Videos play to their end, at most 30 seconds. */
@@ -187,8 +188,9 @@ function StillContent({ item, paused, finished }: { item: StoryItem; paused: boo
   }
   if (item.card) return <CardContent card={item.card} />;
   return (
-    <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', padding: 32, backgroundColor: color.surface }]}>
-      <T bold={!item.font} size={item.font ? 30 : 26} style={[{ textAlign: 'center', lineHeight: item.font ? 40 : 36 }, fontStyle(item.font)]}>{item.text}</T>
+    <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', padding: 32 }]}>
+      <StatusBackdrop id={item.background} fallback={color.surface} />
+      <T bold={!item.font} size={item.font ? 30 : 26} tone={inkOn(item.background)} style={[{ textAlign: 'center', lineHeight: item.font ? 40 : 36 }, fontStyle(item.font), glowOn(item.background)]}>{item.text}</T>
       {!!item.source && <T size={13} tone={color.muted} style={{ marginTop: 14 }}>{item.source}</T>}
     </View>
   );

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Animated, Image, Linking, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import type { LiveEvent } from '../core/events.ts';
 import { hotToday, itemsIn, pollIn, reviewCategories, type ReviewCategory, type ReviewItem } from '../core/reviews.ts';
 import { BuyChip, DealPrice, Picture, PollBox, categoryIcons, tintOf } from './Reviews.tsx';
@@ -8,6 +8,7 @@ import { timeLabel } from '../core/catalog.ts';
 import { cardFor, cautionFor, maxTopics, relatedFor, tidyTopics, topicIdeas, topicNameLength, type Story, type Topic } from '../core/news.ts';
 import { SwipeSheet } from '../ui/SwipeSheet.tsx';
 import { AIWave } from '../ui/AIWave.tsx';
+import { StatusBackdrop, glowOn, inkOn, statusBackgrounds } from '../ui/statusBackgrounds.tsx';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { makeID } from '../core/room.ts';
 import { Avatar, Button, Choice, Field, GrowingInput, Metal, Page, PlainButton, T, Thumb, Title, styles } from '../ui/kit.tsx';
@@ -49,6 +50,8 @@ export function Status() {
   const [mediaProblem, setMediaProblem] = useState<string>();
   const [aiNote, setAINote] = useState<StatusAINote>();
   const [font, setFont] = useState<string>();
+  const [background, setBackground] = useState<string>();
+  const [isPreviewing, setPreviewing] = useState(false);
 
   useEffect(() => { if (app.statusStart) app.set({ statusStart: undefined }); }, []);
   // Updates over 24 hours old go away, even while the page stays open.
@@ -58,9 +61,11 @@ export function Status() {
   const post = (value: string, source?: string, url?: string) => app.post(value, source, undefined, url);
   const postText = () => {
     if (!text.trim()) return;
-    app.post(text.trim(), undefined, undefined, undefined, font);
+    app.post(text.trim(), undefined, undefined, undefined, font, background);
     setText('');
     setFont(undefined);
+    setBackground(undefined);
+    setPreviewing(false);
     setAINote(undefined);
   };
   const addMedia = async () => {
@@ -90,10 +95,13 @@ export function Status() {
             placeholder={t("What's happening?")} placeholderTextColor={color.faint}
             style={{ paddingHorizontal: 16, paddingVertical: 14, fontSize: 17, color: color.white, ...fontStyle(font) }} />
         </View>
-        <StatusAI text={text} setText={setText} font={font} setFont={setFont} setNote={setAINote} />
+        <StatusAI text={text} setText={setText} font={font} setFont={setFont} setNote={setAINote} background={background} />
         <Button label="Post" disabled={!text.trim()} onPress={postText} />
       </View>
       <StatusAILine note={aiNote} clear={() => setAINote(undefined)} />
+      {/* A text status's background: colours, gradients and themes. The eye shows it full screen as friends will see it. */}
+      {!!text.trim() && <BackgroundPicker picked={background} pick={setBackground} preview={() => setPreviewing(true)} />}
+      {isPreviewing && <TextPreview text={text.trim()} font={font} background={background} close={() => setPreviewing(false)} post={postText} />}
       {!!mediaProblem && <T size={13} tone={color.dangerText}>{t(mediaProblem)}</T>}
       {/* Words typed in the box go with the photo or video as its caption, as one post. */}
       {media && <NewStatus media={media} caption={text.trim()} cancel={() => setMedia(undefined)} share={(caption, edited) => { app.post(caption, undefined, edited); setMedia(undefined); setText(''); setFont(undefined); setAINote(undefined); }} />}
@@ -124,7 +132,7 @@ function People({ shown, show, addMedia }: { shown?: string; show: (id?: string)
   const business = businesses.find((item) => item.id === shown);
   // Oldest first, as in other apps, so updates play in the order they were posted.
   const mine: StoryPerson = { id: me, name: app.profile?.name ?? '', isMe: true, items: [...app.posts].reverse().map((item) => ({
-    id: item.id, kind: item.media?.kind ?? 'text', text: item.text, uri: item.media && mediaURI(item.media), edit: item.media?.edit, time: timeLabel(item.at), url: item.url, source: item.source, card: item.card, font: item.font,
+    id: item.id, kind: item.media?.kind ?? 'text', text: item.text, uri: item.media && mediaURI(item.media), edit: item.media?.edit, time: timeLabel(item.at), url: item.url, source: item.source, card: item.card, font: item.font, background: item.background,
   })) };
   const stories: StoryPerson[] = [mine, ...friends.map((friend) => ({ id: friend.name, name: friend.name, items: [{ id: friend.name, kind: 'text' as const, text: friend.text, time: friend.time }] }))]
     .filter((person) => person.items.length);
@@ -661,5 +669,53 @@ function HeroShow({ items, width, hot }: { items: ReviewItem[]; width: number; h
       </Pressable>
       {items.length > 1 && <Dots count={items.length} shown={at % items.length} names={items.map((item) => item.title)} tone={color.accent} onHold={hold} go={(i) => setAt(i)} />}
     </View>
+  );
+}
+
+/** Round swatches for a text status's background, and the eye to see it full screen. */
+function BackgroundPicker({ picked, pick, preview }: { picked?: string; pick: (id: string | undefined) => void; preview: () => void }) {
+  return (
+    <View style={[styles.row, { gap: 8 }]}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
+        <Pressable role="radio" aria-checked={!picked} accessibilityLabel={t('No background')} onPress={() => pick(undefined)}
+          style={[styles.center, { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: !picked ? '#F5F5F7' : color.edge, backgroundColor: color.surface }]}>
+          <Icon name="close" size={14} color={color.muted} />
+        </Pressable>
+        {statusBackgrounds.map((one) => {
+          const isOn = picked === one.id;
+          return (
+            <Pressable key={one.id} role="radio" aria-checked={isOn} accessibilityLabel={t(one.name)} onPress={() => pick(one.id)}
+              style={{ width: 36, height: 36, borderRadius: 18, padding: 2, borderWidth: 2, borderColor: isOn ? '#F5F5F7' : 'transparent' }}>
+              <View style={{ flex: 1, borderRadius: 14, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF33' }}><StatusBackdrop id={one.id} /></View>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      <Pressable role="button" accessibilityLabel={t('See it full screen')} onPress={preview}
+        style={({ pressed }) => [styles.center, { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#FFFFFF1F' : color.surface }]}>
+        <Icon name="eye" size={18} color={color.white} />
+      </Pressable>
+    </View>
+  );
+}
+
+/** A text status full screen, as friends will see it, with Post. */
+function TextPreview({ text, font, background, close, post }: { text: string; font?: string; background?: string; close: () => void; post: () => void }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible animationType="fade" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={close}>
+      <View style={{ flex: 1 }}>
+        <StatusBackdrop id={background} />
+        <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', padding: 32 }]}>
+          <T bold={!font} size={font ? 30 : 26} tone={inkOn(background)} style={[{ textAlign: 'center', lineHeight: font ? 40 : 36 }, fontStyle(font), glowOn(background)]}>{text}</T>
+        </View>
+        <View style={[styles.row, { position: 'absolute', left: 16, right: 16, top: insets.top + 10 }]}>
+          <PlainButton icon="close" label="Close" tone="#FFFFFF" onPress={close} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#00000066' }} />
+        </View>
+        <View style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 16 }}>
+          <Button label="Post" onPress={post} />
+        </View>
+      </View>
+    </Modal>
   );
 }

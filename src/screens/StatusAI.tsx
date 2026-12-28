@@ -20,8 +20,8 @@ export type StatusAINote = { problem?: string; undo?: () => void };
  * ✦ beside the status box: AI writes the status, or changes what was typed. It shows in a big box in the sheet first, to read,
  * edit, change or write again; only Use this puts it in the status box, and Post now posts it. AI never posts by itself.
  */
-export function StatusAI({ text, setText, font, setFont, setNote }: {
-  text: string; setText: (text: string) => void; font?: string; setFont: (font: string | undefined) => void; setNote: (note: StatusAINote | undefined) => void;
+export function StatusAI({ text, setText, font, setFont, setNote, background }: {
+  text: string; setText: (text: string) => void; font?: string; setFont: (font: string | undefined) => void; setNote: (note: StatusAINote | undefined) => void; /** The picked background, posted with it. */ background?: string;
 }) {
   const [isOpen, setOpen] = useState(false);
   const use = (written: string, chosen?: string) => {
@@ -31,7 +31,7 @@ export function StatusAI({ text, setText, font, setFont, setNote }: {
     setNote({ undo: () => { setText(before.text); setFont(before.font); setNote(undefined); } });
     setOpen(false);
   };
-  const post = (written: string, chosen?: string) => { app.post(written, undefined, undefined, undefined, chosen); setText(''); setFont(undefined); setNote(undefined); setOpen(false); };
+  const post = (written: string, chosen?: string) => { app.post(written, undefined, undefined, undefined, chosen, background); setText(''); setFont(undefined); setNote(undefined); setOpen(false); };
   return (
     <>
       <Pressable role="button" accessibilityLabel={t('Write my status with AI')} onPress={() => setOpen(true)}
