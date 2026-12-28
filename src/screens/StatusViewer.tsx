@@ -2,7 +2,8 @@
 // A bar for each update fills up; at the end it moves to the next update, then the next person, and closes after the last.
 // Tap the right side for next, the left for back, hold to pause, swipe down to close.
 import { useEventListener } from 'expo';
-import { useVideoPlayer, VideoView } from 'expo-video';
+import { useVideoPlayer } from 'expo-video';
+import { PlayingVideo, useTrim } from './NewStatus.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, Linking, Modal, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,7 +15,7 @@ import { fontStyle } from '../ui/statusFonts.ts';
 import { color } from '../ui/theme.ts';
 import type { PostCard } from '../appModel.ts';
 
-export type StoryItem = { id: string; kind: 'text' | 'image' | 'video'; text?: string; uri?: string; time: string; url?: string; source?: string; card?: PostCard; font?: string };
+export type StoryItem = { id: string; kind: 'text' | 'image' | 'video'; text?: string; uri?: string; /** A video's trim, look and sound. */ edit?: import('../postMedia.ts').VideoEdit; time: string; url?: string; source?: string; card?: PostCard; font?: string };
 export type StoryPerson = { id: string; name: string; isMe?: boolean; items: StoryItem[] };
 
 /** Photos and words stay this long. Videos play to their end, at most 30 seconds. */
@@ -194,15 +195,18 @@ function StillContent({ item, paused, finished }: { item: StoryItem; paused: boo
 }
 
 function VideoContent({ item, paused, finished }: { item: StoryItem; paused: boolean; finished: () => void }) {
-  const player = useVideoPlayer(item.uri!, (made) => { made.loop = false; });
+  const player = useVideoPlayer(item.uri!, (made) => { made.loop = false; made.timeUpdateEventInterval = 0.2; });
   const [seconds, setSeconds] = useState<number>();
+  const edit = item.edit ?? {};
   useEventListener(player, 'statusChange', ({ status }) => {
-    if (status === 'readyToPlay' && !seconds) setSeconds(Math.min(player.duration || maxVideoSeconds, maxVideoSeconds));
+    // A trimmed video plays only its part.
+    if (status === 'readyToPlay' && !seconds) setSeconds(Math.min((edit.end ?? player.duration ?? maxVideoSeconds) - (edit.start ?? 0) || maxVideoSeconds, maxVideoSeconds));
     if (status === 'error') finished();
   });
+  useTrim(player, edit);
   useEffect(() => { if (seconds && !paused) player.play(); else player.pause(); }, [player, seconds, paused]);
   useTimer(item.id, seconds && seconds * 1000, paused, finished);
-  return <VideoView player={player} contentFit="contain" nativeControls={false} style={StyleSheet.absoluteFill} />;
+  return <PlayingVideo player={player} look={edit.look} />;
 }
 
 /** A deal or review shared from Reviews: a big photo, the price or the stars, and the words. */

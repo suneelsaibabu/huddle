@@ -96,7 +96,7 @@ export function Status() {
       <StatusAILine note={aiNote} clear={() => setAINote(undefined)} />
       {!!mediaProblem && <T size={13} tone={color.dangerText}>{t(mediaProblem)}</T>}
       {/* Words typed in the box go with the photo or video as its caption, as one post. */}
-      {media && <NewStatus media={media} caption={text.trim()} cancel={() => setMedia(undefined)} share={(caption) => { app.post(caption, undefined, media); setMedia(undefined); setText(''); setFont(undefined); setAINote(undefined); }} />}
+      {media && <NewStatus media={media} caption={text.trim()} cancel={() => setMedia(undefined)} share={(caption, edited) => { app.post(caption, undefined, edited); setMedia(undefined); setText(''); setFont(undefined); setAINote(undefined); }} />}
       {sponsored.length > 0 && <Pager pages={sponsored.map((ad) => ({ id: ad.ad.id, content: <SponsoredCard shown={ad} /> }))} names={sponsored.map((ad) => ad.ad.name)} />}
       {isEditing ? <TopicEditor close={() => { setEditing(false); setCard(0); }} /> : (
         <Swiper names={['Reviews', ...topics.map((topic) => topic.name)]} edit={() => setEditing(true)} moved={setCard} tapFirst={() => app.openReviews()}>
@@ -124,7 +124,7 @@ function People({ shown, show, addMedia }: { shown?: string; show: (id?: string)
   const business = businesses.find((item) => item.id === shown);
   // Oldest first, as in other apps, so updates play in the order they were posted.
   const mine: StoryPerson = { id: me, name: app.profile?.name ?? '', isMe: true, items: [...app.posts].reverse().map((item) => ({
-    id: item.id, kind: item.media?.kind ?? 'text', text: item.text, uri: item.media && mediaURI(item.media), time: timeLabel(item.at), url: item.url, source: item.source, card: item.card, font: item.font,
+    id: item.id, kind: item.media?.kind ?? 'text', text: item.text, uri: item.media && mediaURI(item.media), edit: item.media?.edit, time: timeLabel(item.at), url: item.url, source: item.source, card: item.card, font: item.font,
   })) };
   const stories: StoryPerson[] = [mine, ...friends.map((friend) => ({ id: friend.name, name: friend.name, items: [{ id: friend.name, kind: 'text' as const, text: friend.text, time: friend.time }] }))]
     .filter((person) => person.items.length);

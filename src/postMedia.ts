@@ -5,8 +5,10 @@ import { Platform } from 'react-native';
 import { maxVideoSeconds } from './core/ads.ts';
 import { makeID } from './core/room.ts';
 
+/** How a video plays in Status: from `start` to `end` seconds, with a look over it, and maybe without its sound. */
+export type VideoEdit = { start?: number; end?: number; look?: import('./core/photoLooks.ts').LookId; muted?: boolean };
 /** `file` is a name in the app's folder on a phone, or the picked address on the web. */
-export type Media = { kind: 'image' | 'video'; file: string };
+export type Media = { kind: 'image' | 'video'; file: string; /** A video's trim, look and sound. A photo's edits are in its pixels. */ edit?: VideoEdit };
 
 const isWeb = Platform.OS === 'web';
 const fileFor = (name: string) => new File(Paths.document, name);
@@ -34,6 +36,23 @@ export async function pickMedia(): Promise<Media | { problem: string } | undefin
   } catch {
     return problem;
   }
+}
+
+/** Keeps an edited photo's bytes in the app's folder, in place of the picked one. */
+export async function keepEditedPhoto(media: Media, bytes: Uint8Array): Promise<Media> {
+  if (isWeb) return media;
+  const name = `post-${makeID()}.jpg`;
+  await fileFor(name).write(bytes);
+  deleteMedia(media);
+  return { kind: 'image', file: name };
+}
+/** Keeps a photo made by cropping or turning, from the phone's cache, in the app's folder in place of the one before. */
+export async function keepPhotoFile(media: Media, uri: string): Promise<Media> {
+  if (isWeb) return { kind: 'image', file: uri };
+  const name = `post-${makeID()}.jpg`;
+  await new File(uri).copy(fileFor(name));
+  deleteMedia(media);
+  return { kind: 'image', file: name };
 }
 
 export function deleteMedia(media: Media) {
