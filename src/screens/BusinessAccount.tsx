@@ -8,7 +8,7 @@ import { businessKinds, type BusinessKind } from '../core/business.ts';
 import { linkKinds, linkWords, mainLinkOf, planGuide, tidyLink, type GuideAnswer, type PageLinks } from '../core/pageLinks.ts';
 import { brandTotal, businessPlans, fitsPlan, locationPlan, minutePack, minutePackPrice, planFor, planOf, planPrice, type BusinessAccount as Account, type BusinessPlan } from '../core/directory.ts';
 import {
-  claimed, ended, hoursIn, invitedBy, isStale, itemsAt, longestNews, newsKinds, postNews, sampleInviteCode, withLocation, wordsFor, type BrandLocation, type Listing, type NewsKind, type SyncMode, mostOfferPercent, tidyOffer } from '../core/listing.ts';
+  claimed, ended, hoursIn, invitedBy, itemsAt, longestNews, newsKinds, postNews, sampleInviteCode, withLocation, wordsFor, type BrandLocation, type Listing, type NewsKind, type SyncMode, mostOfferPercent, tidyOffer } from '../core/listing.ts';
 import { localeOf, t } from '../core/language.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, Button, Field, KeyboardScreen, Metal, PlainButton, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
@@ -208,14 +208,12 @@ function AccountPage({ top }: { top: () => void }) {
         <Button small label="Post to Status" onPress={() => app.set({ createsAd: true })} />
         <AdResults />
       </Section>
-      <Section title={t('Your data')}>
-        <T size={14} tone={color.soft}>{listing?.items.length || locations
-          ? t('{items} items, {deals} deals and {locations} locations listed', { items: number(listing?.items.length ?? 0), deals: number(listing?.deals.length ?? 0), locations: number(locations) })
-          : t('Add your menu or products, deals and locations so customers’ AI can answer from them.')}</T>
-        {listing && isStale(listing, Date.now()) && <T size={13} tone={color.dangerText}>{t('Your data hasn’t been updated in a while, so customers may see old prices. Update it now.')}</T>}
-        {account.data && <T size={13} tone={color.muted}>{t('{source}: sample connected', { source: t(account.data.source) })}</T>}
-        <T size={12} tone={color.muted}>{t('Optional. Your links are enough for most businesses. Add items by hand only if you want AI to answer from them exactly.')}</T>
-        <Button small label={listing?.items.length ? t('Update your {list}', { list: t(wordsFor(account.kind).list).toLowerCase() }) : t('Advanced: add your {list} by hand', { list: t(wordsFor(account.kind).list).toLowerCase() })} finish={listing?.items.length ? 'graphite' : 'silver'} onPress={() => app.set({ connectsBusinessData: true })} />
+      <Section title={t('Bookings and locations')}>
+        <T size={14} tone={color.soft}>{listing?.bookingForm
+          ? t('Booking form ready: {count} questions. Requests come to your chat, and you confirm them there.', { count: listing.bookingForm.fields.length })
+          : t('Set up what customers fill in to book. Requests come to your chat, and you confirm them there.')}</T>
+        {locations > 0 && <T size={13} tone={color.muted}>{t('{count} locations listed', { count: number(locations) })}</T>}
+        <Button small label={listing?.bookingForm ? 'Edit bookings and locations' : 'Set up booking form'} finish={listing?.bookingForm ? 'graphite' : 'silver'} onPress={() => app.set({ connectsBusinessData: true })} />
       </Section>
       <Section title={t('Before customers can find you')}>
         <Todo text={t('Huddle checks that the business is yours')} />
@@ -399,11 +397,11 @@ function MyBusinesses() {
 /** Shown once after a business launches: it's live, and what to add so customers find it. */
 function Launched({ page, keep }: { page: Listing; keep: (next: Listing) => void }) {
   if (!page.launchedAt) return null;
-  const words = wordsFor(page.kind);
   const steps: [string, boolean][] = [
     ['Add your logo', !!page.logo],
     [page.isBrand ? 'Tell your brand’s story' : 'Say what you do', !!page.about.trim()],
     [`Add your ${linkWords[mainLinkOf[page.kind]].field.toLowerCase()}`, !!page.links?.[mainLinkOf[page.kind]] || page.items.length > 0],
+    ['Set up your booking form', !!page.bookingForm],
     [page.isBrand ? 'Invite your location owners' : 'Add your locations and hours', page.locations.length > 0],
     ['Send your first news to followers', !!page.news?.length],
   ];
@@ -441,6 +439,15 @@ function PageDetails({ page, isBrand, keep }: { page: Listing; isBrand: boolean;
         write={{ kind: 'about', business: { name: page.name, kind: page.kind } }} />
       {isBrand && <AIField label="Your story, such as how it started" value={history} onChangeText={(value) => { setHistory(value); setSaved(false); }} maxLength={600} multiline
         write={{ kind: 'history', business: { name: page.name, kind: page.kind } }} />}
+      <View style={[styles.row, { gap: 12 }]}>
+        {page.logo ? <Picture picture={page.logo} size={56} label={t('{business} logo', { business: page.name })} />
+          : <View style={{ width: 56, height: 56, borderRadius: 16, borderWidth: 1, borderStyle: 'dashed', borderColor: color.line }} />}
+        <View style={{ flex: 1, gap: 6 }}>
+          <Button small label={page.logo ? 'Change logo' : 'Upload your logo'} icon="image" finish="graphite"
+            onPress={() => void pickPicture().then((picked) => { if (picked && 'uri' in picked) keep({ ...page, logo: { uri: picked.uri } }); })} />
+          {page.logo && <PlainButton label="Remove logo" onPress={() => keep({ ...page, logo: undefined })} />}
+        </View>
+      </View>
       <Field label="Website (optional)" value={website} onChangeText={(value) => { setWebsite(value); setSaved(false); }} autoCapitalize="none" keyboardType="url" maxLength={120} />
       {!isSite && <T size={13} tone={color.dangerText}>{t('Use your website’s https link.')}</T>}
       <T bold size={13} tone={color.muted}>{t('Your links')}</T>
