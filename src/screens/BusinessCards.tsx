@@ -35,7 +35,7 @@ const cardStyle = { flexGrow: 1, flexBasis: '46%', maxWidth: '50%', minHeight: 1
 /** A real business: tapping opens a chat with its people; your own opens your page. */
 function RealCard({ page }: { page: PublicPage }) {
   return (
-    <Pressable role="button" onPress={() => app.set({ pageChatID: page.id })}
+    <Pressable role="button" onPress={() => app.set(page.isMine ? { showsInbox: true } : { pageChatID: page.id })}
       style={({ pressed }) => [styles.box, cardStyle, { opacity: pressed ? 0.7 : 1 }]}>
       <View style={styles.row}>
         {page.logo ? <Image source={{ uri: `data:image/jpeg;base64,${page.logo}` }} style={{ width: 36, height: 36, borderRadius: 18 }} /> : <Avatar name={page.name} size={36} />}

@@ -240,6 +240,8 @@ export function RealChat() {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   useEffect(() => { void app.aiServer?.page(id).then(setPage).catch((error: Error) => setProblem(error.message)); }, [id]);
   const isMine = !!page?.isMine;
+  // The owner opening their own business goes to its customer chats, where they answer.
+  useEffect(() => { if (isMine) app.set({ pageChatID: undefined, showsInbox: true }); }, [isMine]);
   useRefresh(async () => { if (isMine) return; try { setMessages(await app.aiServer!.chatWith(id)); } catch { /* tries again */ } }, [id, isMine]);
   const send = async (text: string, kind?: 'booking') => {
     setProblem(undefined);
