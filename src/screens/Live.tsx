@@ -45,8 +45,9 @@ export function Live() {
     <View style={{ flex: 1 }}>
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, padding: 16, paddingTop: insets.top + 16, paddingBottom: barSpace + 24, gap: 14 }}>
       <View style={[styles.row, { gap: 10, paddingHorizontal: 4 }]}>
-        <T bold size={30} style={{ flex: 1 }}>{t('Live')}</T>
+        <T bold size={30}>{t('Live')}</T>
         <GoLiveButton open={() => { showsTip.done(); setChoosing(true); }} />
+        <View style={{ flex: 1 }} />
         {/* Your one Huddle profile: what people see in CineChat, Live and Dating, your followers and who you follow. */}
         <Pressable role="button" accessibilityLabel={t('Your profile')} hitSlop={6} onPress={() => { void Haptics.selectionAsync(); app.set({ livePage: 'me' }); }}
           style={({ pressed }) => ({ padding: 2, borderRadius: 22, borderWidth: 1.5, borderColor: '#FFFFFF55', opacity: pressed ? 0.7 : 1 })}>
@@ -55,8 +56,8 @@ export function Live() {
       </View>
       {/* Once, the first time: what the red button does. */}
       {showsTip.isOn && (
-        <View style={{ alignItems: 'flex-end', marginTop: -6 }}>
-          <View style={{ width: 12, height: 12, marginRight: 40, marginBottom: -6, transform: [{ rotate: '45deg' }], backgroundColor: '#F5F5F7' }} />
+        <View style={{ alignItems: 'flex-start', marginTop: -6 }}>
+          <View style={{ width: 12, height: 12, marginLeft: 130, marginBottom: -6, transform: [{ rotate: '45deg' }], backgroundColor: '#F5F5F7' }} />
           <Pressable role="button" accessibilityLabel={t('Got it')} onPress={showsTip.done}
             style={[styles.row, { gap: 10, maxWidth: 290, paddingVertical: 10, paddingLeft: 14, paddingRight: 10, borderRadius: 16, backgroundColor: '#F5F5F7' }]}>
             <T size={14} tone="#000000" style={{ flex: 1, lineHeight: 19 }}>{t('Tap Go live to go live to everyone, take one-to-one calls, or ask for the blue tick.')}</T>
