@@ -127,12 +127,13 @@ export function Dots({ count, shown, go, names, onHold, tone = color.bright }: {
 }
 
 /** Pages that swipe left and right, round and round, with dots below. */
-export function Pager({ pages, onPage, names }: { pages: { id: string; content: ReactNode }[]; onPage?: (index: number) => void; names?: string[] }) {
+export function Pager({ pages, onPage, names, turns = 0 }: { pages: { id: string; content: ReactNode }[]; onPage?: (index: number) => void; names?: string[]; /** Each time it goes up, the next page slides in, such as when a video ends. */ turns?: number }) {
   const [width, setWidth] = useState(0);
   const [index, setIndex] = useState(0);
   const loop = useRef<LoopHandle>(null);
   const [isHeld, setHeld] = useState(false);
   const shown = Math.min(index, pages.length - 1);
+  useEffect(() => { if (turns && pages.length > 1) loop.current?.go((shown + 1) % pages.length, false); }, [turns]);
   return (
     <View style={{ gap: 10 }} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       {width > 0 && <Loop ref={loop} pages={pages} width={width} isHeld={isHeld} onPage={(next) => { setIndex(next); onPage?.(next); }} />}
