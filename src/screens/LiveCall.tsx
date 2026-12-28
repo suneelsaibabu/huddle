@@ -19,7 +19,7 @@ import { color } from '../ui/theme.ts';
 import { VerifiedBadge } from '../ui/VerifiedBadge.tsx';
 import { FollowButton } from './LiveFollow.tsx';
 import { LiveProfileSheet, type LivePerson } from './LiveProfile.tsx';
-import { LiveComments } from './LiveChat.tsx';
+import { LiveLayer } from './LiveChat.tsx';
 import { PersonSheet } from './People.tsx';
 import { GiftButton, GiftPop, GiftSheet, type GiftPopItem } from './LiveGifts.tsx';
 import { Gradient, talkFetch } from './MovieTalk.tsx';
@@ -262,14 +262,21 @@ function Hosting({ start }: { start: Extract<LiveCallStart, { kind: 'host' }> })
           title={endedBy ? t('{name} left the call', { name: endedBy }) : t('You’re online in {topic}', { topic: topicTitle(online?.topic ?? start.topic) })}
           note={online ? t('Online for {time} · people can call you now', { time: clock(online.startedAt, now) }) : t('Going online…')} />
       )}
-      <BottomBar column={isGroup}>
-        {/* On a live, the host reads and answers comments, and pins or hides them. */}
-        {isGroup && online?.id && <LiveComments hostId={online.id} onGift={(item) => setPops((before) => [...before, item])} />}
-        <View style={[styles.row, { justifyContent: 'center', marginTop: isGroup ? 8 : 0 }]}>
-          <Round icon="hangUp" label={isGroup ? t('End live') : t('Go offline')} isRed onPress={leave} />
-        </View>
-      </BottomBar>
-      {!canPlayVideo() && <VideoNote />}
+      {/* On a live, the host reads and answers comments, and pins or hides them. */}
+      {isGroup && online?.id ? (
+        <LiveLayer hostId={online.id} onGift={(item) => setPops((before) => [...before, item])}>
+          <View style={[styles.row, { justifyContent: 'center', marginTop: 8 }]}>
+            <Round icon="hangUp" label={t('End live')} isRed onPress={leave} />
+          </View>
+        </LiveLayer>
+      ) : (
+        <BottomBar column={isGroup}>
+          <View style={[styles.row, { justifyContent: 'center' }]}>
+            <Round icon="hangUp" label={isGroup ? t('End live') : t('Go offline')} isRed onPress={leave} />
+          </View>
+        </BottomBar>
+      )}
+      {!canPlayVideo() && <VideoNote isLower={isGroup} />}
       {pops[0] && <GiftPop key={pops[0].id} item={pops[0]} onDone={() => setPops((before) => before.slice(1))} />}
     </Stage>
     </KeyboardAvoidingView>
@@ -310,8 +317,7 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
         <LiveTag since={live?.startedAt} now={now} />
         <Glass><Icon name="person" size={13} color={color.white} /><T bold size={13}>{t('{count} watching', { count: String(live?.viewers ?? 1) })}</T></Glass>
       </TopBar>
-      <BottomBar column>
-        <LiveComments hostId={start.id} hostName={start.name} canGift onGift={(item) => setPops((before) => [...before, item])} />
+      <LiveLayer hostId={start.id} hostName={start.name} canGift onGift={(item) => setPops((before) => [...before, item])}>
         <View style={[styles.row, { gap: 12, marginTop: 10 }]}>
         {/* Tap who's live to see their profile. */}
         <Pressable role="button" accessibilityLabel={t('See {name}’s profile', { name: start.name })} onPress={() => setShowsProfile(true)} style={{ flex: 1, gap: 2 }}>
@@ -325,8 +331,8 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
         <FollowButton id={start.id} name={start.name} />
         <Round icon="close" label={t('Leave')} onPress={leave} />
         </View>
-      </BottomBar>
-      {!canPlayVideo() && <VideoNote />}
+      </LiveLayer>
+      {!canPlayVideo() && <VideoNote isLower />}
       {pops[0] && <GiftPop key={pops[0].id} item={pops[0]} onDone={() => setPops((before) => before.slice(1))} />}
       {showsProfile && (
         <LiveProfileSheet now={now} reasons={liveReasons} close={() => setShowsProfile(false)}
@@ -576,10 +582,11 @@ export function Round({ icon, label, onPress, isRed, isWhite, isBig }: { icon: I
 }
 
 /** In Expo Go: video needs Huddle's own build. */
-export function VideoNote() {
+export function VideoNote({ isLower }: { isLower?: boolean }) {
   const insets = useSafeAreaInsets();
+  // On a live it sits lower, leaving room for a charity bar under LIVE.
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', left: 16, right: 16, top: insets.top + 52, alignItems: 'center' }}>
+    <View pointerEvents="none" style={{ position: 'absolute', left: 16, right: 16, top: insets.top + (isLower ? 128 : 52), alignItems: 'center' }}>
       <View style={[styles.row, { gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: '#00000080', borderWidth: 1, borderColor: '#FFFFFF1F' }]}>
         <Icon name="videoOff" size={13} color={color.muted} />
         <T size={12} tone={color.muted}>{t('Video works in Huddle’s own app, not Expo Go')}</T>

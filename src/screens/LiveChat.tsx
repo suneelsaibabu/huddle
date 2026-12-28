@@ -16,6 +16,8 @@ import { Coin } from './LivePlans.tsx';
 import { talkFetch } from './MovieTalk.tsx';
 import { CharityBar, DonateSheet, type CharityView } from './LiveCharity.tsx';
 import { PersonSheet } from './People.tsx';
+import { BottomBar } from './LiveCall.tsx';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export type ChatLine = { id: string; seq: number; kind: 'comment' | 'join' | 'gift' | 'donation'; from: string; name: string; text?: string; isHost?: boolean; gift?: string; amount?: number };
 const shown = 7;
@@ -58,10 +60,33 @@ function useLiveChat(hostId: string, onGift?: (item: GiftPopItem) => void) {
 }
 
 /** The comments and the box to write one, for the bottom of a live. */
-export function LiveComments({ hostId, hostName, canGift, onGift }: { hostId: string; hostName?: string; canGift?: boolean; onGift?: (item: GiftPopItem) => void }) {
-  const { lines, pinned, isHost, topGifters, earned, charity, refresh, hideHere } = useLiveChat(hostId, onGift);
-  const [isGifting, setGifting] = useState(false);
+type LiveChat = ReturnType<typeof useLiveChat>;
+
+/** A live's comments at the bottom and, on a charity live, its fundraiser bar across the top under LIVE. */
+export function LiveLayer({ hostId, hostName, canGift, onGift, children }: { hostId: string; hostName?: string; canGift?: boolean; onGift?: (item: GiftPopItem) => void; children?: React.ReactNode }) {
+  const chat = useLiveChat(hostId, onGift);
   const [isDonating, setDonating] = useState(false);
+  return (
+    <>
+      {chat.charity && <CharityTop charity={chat.charity} canDonate={!chat.isHost} onDonate={() => setDonating(true)} />}
+      <BottomBar column>
+        <LiveComments hostId={hostId} hostName={hostName} canGift={canGift} chat={chat} />
+        {children}
+      </BottomBar>
+      {isDonating && chat.charity && <DonateSheet hostId={hostId} charity={chat.charity} close={() => setDonating(false)} onGiven={chat.refresh} />}
+    </>
+  );
+}
+
+function CharityTop(props: React.ComponentProps<typeof CharityBar>) {
+  const insets = useSafeAreaInsets();
+  return <View pointerEvents="box-none" style={{ position: 'absolute', left: 16, right: 16, top: insets.top + 52 }}><CharityBar {...props} /></View>;
+}
+
+/** The comments and the box to write one, for the bottom of a live. */
+function LiveComments({ hostId, hostName, canGift, chat }: { hostId: string; hostName?: string; canGift?: boolean; chat: LiveChat }) {
+  const { lines, pinned, isHost, topGifters, earned, refresh, hideHere } = chat;
+  const [isGifting, setGifting] = useState(false);
   const [seeing, setSeeing] = useState<{ id: string; name: string }>();
   const [text, setText] = useState('');
   const [problem, setProblem] = useState<string>();
@@ -90,8 +115,6 @@ export function LiveComments({ hostId, hostName, canGift, onGift }: { hostId: st
 
   return (
     <View style={{ gap: 8 }}>
-      {/* A charity live: the charity, the goal and what's raised, with Donate for fans. */}
-      {charity && <CharityBar charity={charity} canDonate={!isHost} onDonate={() => setDonating(true)} />}
       {/* The host's earnings this live, and the biggest givers, for everyone. */}
       {(earned !== undefined || topGifters.length > 0) && (
         <View style={[styles.row, { gap: 6, flexWrap: 'wrap' }]}>
@@ -152,7 +175,6 @@ export function LiveComments({ hostId, hostName, canGift, onGift }: { hostId: st
         )}
       </View>
       {!!problem && <T size={12} tone="#FF6961">{problem}</T>}
-      {isDonating && charity && <DonateSheet hostId={hostId} charity={charity} close={() => setDonating(false)} onGiven={refresh} />}
       {isGifting && <GiftSheet to={hostId} name={hostName ?? ''} close={() => setGifting(false)} onSent={refresh} />}
       {picked && <LineSheet line={picked} isHost={isHost} isPinned={pinned?.id === picked.id} close={() => setPicked(undefined)} act={(action, why) => void act(picked, action, why)}
         see={picked.from && picked.from !== 'someone' ? () => { setPicked(undefined); setSeeing({ id: picked.from, name: picked.name }); } : undefined} />}

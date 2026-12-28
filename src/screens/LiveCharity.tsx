@@ -74,36 +74,34 @@ export function CharityPicker({ picked, pick, close }: { picked?: string; pick: 
 
 /** The charity, the goal and how much is raised, at the top of a charity live, with Donate for fans. */
 export function CharityBar({ charity, canDonate, onDonate }: { charity: CharityView; canDonate: boolean; onDonate: () => void }) {
-  // Small by default so the video stays clear; tap it to read the charity and the host's note.
+  // A slim strip across the top so the video stays clear; tap it to read the host's note.
   const [isOpen, setOpen] = useState(false);
   const part = charity.goal ? Math.min(1, charity.raised / charity.goal) : undefined;
-  const amount = charity.goal ? t('${raised} of ${goal}', { raised: charity.raised.toLocaleString(), goal: charity.goal.toLocaleString() })
-    : t('${raised} raised', { raised: charity.raised.toLocaleString() });
   return (
     <Pressable role="button" accessibilityLabel={t('Raising money for {charity}', { charity: charity.name })} onPress={() => setOpen((before) => !before)}
-      style={{ alignSelf: 'flex-start', maxWidth: '86%', gap: 6, paddingVertical: 6, paddingLeft: 10, paddingRight: canDonate && !charity.isPaused ? 4 : 12, borderRadius: 18, backgroundColor: '#00000080', borderWidth: 0.5, borderColor: '#FFFFFF33' }}>
+      style={{ gap: 6, paddingVertical: 7, paddingHorizontal: 10, borderRadius: 14, backgroundColor: '#00000073', borderWidth: 0.5, borderColor: '#FFFFFF2E' }}>
       <View style={[styles.row, { gap: 7 }]}>
         <T size={13}>{causeEmoji[charity.cause] ?? '❤️'}</T>
-        <View style={{ gap: 3, minWidth: 0, flexShrink: 1 }}>
-          <T bold size={12} numberOfLines={1}>{amount}</T>
-          {part !== undefined && (
-            <View style={{ width: 96, height: 3, borderRadius: 2, backgroundColor: '#FFFFFF26', overflow: 'hidden' }}>
-              <View style={{ width: `${Math.max(part * 100, 3)}%`, height: 3, borderRadius: 2, backgroundColor: part >= 1 ? '#30D158' : tint }} />
-            </View>
-          )}
-        </View>
+        <T bold size={12} numberOfLines={1} style={{ flex: 1 }}>
+          {charity.goal ? t('${raised} of ${goal} · {count} donors', { raised: charity.raised.toLocaleString(), goal: charity.goal.toLocaleString(), count: String(charity.donors) })
+            : t('${raised} raised · {count} donors', { raised: charity.raised.toLocaleString(), count: String(charity.donors) })}
+        </T>
         {charity.isTest && <TestBadge />}
         {canDonate && !charity.isPaused && (
           <Pressable role="button" onPress={() => { void Haptics.selectionAsync(); onDonate(); }}
-            style={({ pressed }) => [styles.center, { height: 26, paddingHorizontal: 11, borderRadius: 13, backgroundColor: pressed ? '#C92E4D' : tint }]}>
+            style={({ pressed }) => [styles.center, { height: 24, paddingHorizontal: 11, borderRadius: 12, backgroundColor: pressed ? '#C92E4D' : tint }]}>
             <T bold size={12}>{t('Donate')}</T>
           </Pressable>
         )}
       </View>
+      {part !== undefined && (
+        <View style={{ height: 4, borderRadius: 2, backgroundColor: '#FFFFFF2E', overflow: 'hidden' }}>
+          <View style={{ width: `${Math.max(part * 100, 2)}%`, height: 4, borderRadius: 2, backgroundColor: part >= 1 ? '#30D158' : tint }} />
+        </View>
+      )}
       {isOpen && (
-        <View style={{ gap: 3, paddingRight: 8, paddingBottom: 2 }}>
-          <T bold size={12}>{t('Raising money for {charity}', { charity: charity.name })}</T>
-          <T size={11} tone="#FFFFFFB3">{t('{count} donors', { count: String(charity.donors) })}</T>
+        <View style={{ gap: 2 }}>
+          <T size={12} tone="#FFFFFFCC" numberOfLines={1}>{t('Raising money for {charity}', { charity: charity.name })}</T>
           {!!charity.why && <T size={12} tone="#FFFFFFCC" style={{ fontStyle: 'italic' }}>{`“${charity.why}”`}</T>}
         </View>
       )}
