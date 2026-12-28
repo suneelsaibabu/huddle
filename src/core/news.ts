@@ -15,11 +15,17 @@ export const topicIdeas = ['Sports', 'Technology', 'Movies', 'Music', 'Food', 'T
 /** Narrower parts of the usual topics, for the filters under a card's title. Other topics use what AI suggests. */
 const relatedTopics: [RegExp, string[]][] = [
   [/health|medic/i, ['Medicine', 'Fitness', 'Nutrition', 'Mental health', 'Research']],
-  [/politic|election|government/i, ['World', 'US', 'India', 'Elections', 'Policy']],
+  [/politic|election|government/i, ['Elections', 'Policy', 'Courts', 'Economy', 'Immigration']],
   [/market|business|money|stock|econom/i, ['Stocks', 'Economy', 'Companies', 'Crypto']],
   [/sport/i, ['Cricket', 'Football', 'Basketball', 'Tennis']],
   [/tech/i, ['AI', 'Phones', 'Apps', 'Science']],
 ];
+/** Where a card's news is from: the person's city and state, their country, or the world. */
+export type NewsScope = 'local' | 'national' | 'world';
+export type NewsPlace = { city: string; region?: string; country?: string; /** Typed by the person, not found from the phone. */ isPicked?: boolean };
+/** Markets news is national or world: there is little local stock news. */
+export const scopesFor = (topic: string): NewsScope[] => (/market|stock|crypto|money|econom/i.test(topic) ? ['national', 'world'] : ['local', 'national', 'world']);
+export const placeLabel = (place?: NewsPlace) => (place ? [place.city, place.region].filter(Boolean).join(', ') : undefined);
 export const relatedFor = (topic: string, suggested?: string[]) => relatedTopics.find(([words]) => words.test(topic))?.[1] ?? (suggested ?? []).slice(0, 5);
 
 /** Politics shows every story from each of these sides, so no side stands alone. */

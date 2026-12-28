@@ -824,15 +824,28 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     return { events: nearby.length || !search.keyword ? nearby : await find({}) };
   };
 
+  /**
+   * What a news card is about, and its key: everyone with the same topic, language, country, filter and scope shares it,
+   * and local news is kept by city. Local news without a city is the country's.
+   */
+  const newsAbout = (topic, language, body) => {
+    const country = findCountry(body.country)?.id ?? 'OTHER';
+    const focus = text(body.focus, 30).replace(/\s+/g, ' ');
+    const city = text(body.city, 60).replace(/\s+/g, ' ');
+    const region = city ? text(body.region, 60).replace(/\s+/g, ' ') : '';
+    const scope = body.scope === 'world' ? 'world' : body.scope === 'local' && city ? 'local' : 'national';
+    const where = scope === 'local' ? [`local:${city.toLowerCase()}`, region.toLowerCase()] : scope === 'world' ? ['world'] : [];
+    const key = [topic.toLowerCase(), language, scope === 'world' ? 'WORLD' : country, ...(focus ? [focus.toLowerCase()] : []), ...where].join('|');
+    return { country, focus, scope, city: scope === 'local' ? city : undefined, region: scope === 'local' ? region || undefined : undefined, key };
+  };
+
   /** The news on a Status topic. Everyone with the same topic, language and country shares it, so it isn't one of the person's answers. */
   const news = async (id, body) => {
     const topic = text(body.topic, topicNameLength).replace(/\s+/g, ' ');
     if (!topic) throw new Problem(400, 'request');
     const language = isLanguage(body.language) ? body.language : 'en';
-    const country = findCountry(body.country)?.id ?? 'OTHER';
-    // A narrower part of the topic, picked from the card's filters, such as Fitness on Health.
-    const focus = text(body.focus, 30).replace(/\s+/g, ' ');
-    const key = [topic.toLowerCase(), language, country, ...(focus ? [focus.toLowerCase()] : [])].join('|');
+    // A narrower part of the topic, picked from the card's filters, such as Fitness on Health, and where it's from.
+    const { country, focus, scope, city, region, key } = newsAbout(topic, language, body);
     const kept = saved.news[key];
     // Stories saved before pictures were looked up get theirs once.
     if (kept && !kept.pictured) { await withPictures(kept.stories, get); kept.pictured = true; }
@@ -847,7 +860,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
       const count = asked.phones.get(id) ?? 0;
       if (!noLimits && (count >= newTopicsPerPhone)) throw new Problem(429, 'topics');
       asked.phones.set(id, count + 1);
-      writing.set(key, writeNews({ topic, focus, language, country, now: now() }, key).finally(() => writing.delete(key)));
+      writing.set(key, writeNews({ topic, focus, language, country, scope, city, region, now: now() }, key).finally(() => writing.delete(key)));
     }
     try {
       return { card: await writing.get(key) };
@@ -945,9 +958,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
   const newsDigest = async (id, body) => {
     const topic = text(body.topic, topicNameLength).replace(/\s+/g, ' ');
     const language = isLanguage(body.language) ? body.language : 'en';
-    const country = findCountry(body.country)?.id ?? 'OTHER';
-    const focus = text(body.focus, 30).replace(/\s+/g, ' ');
-    const newsKey = [topic.toLowerCase(), language, country, ...(focus ? [focus.toLowerCase()] : [])].join('|');
+    const { focus, key: newsKey } = newsAbout(topic, language, body);
     const card = saved.news[newsKey];
     if (!topic || !card?.stories?.length) throw new Problem(404, 'summary');
     const key = `card|${newsKey}|${card.at}`;

@@ -29,7 +29,7 @@ import { addLanguage, defaultLanguage, hasLanguage, isBuiltIn, localeOf, nameOf,
 import { languageRequestIn } from './core/languageRequest.ts';
 import { commandIn, isSameName, languageOf } from './core/understand.ts';
 import { demoFriends, demoHistory } from './core/demoFriend.ts';
-import { defaultTopics, type Topic } from './core/news.ts';
+import { defaultTopics, placeLabel, type News, type NewsPlace, type NewsScope, type Topic } from './core/news.ts';
 import { makeID } from './core/room.ts';
 import type { DocContent } from './core/docs.ts';
 import { ChatSession } from './core/session.ts';
@@ -39,8 +39,7 @@ import { exactLocation, roughLocation, roughPlace, watchLocation } from './rough
 import { showDayIn } from './core/catalog.ts';
 import { sampleEvents, type EventAsk, type LiveEvent } from './core/events.ts';
 import { samplePlaces, type Place, type PlaceAsk } from './core/places.ts';
-import type { News } from './core/news.ts';
-import { AIServer, ServerProblem } from './core/aiServer.ts';
+import { AIServer, ServerProblem, type NewsWhere } from './core/aiServer.ts';
 import { forgetClaudeKey, load, save, serverPassStore, serverURL } from './storage.ts';
 import { deletePhoto, photoURI } from './postMedia.ts';
 import { showMyPhoto } from './ui/myPhoto.ts';
@@ -293,7 +292,8 @@ class AppModel {
       load<Profile>('profile'), load<LiveRoom>('liveRoom'), load<AIChoices>('ai'),
       load<Post[]>('posts'), load<Topic[]>('topics'), load<Record<string, ChatChoices>>('chatChoices'), load<Language>('language'), load<boolean>('hidesPreviews'), load<AIUse>('aiUse'), load<BusinessAccount>('businessAccount'), load<Group[]>('myGroups'), load<Ad[]>('myAds'), load<string[]>('follows'), load<AdChoices>('adChoices'), load<Record<string, SavedPlace>>('savedPlaces'),
     ]);
-    const [myBookings, bookingInbox] = await Promise.all([load<MyBooking[]>('myBookings'), load<InboxEntry[]>('bookingInbox')]);
+    const [myBookings, bookingInbox, newsPlace] = await Promise.all([load<MyBooking[]>('myBookings'), load<InboxEntry[]>('bookingInbox'), load<NewsPlace>('newsPlace')]);
+    this.newsPlace = newsPlace;
     this.bookings.restore(myBookings ?? [], bookingInbox ?? []);
     this.ai = { ...this.ai, ...ai };
     this.posts = posts ?? [];
@@ -405,6 +405,7 @@ class AppModel {
     this.keepAds([]);
     this.follows = [];
     this.adChoices = usualAdChoices;
+    this.newsPlace = undefined;
     this.myGroups = [];
     this.myTrips = {};
     this.tripLinks = {};
@@ -419,7 +420,7 @@ class AppModel {
     this.topics = defaultTopics;
     this.tab = 'chats';
     this.ai = { privateIdeas: true };
-    ['profile', 'liveRoom', 'ai', 'posts', 'topics', 'chatChoices', 'hidesPreviews', 'businessAccount', 'otherBusinesses', 'myGroups', 'myAds', 'follows', 'adChoices', 'savedPlaces', 'myBookings', 'bookingInbox', 'referral', 'savedDates', 'pendingWishes'].forEach((key) => save(key, undefined));
+    ['profile', 'liveRoom', 'ai', 'posts', 'topics', 'chatChoices', 'hidesPreviews', 'businessAccount', 'otherBusinesses', 'myGroups', 'myAds', 'follows', 'adChoices', 'savedPlaces', 'myBookings', 'bookingInbox', 'referral', 'savedDates', 'pendingWishes', 'newsPlace'].forEach((key) => save(key, undefined));
     this.changed();
   }
 
@@ -914,17 +915,55 @@ class AppModel {
 
   /** Real news for each Status topic, by topic and language. */
   private news = new Map<string, { news?: News; problem?: string; loadedAt: number }>();
-  private newsKey(topic: string, focus = '') { return `${topic.trim().toLowerCase()}|${this.language}|${focus.trim().toLowerCase()}`; }
-  /** A Status card's news, or with `focus` the news on one of its filters, such as Fitness on Health. */
-  newsOn(topic: string, focus = '') { return this.news.get(this.newsKey(topic, focus)); }
+  private newsKey(topic: string, focus = '', scope: NewsScope = 'national') {
+    const where = scope === 'local' ? `local:${placeLabel(this.newsPlace) ?? ''}` : scope;
+    return `${topic.trim().toLowerCase()}|${this.language}|${focus.trim().toLowerCase()}|${where.toLowerCase()}|${this.newsCountry}`;
+  }
+  /** A Status card's news, or with `focus` the news on one of its filters, such as Fitness on Health, and from where. */
+  newsOn(topic: string, focus = '', scope: NewsScope = 'national') { return this.news.get(this.newsKey(topic, focus, scope)); }
 
-  async loadNews(topic: string, isRetry = false, focus = '') {
-    const key = this.newsKey(topic, focus);
+  /**
+   * Where Local news is from: the city the phone is in, found once when Local is first picked, or a city the person
+   * typed. Only the city and state ever leave the phone. National news is from this place's country.
+   */
+  newsPlace?: NewsPlace;
+  isFindingNewsPlace = false;
+  newsPlaceProblem?: string;
+  get newsCountry() { return this.newsPlace?.country ?? this.prices.id; }
+  async findNewsPlace() {
+    if (this.isFindingNewsPlace) return;
+    this.isFindingNewsPlace = true;
+    this.newsPlaceProblem = undefined;
+    this.changed();
+    const found = await roughPlace();
+    this.isFindingNewsPlace = false;
+    if (found) this.keepNewsPlace({ city: found.city, region: found.region, country: found.country });
+    else { this.newsPlaceProblem = 'Allow location for Huddle in your phone’s Settings, or type your city.'; this.changed(); }
+  }
+  /** A city typed by the person, for reading another place's news. Its country stays the one already known. */
+  pickNewsPlace(city: string, region?: string) {
+    const tidy = (value?: string) => value?.replace(/\s+/g, ' ').trim().slice(0, 60) || undefined;
+    if (!tidy(city)) return;
+    this.keepNewsPlace({ city: tidy(city)!, region: tidy(region), country: this.newsPlace?.country, isPicked: true });
+  }
+  private keepNewsPlace(place: NewsPlace) {
+    this.newsPlace = place;
+    this.newsPlaceProblem = undefined;
+    save('newsPlace', place);
+    this.changed();
+  }
+  private newsWhere(scope: NewsScope): NewsWhere {
+    return scope === 'local' && this.newsPlace ? { scope, city: this.newsPlace.city, region: this.newsPlace.region } : { scope: scope === 'local' ? 'national' : scope };
+  }
+
+  async loadNews(topic: string, isRetry = false, focus = '', scope: NewsScope = 'national') {
+    if (scope === 'local' && !this.newsPlace) return;
+    const key = this.newsKey(topic, focus, scope);
     const had = this.news.get(key);
     if (!this.aiServer || (had && !isRetry && Date.now() - had.loadedAt < 30 * 60_000)) return;
     this.news.set(key, { news: had?.news, loadedAt: Date.now() });
     this.changed();
-    const loaded = await this.aiServer.news(topic, this.language, this.prices.id, focus || undefined).then((news) => ({ news }), (error: Error) => ({ news: had?.news, problem: error.message }));
+    const loaded = await this.aiServer.news(topic, this.language, this.newsCountry, focus || undefined, this.newsWhere(scope)).then((news) => ({ news }), (error: Error) => ({ news: had?.news, problem: error.message }));
     this.news.set(key, { ...loaded, loadedAt: Date.now() });
     this.changed();
   }
@@ -933,9 +972,9 @@ class AppModel {
     if (!this.aiServer) return Promise.reject(new Error('Summaries need Huddle’s server.'));
     return this.aiServer.newsSummary(url, this.language, topic);
   }
-  summarizeNews(topic: string, focus = '') {
+  summarizeNews(topic: string, focus = '', scope: NewsScope = 'national') {
     if (!this.aiServer) return Promise.reject(new Error('Summaries need Huddle’s server.'));
-    return this.aiServer.newsDigest(topic, this.language, this.prices.id, focus || undefined);
+    return this.aiServer.newsDigest(topic, this.language, this.newsCountry, focus || undefined, this.newsWhere(scope));
   }
 
   private async findPlaces(ask: PlaceAsk, language: Language): Promise<Place[] | undefined> {

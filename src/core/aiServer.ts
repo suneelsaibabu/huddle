@@ -159,12 +159,13 @@ export class AIServer {
   /** The person's own Huddle AI asking a business's system. Each question counts as one of their answers; the business never pays for them. */
   readonly deskFor = (business: string): Desk => (action, body) => this.call(`business/${business}/${action}`, 'POST', body);
 
-  async news(topic: string, language: string, country?: string, focus?: string): Promise<News> { return (await this.call('news', 'POST', { topic, language, country, ...(focus && { focus }) })).card; }
+  /** `where` is local (with the city and state, nothing finer), national or world. */
+  async news(topic: string, language: string, country?: string, focus?: string, where?: NewsWhere): Promise<News> { return (await this.call('news', 'POST', { topic, language, country, ...(focus && { focus }), ...where })).card; }
   /** One article in a few points, in the person's language. `isUnreadable` when its site doesn't give the page to apps. */
   async newsSummary(url: string, language: string, topic: string): Promise<{ points: string[]; isUnreadable?: boolean }> { return this.call('news/summary', 'POST', { url, language, topic }); }
   /** A card's stories as one short read, each line with the story it's from. */
-  async newsDigest(topic: string, language: string, country?: string, focus?: string): Promise<{ lines: { text: string; source: string; url: string }[] }> {
-    return this.call('news/digest', 'POST', { topic, language, country, ...(focus && { focus }) });
+  async newsDigest(topic: string, language: string, country?: string, focus?: string, where?: NewsWhere): Promise<{ lines: { text: string; source: string; url: string }[] }> {
+    return this.call('news/digest', 'POST', { topic, language, country, ...(focus && { focus }), ...where });
   }
 
   /** Simple requests are handled on the phone, for free. Only the rest goes to Claude. */
@@ -186,3 +187,5 @@ export class AIServer {
   };
 }
 
+/** Where a news card is from, as sent to the server: the scope, and for local news the city and state only. */
+export type NewsWhere = { scope: 'local' | 'national' | 'world'; city?: string; region?: string };

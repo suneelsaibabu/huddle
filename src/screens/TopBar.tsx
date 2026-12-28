@@ -9,6 +9,7 @@ import { color } from '../ui/theme.ts';
 import { isSampleVoice } from '../voice';
 import { LanguagePicker, MoreLanguages } from './LanguagePicker.tsx';
 import { AskBox } from './AskBox.tsx';
+import { NewsPlacePicker } from './NewsPlacePicker.tsx';
 import { Sheet } from './Sheet.tsx';
 import { useVoice } from './useVoice.ts';
 
@@ -52,7 +53,8 @@ export function TopBar({ hidesAI, showsLanguage }: { hidesAI?: boolean; showsLan
 
 const close = () => app.set({ sheet: undefined });
 
-const LanguageSheet = () => <Sheet title="Change language" close={close}><LanguagePicker /><MoreLanguages /></Sheet>;
+// The language, and where Status news is from: news is in the language picked, about the place picked.
+const LanguageSheet = () => <Sheet title="Change language" close={close}><LanguagePicker /><MoreLanguages /><NewsPlacePicker /></Sheet>;
 
 /** Ask AI without leaving a page that's over the tabs. Answers open in the AI tab. */
 function AskSheet() {
