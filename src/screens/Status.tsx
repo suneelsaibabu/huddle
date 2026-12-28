@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Animated, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import type { LiveEvent } from '../core/events.ts';
 import { hotToday, itemsIn, pollIn, reviewCategories, type ReviewCategory, type ReviewItem } from '../core/reviews.ts';
 import { BuyChip, DealPrice, Picture, PollBox, categoryIcons, tintOf } from './Reviews.tsx';
@@ -8,7 +8,7 @@ import { timeLabel } from '../core/catalog.ts';
 import { cardFor, cautionFor, maxTopics, relatedFor, tidyTopics, topicIdeas, topicNameLength, type Story, type Topic } from '../core/news.ts';
 import { SwipeSheet } from '../ui/SwipeSheet.tsx';
 import { AIWave } from '../ui/AIWave.tsx';
-import { StatusBackdrop, glowOn, inkOn, statusBackgrounds } from '../ui/statusBackgrounds.tsx';
+import { StatusBackdrop, backgroundOf, glowOn, inkOn, statusBackgrounds } from '../ui/statusBackgrounds.tsx';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { makeID } from '../core/room.ts';
 import { Avatar, Button, Choice, Field, GrowingInput, Metal, Page, PlainButton, T, Thumb, Title, styles } from '../ui/kit.tsx';
@@ -19,7 +19,7 @@ import { localeOf, t } from '../core/language.ts';
 import { HuddleVideos } from './HuddleVideos.tsx';
 import { StatusViewer, type StoryPerson } from './StatusViewer.tsx';
 import { NewStatus } from './NewStatus.tsx';
-import { fontStyle } from '../ui/statusFonts.ts';
+import { fontStyle, statusFonts } from '../ui/statusFonts.ts';
 import { StatusAI, StatusAILine, type StatusAINote } from './StatusAI.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { BusinessPosts, SponsoredCard } from './Ads.tsx';
@@ -99,9 +99,10 @@ export function Status() {
         <Button label="Post" disabled={!text.trim()} onPress={postText} />
       </View>
       <StatusAILine note={aiNote} clear={() => setAINote(undefined)} />
-      {/* A text status's background: colours, gradients and themes. The eye shows it full screen as friends will see it. */}
-      {!!text.trim() && <BackgroundPicker picked={background} pick={setBackground} preview={() => setPreviewing(true)} />}
-      {isPreviewing && <TextPreview text={text.trim()} font={font} background={background} close={() => setPreviewing(false)} post={postText} />}
+      {/* A text status's background and font: one button opens them full screen, to try each and see it as friends will. */}
+      {!!text.trim() && <StyleButton background={background} font={font} open={() => setPreviewing(true)} />}
+      {isPreviewing && <TextStudio text={text} font={font} background={background} close={() => setPreviewing(false)}
+        keep={(next) => { setText(next.text); setFont(next.font); setBackground(next.background); setPreviewing(false); }} />}
       {!!mediaProblem && <T size={13} tone={color.dangerText}>{t(mediaProblem)}</T>}
       {/* Words typed in the box go with the photo or video as its caption, as one post. */}
       {media && <NewStatus media={media} caption={text.trim()} cancel={() => setMedia(undefined)} share={(caption, edited) => { app.post(caption, undefined, edited); setMedia(undefined); setText(''); setFont(undefined); setAINote(undefined); }} />}
@@ -672,48 +673,92 @@ function HeroShow({ items, width, hot }: { items: ReviewItem[]; width: number; h
   );
 }
 
-/** Round swatches for a text status's background, and the eye to see it full screen. */
-function BackgroundPicker({ picked, pick, preview }: { picked?: string; pick: (id: string | undefined) => void; preview: () => void }) {
+/** The button under the status box: the picked background as a small swatch, and what it opens. */
+function StyleButton({ background, font, open }: { background?: string; font?: string; open: () => void }) {
+  const name = backgroundOf(background)?.name;
   return (
-    <View style={[styles.row, { gap: 8 }]}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
-        <Pressable role="radio" aria-checked={!picked} accessibilityLabel={t('No background')} onPress={() => pick(undefined)}
-          style={[styles.center, { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: !picked ? '#F5F5F7' : color.edge, backgroundColor: color.surface }]}>
-          <Icon name="close" size={14} color={color.muted} />
-        </Pressable>
-        {statusBackgrounds.map((one) => {
-          const isOn = picked === one.id;
-          return (
-            <Pressable key={one.id} role="radio" aria-checked={isOn} accessibilityLabel={t(one.name)} onPress={() => pick(one.id)}
-              style={{ width: 36, height: 36, borderRadius: 18, padding: 2, borderWidth: 2, borderColor: isOn ? '#F5F5F7' : 'transparent' }}>
-              <View style={{ flex: 1, borderRadius: 14, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF33' }}><StatusBackdrop id={one.id} /></View>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-      <Pressable role="button" accessibilityLabel={t('See it full screen')} onPress={preview}
-        style={({ pressed }) => [styles.center, { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#FFFFFF1F' : color.surface }]}>
-        <Icon name="eye" size={18} color={color.white} />
-      </Pressable>
-    </View>
+    <Pressable role="button" accessibilityLabel={t('Background and font')} onPress={open}
+      style={({ pressed }) => [styles.row, { alignSelf: 'flex-start', gap: 10, height: 44, paddingLeft: 6, paddingRight: 14, borderRadius: 22, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#FFFFFF1F' : color.surface }]}>
+      <View style={[styles.center, { width: 32, height: 32, borderRadius: 16, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF55' }]}>
+        <StatusBackdrop id={background} fallback={color.card2} />
+        <T bold size={13} tone={inkOn(background)} style={fontStyle(font)}>Aa</T>
+      </View>
+      <T bold size={14}>{name ? t(name) : t('Background and font')}</T>
+      <Icon name="next" size={14} color={color.muted} />
+    </Pressable>
   );
 }
 
-/** A text status full screen, as friends will see it, with Post. */
-function TextPreview({ text, font, background, close, post }: { text: string; font?: string; background?: string; close: () => void; post: () => void }) {
+/**
+ * A text status full screen, as friends will see it: tap a background or a font below and it changes at once, so each
+ * can be tried. Done keeps what's picked and goes back to post it; ✕ goes back without changing anything.
+ */
+function TextStudio({ text: startText, font: startFont, background: startBackground, close, keep }: {
+  text: string; font?: string; background?: string; close: () => void; keep: (picked: { text: string; font?: string; background?: string }) => void;
+}) {
   const insets = useSafeAreaInsets();
+  const [text, setText] = useState(startText);
+  const [font, setFont] = useState(startFont);
+  const [background, setBackground] = useState(startBackground);
+  const [tab, setTab] = useState<'background' | 'font'>('background');
+  const ink = inkOn(background);
   return (
-    <Modal visible animationType="fade" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={close}>
-      <View style={{ flex: 1 }}>
-        <StatusBackdrop id={background} />
-        <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', padding: 32 }]}>
-          <T bold={!font} size={font ? 30 : 26} tone={inkOn(background)} style={[{ textAlign: 'center', lineHeight: font ? 40 : 36 }, fontStyle(font), glowOn(background)]}>{text}</T>
+    <Modal visible animationType="slide" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={close}>
+      <View style={{ flex: 1, backgroundColor: '#000000' }}>
+        <StatusBackdrop id={background} fallback={color.surface} />
+        <View style={[styles.row, { position: 'absolute', left: 16, right: 16, top: insets.top + 10, zIndex: 2 }]}>
+          <PlainButton icon="close" label="Back" tone="#FFFFFF" onPress={close} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#00000066' }} />
+          <View style={{ flex: 1 }} />
+          <Pressable role="button" accessibilityLabel={t('Done')} onPress={() => keep({ text, font, background })}
+            style={({ pressed }) => [styles.center, { height: 40, paddingHorizontal: 20, borderRadius: 20, backgroundColor: pressed ? '#C7C7CC' : '#F5F5F7' }]}>
+            <T bold size={15} tone="#000000">{t('Done')}</T>
+          </Pressable>
         </View>
-        <View style={[styles.row, { position: 'absolute', left: 16, right: 16, top: insets.top + 10 }]}>
-          <PlainButton icon="close" label="Close" tone="#FFFFFF" onPress={close} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#00000066' }} />
+        {/* The words, as they'll look. They can still be changed here. */}
+        <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 28 }}>
+          <TextInput value={text} onChangeText={setText} multiline maxLength={140} keyboardAppearance="dark" accessibilityLabel={t('Post an update')}
+            style={[{ textAlign: 'center', fontSize: font && font !== 'clean' ? 30 : 26, lineHeight: font && font !== 'clean' ? 40 : 36, fontWeight: font && font !== 'clean' ? 'normal' : '700', color: ink }, fontStyle(font), glowOn(background)]} />
         </View>
-        <View style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 16 }}>
-          <Button label="Post" onPress={post} />
+        <View style={{ gap: 10, paddingTop: 12, paddingBottom: insets.bottom + 14, backgroundColor: '#000000B3' }}>
+          <View style={[styles.row, { gap: 8, justifyContent: 'center' }]}>
+            {(['background', 'font'] as const).map((one) => {
+              const isOn = tab === one;
+              return (
+                <Pressable key={one} role="tab" aria-selected={isOn} onPress={() => setTab(one)}
+                  style={{ height: 32, paddingHorizontal: 14, borderRadius: 16, justifyContent: 'center', borderWidth: 1, borderColor: isOn ? '#F5F5F7' : '#FFFFFF33', backgroundColor: isOn ? '#F5F5F7' : 'transparent' }}>
+                  <T bold size={13} tone={isOn ? '#000000' : '#FFFFFF'}>{t(one === 'background' ? 'Background' : 'Font')}</T>
+                </Pressable>
+              );
+            })}
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16, alignItems: 'center' }}>
+            {tab === 'background' ? (
+              <>
+                <Pressable role="radio" aria-checked={!background} accessibilityLabel={t('No background')} onPress={() => setBackground(undefined)}
+                  style={[styles.center, { width: 46, height: 46, borderRadius: 23, borderWidth: 2, borderColor: !background ? '#F5F5F7' : '#FFFFFF33', backgroundColor: color.surface }]}>
+                  <Icon name="close" size={16} color={color.muted} />
+                </Pressable>
+                {statusBackgrounds.map((one) => {
+                  const isOn = background === one.id;
+                  return (
+                    <Pressable key={one.id} role="radio" aria-checked={isOn} accessibilityLabel={t(one.name)} onPress={() => setBackground(one.id)}
+                      style={{ width: 46, height: 46, borderRadius: 23, padding: 3, borderWidth: 2, borderColor: isOn ? '#F5F5F7' : 'transparent' }}>
+                      <View style={{ flex: 1, borderRadius: 18, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF33' }}><StatusBackdrop id={one.id} /></View>
+                    </Pressable>
+                  );
+                })}
+              </>
+            ) : statusFonts.map((one) => {
+              const isOn = (font ?? 'clean') === one.id;
+              return (
+                <Pressable key={one.id} role="radio" aria-checked={isOn} accessibilityLabel={t('{font} font', { font: t(one.name) })} onPress={() => setFont(one.id === 'clean' ? undefined : one.id)}
+                  style={[styles.center, { width: 52, height: 52, borderRadius: 26, borderWidth: 1, borderColor: isOn ? '#F5F5F7' : '#FFFFFF33', backgroundColor: isOn ? '#F5F5F7' : 'transparent' }]}>
+                  <T size={20} tone={isOn ? '#000000' : '#FFFFFF'} style={fontStyle(one.id)}>Aa</T>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          {tab === 'background' && <T size={12} tone="#FFFFFFB3" style={{ textAlign: 'center' }}>{background ? t(backgroundOf(background)?.name ?? '') : t('No background')}</T>}
         </View>
       </View>
     </Modal>
