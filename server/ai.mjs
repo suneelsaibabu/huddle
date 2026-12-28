@@ -11,6 +11,7 @@ import { findCountry } from '../src/core/countries.ts';
 import { isPolitics, topicNameLength } from '../src/core/news.ts';
 import { cityIn, eventsFrom, geohash, searchFor } from './events.mjs';
 import { makeDesk } from './desk.mjs';
+import { makePages } from './pages.mjs';
 import { makeAds } from './ads.mjs';
 import { articleText, digestRequest, maxSearches, newsRequest, newsVersion, relatedFrom, storiesFrom, summaryRequest, withPictures } from './news.mjs';
 import { isBuiltIn, nameOf } from '../src/core/language.ts';
@@ -105,7 +106,7 @@ export function releaseDateIn(text) {
   return `${year}-${String(monthNames.indexOf(month.toLowerCase()) + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, noLimits = false, dealStats, adsFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
+export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, noLimits = false, dealStats, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
   if (!(dailyDollars >= 0)) throw new Error('The daily spending limit must be a number of dollars.');
   const saved = { spent: { day: '', dollars: 0 }, phones: {}, news: {} };
   try { if (file) Object.assign(saved, JSON.parse(readFileSync(file, 'utf8'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -205,6 +206,23 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     return response?.ok ? (await response.text()).slice(0, 300_000) : '';
   };
   const ads = makeAds({ file: adsFile, now, allowsTestPurchases, fetchPage, check: checkAd });
+  const pageCheckSchema = strictObject({ ok: { type: 'boolean' }, forbidden: { type: 'boolean' }, reason: string });
+  /** Whether a business page is honest and allowed, checked by AI before people can find it. If AI can't answer, it waits. */
+  const checkPage = (page) => billed(price(haiku, 1200, 300), async (costs) => {
+    const message = await callClaude(haiku, {
+      max_tokens: 300,
+      system: 'You check business pages for a chat app before people can find them. Most pages are small local businesses, often with no website: that is fine. '
+        + 'ok is true for an ordinary, honest page about a business. ok is false when something looks odd: the name, type and description don\'t match, it reads like a test, '
+        + 'it names another well-known brand as its own, or it makes a claim customers could be misled by. forbidden is true only for what is never allowed: adult or sexual services, '
+        + 'drugs, weapons, gambling, health or medical cures, get-rich schemes, pretending to be a government, or hate. '
+        + 'When ok is false, give one short, kind sentence saying what looks odd, so the business can fix it or say it is right.',
+      output_config: { format: { type: 'json_schema', schema: pageCheckSchema } },
+      messages: [{ role: 'user', content: `<page>${JSON.stringify(page).replace(/[<>]/g, ' ')}</page>` }],
+    }, costs);
+    return JSON.parse(message.content.filter((block) => block.type === 'text').pop().text);
+  }).catch(() => ({ ok: false, unavailable: true }));
+  const pages = makePages({ file: pagesFile, now, fetchPage, check: checkPage });
+  const pagesAnswer = (result) => { if (result.problem) throw new Problem(result.problem === 'gone' ? 404 : result.problem === 'checking' ? 503 : 400, result.problem); return result; };
   /** A business's own pages, read as text and kept for 6 hours, so prices come from the business and stay current. */
   const pagesRead = new Map();
   const askPage = async (id, body) => {
@@ -1270,6 +1288,10 @@ Also give up to 4 similar products people might like instead, each with its bran
       if (method === 'POST' && path === 'accounts') return { status: 200, body: join(address) };
       if (!isKnown) throw new Problem(401, 'phone');
       const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST news/summary': () => newsSummary(id, body), 'POST news/digest': () => newsDigest(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST movies': () => liveMovies(id, body), 'POST reviews/items': () => reviewItems(id, body), 'POST reviews/pictures': () => reviewPictures(id, body), 'POST bookings': () => keepBookings(id, body), 'POST reviews/product': () => productSearch(id, body), 'POST reviews/stats': () => dealStats?.record(id, body.events, text(body.country, 2)) ?? { looking: {} }, 'POST reviews/looking': () => dealStats?.lookingAt(body.items, text(body.country, 2)) ?? { looking: {} },
+        'POST pages': async () => pagesAnswer(await pages.publish(id, body)), 'POST pages/mine': () => pages.mine(id, body), 'POST pages/closed': () => pagesAnswer(pages.setClosed(id, body)),
+        'POST pages/remove': () => pages.remove(id, body), 'POST pages/search': () => pages.search(id, body), 'POST pages/get': () => pagesAnswer(pages.get(id, body)),
+        'POST pages/follow': () => pagesAnswer(pages.follow(id, body)), 'POST pages/send': () => pagesAnswer(pages.send(id, body)), 'POST pages/chat': () => pages.chat(id, body),
+        'POST pages/inbox': () => pages.inbox(id, body), 'POST pages/thread': () => pagesAnswer(pages.thread(id, body)), 'POST pages/reply': () => pagesAnswer(pages.reply(id, body)),
         'POST business/ask': () => askPage(id, body), 'POST ads': async () => adsAnswer(await ads.create(id, body)), 'GET ads/mine': () => ads.mine(id), 'POST ads/near': () => ads.near(id, body), 'POST ads/reach': () => ads.reach(body),
         'POST ads/events': () => ads.record(id, body.events), 'POST ads/remove': () => adsAnswer(ads.remove(id, body.id)) }[`${method} ${path}`];
       const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];

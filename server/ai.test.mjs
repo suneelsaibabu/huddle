@@ -491,3 +491,21 @@ test('a question about a business is answered only from its own page, read once 
     assert.equal(asked.length, 2);
   });
 });
+
+test('a business publishes its page, a customer finds it, follows and writes, and the business replies', () => withAI({}, async ({ phone, reply }) => {
+  const owner = phone();
+  const ana = phone();
+  reply({ content: [{ type: 'text', text: JSON.stringify({ ok: false, forbidden: false, reason: 'The page says salon but talks about pizza.' }) }] });
+  const page = { key: 'bussy', name: 'Bussy Salon', kind: 'Salon', about: 'Pizza and haircuts', links: {}, locations: [], isCorrect: true };
+  assert.equal((await owner.server.publishPage(page)).ask, 'The page says salon but talks about pizza.', 'asked first');
+  const { page: live } = await owner.server.publishPage({ ...page, confirmed: true });
+  assert.equal(live.status, 'live');
+  const [found] = await ana.server.searchPages({ query: 'salon' });
+  assert.equal(found.name, 'Bussy Salon');
+  assert.equal((await ana.server.followPage(found.id, true)).isFollowing, true);
+  await ana.server.writeTo(found.id, 'Ana', 'Booking request\nFri\nPeople: 1', 'booking');
+  const [chat] = await owner.server.inbox('bussy');
+  assert.equal(chat.name, 'Ana');
+  await owner.server.reply('bussy', chat.id, 'Your booking is confirmed.', 'confirmed');
+  assert.deepEqual((await ana.server.chatWith(found.id)).map((message) => message.kind), ['booking', 'confirmed']);
+}));

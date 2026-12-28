@@ -1,3 +1,4 @@
+import type { InboxChat, PageMessage, PublicPage } from './pages.ts';
 import type { ReviewItem } from './reviews.ts';
 import type { WebItem } from './reviews.ts';
 import { tidyLiveMovies, type LiveMovies } from './liveMovies.ts';
@@ -44,6 +45,8 @@ const problems: Record<string, string> = {
   off: "Huddle AI isn't set up on the server yet.",
   'web-limit': "You've used your web searches for now. Get 20 or 50 more, or plain answers still work without searching.",
   payment: 'Paying for ads isn’t set up yet. Try again on Huddle’s test server.',
+  checking: 'Huddle’s AI couldn’t check your page just now. Nothing was published. Try again in a few minutes.',
+  gone: 'This business page isn’t on Huddle any more.',
   paused: 'Huddle AI is paused for a while. Chats, calls and saved items still work. Try again later.',
   'doc-size': 'This doc is too long for AI to change. Edit it by hand, or ask about a shorter one.',
   'hear-off': 'Speaking to type uses the phone’s own speech recognition, which Expo Go doesn’t include. It works in Huddle’s own app build. You can type instead.',
@@ -140,6 +143,20 @@ export class AIServer {
   async askPage(link: string, name: string, question: string, language: string): Promise<string> {
     return (await this.call('business/ask', 'POST', { link, name, question, language }) as { answer: string }).answer;
   }
+  /** The business's own page on Huddle's server, published or updated; and its chats with customers. */
+  async publishPage(body: Record<string, unknown>): Promise<{ page?: PublicPage; ask?: string }> { return this.call('pages', 'POST', body, true); }
+  async myPage(key: string): Promise<PublicPage | undefined> { return (await this.call('pages/mine', 'POST', { key }, true) as { page?: PublicPage }).page; }
+  async closePage(key: string, isClosed: boolean): Promise<PublicPage> { return (await this.call('pages/closed', 'POST', { key, isClosed }, true) as { page: PublicPage }).page; }
+  async removePage(key: string) { await this.call('pages/remove', 'POST', { key }, true); }
+  async inbox(key: string): Promise<InboxChat[]> { return (await this.call('pages/inbox', 'POST', { key }, true) as { chats: InboxChat[] }).chats; }
+  async thread(key: string, chat: string): Promise<{ name: string; messages: PageMessage[] }> { return this.call('pages/thread', 'POST', { key, chat }, true); }
+  async reply(key: string, chat: string, text: string, kind?: 'confirmed'): Promise<{ name: string; messages: PageMessage[] }> { return this.call('pages/reply', 'POST', { key, chat, text, kind }, true); }
+  /** Pages people can find, and a customer's chat with one. */
+  async searchPages(body: { query: string; lat?: number; lon?: number }): Promise<PublicPage[]> { return (await this.call('pages/search', 'POST', body, true) as { pages: PublicPage[] }).pages; }
+  async page(id: string): Promise<PublicPage> { return (await this.call('pages/get', 'POST', { id }, true) as { page: PublicPage }).page; }
+  async followPage(id: string, on: boolean): Promise<PublicPage> { return (await this.call('pages/follow', 'POST', { id, on }, true) as { page: PublicPage }).page; }
+  async writeTo(id: string, name: string, text: string, kind?: 'booking'): Promise<PageMessage[]> { return (await this.call('pages/send', 'POST', { id, name, text, kind }, true) as { messages: PageMessage[] }).messages; }
+  async chatWith(id: string): Promise<PageMessage[]> { return (await this.call('pages/chat', 'POST', { id }, true) as { messages: PageMessage[] }).messages; }
   async createAd(body: Record<string, unknown>): Promise<Ad> { return (await this.call('ads', 'POST', body, true) as { ad: Ad }).ad; }
   async myServerAds(): Promise<Ad[]> { const found = await this.call('ads/mine', 'GET', undefined, true) as { ads?: Ad[] }; return found.ads ?? []; }
   async adReach(body: { area: AdArea; interest?: string; language?: string }): Promise<{ people?: number; few?: boolean }> { return this.call('ads/reach', 'POST', body, true); }

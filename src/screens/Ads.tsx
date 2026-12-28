@@ -19,9 +19,10 @@ import { AdVideo } from './HuddleVideos.tsx';
 import { Chips } from './BusinessAccount.tsx';
 import { Icon } from '../ui/icons.tsx';
 
-export function FollowButton({ id, name }: { id: string; name: string }) {
+/** `pageID`: the business is on Huddle's server, so following counts there too, and its business sees how many follow. */
+export function FollowButton({ id, name, pageID }: { id: string; name: string; pageID?: string }) {
   const follows = app.follows.includes(id);
-  return <Button small label={follows ? 'Following' : 'Follow'} icon={follows ? 'check' : undefined} hint={t(follows ? 'Unfollow {name}' : 'Follow {name}', { name })} finish="graphite" onPress={() => app.follow(id, !follows)} style={{ flex: 1 }} />;
+  return <Button small label={follows ? 'Following' : 'Follow'} icon={follows ? 'check' : undefined} hint={t(follows ? 'Unfollow {name}' : 'Follow {name}', { name })} finish="graphite" onPress={() => { app.follow(id, !follows); if (pageID) void app.aiServer?.followPage(pageID, !follows).catch(() => {}); }} style={{ flex: 1 }} />;
 }
 
 const daysText = (days: number) => (days === 1 ? t('1 day') : t('{count} days', { count: days }));
@@ -87,6 +88,7 @@ function CardCounts({ ad }: { ad: Ad }) {
 
 /** What tapping a card's name opens, if the business has a page in Huddle. */
 const pageOf = (ad: Ad): (() => void) | undefined => (ad.isMine ? () => app.set({ showsBusinessAccount: true })
+  : ad.pageID ? () => app.set({ openPageID: ad.pageID })
   : app.businesses.some(({ info }) => info.id === ad.businessID) ? () => app.set({ businessID: ad.businessID, showsBusinessPage: true }) : undefined);
 
 /** The same size as a video card's video: the business's photo, a sample's picture, or its kind's icon. */
@@ -143,7 +145,7 @@ export function SponsoredCard({ shown: { ad, because }, video }: { shown: ShownA
       {video ?? <Media ad={ad} />}
       <Words ad={ad} />
       <CardCounts ad={ad} />
-      {!ad.isMine && <View style={styles.row}><AskButton ad={ad} /><FollowButton id={ad.businessID} name={ad.name} /></View>}
+      {!ad.isMine && <View style={styles.row}><AskButton ad={ad} /><FollowButton id={ad.businessID} name={ad.name} pageID={ad.pageID} /></View>}
       {isOpen && (
         <View style={{ gap: 10, paddingTop: 10, borderTopWidth: 1, borderColor: color.line }}>
           <T bold size={14}>{t('Why you see this')}</T>

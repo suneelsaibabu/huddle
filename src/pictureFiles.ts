@@ -32,6 +32,17 @@ export async function pickAdPhoto(): Promise<{ image: string } | { problem: stri
     return { problem: 'Couldn’t open that picture. Try another one.' };
   }
 }
+/** A business's logo made small to publish with its page: 256 px and at most about 60 KB of base64. */
+export async function logoForUpload(uri: string): Promise<string | undefined> {
+  try {
+    const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
+    for (const compress of [0.7, 0.45]) {
+      const made = await manipulateAsync(uri, [{ resize: { width: 256 } }], { compress, format: SaveFormat.JPEG, base64: true });
+      if (made.base64 && made.base64.length <= 80_000) return made.base64;
+    }
+  } catch { /* published without it */ }
+  return undefined;
+}
 /** The most an ad's photo can be, as base64 text (about 150 KB). */
 export const adPhotoLength = 200_000;
 

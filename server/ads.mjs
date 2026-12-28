@@ -102,7 +102,7 @@ export function makeAds({ file, now = Date.now, allowsTestPurchases = false, fet
   const shown = (ad, id) => ({
     id: ad.id, businessID: `ad-business-${ad.business}`, name: ad.name, title: ad.title, text: ad.text, interest: ad.interest, action: ad.action,
     area: ad.area, ...(ad.language && { language: ad.language }), ...(ad.hours && { hours: ad.hours }), isPaid: true, endsAt: ad.endsAt, isReal: true,
-    ...(ad.picture && { picture: ad.picture }),
+    ...(ad.picture && { picture: ad.picture }), ...(ad.pageID && { pageID: ad.pageID }),
     // Everyone sees how many times it was viewed, rounded down to tens, and only from 20, so no one can be picked out.
     ...(ad.stats.views >= fewestShown && { seenBy: Math.floor(ad.stats.views / 10) * 10 }),
     ...(ad.owner === id && { isMine: true }),
@@ -163,7 +163,7 @@ export function makeAds({ file, now = Date.now, allowsTestPurchases = false, fet
       const ad = {
         id: `ad-${randomBytes(8).toString('hex')}`, owner: id, business: createHash('sha256').update(`${saved.secret}|${id}|${name.toLowerCase()}`).digest('hex').slice(0, 12),
         name, title, text, interest, area, action: { kind, label, value }, ...(clean(body.language, 5) && { language: clean(body.language, 5) }), ...(hoursOf(body.hours) && { hours: hoursOf(body.hours) }),
-        views, endsAt: now() + days * day, createdAt: now(), ...(picture && { picture }), ...(clean(body.price, 20) && { price: clean(body.price, 20) }),
+        views, endsAt: now() + days * day, createdAt: now(), ...(picture && { picture }), ...(/^page-[0-9a-f]{12}$/.test(body.pageID ?? '') && { pageID: body.pageID }), ...(clean(body.price, 20) && { price: clean(body.price, 20) }),
         // Live once AI found nothing wrong and the business is checked: by its website, or on a test server by the test purchase.
         status: !checked.ok ? 'rejected' : 'live', ...(!checked.ok && { reason: clean(checked.reason, 200) }),
         verified: isReal ? 'website' : 'test', stats: { views: 0, days: {}, places: {} },

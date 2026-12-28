@@ -309,15 +309,15 @@ export function BusinessChat({ chat }: { chat: AnyBusinessChat }) {
 }
 
 /** What a customer can ask a business for in its chat. Each starts with a short form, so the business has what it needs. */
-const requestKinds = ['Order', 'Return or exchange', 'Complaint', 'Question'] as const;
-type RequestKind = (typeof requestKinds)[number];
+export const requestKinds = ['Order', 'Return or exchange', 'Complaint', 'Question'] as const;
+export type RequestKind = (typeof requestKinds)[number];
 const requestAsks: Record<RequestKind, { number?: string; details: string }> = {
   Order: { details: 'What would you like, and when?' },
   'Return or exchange': { number: 'Order or receipt number', details: 'What’s wrong, and would you like a refund or an exchange?' },
   Complaint: { number: 'Order or booking number (optional)', details: 'What happened?' },
   Question: { details: 'Your question' },
 };
-function RequestForm({ kind, hasStore, businessName, close, send }: { kind: RequestKind; hasStore: boolean; businessName: string; close: () => void; send: (message: string) => void }) {
+export function RequestForm({ kind, hasStore, businessName, close, send }: { kind: RequestKind; hasStore: boolean; businessName: string; close: () => void; send: (message: string) => void }) {
   const [number, setNumber] = useState('');
   const [details, setDetails] = useState('');
   const [toHead, setToHead] = useState(false);

@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Keyboard, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, mostBusinesses } from '../appModel.ts';
@@ -11,12 +11,13 @@ import {
   claimed, ended, hoursIn, invitedBy, itemsAt, longestNews, newsKinds, postNews, sampleInviteCode, withLocation, wordsFor, type BrandLocation, type Listing, type NewsKind, type SyncMode, mostOfferPercent, tidyOffer } from '../core/listing.ts';
 import { localeOf, t } from '../core/language.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Avatar, Button, Field, KeyboardScreen, Metal, PlainButton, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
+import { Avatar, Button, Choice, Field, KeyboardScreen, Metal, PlainButton, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { Picture } from '../ui/Picture.tsx';
 import { logoFor } from '../core/pictures.ts';
 import { pickPicture } from '../pictureFiles.ts';
 import { AIField } from '../ui/AIWrite.tsx';
+import { AIWave } from '../ui/AIWave.tsx';
 
 /** Where a business picks a plan, and sees its account after. Nothing is ever bought without a yes here. */
 export function BusinessAccount() {
@@ -184,6 +185,7 @@ function AccountPage({ top }: { top: () => void }) {
       </View>
       <Launched page={page} keep={keep} />
       <PageDetails page={page} isBrand={plan.id === 'brand'} keep={keep} />
+      <PublishPage />
       <FollowerNews page={page} keep={keep} />
       <OfferForHuddle page={page} keep={keep} />
       <Section title={t('{plan} test plan', { plan: t(plan.name) })}>
@@ -194,7 +196,7 @@ function AccountPage({ top }: { top: () => void }) {
         ) : <T size={14} tone={color.soft}>{t('{count} of {total} locations listed', { count: number(locations), total: number(plan.locations) })}</T>}
         {!fitsPlan(plan, locations) && <ChangePlan to={better} />}
         <ExtraMinutes included={plan.callMinutes} />
-        <Button small label={page.isClosed ? 'Reopen your page' : 'Close for now'} finish="graphite" onPress={() => keep({ ...page, isClosed: !page.isClosed })} />
+        <Button small label={page.isClosed ? 'Reopen your page' : 'Close for now'} finish="graphite" onPress={() => { keep({ ...page, isClosed: !page.isClosed }); void app.closePage(!page.isClosed).catch(() => {}); }} />
         <T size={12} tone={color.muted}>{t(page.isClosed ? 'Customers and their AI don’t find you while you’re closed. Your data and followers stay.' : 'Closing for now hides your page and every location until you reopen. Nothing is deleted.')}</T>
         {isEnding ? (
           <View style={styles.row}>
@@ -582,5 +584,69 @@ export function Chips<Option extends string>({ options, chosen, onChoose }: { op
         </Pressable>
       ))}
     </View>
+  );
+}
+
+/**
+ * Putting the page on Huddle, so customers find it in the Businesses tab: the business says its details are right,
+ * then Huddle's AI reads it. If something looks odd, it says what and asks before publishing. A website isn't needed.
+ */
+function PublishPage() {
+  const page = app.serverPage;
+  const [isCorrect, setCorrect] = useState(false);
+  const [isWorking, setWorking] = useState(false);
+  const [ask, setAsk] = useState<string>();
+  const [problem, setProblem] = useState<string>();
+  const [unread, setUnread] = useState(0);
+  useEffect(() => { void app.loadMyPage(); }, []);
+  useEffect(() => { if (page?.status === 'live') void app.aiServer?.inbox(app.pageKey).then((chats) => setUnread(chats.reduce((sum, chat) => sum + chat.unread, 0))).catch(() => {}); }, [page?.status]);
+  if (!app.aiServer) return null;
+  const publish = async (confirmed: boolean) => {
+    setWorking(true);
+    setProblem(undefined);
+    try {
+      const answer = await app.publishPage(confirmed);
+      setAsk(answer.ask);
+      if (answer.page) setCorrect(false);
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'Couldn’t publish. Try again.');
+    } finally { setWorking(false); }
+  };
+  const status = !page ? t('Not on Huddle yet. Customers can’t find you until you publish.')
+    : page.status === 'rejected' ? t('Can’t show: {reason}', { reason: page.reason ?? '' })
+      : page.isClosed ? t('Closed for now: customers don’t find you.')
+        : t(page.checked ? 'Live: customers find you in the Businesses tab. Checked by your website.' : 'Live: customers find you in the Businesses tab, marked New on Huddle.');
+  return (
+    <Section title={t('Your page on Huddle')}>
+      <View style={[styles.row, { gap: 8 }]}>
+        <Icon name={page?.status === 'live' && !page.isClosed ? 'check' : 'next'} size={16} color={page?.status === 'live' && !page.isClosed ? '#30D158' : color.faint} />
+        <T size={14} tone={page?.status === 'rejected' ? color.dangerText : color.soft} style={{ flex: 1 }}>{status}</T>
+      </View>
+      {ask ? (
+        <View role="alert" style={[styles.box, { padding: 14, gap: 8, borderColor: '#FF9F0A', borderWidth: 1 }]}>
+          <View style={[styles.row, { gap: 8 }]}><Icon name="sparkle" size={15} color="#FF9F0A" /><T bold size={14}>{t('Huddle AI noticed something')}</T></View>
+          <T size={14} tone={color.soft}>{ask}</T>
+          <T size={13} tone={color.muted}>{t('Fix it above and publish again, or publish as it is if it’s right.')}</T>
+          <View style={styles.row}>
+            <Button small label="Fix it" finish="graphite" onPress={() => setAsk(undefined)} style={{ flex: 1 }} />
+            <Button small label="It’s right, publish" disabled={isWorking} onPress={() => void publish(true)} style={{ flex: 1 }} />
+          </View>
+        </View>
+      ) : (
+        <>
+          <Choice label={t('These details are correct, and this is my business')} value={isCorrect} onChange={setCorrect} />
+          <Button label={page ? 'Save and publish changes' : 'Save and publish page'} disabled={!isCorrect || isWorking} onPress={() => void publish(false)} />
+          <T size={12} tone={color.muted}>{t('Huddle’s AI reads your page before it shows. No website needed: small businesses show as New on Huddle.')}</T>
+        </>
+      )}
+      {isWorking && <View style={[styles.row, { gap: 8 }]}><AIWave size={5} /><T size={13} tone={color.muted}>{t('Checking your page…')}</T></View>}
+      {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
+      {page?.status === 'live' && (
+        <View style={styles.row}>
+          <Button small label={unread ? t('Customer chats ({count} new)', { count: unread }) : t('Customer chats')} icon="chats" onPress={() => app.set({ showsInbox: true })} style={{ flex: 1 }} />
+          <Button small label="See your page" finish="graphite" onPress={() => app.set({ openPageID: page.id })} style={{ flex: 1 }} />
+        </View>
+      )}
+    </Section>
   );
 }

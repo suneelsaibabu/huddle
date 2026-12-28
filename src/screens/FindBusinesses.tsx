@@ -10,6 +10,7 @@ import { Avatar, Button, RoundButton, T, Title, styles, dismissMode } from '../u
 import { color } from '../ui/theme.ts';
 import { AskPage, BusinessRow, LocationCard, PageLinkButtons } from './Business.tsx';
 import { startListing } from './BusinessAccount.tsx';
+import { FoundBusinesses } from './RealBusiness.tsx';
 import { nearbyListings, samplePoint, type Listing } from '../core/listing.ts';
 
 /** By name, by type in English or the app's language, or by what it offers. */
@@ -39,6 +40,7 @@ export function FindBusinesses() {
           keyboardAppearance="dark" style={{ flex: 1, minWidth: 0, height: 44, color: color.white, fontSize: 16 }} />
       </View>
       <YourBusiness />
+      <FoundBusinesses search={search} />
       {!!near.length && (
         <>
           <T bold size={13} tone={color.muted}>{t('Near you')}</T>

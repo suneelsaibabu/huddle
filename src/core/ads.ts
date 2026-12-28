@@ -10,6 +10,7 @@ export type Interest = (typeof interests)[number];
 export type Ad = { id: string; businessID: string; name: string; title: string; text: string; interest: Interest; isPaid: boolean; endsAt: number;
   /** The business's own photo, a square JPEG as base64, shown beside the words. */ picture?: string;
   /** How many times it was viewed, from Huddle's server: rounded to tens, and only from 20. */ seenBy?: number;
+  /** The business's page on Huddle, which tapping its name opens. */ pageID?: string;
   /** From Huddle's server, by a real business: where and when it shows, and what its button does. */ isReal?: boolean; area?: AdArea; hours?: AdHours; action?: AdAction;
   /** For the business's own: live, turned down (and why), or stopped; how it was checked; and its totals. */ status?: 'live' | 'rejected' | 'stopped'; reason?: string; verified?: 'website' | 'test'; stats?: AdStats; createdAt?: number; /** Views paid for, and seen so far. A post for followers has none. */ views?: number; seen?: number; /** What tapping the ad asks the business. */ ask?: string; isMine?: boolean; /** A paid video for the Huddle spot on Status. It never shows among the other ads. */ video?: string; /** Only people with this country's phone code see it. */ country?: string; /** Only people who use Huddle in this language see it. */ language?: Language };
 /** Where an ad shows: the whole country, one state or region, or cities with a distance around each. */

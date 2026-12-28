@@ -1,0 +1,41 @@
+// Business pages people can find in the Businesses tab: what a business publishes on Huddle's server, and its chats with
+// customers. The server checks each page before it shows (see server/pages.mjs).
+import type { BusinessKind } from './business.ts';
+import type { BookingForm } from './bookingForm.ts';
+import type { Listing } from './listing.ts';
+import type { PageLinks } from './pageLinks.ts';
+
+export type PagePlace = { id: string; name: string; address: string; hours: string; at?: { lat: number; lon: number } };
+/** A published page as the server gives it. `status`, `reason` and `isClosed` come only to its own business. */
+export type PublicPage = {
+  id: string; name: string; kind: BusinessKind; about: string; history: string; links: PageLinks; locations: PagePlace[];
+  logo?: string; offer?: { percent: number; note: string }; bookingForm?: BookingForm; isBrand?: boolean;
+  /** The business's website names it. */ checked?: 'website';
+  /** How many follow, from 20, rounded to tens; its own business sees "under 10" for few. */ followers?: number | 'under 10';
+  isFollowing: boolean; isMine?: boolean; km?: number;
+  status?: 'live' | 'rejected'; reason?: string; isClosed?: boolean;
+};
+export type PageMessage = { id: string; from: 'customer' | 'business'; text: string; at: number; kind?: 'booking' | 'confirmed' };
+export type InboxChat = { id: string; name: string; last: string; at: number; unread: number };
+
+const hourText = (hour: number) => {
+  const whole = Math.floor(hour) % 24;
+  const minutes = Math.round((hour % 1) * 60);
+  return `${whole % 12 || 12}${minutes ? `:${String(minutes).padStart(2, '0')}` : ''}${whole < 12 ? 'am' : 'pm'}`;
+};
+/** A location's hours as words, such as 9am-7pm, or Open 24 hours. */
+export const hoursWords = ([from, to]: [number, number]) => (from === 0 && to >= 24 ? 'Open 24 hours' : `${hourText(from)}-${hourText(to)}`);
+
+/** What a business publishes: only what customers see on its page. */
+export function pageBody(listing: Listing, key: string, logo?: string) {
+  return {
+    key, name: listing.name, kind: listing.kind, about: listing.about, history: listing.history ?? '',
+    links: { ...listing.links, ...(listing.website && { website: listing.website }) },
+    locations: listing.locations.map((place) => ({
+      id: place.id, name: place.name, address: place.address, hours: hoursWords(place.hours),
+      ...(place.at && { at: { lat: place.at.latitude, lon: place.at.longitude } }),
+    })),
+    ...(logo && { logo }), ...(listing.huddleOffer && { offer: listing.huddleOffer }), ...(listing.bookingForm && { bookingForm: listing.bookingForm }),
+    ...(listing.isBrand && { isBrand: true }),
+  };
+}

@@ -17,6 +17,7 @@ import { Bookings, bookingAskIn, isProposal, type InboxEntry, type MyBooking } f
 import { useSyncExternalStore } from 'react';
 import type { Region } from './core/countries.ts';
 import { AIChat, fitStatus, polishAsk, statusAsk } from './core/aiChat.ts';
+import { pageBody, type PublicPage } from './core/pages.ts';
 import { huddleAssistant, localAnswer, withFinders, type Answer } from './core/assistant.ts';
 import { answersLeft, count, countryOf, countsFor, pricesIn, searchPacks, topUpAnswers, usageToday, type AIUse, type CountryPrices, type Period, type SearchPack } from './core/aiLimit.ts';
 import { businessChats, businessFor, type AnyBusinessChat, type BusinessAccount } from './core/directory.ts';
@@ -293,7 +294,7 @@ class AppModel {
   private changed = () => { this.version++; this.listeners.forEach((listener) => listener()); };
 
   /** Changes what's on screen: `app.set({ tab: 'you' })`. */
-  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'adPosted' | 'call' | 'showsArchived' | 'note' | 'talkInBar' | 'showsBookings' | 'bookingCode' | 'livePage' | 'liveCall' | 'liveStar' | 'aiPaused'>>) {
+  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'adPosted' | 'openPageID' | 'pageChatID' | 'showsInbox' | 'call' | 'showsArchived' | 'note' | 'talkInBar' | 'showsBookings' | 'bookingCode' | 'livePage' | 'liveCall' | 'liveStar' | 'aiPaused'>>) {
     Object.assign(this, values);
     this.changed();
   }
@@ -680,13 +681,20 @@ class AppModel {
 
   /** Keeps the business account: a test purchase, its data choices, or its end. */
   setBusinessAccount(account?: BusinessAccount) {
+    const endedKey = account ? undefined : this.pageKey;
     // Ending one business opens the next one this person runs, if any.
     const next = account ?? this.otherBusinesses[0];
     if (!account && next) this.otherBusinesses = this.otherBusinesses.slice(1);
     this.businessAccount = next;
     save('businessAccount', next);
     save('otherBusinesses', this.otherBusinesses);
-    if (!account) this.keepAds([]);
+    if (!account) {
+      this.keepAds([]);
+      // Ending the plan takes the page off Huddle, with its chats.
+      if (this.serverPage && this.aiServer && endedKey !== undefined) void this.aiServer.removePage(endedKey).catch(() => {});
+      this.serverPage = undefined;
+      void this.loadMyPage();
+    }
     this.changed();
   }
 
@@ -697,6 +705,8 @@ class AppModel {
     this.businessAccount = undefined;
     save('businessAccount', undefined);
     save('otherBusinesses', this.otherBusinesses);
+    this.serverPage = undefined;
+    void this.loadMyPage();
     this.changed();
   }
 
@@ -708,6 +718,8 @@ class AppModel {
     this.businessAccount = chosen;
     save('businessAccount', chosen);
     save('otherBusinesses', this.otherBusinesses);
+    this.serverPage = undefined;
+    void this.loadMyPage();
     this.changed();
   }
 
@@ -820,6 +832,47 @@ class AppModel {
     this.changed();
   }
 
+  /** The business's own page on Huddle's server, once published; customers find it in the Businesses tab. */
+  serverPage?: PublicPage;
+  /** One phone may run a few businesses: each page is kept apart by its name. */
+  get pageKey() { return this.businessAccount?.name.trim().toLowerCase() ?? ''; }
+  async loadMyPage() {
+    if (!this.aiServer || !this.businessAccount || this.businessAccount.owns) return;
+    try { this.serverPage = await this.aiServer.myPage(this.pageKey); this.changed(); } catch { /* shown as not published */ }
+  }
+  /**
+   * Publishes the page, after the business said its details are right. AI checks it: if something looks odd, the
+   * business is asked first and this returns what looked odd; `confirmed` publishes anyway, unless it isn't allowed.
+   */
+  async publishPage(confirmed = false): Promise<{ ask?: string; page?: PublicPage }> {
+    const listing = this.businessAccount?.listing;
+    if (!this.aiServer || !listing) throw new Error('Publishing needs Huddle’s server.');
+    const { logoForUpload } = await import('./pictureFiles.ts');
+    const logo = listing.logo?.uri ? await logoForUpload(listing.logo.uri) : undefined;
+    const answer = await this.aiServer.publishPage({ ...pageBody(listing, this.pageKey, logo), isCorrect: true, confirmed });
+    if (answer.page) { this.serverPage = answer.page; this.changed(); }
+    return answer;
+  }
+  async closePage(isClosed: boolean) {
+    if (!this.aiServer || !this.serverPage) return;
+    this.serverPage = await this.aiServer.closePage(this.pageKey, isClosed);
+    this.changed();
+  }
+
+  /** Pages customers found, and the one open. */
+  foundPages: PublicPage[] = [];
+  openPageID?: string;
+  /** A customer's chat with a found business, by its page. */
+  pageChatID?: string;
+  /** The business's chats with its customers. */
+  showsInbox = false;
+  async searchPages(query: string) {
+    if (!this.aiServer) return;
+    const here = this.adPlace;
+    this.foundPages = await this.aiServer.searchPages({ query, ...(here?.lat !== undefined && here.lon !== undefined && { lat: here.lat, lon: here.lon }) });
+    this.changed();
+  }
+
   /** The store each brand's chat is connected to, so it opens there next time. */
   storePicks: Record<string, string> = {};
   pickStore(chatID: string, placeID: string) {
@@ -904,7 +957,7 @@ class AppModel {
   /** A paid ad for Huddle's server: AI checks it, the business's website is checked, and it's paid (a test purchase for now). */
   async placeAd(ad: { title: string; text: string; interest: string; picture?: string; area: AdArea; hours?: AdHours; action: AdAction; website?: string; language?: string; views: number; days: number; price: string }): Promise<Ad> {
     if (!this.aiServer || !this.businessAccount) throw new Error('Placing ads needs Huddle’s server.');
-    const placed = await this.aiServer.createAd({ ...ad, name: this.businessAccount.name, testPurchase: true });
+    const placed = await this.aiServer.createAd({ ...ad, name: this.businessAccount.name, testPurchase: true, ...(this.serverPage?.status === 'live' && { pageID: this.serverPage.id }) });
     this.serverAds = [placed, ...this.serverAds];
     void this.loadAds(true);
     this.changed();
