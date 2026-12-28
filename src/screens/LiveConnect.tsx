@@ -12,13 +12,18 @@ import { serverURL } from '../storage.ts';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { T, TabBarSpace, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
-import { talkFetch } from './MovieTalk.tsx';
+import { Gradient, talkFetch } from './MovieTalk.tsx';
 import { useLiveWallet } from './LivePlans.tsx';
 import { liveTrial } from '../core/livePlans.ts';
 
 /** Each topic's icon. */
 export const topicIcons: Record<ConnectTopic, IconName> = {
   motivation: 'up', friendship: 'smile', travel: 'globe', general: 'chats', love: 'heart', fitness: 'wave',
+};
+
+/** Each topic's colour, for its box, like the categories on the Live tab. */
+const topicTints: Record<ConnectTopic, string> = {
+  motivation: '#FF9F0A', friendship: '#F5C451', travel: '#64D2FF', general: '#BF5AF2', love: '#FF375F', fitness: '#30D158',
 };
 
 /** How many are in Dating now, looked at every 15 seconds while the Live tab is open. */
@@ -117,15 +122,20 @@ export function LiveConnect() {
             const isOn = one.id === topic;
             const count = countOnline(online, { topic: one.id, gender, scope, country });
             const here = count.people + count.groups;
+            const tint = topicTints[one.id];
             return (
               <Pressable key={one.id} role="radio" aria-checked={isOn} accessibilityLabel={t(one.title)} onPress={() => pick(setTopic, one.id)}
                 style={({ pressed }) => ({ width: '47.5%', flexGrow: 1, minHeight: 156, justifyContent: 'space-between', padding: 14, borderRadius: 22,
-                  backgroundColor: pressed ? '#16171B' : isOn ? '#15161A' : '#0E0F12', borderWidth: isOn ? 1.5 : StyleSheet.hairlineWidth, borderColor: isOn ? '#F5F5F7' : '#FFFFFF2E', transform: [{ scale: pressed ? 0.98 : 1 }] })}>
+                  overflow: 'hidden', backgroundColor: pressed ? '#16171B' : '#0E0F12', borderWidth: isOn ? 1.5 : StyleSheet.hairlineWidth, borderColor: isOn ? tint : '#FFFFFF2E', transform: [{ scale: pressed ? 0.98 : 1 }] })}>
+                {/* A soft glow of the topic's colour from the top, stronger when picked. */}
+                <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: '75%' }}>
+                  <Gradient vertical from={`${tint}${isOn ? '3D' : '1F'}`} to="#00000000" radius={0} />
+                </View>
                 <View style={[styles.row, { alignItems: 'flex-start', justifyContent: 'space-between' }]}>
-                  <View style={[styles.center, { width: 44, height: 44, borderRadius: 22, backgroundColor: isOn ? '#F5F5F7' : '#FFFFFF0F', borderWidth: StyleSheet.hairlineWidth, borderColor: isOn ? '#F5F5F7' : '#FFFFFF26' }]}>
-                    <Icon name={topicIcons[one.id]} size={20} color={isOn ? '#000000' : color.bright} />
+                  <View style={[styles.center, { width: 44, height: 44, borderRadius: 22, backgroundColor: isOn ? tint : `${tint}24`, borderWidth: 1, borderColor: isOn ? tint : `${tint}55` }]}>
+                    <Icon name={topicIcons[one.id]} size={20} color={isOn ? '#000000' : tint} />
                   </View>
-                  <View style={[styles.center, { width: 22, height: 22, borderRadius: 11, borderWidth: isOn ? 0 : 1.5, borderColor: color.lineStrong, backgroundColor: isOn ? '#F5F5F7' : 'transparent' }]}>
+                  <View style={[styles.center, { width: 22, height: 22, borderRadius: 11, borderWidth: isOn ? 0 : 1.5, borderColor: color.lineStrong, backgroundColor: isOn ? tint : 'transparent' }]}>
                     {isOn && <Icon name="check" size={13} color="#000000" />}
                   </View>
                 </View>
