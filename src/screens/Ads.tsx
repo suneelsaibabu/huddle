@@ -88,7 +88,7 @@ function CardCounts({ ad }: { ad: Ad }) {
 
 /** What tapping a card's name opens, if the business has a page in Huddle. */
 const pageOf = (ad: Ad): (() => void) | undefined => (ad.isMine ? () => app.set({ showsBusinessAccount: true })
-  : ad.pageID ? () => app.set({ openPageID: ad.pageID })
+  : ad.pageID ? () => app.set({ pageChatID: ad.pageID })
   : app.businesses.some(({ info }) => info.id === ad.businessID) ? () => app.set({ businessID: ad.businessID, showsBusinessPage: true }) : undefined);
 
 /** The same size as a video card's video: the business's photo, a sample's picture, or its kind's icon. */

@@ -144,8 +144,10 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
         const text = words([page.page.name, page.page.kind, page.page.about, ...page.page.locations.map((place) => `${place.name} ${place.address}`)].join(' '));
         const score = asked.length ? asked.filter((word) => text.some((one) => one.startsWith(word))).length / asked.length : 1;
         const km = here ? Math.min(...page.page.locations.filter((place) => place.at).map((place) => kmBetween(here, place.at)), Infinity) : Infinity;
-        return { page, score, km };
-      }).filter(({ score, km }) => score >= 1 && (asked.length || km <= 50))
+        // Nothing typed: those near you, and those with no place on a map yet, such as a new or online business.
+        const isPlaced = page.page.locations.some((place) => place.at);
+        return { page, score, km, isPlaced };
+      }).filter(({ score, km, isPlaced }) => score >= 1 && (asked.length || km <= 50 || !isPlaced))
         .sort((a, b) => a.km - b.km || b.page.updatedAt - a.page.updatedAt).slice(0, 30);
       return { pages: found.map(({ page, km }) => ({ ...publicOf(page, id), ...(Number.isFinite(km) && { km: Math.round(km * 10) / 10 }) })) };
     },

@@ -46,7 +46,7 @@ export function FoundBusinesses({ search }: { search: string }) {
       <View style={[styles.box, { paddingVertical: 4 }]}>
         {isLooking && !pages.length && <View style={{ paddingVertical: 16 }}><AIWave size={5} /></View>}
         {pages.map((page) => (
-          <Pressable key={page.id} role="button" onPress={() => app.set({ openPageID: page.id })} style={[styles.row, { gap: 12, paddingHorizontal: 14, paddingVertical: 10 }]}>
+          <Pressable key={page.id} role="button" onPress={() => app.set({ pageChatID: page.id })} style={[styles.row, { gap: 12, paddingHorizontal: 14, paddingVertical: 10 }]}>
             <Logo page={page} size={44} />
             <View style={{ flex: 1, gap: 2 }}>
               <T bold size={16}>{page.name}</T>
@@ -61,68 +61,38 @@ export function FoundBusinesses({ search }: { search: string }) {
   );
 }
 
-/** A real business's page: what it published, its links and places, Follow, Chat and Book. */
-export function RealPage() {
-  const insets = useSafeAreaInsets();
-  const id = app.openPageID!;
-  const [page, setPage] = useState<PublicPage | undefined>(() => app.foundPages.find((one) => one.id === id));
-  const [problem, setProblem] = useState<string>();
-  const [isBooking, setBooking] = useState(false);
-  useEffect(() => { void app.aiServer?.page(id).then(setPage).catch((error: Error) => setProblem(error.message)); }, [id]);
-  const follow = async () => { if (page) setPage(await app.aiServer!.followPage(page.id, !page.isFollowing)); };
-  const book = (answers: Answers) => {
-    if (!page?.bookingForm) return undefined;
-    const day = new Date(Date.now() + answers.day * 86_400_000).toLocaleDateString(localeOf(app.language), { weekday: 'short', month: 'short', day: 'numeric' });
-    const text = [t('Booking request'), day, ...answerLines(page.bookingForm, answers)].join('\n');
-    // It goes to the business's chat, where its people check it, ask if anything should change, and confirm it.
-    void app.aiServer!.writeTo(page.id, app.profile?.name ?? '', text, 'booking').then(() => app.set({ pageChatID: page.id })).catch((error: Error) => setProblem(error.message));
-    setBooking(false);
-    return undefined;
-  };
+/** The business's details, at the top of its chat: what customers would look for before writing. */
+function PageIntro({ page, follow, book }: { page: PublicPage; follow: () => void; book?: () => void }) {
   return (
-    <ScrollView keyboardDismissMode={dismissMode} contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 14 }}>
-      <RoundButton icon="back" label="Back" onPress={() => app.set({ openPageID: undefined })} />
-      {!page ? (problem ? <T tone={color.dangerText}>{t(problem)}</T> : <AIWave size={6} />) : (
-        <>
-          <View style={[styles.center, { gap: 8 }]}>
-            <Logo page={page} size={84} />
-            <Title size={24}>{page.name}</Title>
-            <T size={14} tone={color.muted} style={{ textAlign: 'center' }}>{[t(page.kind), page.about].filter(Boolean).join(' · ')}</T>
-            <Badge page={page} />
-            {typeof page.followers === 'number' && <T size={12} tone={color.muted}>{t('{count} followers', { count: page.followers })}</T>}
-          </View>
-          {!page.isMine && (
-            <View style={styles.row}>
-              <Button label="Chat" icon="chats" onPress={() => app.set({ pageChatID: page.id })} style={{ flex: 1 }} />
-              <Button label={page.isFollowing ? 'Following' : 'Follow'} icon={page.isFollowing ? 'check' : undefined} finish="graphite" onPress={() => void follow()} style={{ flex: 1 }} />
-            </View>
-          )}
-          {!!page.bookingForm && !page.isMine && <Button label="Book" icon="ticket" onPress={() => setBooking(true)} />}
-          <PageLinkButtons links={page.links} />
-          {!!page.offer && (
-            <View style={[styles.box, styles.row, { gap: 8, padding: 14 }]}>
-              <Icon name="sparkle" size={16} color={color.bright} />
-              <T bold size={14} style={{ flex: 1 }}>{t('{percent}% off for Huddle users', { percent: page.offer.percent })}{page.offer.note ? ` · ${page.offer.note}` : ''}</T>
-            </View>
-          )}
-          {!!page.history && <T size={14} tone={color.soft}>{page.history}</T>}
-          {!!page.locations.length && (
-            <View style={[styles.box, { padding: 14, gap: 10 }]}>
-              <T bold size={16}>{t(page.locations.length === 1 ? 'Location' : 'Locations')}</T>
-              {page.locations.map((place) => (
-                <View key={place.id} style={{ gap: 2 }}>
-                  <T bold size={15}>{place.name}</T>
-                  <T size={13} tone={color.muted}>{[place.address, t(place.hours)].filter(Boolean).join(' · ')}</T>
-                </View>
-              ))}
-            </View>
-          )}
-          {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
-          {page.isMine && <T size={13} tone={color.muted}>{t('This is your page, as customers see it.')}</T>}
-          {isBooking && page.bookingForm && <BookingFormSheet form={page.bookingForm} businessName={page.name} asks close={() => setBooking(false)} book={book} />}
-        </>
+    <View style={[styles.box, { padding: 16, gap: 12 }]}>
+      <View style={[styles.center, { gap: 6 }]}>
+        <Logo page={page} size={72} />
+        <Title size={22}>{page.name}</Title>
+        <T size={14} tone={color.muted} style={{ textAlign: 'center' }}>{[t(page.kind), page.about].filter(Boolean).join(' · ')}</T>
+        <Badge page={page} />
+        {typeof page.followers === 'number' && <T size={12} tone={color.muted}>{t('{count} followers', { count: page.followers })}</T>}
+      </View>
+      {!page.isMine && (
+        <View style={styles.row}>
+          <Button small label={page.isFollowing ? 'Following' : 'Follow'} icon={page.isFollowing ? 'check' : undefined} finish="graphite" onPress={follow} style={{ flex: 1 }} />
+          {book && <Button small label="Book" icon="ticket" onPress={book} style={{ flex: 1 }} />}
+        </View>
       )}
-    </ScrollView>
+      <PageLinkButtons links={page.links} />
+      {!!page.offer && (
+        <View style={[styles.row, { gap: 8 }]}>
+          <Icon name="sparkle" size={15} color={color.bright} />
+          <T bold size={14} style={{ flex: 1 }}>{t('{percent}% off for Huddle users', { percent: page.offer.percent })}{page.offer.note ? ` · ${page.offer.note}` : ''}</T>
+        </View>
+      )}
+      {!!page.history && <T size={14} tone={color.soft}>{page.history}</T>}
+      {page.locations.map((place) => (
+        <View key={place.id} style={{ gap: 2 }}>
+          <T bold size={14}>{place.name}</T>
+          <T size={13} tone={color.muted}>{[place.address, t(place.hours)].filter(Boolean).join(' · ')}</T>
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -172,41 +142,64 @@ function Composer({ send, placeholder }: { send: (text: string) => Promise<void>
   );
 }
 
-/** A customer's chat with a real business: requests, orders and bookings go to its people. */
+/**
+ * A chat with a real business: its details on top, then messages with its people. Requests, orders and bookings go
+ * to them. Its own business sees the chat as customers do; their messages arrive in Customer chats.
+ */
 export function RealChat() {
   const insets = useSafeAreaInsets();
   const id = app.pageChatID!;
-  const page = app.foundPages.find((one) => one.id === id);
-  const [name, setName] = useState(page?.name ?? '');
+  const [page, setPage] = useState<PublicPage | undefined>(() => app.foundPages.find((one) => one.id === id) ?? (app.serverPage?.id === id ? app.serverPage : undefined));
   const [messages, setMessages] = useState<PageMessage[]>([]);
   const [request, setRequest] = useState<RequestKind>();
+  const [isBooking, setBooking] = useState(false);
   const [problem, setProblem] = useState<string>();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  useEffect(() => { if (!name) void app.aiServer?.page(id).then((found) => setName(found.name)).catch(() => {}); }, [id, name]);
-  useRefresh(async () => { try { setMessages(await app.aiServer!.chatWith(id)); } catch { /* tries again */ } }, [id]);
+  useEffect(() => { void app.aiServer?.page(id).then(setPage).catch((error: Error) => setProblem(error.message)); }, [id]);
+  const isMine = !!page?.isMine;
+  useRefresh(async () => { if (isMine) return; try { setMessages(await app.aiServer!.chatWith(id)); } catch { /* tries again */ } }, [id, isMine]);
   const send = async (text: string, kind?: 'booking') => {
     setProblem(undefined);
     try { setMessages(await app.aiServer!.writeTo(id, app.profile?.name ?? '', text, kind)); } catch (error) { setProblem(error instanceof Error ? error.message : 'Couldn’t send. Try again.'); }
   };
+  const follow = () => { if (page) void app.aiServer!.followPage(page.id, !page.isFollowing).then(setPage).catch(() => {}); };
+  const book = (answers: Answers) => {
+    if (!page?.bookingForm) return undefined;
+    const day = new Date(Date.now() + answers.day * 86_400_000).toLocaleDateString(localeOf(app.language), { weekday: 'short', month: 'short', day: 'numeric' });
+    // Its people check it, ask if anything should change, and confirm it here.
+    void send([t('Booking request'), day, ...answerLines(page.bookingForm, answers)].join('\n'), 'booking');
+    setBooking(false);
+    return undefined;
+  };
+  const name = page?.name ?? '';
   return (
     <KeyboardScreen>
       <View style={[styles.row, { gap: 12, paddingHorizontal: 16, paddingVertical: 8 }]}>
         <RoundButton icon="back" label="Back" onPress={() => app.set({ pageChatID: undefined })} />
-        <Pressable role="button" onPress={() => app.set({ openPageID: id, pageChatID: undefined })} style={{ flex: 1 }}>
+        <View style={{ flex: 1 }}>
           <T bold size={17}>{name}</T>
-          <T size={12} tone={color.muted}>{t('Its people answer here')}</T>
-        </Pressable>
+          <T size={12} tone={color.muted}>{t(isMine ? 'Your business, as customers see it' : 'Its people answer here')}</T>
+        </View>
       </View>
-      <ScrollView ref={scroll} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })} keyboardDismissMode={dismissMode} contentContainerStyle={{ padding: 16, gap: 10 }}>
-        {!messages.length && <T size={14} tone={color.muted} style={{ textAlign: 'center', paddingVertical: 24 }}>{t('Write to {name}. Its people reply here, usually during opening hours.', { name: name || t('this business') })}</T>}
+      <ScrollView ref={scroll} onContentSizeChange={() => { if (messages.length) scroll.current?.scrollToEnd({ animated: true }); }} keyboardDismissMode={dismissMode} contentContainerStyle={{ padding: 16, gap: 10 }}>
+        {!page ? (problem ? <T tone={color.dangerText}>{t(problem)}</T> : <AIWave size={6} />) : <PageIntro page={page} follow={follow} book={page.bookingForm ? () => setBooking(true) : undefined} />}
+        {!!page && !messages.length && <T size={14} tone={color.muted} style={{ textAlign: 'center', paddingVertical: 16 }}>{isMine
+          ? t('Customers write to you here. Their messages come to Customer chats in your business account.')
+          : t('Write to {name}. Its people reply here, usually during opening hours.', { name: name || t('this business') })}</T>}
         <Bubbles messages={messages} mine="customer" />
-        {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
+        {!!problem && !!page && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
       </ScrollView>
-      {request && <RequestForm kind={request} hasStore={false} businessName={name} close={() => setRequest(undefined)} send={(text) => { setRequest(undefined); void send(text); }} />}
-      <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, paddingHorizontal: 12 }}>
-        {requestKinds.map((kind) => <Pressable key={kind} role="button" onPress={() => setRequest(kind)} style={[styles.chip, { minHeight: 40 }]}><T size={13}>{t(kind)}</T></Pressable>)}
-      </ScrollView>
-      <View style={{ paddingBottom: insets.bottom }}><Composer send={(text) => send(text)} placeholder={t('Message')} /></View>
+      {!isMine && !!page && (
+        <>
+          {request && <RequestForm kind={request} hasStore={false} businessName={name} close={() => setRequest(undefined)} send={(text) => { setRequest(undefined); void send(text); }} />}
+          {isBooking && page.bookingForm && <BookingFormSheet form={page.bookingForm} businessName={name} asks close={() => setBooking(false)} book={book} />}
+          <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, paddingHorizontal: 12 }}>
+            {requestKinds.map((kind) => <Pressable key={kind} role="button" onPress={() => setRequest(kind)} style={[styles.chip, { minHeight: 40 }]}><T size={13}>{t(kind)}</T></Pressable>)}
+          </ScrollView>
+          <View style={{ paddingBottom: insets.bottom }}><Composer send={(text) => send(text)} placeholder={t('Message')} /></View>
+        </>
+      )}
+      {isMine && <View style={{ padding: 16, paddingBottom: insets.bottom + 8 }}><Button label="Customer chats" icon="chats" onPress={() => app.set({ pageChatID: undefined, showsInbox: true })} /></View>}
     </KeyboardScreen>
   );
 }
