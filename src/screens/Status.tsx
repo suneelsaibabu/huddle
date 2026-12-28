@@ -86,7 +86,7 @@ export function Status() {
             placeholder={t("What's happening?")} placeholderTextColor={color.faint}
             style={{ paddingHorizontal: 16, paddingVertical: 14, fontSize: 17, color: color.white, ...fontStyle(font) }} />
         </View>
-        <StatusAI text={text} setText={setText} font={font} setFont={setFont} setNote={setAINote} background={background} />
+        <StatusAI text={text} setText={setText} font={font} setFont={setFont} setNote={setAINote} openStudio={() => setPreviewing(true)} />
         <Button label="Post" disabled={!text.trim()} onPress={() => setPreviewing(true)} />
       </View>
       <StatusAILine note={aiNote} clear={() => setAINote(undefined)} />
