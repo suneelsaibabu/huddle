@@ -3,7 +3,7 @@
 // hide it, a watcher can report it. A pinned comment stays on top.
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { Keyboard, Pressable, TextInput, View } from 'react-native';
 import Animated, { FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { t } from '../core/language.ts';
 import { Icon } from '../ui/icons.tsx';
@@ -142,7 +142,7 @@ export function LiveComments({ hostId, hostName, canGift, onGift }: { hostId: st
       <View style={[styles.row, { gap: 8 }]}>
         {canGift && <GiftButton onPress={() => setGifting(true)} />}
         <TextInput value={text} onChangeText={(value) => { setText(value); setProblem(undefined); }} maxLength={commentLength} placeholder={t('Say something…')} placeholderTextColor="#FFFFFF99"
-          accessibilityLabel={t('Say something…')} returnKeyType="send" onSubmitEditing={() => void send()} blurOnSubmit={false}
+          accessibilityLabel={t('Say something…')} returnKeyType="send" onSubmitEditing={() => (text.trim() ? void send() : Keyboard.dismiss())} submitBehavior="submit"
           style={{ flex: 1, height: 44, borderRadius: 22, paddingHorizontal: 16, color: color.white, fontSize: 15, backgroundColor: '#FFFFFF1A', borderWidth: 1, borderColor: '#FFFFFF33' }} />
         {!!text.trim() && (
           <Pressable role="button" accessibilityLabel={t('Send')} disabled={isSending} onPress={() => void send()}

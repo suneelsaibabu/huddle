@@ -3,7 +3,7 @@
 // in Huddle's own build, and Expo Go shows the person's picture instead.
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
@@ -452,12 +452,13 @@ function OnCall({ call, now, coins, onExtend, needsCoins, onBuySkips, canSkip, o
 /** The live screen's background: black with a soft glow of colour from the top. */
 export function Stage({ tone, children }: { tone: string; children: React.ReactNode }) {
   return (
-    <View style={{ flex: 1, backgroundColor: '#000' }}>
+    // Tapping anywhere that isn't a button puts the keyboard away.
+    <Pressable accessible={false} onPress={Keyboard.dismiss} style={{ flex: 1, backgroundColor: '#000' }}>
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: '70%' }}>
         <Gradient vertical from={tone} to="#00000000" radius={0} />
       </View>
       {children}
-    </View>
+    </Pressable>
   );
 }
 
