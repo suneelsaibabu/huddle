@@ -362,7 +362,15 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     if (!noLimits && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
     if (!noLimits && isPersonal && searchesLeft(use) < 1) throw new Problem(429, 'web-limit');
     const counts = [...countsFor(use, now()), ...(isPersonal ? searchCountsFor(use) : [])];
-    return paid(id, price(haiku, maxPromptTokens + searches * searchTokens, longest) + searches * webSearchPrice, counts, async (costs) => {
+    return paid(id, price(haiku, maxPromptTokens + searches * searchTokens, longest) + searches * webSearchPrice, counts, async (billing) => {
+      // What one person's web search really costs, so its price can follow: kept for the owner's page.
+      const costs = (cost) => {
+        billing(cost);
+        if (!isPersonal || !(cost > 0)) return;
+        const total = (saved.searchCost ??= { count: 0, dollars: 0 });
+        total.count += 1;
+        total.dollars += cost;
+      };
       const message = await callClaude(haiku, {
         max_tokens: longest,
         system: `${rules}\nFind real, current facts with web search. Only give names, addresses, phone numbers, times and links that the search results show. Leave a field empty rather than guess.`,
@@ -1196,7 +1204,7 @@ Also give up to 4 similar products people might like instead, each with its bran
    */
   answer.dealStats = dealStats;
   /** For the owner's page only: today's dollars, how much went to news, the cap, and when the account last ran out of credit. */
-  answer.spending = () => ({ day: saved.spent?.day, dollars: saved.spent?.dollars ?? 0, news: saved.spent?.news ?? 0, cap: dailyDollars, noLimits, outOfCreditAt });
+  answer.spending = () => ({ day: saved.spent?.day, dollars: saved.spent?.dollars ?? 0, news: saved.spent?.news ?? 0, cap: dailyDollars, noLimits, outOfCreditAt, searchCost: saved.searchCost });
   answer.judgeTalk = async (words) => {
     if (!claude || typeof words !== 'string' || !words.trim()) return undefined;
     try {

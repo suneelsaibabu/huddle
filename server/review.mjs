@@ -172,5 +172,6 @@ function spendingSection(spent) {
   return `<h1 style="margin-top:28px">Huddle AI spending</h1>
 ${isRecent ? '<p class="note" style="color:#ff6961"><b>The Claude account is out of credit.</b> Every AI answer is paused for everyone until you add credit in the Claude Console, under Plans and Billing.</p>' : ''}
 <p class="note">Today (${escape(spent.day ?? '')}): <b>${money(spent.dollars)}</b>, of which news ${money(spent.news)} · daily cap ${money(spent.cap)}${spent.noLimits ? ' (not applied: testing without limits)' : share >= 0.8 ? ' · <b style="color:#ffb340">close to the cap</b>' : ''}.
-Restarting the server loses saved deal lists and product searches, so testing costs more than real use.</p>`;
+Restarting the server loses saved deal lists and product searches, so testing costs more than real use.</p>
+${spent.searchCost?.count ? `<p class="note">One person's web search (product prices, places, events) costs <b>${money(spent.searchCost.dollars / spent.searchCost.count)}</b> on average, over ${spent.searchCost.count} searches. Prices in the app assume $0.03: if this stays lower, Plus can give more searches.</p>` : ''}`;
 }

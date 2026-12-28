@@ -10,7 +10,7 @@ import { chatCommandIn } from '../src/core/chatCommands.ts';
 import { cardFor, defaultTopics, tidyTopics, viewpoints } from '../src/core/news.ts';
 import { placeAskIn, samplePlaces, searchLink, type Place } from '../src/core/places.ts';
 import { isRideAsk, tripFrom, uberLink } from '../src/core/rides.ts';
-import { answersLeft, count, countryPrices, countsFor, freePlan, placesLeft, plusPlans, priceLabels, topUpAnswers, type AIUse, pricesFor, pricesIn, usageToday } from '../src/core/aiLimit.ts';
+import { answersLeft, count, countryPrices, countsFor, freePlan, placesLeft, plusIn, plusPlans, priceLabels, topUpAnswers, type AIUse, pricesFor, pricesIn, usageToday } from '../src/core/aiLimit.ts';
 import { AirlineChat, airlineAskIn, isFlightAsk } from '../src/core/airline.ts';
 import { businesses, businessFor, businessPages, businessPlans, locationPlan, planOf, planPrice } from '../src/core/directory.ts';
 import { ShopChat, shops } from '../src/core/shops.ts';
@@ -478,11 +478,24 @@ test('the daily AI limit counts answers, starts again each day and stops questio
   session.stop();
 });
 
-test('AI plans use the price of the person\'s country, and a year is $49.90 where a month is $5.99', () => {
-  assert.deepEqual(priceLabels(pricesFor('+91 9876543210'), 'en-IN'), { month: '₹99', year: '₹825', topUp: '₹19', search20: '₹129', search50: '₹299' });
-  assert.deepEqual(priceLabels(pricesFor('+1 5125550147'), 'en-US'), { month: '$5.99', year: '$49.90', topUp: '$0.99', search20: '$1.49', search50: '$3.49' });
+test('AI plans use the price of the person\'s country, and a year costs about 8 and a third months', () => {
+  assert.deepEqual(priceLabels(pricesFor('+91 9876543210'), 'en-IN'), { month: '₹149', year: '₹1,241', topUp: '₹19', search20: '₹99', search50: '₹249' });
+  assert.deepEqual(priceLabels(pricesFor('+1 5125550147'), 'en-US'), { month: '$4.99', year: '$41.60', topUp: '$0.99', search20: '$0.99', search50: '$2.49' });
   assert.equal(pricesFor('+999 1').id, 'US');
   assert.equal(new Set(countryPrices.map((item) => item.phone)).size, countryPrices.length);
+});
+
+test('every country\'s Plus and search packs cover what Claude charges, even when every search is used', () => {
+  // Rough dollars per unit of each currency, and the tax already in store prices.
+  const rates: Record<string, [number, number]> = { USD: [1, 0], GBP: [0.79, 0.2], EUR: [0.92, 0.22], MXN: [19.5, 0.16], BRL: [5.6, 0.1], ZAR: [18.2, 0.15], INR: [87, 0.18], IDR: [16300, 0.11], PHP: [58, 0.12], PKR: [280, 0.15], BDT: [121, 0.15], NGN: [1550, 0.075], KES: [129, 0.16] };
+  for (const country of countryPrices) {
+    const [rate, tax] = rates[country.currency]!;
+    const net = (local: number) => ((local / (1 + tax)) * 0.85) / rate;
+    const plus = plusIn(country.id);
+    const cost = plus.answers * 0.001 + plus.searches * 0.03 + plus.strong * 30 * 0.04;
+    assert.ok(cost <= net(country.plusMonth) * 0.85, `${country.id} Plus costs ${cost.toFixed(2)} of ${net(country.plusMonth).toFixed(2)}`);
+    assert.ok(20 * 0.03 <= net(country.pack20) * 0.85 && 50 * 0.03 <= net(country.pack50) * 0.85, `${country.id} packs`);
+  }
 });
 
 test('each person sees one country’s prices: the one they picked, or else their phone number’s', () => {

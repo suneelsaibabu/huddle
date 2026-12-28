@@ -58,7 +58,7 @@ export function AIPlans() {
           </View>
 
           {!!problem && <T size={14} tone={color.dangerText} aria-live="polite">{t(problem)}</T>}
-          <Option title={t('Free')} detail={t('{count} answers and {searches} web searches a day, and {places} place searches a month', { count: freePlan.answers, searches: freePlan.searches, places: freePlan.places })}>
+          <Option title={t('Free')} detail={t('{count} answers a day, and {searches} web searches and {places} place searches a month', { count: freePlan.answers, searches: freePlan.searches, places: freePlan.places })}>
             {!left && <Button small label="I'll wait" finish="graphite" onPress={close} />}
           </Option>
           <Option title="Huddle Plus" detail={plus.strong ? t('{count} answers and {searches} web searches a month, {best} a day from a stronger AI, and {places} place searches', { count: plus.answers, searches: plus.searches, best: plus.strong, places: plus.places })
@@ -108,8 +108,7 @@ export function AIPlans() {
             {confirming === 'topUp' ? confirm('topUp', t('Add {count} answers for {price}?', { count: topUpAnswers, price: prices.topUp }))
               : <Button small label="Choose top-up" finish="graphite" onPress={() => setConfirming('topUp')} />}
           </Option>
-          <T size={13} tone={color.muted} style={{ marginTop: 6 }}>{t('Prices for {country}. Sample prices. You can change your country in Settings. In the finished app, your App Store or Google Play country sets the price.', { country: country.name })}</T>
-          <Button small label="Change country" finish="graphite" onPress={() => app.set({ showsPlans: false, showsSettings: true })} />
+          <T size={13} tone={color.muted} style={{ marginTop: 6 }}>{t('Prices for {country}, your home country, even when you travel. Sample prices. In the finished app, your App Store or Google Play country sets the price.', { country: country.name })}</T>
         </ScrollView>
       </View>
     </Modal>

@@ -46,7 +46,7 @@ export function Settings() {
 
         <Heading text="Country" />
         <HomeCountry chosen={app.prices} onChoose={(country) => app.setCountry(country.id)} />
-        <T size={13} tone={color.muted}>{t('Prices for Huddle Plus, top-ups and business plans show for {country} only. Your phone number stays the same.', { country: app.prices.name })}</T>
+        <T size={13} tone={color.muted}>{t('Huddle Plus, search packs and top-ups are priced for {country}, the country you signed up in, even when you travel or change this.', { country: app.prices.name })}</T>
 
         <Heading text="Huddle AI" />
         <AIControls />

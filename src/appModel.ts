@@ -47,7 +47,7 @@ import { deleteMedia, type Media } from './postMedia.ts';
 
 export type Tab = 'chats' | 'live' | 'status' | 'calls' | 'ai' | 'you';
 /** `country` is where the person said they're from. It sets the prices they see. */
-export type Profile = { id: string; name: string; phone: string; country?: string; /** The person's own picture, a file in the app's folder. */ photo?: string };
+export type Profile = { id: string; name: string; phone: string; country?: string; /** The country picked when signing up, which sets Huddle's prices for good, even after moving the setting or travelling. */ priceCountry?: string; /** The person's own picture, a file in the app's folder. */ photo?: string };
 export type LiveRoom = { server: string; code: string };
 /** A deal, release or review shared to Status: what it is, its photo, and the price or the stars given. */
 export type PostCard = { itemId: string; title: string; category: string; image?: string; price?: string; wasPrice?: string; store?: string; stars?: number; review?: string; rating?: number };
@@ -351,12 +351,13 @@ class AppModel {
   }
 
   /** The prices this person sees: their own country's, and no other. */
-  get prices(): CountryPrices { return pricesIn(this.profile?.country, this.profile?.phone); }
+  /** Huddle's own prices: only ever the person's home country, the one they signed up in. In the finished app, their App Store or Google Play country. */
+  get prices(): CountryPrices { return pricesIn(this.profile?.priceCountry ?? this.profile?.country, this.profile?.phone); }
 
-  /** Where the person is from, which sets their prices. A plan already bought keeps the country it was bought in. */
+  /** Where the person is from, for their language. Prices stay with the country they signed up in, so nobody can pick a cheaper one. */
   setCountry(country: string) {
     if (!this.profile) return;
-    this.profile = { ...this.profile, country };
+    this.profile = { ...this.profile, priceCountry: this.profile.priceCountry ?? this.profile.country ?? this.prices.id, country };
     save('profile', this.profile);
     this.followCountry(country);
     this.changed();

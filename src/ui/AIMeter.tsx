@@ -13,10 +13,9 @@ const period = () => (app.aiUse.plus ? 'this month' : 'today');
 /** Two thin bars: answers and web searches left, today on the free plan and this month on Plus. */
 export function AIMeter() {
   const use = app.aiUse;
-  if (use.isUnlimited) return <T size={13} tone={color.soft}>{t('Unlimited while testing: answers and web searches don’t run out on this server.')}</T>;
   const rows = [
-    { name: t('Answers'), left: answersLeft(use), total: totalFor(use) },
-    { name: t('Web searches'), left: searchesLeft(use), total: searchesTotal(use) },
+    { name: t('Answers'), left: answersLeft(use), total: totalFor(use), isMonth: !!use.plus },
+    { name: t('Web searches'), left: searchesLeft(use), total: searchesTotal(use), isMonth: true },
   ];
   return (
     <View style={{ gap: 10 }}>
@@ -27,7 +26,7 @@ export function AIMeter() {
           <View key={row.name} style={{ gap: 5 }} accessibilityLabel={t('{name}: {left} of {total} left', { name: row.name, left: row.left, total: row.total })}>
             <View style={styles.row}>
               <T size={13} tone={color.soft} style={{ flex: 1 }}>{row.name}</T>
-              <T bold size={13} tone={isLow ? '#FF9F0A' : color.white}>{t(period() === 'today' ? '{left} of {total} left today' : '{left} of {total} left this month', { left: row.left, total: row.total })}</T>
+              <T bold size={13} tone={isLow ? '#FF9F0A' : color.white}>{t(!row.isMonth ? '{left} of {total} left today' : '{left} of {total} left this month', { left: row.left, total: row.total })}</T>
             </View>
             <View style={{ height: 4, borderRadius: 2, backgroundColor: '#FFFFFF1F', overflow: 'hidden' }}>
               <View style={{ width: `${part * 100}%`, height: 4, borderRadius: 2, backgroundColor: isLow ? '#FF9F0A' : '#F5F5F7' }} />
@@ -35,16 +34,17 @@ export function AIMeter() {
           </View>
         );
       })}
+      {!!use.isUnlimited && <T size={12} tone={color.muted}>{t('Testing: the bars show real use, but nothing stops when they run out on this server.')}</T>}
     </View>
   );
 }
 
-/** A heads-up once answers or web searches are down to 10 or fewer. Tapping opens the plans and packs. */
+/** A heads-up once answers or web searches are down to 5 or fewer. Tapping opens the plans and packs. */
 export function LowAINote() {
   const use = app.aiUse;
   if (!app.aiServer || use.isUnlimited) return null;
   const [answers, searches] = [answersLeft(use), searchesLeft(use)];
-  const text = searches <= lowAt ? t(period() === 'today' ? '{count} web searches left today' : '{count} web searches left this month', { count: searches })
+  const text = searches <= lowAt ? t('{count} web searches left this month', { count: searches })
     : answers <= lowAt ? t(period() === 'today' ? '{count} AI answers left today' : '{count} AI answers left this month', { count: answers }) : undefined;
   if (!text) return null;
   return (
