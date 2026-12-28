@@ -21,7 +21,7 @@ import { huddleAssistant, localAnswer, withFinders, type Answer } from './core/a
 import { answersLeft, count, countryOf, countsFor, pricesIn, searchPacks, topUpAnswers, usageToday, type AIUse, type CountryPrices, type Period, type SearchPack } from './core/aiLimit.ts';
 import { businessChats, businessFor, type AnyBusinessChat, type BusinessAccount } from './core/directory.ts';
 import { answerFromListings, applyLive, asksAbout, listingText, milesBetween, sampleListings, sampleLiveSource, samplePoint, withLocation, type Listing, type ListingReply, type Point } from './core/listing.ts';
-import { adsFor, endOf, interestsOf, isRunning, sampleAds, sampleVideoAds, usualAdChoices, videoAdsFor, type Ad, type AdChoices, type Audience, seenOnce } from './core/ads.ts';
+import { adsFor, endOf, interestsOf, isInArea, isRunning, sampleAds, sampleVideoAds, usualAdChoices, videoAdsFor, type Ad, type AdAction, type AdArea, type AdChoices, type AdHours, type Audience, type Here, seenOnce } from './core/ads.ts';
 import { groupRequestIn, groupSearchIn, tidyGroupName } from './core/groupName.ts';
 import { sampleGroups, type Group, type GroupTrip } from './core/groups.ts';
 import { muteLengths, type ChatCommand, type MuteLength } from './core/chatCommands.ts';
@@ -339,6 +339,7 @@ class AppModel {
     this.otherBusinesses = (await load<BusinessAccount[]>('otherBusinesses')) ?? [];
     this.myGroups = myGroups ?? [];
     this.savedPlaces = savedPlaces ?? {};
+    void load<{ day: string; counts: Record<string, number> }>('adShows').then((shows) => { if (shows?.day === new Date().toDateString()) this.adShows = shows; });
     this.myAds = (myAds ?? []).filter((ad) => !ad.video || wasKept(ad.video));
     this.follows = follows ?? [];
     this.adChoices = { ...usualAdChoices, ...adChoices };
@@ -802,11 +803,18 @@ class AppModel {
   // Businesses on Status
 
   follow(id: string, follows: boolean) {
+    const ad = follows && this.realAds.find((one) => one.businessID === id);
+    if (ad) this.adEvent(ad, 'follow');
     this.follows = [...this.follows.filter((item) => item !== id), ...(follows ? [id] : [])];
     save('follows', this.follows);
     this.changed();
   }
 
+  /** Hides a business's ads, and counts it for a real business's totals. */
+  hideAdsOf(ad: Ad) {
+    this.adEvent(ad, 'hide');
+    this.chooseAds({ hidden: [...this.adChoices.hidden, ad.businessID] });
+  }
   chooseAds(values: Partial<AdChoices>) {
     this.adChoices = { ...this.adChoices, ...values };
     save('adChoices', this.adChoices);
@@ -815,8 +823,77 @@ class AppModel {
 
   /** Never uses chats. */
   get likes() { return interestsOf([...this.topics.filter((topic) => topic.isOn).map((topic) => topic.name), ...this.posts.map((item) => item.text)], this.adChoices); }
-  private get adAudience(): Audience { return { likes: this.likes, country: this.prices.id, language: this.language, choices: this.adChoices, now: Date.now() }; }
-  get sponsored() { return adsFor([...this.runningAds, ...sampleAds], { ...this.adAudience, follows: this.follows }); }
+  private get adAudience(): Audience { return { likes: this.likes, country: this.prices.id, language: this.language, choices: this.adChoices, now: Date.now(), here: this.adPlace, shows: this.adShows.counts }; }
+  /** Real businesses' ads first. The samples show only while no real business advertises where the person is. */
+  get sponsored() {
+    const real = this.realAds.filter((ad) => isInArea(ad.area, this.adPlace));
+    return adsFor([...this.runningAds, ...this.realAds, ...(real.length ? [] : sampleAds)], { ...this.adAudience, follows: this.follows });
+  }
+  /** Live ads from Huddle's server, for the person's country. Where they show is worked out here, on the phone. */
+  realAds: Ad[] = [];
+  /** The business's own ads on Huddle's server, with their totals. */
+  serverAds: Ad[] = [];
+  /** Roughly where the phone is, for picking ads. It stays on the phone; the server is told only a square of about 25 km. */
+  adPlace?: Here;
+  private adsLoadedAt = 0;
+  /** How many app openings today showed each ad, so one ad shows at most twice a day. */
+  private adShows: { day: string; counts: Record<string, number> } = { day: '', counts: {} };
+  private shownThisOpening = new Set<string>();
+  async loadAds(isForced = false) {
+    if (!this.aiServer || (!isForced && Date.now() - this.adsLoadedAt < 30 * 60_000)) return;
+    this.adsLoadedAt = Date.now();
+    const [at, place] = await Promise.all([roughLocation(), roughPlace()]);
+    this.adPlace = { country: place?.country?.toUpperCase() ?? this.prices.id, region: place?.region, city: place?.city, ...(at && { lat: at.latitude, lon: at.longitude }) };
+    const square = (degrees: number) => (Math.floor(degrees / 0.25) + 0.5) * 0.25;
+    try {
+      this.realAds = (await this.aiServer.adsNear({ country: this.adPlace.country!, region: this.adPlace.region, ...(at && { lat: square(at.latitude), lon: square(at.longitude) }), likes: this.likes, language: this.language }))
+        .map((ad) => ({ ...ad, country: ad.area?.country }));
+      if (this.businessAccount) this.serverAds = await this.aiServer.myServerAds();
+      this.changed();
+    } catch { /* the samples stay */ }
+  }
+  /** Counts a real ad being seen, tapped, followed or hidden, for its business's totals. Only the city goes with it. */
+  adEvent(ad: Ad, kind: 'view' | 'tap' | 'follow' | 'hide') {
+    if (!ad.isReal || ad.isMine || !this.aiServer) return;
+    if (kind === 'view') {
+      const day = new Date().toDateString();
+      if (this.adShows.day !== day) this.adShows = { day, counts: {} };
+      if (this.shownThisOpening.has(ad.id)) return;
+      this.shownThisOpening.add(ad.id);
+      this.adShows.counts[ad.id] = (this.adShows.counts[ad.id] ?? 0) + 1;
+      save('adShows', this.adShows);
+    }
+    this.adEvents.push({ ad: ad.id, kind, ...(this.adPlace?.city && { city: this.adPlace.city }) });
+    this.adTimer ??= setTimeout(() => {
+      this.adTimer = undefined;
+      const events = this.adEvents.splice(0);
+      if (events.length) void this.aiServer?.adEvents(events).catch(() => {});
+    }, kind === 'view' ? 15_000 : 1000);
+  }
+  private adEvents: { ad: string; kind: 'view' | 'tap' | 'follow' | 'hide'; city?: string }[] = [];
+  private adTimer?: ReturnType<typeof setTimeout>;
+  /** A real ad's button was tapped: counted, and the link it opens (the website, or a call) is given back. */
+  tapAd(ad: Ad & { action: AdAction }) {
+    this.adEvent(ad, 'tap');
+    return ad.action.kind === 'call' ? `tel:${ad.action.value}` : ad.action.value;
+  }
+  /** About how many people a day an area has on Huddle, liking an interest: only from 100, rounded. */
+  adReach(area: AdArea, interest?: string, language?: string) { return this.aiServer?.adReach({ area, interest, language }) ?? Promise.resolve({ few: true }); }
+  /** A paid ad for Huddle's server: AI checks it, the business's website is checked, and it's paid (a test purchase for now). */
+  async placeAd(ad: { title: string; text: string; interest: string; area: AdArea; hours?: AdHours; action: AdAction; website?: string; language?: string; views: number; days: number; price: string }): Promise<Ad> {
+    if (!this.aiServer || !this.businessAccount) throw new Error('Placing ads needs Huddle’s server.');
+    const placed = await this.aiServer.createAd({ ...ad, name: this.businessAccount.name, testPurchase: true });
+    this.serverAds = [placed, ...this.serverAds];
+    void this.loadAds(true);
+    this.changed();
+    return placed;
+  }
+  async stopAd(id: string) {
+    await this.aiServer?.stopAd(id);
+    this.serverAds = this.serverAds.map((ad) => (ad.id === id ? { ...ad, status: 'stopped' } : ad));
+    this.realAds = this.realAds.filter((ad) => ad.id !== id);
+    this.changed();
+  }
   get videoAds() { return videoAdsFor([...this.runningAds, ...sampleVideoAds], this.adAudience); }
   get runningAds() { return this.myAds.filter((ad) => isRunning(ad, Date.now())); }
   adsBy(businessID: string) { return sampleAds.filter((ad) => ad.businessID === businessID); }

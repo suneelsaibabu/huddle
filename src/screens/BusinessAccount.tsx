@@ -2,6 +2,7 @@ import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Keyboard, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, mostBusinesses } from '../appModel.ts';
+import { AdResults } from './Ads.tsx';
 import type { Period } from '../core/aiLimit.ts';
 import { businessKinds, type BusinessKind } from '../core/business.ts';
 import { brandTotal, businessPlans, fitsPlan, locationPlan, minutePack, minutePackPrice, planFor, planOf, planPrice, type BusinessAccount as Account, type BusinessPlan } from '../core/directory.ts';
@@ -163,6 +164,7 @@ function AccountPage({ top }: { top: () => void }) {
       <Section title={t('Ads on Status')}>
         <T size={14} tone={color.soft}>{t('Post to your followers for free, or pay to reach people who like what you offer.')}</T>
         <Button small label="Post to Status" onPress={() => app.set({ createsAd: true })} />
+        <AdResults />
       </Section>
       <Section title={t('Your data')}>
         <T size={14} tone={color.soft}>{listing?.items.length || locations

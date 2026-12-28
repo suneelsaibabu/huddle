@@ -3,11 +3,26 @@ import type { Language } from './language.ts';
 import { matcher, tokensOf } from './understand.ts';
 
 /** Health, politics, religion and money troubles are left out on purpose: ads must never be picked by them. */
-export const interests = ['Travel', 'Food', 'Shopping', 'Technology', 'Movies', 'Music', 'Sports'] as const;
+export const interests = ['Travel', 'Food', 'Shopping', 'Technology', 'Movies', 'Music', 'Sports', 'Beauty', 'Footwear'] as const;
 export type Interest = (typeof interests)[number];
 
 /** Ads by a business on this phone have `isMine`. A post for followers is free and has no `isPaid`. */
-export type Ad = { id: string; businessID: string; name: string; title: string; text: string; interest: Interest; isPaid: boolean; endsAt: number; /** Views paid for, and seen so far. A post for followers has none. */ views?: number; seen?: number; /** What tapping the ad asks the business. */ ask?: string; isMine?: boolean; /** A paid video for the Huddle spot on Status. It never shows among the other ads. */ video?: string; /** Only people with this country's phone code see it. */ country?: string; /** Only people who use Huddle in this language see it. */ language?: Language };
+export type Ad = { id: string; businessID: string; name: string; title: string; text: string; interest: Interest; isPaid: boolean; endsAt: number;
+  /** From Huddle's server, by a real business: where and when it shows, and what its button does. */ isReal?: boolean; area?: AdArea; hours?: AdHours; action?: AdAction;
+  /** For the business's own: live, turned down (and why), or stopped; how it was checked; and its totals. */ status?: 'live' | 'rejected' | 'stopped'; reason?: string; verified?: 'website' | 'test'; stats?: AdStats; createdAt?: number; /** Views paid for, and seen so far. A post for followers has none. */ views?: number; seen?: number; /** What tapping the ad asks the business. */ ask?: string; isMine?: boolean; /** A paid video for the Huddle spot on Status. It never shows among the other ads. */ video?: string; /** Only people with this country's phone code see it. */ country?: string; /** Only people who use Huddle in this language see it. */ language?: Language };
+/** Where an ad shows: the whole country, one state or region, or cities with a distance around each. */
+export type AdArea = { kind: 'country'; country: string } | { kind: 'region'; country: string; region: string }
+  | { kind: 'cities'; country: string; places: { name: string; lat: number; lon: number }[]; km: number };
+/** When an ad shows, in the viewer's own time. Days are 0 for Sunday to 6. */
+export type AdHours = { from?: number; to?: number; days?: number[] };
+/** What an ad's button does: open the business's website or call it. */
+export type AdAction = { kind: 'website' | 'call'; label: string; value: string };
+/** A business's own ad on Huddle's server, with what it did: totals only, and "under 10" for small numbers. */
+export type AdCount = number | 'under 10';
+export type AdStats = { views: AdCount; reached: AdCount; taps: AdCount; follows: AdCount; hides: AdCount; price?: string;
+  days: { date: string; views: AdCount; reached: AdCount; taps: AdCount; follows: AdCount; hides: AdCount }[]; places: { name: string; views: number; taps: number }[] };
+/** Roughly where the person is, kept on the phone: used only to pick ads here. */
+export type Here = { country?: string; region?: string; city?: string; lat?: number; lon?: number };
 export type AdChoices = { usesInterests: boolean; added: Interest[]; removed: Interest[]; hidden: string[] };
 export const usualAdChoices: AdChoices = { usesInterests: true, added: [], removed: [], hidden: [] };
 
@@ -57,6 +72,8 @@ const words: Record<Interest, ReturnType<typeof matcher>> = {
   Movies: matcher('movie* film* cinema* pelicula* సినిమా* फिल्म* मूवी*'),
   Music: matcher('music* song* concert* musica సంగీత* संगीत* गाना गाने'),
   Sports: matcher('sport* cricket* football* soccer* basketball* tennis* baseball* deporte* calcio క్రికెట్* క్రీడ* क्रिकेट* खेल*'),
+  Beauty: matcher('beauty makeup make-up skincare skin lipstick perfume fragrance cologne belleza maquillaje bellezza trucco బ్యూటీ* मेकअप* ब्यूटी*'),
+  Footwear: matcher('shoe shoes sneaker* footwear sandal* slipper* flip-flop* trainers boots zapat* scarpe చెప్పులు* షూ* जूते* चप्पल*'),
 };
 /** The interests that a card's name or a post is about. */
 export const interestsIn = (texts: string[]): Interest[] => {
@@ -77,14 +94,35 @@ export const seenOnce = (ad: Ad): Ad => (ad.views === undefined ? ad : { ...ad, 
 export type ShownAd = { ad: Ad; /** The interest it matches, unless it's shown to everyone or it's the person's own. */ because?: Interest };
 
 /** What the phone knows about the person seeing the ads. None of it is sent to the business. */
-export type Audience = { likes: Interest[]; country?: string; language: Language; choices: AdChoices; now: number };
+export type Audience = { likes: Interest[]; country?: string; language: Language; choices: AdChoices; now: number; here?: Here; /** How many app openings today showed each ad. */ shows?: Record<string, number> };
 export const adsRefreshMs = 60 * 60_000;
 /** Every hour another ad comes first, so businesses with the same audience share the best place. */
 function takeTurns<Item>(items: Item[], now: number): Item[] {
   const start = items.length ? Math.floor(now / adsRefreshMs) % items.length : 0;
   return [...items.slice(start), ...items.slice(0, start)];
 }
-const isFor = (ad: Ad, { country, language }: Audience) => (!ad.country || ad.country === country) && (!ad.language || ad.language === language);
+/** Whether the person is in the ad's area. Worked out on the phone: where the person is never leaves it for this. */
+export function isInArea(area: AdArea | undefined, here: Here | undefined): boolean {
+  if (!area) return true;
+  if (!here?.country || here.country !== area.country) return false;
+  if (area.kind === 'country') return true;
+  if (area.kind === 'region') return !!here.region && here.region.toLowerCase() === area.region.toLowerCase();
+  if (here.lat === undefined || here.lon === undefined) return false;
+  return area.places.some((place) => kmBetween(place, { lat: here.lat!, lon: here.lon! }) <= area.km);
+}
+/** Whether it's one of the ad's hours and days, in the person's own time. */
+export const isOnNow = (hours: AdHours | undefined, at: Date) => !hours
+  || ((!hours.days?.length || hours.days.includes(at.getDay())) && (hours.from === undefined || hours.to === undefined || (at.getHours() >= hours.from && at.getHours() < hours.to)));
+export function kmBetween(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
+  const rad = (deg: number) => (deg * Math.PI) / 180;
+  const [dLat, dLon] = [rad(b.lat - a.lat), rad(b.lon - a.lon)];
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+/** Each ad shows on at most this many app openings a day, so the same one doesn't follow a person around. */
+export const mostShowsADay = 2;
+const isFor = (ad: Ad, { country, language, here, now, shows }: Audience) => (ad.isReal ? isInArea(ad.area, here) && isOnNow(ad.hours, new Date(now)) && (shows?.[ad.id] ?? 0) < mostShowsADay
+  : !ad.country || ad.country === country) && (!ad.language || ad.language === language);
 
 /** The person's own first, then ads for what they like, then the rest. Ads for another country or language, and hidden businesses, never show. */
 function ranked(ads: Ad[], audience: Audience): ShownAd[] {

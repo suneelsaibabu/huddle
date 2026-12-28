@@ -176,6 +176,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       claude: new Anthropic({ timeout: 60_000, maxRetries: 1 }), hear: OPENAI_API_KEY ? makeEar({ key: OPENAI_API_KEY }) : undefined, placesKey: GOOGLE_PLACES_KEY, eventsKey: TICKETMASTER_KEY, moviesKey: TMDB_API_KEY, imageSearch: GOOGLE_SEARCH_KEY && GOOGLE_SEARCH_ID ? { key: GOOGLE_SEARCH_KEY, id: GOOGLE_SEARCH_ID } : undefined, businesses, dailyDollars: Number(HUDDLE_AI_DAILY_USD || 2),
       allowsTestPurchases: HUDDLE_TEST_PURCHASES === '1', noLimits: HUDDLE_NO_LIMITS === '1', file: HUDDLE_AI_FILE || fileURLToPath(new URL('./data/ai.json', import.meta.url)),
       dealStats: makeDealStats({ file: fileURLToPath(new URL('./data/deal-stats.json', import.meta.url)) }),
+      adsFile: fileURLToPath(new URL('./data/ads.json', import.meta.url)),
     });
   }
   // How long movie talk keeps messages, and reported ones, can be changed in server/.env.

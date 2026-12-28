@@ -457,3 +457,20 @@ test('Footwear can be only men\'s or only women\'s', () => withAI({}, async ({ a
   await ana.server.reviewItems('Footwear', { city: 'Frisco', country: 'US' }, 'Women').catch(() => {});
   assert.ok(asked.some((one) => /only women's shoes, sneakers, sandals and flip-flops/.test(one.body.messages[0].content)));
 }));
+
+test('a business places an ad through Huddle\'s server: AI checks it, another phone gets it, and the business sees only totals', () => withAI({ allowsTestPurchases: true }, async ({ asked, phone, reply }) => {
+  const [shop, ana] = [phone(), phone()];
+  reply({ content: [{ type: 'text', text: JSON.stringify({ ok: true, reason: '' }) }] });
+  const area = { kind: 'cities', country: 'US', km: 10, places: [{ name: 'Frisco', lat: 33.15, lon: -96.82 }] };
+  const ad = await shop.server.createAd({ name: 'Thistle Kitchen', title: 'Dinner with friends', text: '', interest: 'Food', area, views: 1000, days: 14, testPurchase: true,
+    action: { kind: 'call', label: 'Call to book', value: '+1 214 555 0100' } });
+  assert.equal(ad.status, 'live');
+  assert.match(asked.at(-1).body.system, /You check ads/);
+  const [seen] = await ana.server.adsNear({ country: 'US', likes: ['Food'], language: 'en' });
+  assert.equal(seen.title, 'Dinner with friends');
+  assert.equal(seen.isMine, undefined);
+  await ana.server.adEvents([{ ad: seen.id, kind: 'view', city: 'Frisco' }, { ad: seen.id, kind: 'tap', city: 'Frisco' }]);
+  const [mine] = await shop.server.myServerAds();
+  assert.deepEqual([mine.stats.views, mine.stats.taps], ['under 10', 'under 10']);
+  await assert.rejects(shop.server.createAd({ name: 'X', title: 'Y', interest: 'Food', area, views: 1000, action: { kind: 'call', label: 'Call', value: '12345678' } }), /Paying for ads/);
+}));

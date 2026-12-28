@@ -33,3 +33,4 @@ Status: ✅ in `server/.env` · ⬜ not yet
 | Charity partner outside the US | India (80G receipts, e.g. GiveIndia), UK (PayPal Giving Fund), others (GlobalGiving) | Partner agreement + lawyer |
 | Photos for places/events (Unsplash or Pexels) | Pictures where Google has none | Free keys, credit the photographer |
 | Hosting for the server | Running Huddle's server for everyone | Then `HUDDLE_BEHIND_PROXY=1` |
+| Stripe (web checkout) | Businesses paying for ads on Status (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`) | Apple may not allow ad payments through in-app purchase, so businesses pay on a web page. Until then only test purchases (`HUDDLE_TEST_PURCHASES=1`) |

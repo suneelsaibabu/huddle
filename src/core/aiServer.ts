@@ -5,6 +5,7 @@ import type { RoughPlace } from '../roughLocation.ts';
 import type { Language } from './language.ts';
 // Huddle's own server, which asks Claude and finds places with Huddle's keys. It counts each phone's answers.
 import type { AIUse, Period, SearchPack } from './aiLimit.ts';
+import type { Ad, AdArea } from './ads.ts';
 import { asksAbout, huddleAssistant, type Answer, type MoviesWanted, type Understander } from './assistant.ts';
 import { answerFrom, type AskOutput } from './claudeTasks.ts';
 import { dayOf, timesOf, type EventAsk, type LiveEvent } from './events.ts';
@@ -42,6 +43,7 @@ const problems: Record<string, string> = {
   summaries: "That's enough summaries for today. Try again tomorrow.",
   off: "Huddle AI isn't set up on the server yet.",
   'web-limit': "You've used your web searches for now. Get 20 or 50 more, or plain answers still work without searching.",
+  payment: 'Paying for ads isn’t set up yet. Try again on Huddle’s test server.',
   paused: 'Huddle AI is paused for a while. Chats, calls and saved items still work. Try again later.',
   'doc-size': 'This doc is too long for AI to change. Edit it by hand, or ask about a shorter one.',
   'hear-off': 'Speaking to type uses the phone’s own speech recognition, which Expo Go doesn’t include. It works in Huddle’s own app build. You can type instead.',
@@ -129,6 +131,16 @@ export class AIServer {
     return found.pictures && typeof found.pictures === 'object' ? found.pictures : {};
   }
   /** Counts what the person did with deals and products, with no name or number. Answers how many looked at each today, from 20. */
+  /** The live ads for the person's country, saying only roughly where they are (a square of about 25 km) for reach counts. */
+  async adsNear(body: { country: string; region?: string; lat?: number; lon?: number; likes: string[]; language: string }): Promise<Ad[]> {
+    const found = await this.call('ads/near', 'POST', body, true) as { ads?: Ad[] };
+    return Array.isArray(found.ads) ? found.ads : [];
+  }
+  async createAd(body: Record<string, unknown>): Promise<Ad> { return (await this.call('ads', 'POST', body, true) as { ad: Ad }).ad; }
+  async myServerAds(): Promise<Ad[]> { const found = await this.call('ads/mine', 'GET', undefined, true) as { ads?: Ad[] }; return found.ads ?? []; }
+  async adReach(body: { area: AdArea; interest?: string; language?: string }): Promise<{ people?: number; few?: boolean }> { return this.call('ads/reach', 'POST', body, true); }
+  async adEvents(events: { ad: string; kind: 'view' | 'tap' | 'follow' | 'hide'; city?: string }[]) { await this.call('ads/events', 'POST', { events }, true); }
+  async stopAd(id: string) { await this.call('ads/remove', 'POST', { id }, true); }
   async dealStats(events: DealEvent[], country: string): Promise<Record<string, number>> {
     const found = await this.call('reviews/stats', 'POST', { events, country }, true) as { looking?: Record<string, number> };
     return found.looking && typeof found.looking === 'object' ? found.looking : {};

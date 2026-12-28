@@ -11,6 +11,7 @@ import { findCountry } from '../src/core/countries.ts';
 import { isPolitics, topicNameLength } from '../src/core/news.ts';
 import { cityIn, eventsFrom, geohash, searchFor } from './events.mjs';
 import { makeDesk } from './desk.mjs';
+import { makeAds } from './ads.mjs';
 import { articleText, digestRequest, maxSearches, newsRequest, newsVersion, relatedFrom, storiesFrom, summaryRequest, withPictures } from './news.mjs';
 import { isBuiltIn, nameOf } from '../src/core/language.ts';
 import { moreLanguages } from '../src/core/moreLanguages.ts';
@@ -104,7 +105,7 @@ export function releaseDateIn(text) {
   return `${year}-${String(monthNames.indexOf(month.toLowerCase()) + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, noLimits = false, dealStats, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
+export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, noLimits = false, dealStats, adsFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
   if (!(dailyDollars >= 0)) throw new Error('The daily spending limit must be a number of dollars.');
   const saved = { spent: { day: '', dollars: 0 }, phones: {}, news: {} };
   try { if (file) Object.assign(saved, JSON.parse(readFileSync(file, 'utf8'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -181,6 +182,28 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     }
   };
   /** Counted, and also within the day's dollars. */
+  /** Whether an ad is honest and allowed, checked by AI before it goes live. If AI can't answer, it waits. */
+  const adCheckSchema = strictObject({ ok: { type: 'boolean' }, reason: string });
+  const checkAd = (ad) => billed(price(haiku, 1500, 300), async (costs) => {
+    const message = await callClaude(haiku, {
+      max_tokens: 300,
+      system: 'You check ads for a chat app before they go live. Allow ordinary, honest ads by a business about itself. Turn down: adult or sexual content, '
+        + 'drugs, weapons, gambling, political or religious ads, health or medical claims (cures, weight loss, "guaranteed results"), get-rich or money schemes, '
+        + 'fake discounts or urgency (such as "90% off everything, today only" with no reason to believe it), pretending to be another brand, hate, or anything aimed at children. '
+        + 'Give ok, and when it is not ok, one short, kind sentence the business can act on.',
+      output_config: { format: { type: 'json_schema', schema: adCheckSchema } },
+      messages: [{ role: 'user', content: `<ad>${JSON.stringify(ad).replace(/[<>]/g, ' ')}</ad>` }],
+    }, costs);
+    return JSON.parse(message.content.filter((block) => block.type === 'text').pop().text);
+  }).catch(() => ({ ok: false, reason: 'We couldn’t check this ad right now. Try again in a few minutes.' }));
+  /** A business's own website, read to check the business is real. */
+  const fetchPage = async (url) => {
+    const response = await get(url, { signal: AbortSignal.timeout(6000), headers: { accept: 'text/html', 'user-agent': 'Mozilla/5.0 (compatible; HuddleNews/1.0)' } });
+    return response?.ok ? (await response.text()).slice(0, 300_000) : '';
+  };
+  const ads = makeAds({ file: adsFile, now, allowsTestPurchases, fetchPage, check: checkAd });
+  const adsAnswer = (result) => { if (result.problem) throw new Problem(result.problem === 'payment' ? 402 : 400, result.problem); return result; };
+
   /** When Claude last said the account is out of credit, for the owner's page. */
   let outOfCreditAt;
   const paid = (id, most, counts, work) => billed(most, (costs) => counted(id, counts, () => work(costs)));
@@ -1213,7 +1236,9 @@ Also give up to 4 similar products people might like instead, each with its bran
     try {
       if (method === 'POST' && path === 'accounts') return { status: 200, body: join(address) };
       if (!isKnown) throw new Problem(401, 'phone');
-      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST news/summary': () => newsSummary(id, body), 'POST news/digest': () => newsDigest(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST movies': () => liveMovies(id, body), 'POST reviews/items': () => reviewItems(id, body), 'POST reviews/pictures': () => reviewPictures(id, body), 'POST bookings': () => keepBookings(id, body), 'POST reviews/product': () => productSearch(id, body), 'POST reviews/stats': () => dealStats?.record(id, body.events, text(body.country, 2)) ?? { looking: {} }, 'POST reviews/looking': () => dealStats?.lookingAt(body.items, text(body.country, 2)) ?? { looking: {} } }[`${method} ${path}`];
+      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST news/summary': () => newsSummary(id, body), 'POST news/digest': () => newsDigest(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST movies': () => liveMovies(id, body), 'POST reviews/items': () => reviewItems(id, body), 'POST reviews/pictures': () => reviewPictures(id, body), 'POST bookings': () => keepBookings(id, body), 'POST reviews/product': () => productSearch(id, body), 'POST reviews/stats': () => dealStats?.record(id, body.events, text(body.country, 2)) ?? { looking: {} }, 'POST reviews/looking': () => dealStats?.lookingAt(body.items, text(body.country, 2)) ?? { looking: {} },
+        'POST ads': async () => adsAnswer(await ads.create(id, body)), 'GET ads/mine': () => ads.mine(id), 'POST ads/near': () => ads.near(id, body), 'POST ads/reach': () => ads.reach(body),
+        'POST ads/events': () => ads.record(id, body.events), 'POST ads/remove': () => adsAnswer(ads.remove(id, body.id)) }[`${method} ${path}`];
       const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];
       // A question counts as one of the customer's answers, so the phone is told what's left.
       if (action && method === 'POST') return { status: 200, body: { ...(await askDesk(id, name, action, body)), ...(action === 'answer' && { use: shownUse(id) }) } };
@@ -1229,6 +1254,7 @@ Also give up to 4 similar products people might like instead, each with its bran
    * (no key, over the day's dollars, or an error), so a person decides. The message is only judged, never followed.
    */
   answer.dealStats = dealStats;
+  answer.ads = ads;
   /** For the owner's page only: today's dollars, how much went to news, the cap, and when the account last ran out of credit. */
   answer.spending = () => ({ day: saved.spent?.day, dollars: saved.spent?.dollars ?? 0, news: saved.spent?.news ?? 0, cap: dailyDollars, noLimits, outOfCreditAt, searchCost: saved.searchCost });
   answer.judgeTalk = async (words) => {

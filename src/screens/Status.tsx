@@ -69,6 +69,8 @@ export function Status() {
   };
   useRefresh(adsRefreshMs);
   const { sponsored } = app;
+  // Real businesses' ads for where the person is, looked up at most every half hour.
+  useEffect(() => { void app.loadAds(); }, []);
   const topics = app.topics.filter((topic) => topic.isOn);
 
   return (
@@ -111,7 +113,7 @@ export function Status() {
         <T size={13} tone={color.muted}>{t('Post to your followers for free, or pay to reach people who like what you offer.')}</T>
         <Button small label="Post to Status" finish="graphite" onPress={() => app.set({ createsAd: true })} />
       </View>}
-      <T size={13} tone={color.faint}>Friends' updates and these ads are samples. In version one your updates stay on this phone, so friends can't see them yet.</T>
+      <T size={13} tone={color.faint}>Friends' updates and ads marked Sample are samples. In version one your updates stay on this phone, so friends can't see them yet.</T>
     </Page>
   );
 }
