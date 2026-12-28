@@ -40,7 +40,6 @@ const friends = [
   { name: 'Priya', time: '1 hour ago', text: 'Finally finished that book. Worth it.' },
 ];
 const me = 'me';
-const myBusiness = 'my-business';
 const huddle = 'huddle';
 
 export function Status() {
@@ -70,7 +69,8 @@ export function Status() {
   };
   useRefresh(adsRefreshMs);
   // Business cards: photo cards and video cards, taking turns. Only the video on screen plays; when it ends the next card comes.
-  const cards = mix(app.sponsored, app.videoAds);
+  const followedPosts = app.businesses.filter(({ info }) => app.follows.includes(info.id)).flatMap(({ info }) => app.adsBy(info.id)).filter((ad) => !ad.isPaid && !ad.video);
+  const cards = mix([...app.runningAds.filter((ad) => !ad.isPaid && !ad.video), ...followedPosts].map((ad) => ({ ad })).concat(app.sponsored), app.videoAds);
   const [cardIndex, setCardIndex] = useState(0);
   const [cardTurns, setCardTurns] = useState(0);
   // Real businesses' ads for where the person is, looked up at most every half hour.
@@ -104,6 +104,18 @@ export function Status() {
       {/* Words typed in the box go with the photo or video as its caption, as one post. */}
       {media && <NewStatus media={media} caption={text.trim()} cancel={() => setMedia(undefined)} share={(caption, edited) => { app.post(caption, undefined, edited); setMedia(undefined); setText(''); setFont(undefined); setAINote(undefined); }} />}
       {cards.length > 0 && <T bold size={20} style={{ marginTop: 4 }}>{t('Business cards')}</T>}
+      {!!app.adPosted && (
+        <View role="alert" style={[styles.box, styles.row, { gap: 10, padding: 14, borderColor: '#30D158', borderWidth: 1 }]}>
+          <Icon name="check" size={18} color="#30D158" />
+          <View style={{ flex: 1, gap: 2 }}>
+            <T bold size={15}>{t('Posted')}</T>
+            <T size={13} tone={color.soft}>{app.adPosted === 'followers'
+              ? t('Your business card is first here. Only your followers see it, for 1 day. To reach new people too, post again and pick “Followers and new people”.')
+              : t('Your business card is first here, marked “Sponsored”.')}</T>
+          </View>
+          <Pressable role="button" accessibilityLabel={t('Dismiss')} hitSlop={8} onPress={() => app.set({ adPosted: undefined })}><Icon name="close" size={14} color={color.muted} /></Pressable>
+        </View>
+      )}
       {cards.length > 0 && <Pager onPage={setCardIndex} turns={cardTurns} names={cards.map((ad) => ad.ad.name)} pages={cards.map((shown, i) => ({
         id: shown.ad.id,
         content: <SponsoredCard shown={shown} video={shown.ad.video ? <AdVideo ad={shown.ad} isShown={i === cardIndex} onEnd={cards.length > 1 ? () => setCardTurns((count) => count + 1) : undefined} /> : undefined} />,
@@ -125,7 +137,8 @@ export function Status() {
 function People({ shown, show, addMedia }: { shown?: string; show: (id?: string) => void; addMedia: () => void }) {
   const [viewing, setViewing] = useState<number>();
   const followed = app.businesses.filter(({ info }) => app.follows.includes(info.id)).map(({ info: { id, name } }) => ({ id, name, label: name.split(' ')[0], ads: app.adsBy(id) }));
-  const businesses = [...(app.businessAccount && app.runningAds.length ? [{ id: myBusiness, name: app.businessAccount.name, label: app.businessAccount.name, ads: app.runningAds }] : []), ...followed];
+  // Businesses' posts are in Business cards below, not in this row.
+  const businesses: typeof followed = [];
   const business = businesses.find((item) => item.id === shown);
   // Oldest first, as in other apps, so updates play in the order they were posted.
   const mine: StoryPerson = { id: me, name: app.profile?.name ?? '', isMe: true, items: [...app.posts].reverse().map((item) => ({
@@ -159,18 +172,6 @@ function People({ shown, show, addMedia }: { shown?: string; show: (id?: string)
         ))}
       </ScrollView>
       {shown === huddle && <HuddleVideos />}
-      {business?.id === myBusiness && !!app.adPosted && (
-        <View role="alert" style={[styles.box, styles.row, { gap: 10, padding: 14, borderColor: '#30D158', borderWidth: 1 }]}>
-          <Icon name="check" size={18} color="#30D158" />
-          <View style={{ flex: 1, gap: 2 }}>
-            <T bold size={15}>{t('Posted')}</T>
-            <T size={13} tone={color.soft}>{app.adPosted === 'followers'
-              ? t('It’s here, in the row on top under {name}. Only your followers see it, for 1 day. To reach new people too, post again and pick “Followers and new people”.', { name: business.name })
-              : t('It’s here under {name}, and in the Sponsored box below, marked “Sponsored”.', { name: business.name })}</T>
-          </View>
-          <Pressable role="button" accessibilityLabel={t('Dismiss')} hitSlop={8} onPress={() => app.set({ adPosted: undefined })}><Icon name="close" size={14} color={color.muted} /></Pressable>
-        </View>
-      )}
       {business && <View style={[styles.box, { gap: 8, paddingHorizontal: 14 }]}><BusinessPosts ads={business.ads} /></View>}
       {viewing !== undefined && <StatusViewer people={stories} start={viewing} close={() => setViewing(undefined)} remove={(id) => app.deletePost(id)} />}
     </View>

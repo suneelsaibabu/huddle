@@ -119,13 +119,14 @@ export function SponsoredCard({ shown: { ad, because }, video }: { shown: ShownA
   const [isOpen, setOpen] = useState(false);
   const [isReported, setReported] = useState(false);
   return (
-    <View accessibilityLabel={`${t('Sponsored')}: ${ad.name}`} style={[styles.box, card]}>
+    <View accessibilityLabel={`${t(ad.isPaid ? 'Sponsored' : 'Business card')}: ${ad.name}`} style={[styles.box, card]}>
       <View style={[styles.row, { gap: 10 }]}>
         <Avatar name={ad.name} size={40} ring />
         <View style={{ flex: 1, gap: 3 }}>
           <T bold size={15}>{ad.name}</T>
           <View style={[styles.row, { gap: 6 }]}>
-            <View style={badge}><T bold size={11} tone={color.soft}>{t('Sponsored')}</T></View>
+            {/* Paid cards always say Sponsored. A free one is a business's post to its followers. */}
+            <View style={badge}><T bold size={11} tone={color.soft}>{t(ad.isPaid ? 'Sponsored' : 'For followers')}</T></View>
             {(ad.isMine || !ad.isReal) && <T size={12} tone={color.muted}>{ad.isMine ? t('Your ad') : t('Sample')}</T>}
           </View>
         </View>
@@ -148,6 +149,7 @@ export function SponsoredCard({ shown: { ad, because }, video }: { shown: ShownA
           <T size={13} tone={color.soft}>{t('Who it’s for: {audience}', { audience: audienceText(ad) })}</T>
           {isReported && <T aria-live="polite" size={13} tone={color.soft}>{t('Thanks. In the finished app, our team checks every report.')}</T>}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {ad.isMine && !ad.isReal && <Button small label="Remove" hint={t('Remove {title}', { title: ad.title })} finish="graphite" onPress={() => app.removeAd(ad.id)} />}
             {!ad.isMine && <Button small label="Hide this business" finish="graphite" onPress={() => app.hideAdsOf(ad)} />}
             {!ad.isMine && <Button small label="Report ad" finish="graphite" disabled={isReported} onPress={() => setReported(true)} />}
             <Button small label="Ad choices" finish="graphite" onPress={() => app.set({ showsSettings: true })} />
