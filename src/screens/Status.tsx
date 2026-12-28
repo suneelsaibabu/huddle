@@ -17,7 +17,8 @@ import type { IconName } from '../ui/icons.tsx';
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { mediaURI, pickMedia, type Media } from '../postMedia.ts';
 import { localeOf, t } from '../core/language.ts';
-import { HuddleVideos } from './HuddleVideos.tsx';
+import { AdVideo, HuddleVideos } from './HuddleVideos.tsx';
+import type { ShownAd } from '../core/ads.ts';
 import { StatusViewer, type StoryPerson } from './StatusViewer.tsx';
 import { NewStatus } from './NewStatus.tsx';
 import { fontStyle, statusFonts } from '../ui/statusFonts.ts';
@@ -68,7 +69,10 @@ export function Status() {
     else setMedia(picked);
   };
   useRefresh(adsRefreshMs);
-  const { sponsored } = app;
+  // Business cards: photo cards and video cards, taking turns. Only the video on screen plays; when it ends the next card comes.
+  const cards = mix(app.sponsored, app.videoAds);
+  const [cardIndex, setCardIndex] = useState(0);
+  const [cardTurns, setCardTurns] = useState(0);
   // Real businesses' ads for where the person is, looked up at most every half hour.
   useEffect(() => { void app.loadAds(); }, []);
   const topics = app.topics.filter((topic) => topic.isOn);
@@ -99,8 +103,11 @@ export function Status() {
       {!!mediaProblem && <T size={13} tone={color.dangerText}>{t(mediaProblem)}</T>}
       {/* Words typed in the box go with the photo or video as its caption, as one post. */}
       {media && <NewStatus media={media} caption={text.trim()} cancel={() => setMedia(undefined)} share={(caption, edited) => { app.post(caption, undefined, edited); setMedia(undefined); setText(''); setFont(undefined); setAINote(undefined); }} />}
-      {sponsored.length > 0 && <T bold size={20} style={{ marginTop: 4 }}>{t('Business cards')}</T>}
-      {sponsored.length > 0 && <Pager pages={sponsored.map((ad) => ({ id: ad.ad.id, content: <SponsoredCard shown={ad} /> }))} names={sponsored.map((ad) => ad.ad.name)} />}
+      {cards.length > 0 && <T bold size={20} style={{ marginTop: 4 }}>{t('Business cards')}</T>}
+      {cards.length > 0 && <Pager onPage={setCardIndex} turns={cardTurns} names={cards.map((ad) => ad.ad.name)} pages={cards.map((shown, i) => ({
+        id: shown.ad.id,
+        content: <SponsoredCard shown={shown} video={shown.ad.video ? <AdVideo ad={shown.ad} isShown={i === cardIndex} onEnd={cards.length > 1 ? () => setCardTurns((count) => count + 1) : undefined} /> : undefined} />,
+      }))} />}
       {isEditing ? <TopicEditor close={() => { setEditing(false); setCard(0); }} /> : (
         <Swiper names={['Reviews', ...topics.map((topic) => topic.name)]} edit={() => setEditing(true)} moved={setCard} tapFirst={() => app.openReviews()}>
           {[
@@ -775,4 +782,9 @@ function StudioScreen({ text: startText, font: startFont, background: startBackg
         </View>
       </View>
   );
+}
+
+/** Two lists taking turns, the first one's first. */
+function mix(first: ShownAd[], second: ShownAd[]) {
+  return Array.from({ length: Math.max(first.length, second.length) }, (_, i) => [first[i], second[i]]).flat().filter((item): item is ShownAd => !!item);
 }
