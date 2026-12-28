@@ -156,6 +156,18 @@ function People({ shown, show, addMedia }: { shown?: string; show: (id?: string)
         ))}
       </ScrollView>
       {shown === huddle && <HuddleVideos />}
+      {business?.id === myBusiness && !!app.adPosted && (
+        <View role="alert" style={[styles.box, styles.row, { gap: 10, padding: 14, borderColor: '#30D158', borderWidth: 1 }]}>
+          <Icon name="check" size={18} color="#30D158" />
+          <View style={{ flex: 1, gap: 2 }}>
+            <T bold size={15}>{t('Posted')}</T>
+            <T size={13} tone={color.soft}>{app.adPosted === 'followers'
+              ? t('It’s here, in the row on top under {name}. Only your followers see it, for 1 day. To reach new people too, post again and pick “Followers and new people”.', { name: business.name })
+              : t('It’s here under {name}, and in the Sponsored box below, marked “Sponsored”.', { name: business.name })}</T>
+          </View>
+          <Pressable role="button" accessibilityLabel={t('Dismiss')} hitSlop={8} onPress={() => app.set({ adPosted: undefined })}><Icon name="close" size={14} color={color.muted} /></Pressable>
+        </View>
+      )}
       {business && <View style={[styles.box, { gap: 8, paddingHorizontal: 14 }]}><BusinessPosts ads={business.ads} /></View>}
       {viewing !== undefined && <StatusViewer people={stories} start={viewing} close={() => setViewing(undefined)} remove={(id) => app.deletePost(id)} />}
     </View>

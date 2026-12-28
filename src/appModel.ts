@@ -264,6 +264,8 @@ class AppModel {
   follows: string[] = [];
   /** What Status shows first, such as the Huddle spot after posting a video there. */
   statusStart?: string;
+  /** Just posted on Status: where the post shows, said once on the Status page. */
+  adPosted?: 'followers' | 'paid';
   adChoices: AdChoices = usualAdChoices;
   chatChoices: Record<string, ChatChoices> = {};
   showsArchived = false;
@@ -291,7 +293,7 @@ class AppModel {
   private changed = () => { this.version++; this.listeners.forEach((listener) => listener()); };
 
   /** Changes what's on screen: `app.set({ tab: 'you' })`. */
-  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'call' | 'showsArchived' | 'note' | 'talkInBar' | 'showsBookings' | 'bookingCode' | 'livePage' | 'liveCall' | 'liveStar' | 'aiPaused'>>) {
+  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'adPosted' | 'call' | 'showsArchived' | 'note' | 'talkInBar' | 'showsBookings' | 'bookingCode' | 'livePage' | 'liveCall' | 'liveStar' | 'aiPaused'>>) {
     Object.assign(this, values);
     this.changed();
   }
@@ -924,7 +926,8 @@ class AppModel {
     const id = makeID();
     const video = ad.video && await keepVideo(ad.video, id);
     this.keepAds([{ ...ad, video, id, businessID: 'mine', name: this.businessAccount.name, isMine: true, endsAt: endOf(days, Date.now()) }, ...this.runningAds]);
-    this.set({ createsAd: false, showsBusinessAccount: false, tab: 'status', statusStart: video ? 'huddle' : undefined });
+    // It opens where it shows: the Huddle spot for a video, else the business's own circle in the row on top.
+    this.set({ createsAd: false, showsBusinessAccount: false, tab: 'status', statusStart: video ? 'huddle' : 'my-business', adPosted: ad.isPaid ? 'paid' : 'followers' });
   }
   /** Counts a view of this business's own ad, so it stops once the views paid for are used. */
   sawAd(id: string) { if (this.myAds.some((ad) => ad.id === id && ad.views !== undefined)) this.keepAds(this.myAds.map((ad) => (ad.id === id ? seenOnce(ad) : ad))); }
