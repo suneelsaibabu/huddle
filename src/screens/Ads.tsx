@@ -5,6 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { pickVideo, pictureOf as stillOf } from '../adVideos.ts';
 import { pickAdPhoto } from '../pictureFiles.ts';
+import { AIWriteButton } from '../ui/AIWrite.tsx';
+import { adParts } from '../core/writeAsk.ts';
 import { adLengths, adTextLength, adTitleLength, followerPostDays, interests, type Ad, type AdArea, type AdCount, type AdHours, type AdLength, type Interest, type ShownAd, videoFactor } from '../core/ads.ts';
 import { roughPlace } from '../roughLocation.ts';
 import { businessPrice } from '../core/directory.ts';
@@ -241,7 +243,14 @@ export function CreateAd() {
           <T size={13} tone={color.muted}>{name}</T>
         </View>
       </View>
-      <Field label="Ad title" value={title} maxLength={adTitleLength} onChangeText={change(setTitle)} />
+      <View style={[styles.row, { gap: 8, alignItems: 'flex-start' }]}>
+        <Field label="Ad title" value={title} maxLength={adTitleLength} onChangeText={change(setTitle)} style={{ flex: 1 }} />
+        {/* AI writes the title and the details together. */}
+        <View style={{ paddingTop: 8 }}>
+          <AIWriteButton kind="ad" business={{ name, kind: app.businessAccount?.kind }} value={[title, text].filter(Boolean).join('\n')}
+            use={(written) => { const parts = adParts(written); setTitle(parts.title); setText(parts.text); setConfirming(false); }} />
+        </View>
+      </View>
       <Field label="Details (optional)" value={text} maxLength={adTextLength} multiline onChangeText={change(setText)} style={{ minHeight: 84, paddingTop: 14 }} />
       {!isVideo && (
         <View style={[styles.row, { gap: 12 }]}>

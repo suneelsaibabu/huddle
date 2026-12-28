@@ -117,6 +117,13 @@ class AppModel {
     const fixed = answer.kind === 'text' ? answer.text.trim().replace(/^<message>\s*|\s*<\/message>$/g, '') : '';
     return fixed || undefined;
   }
+  /** Writes or changes a business's text with AI, such as an ad or its About. Nothing is saved or sent until it's used. */
+  async writeText(kind: import('./core/writeAsk.ts').WriteKind, how: string, typed: string, business: { name?: string; kind?: string }): Promise<string | undefined> {
+    const { writeAsk, writtenFrom } = await import('./core/writeAsk.ts');
+    const answer = await this.sessionSettings.assistant().ask(writeAsk(kind, how, typed, business, nameOf(this.language)), [], this.language);
+    this.sessionSettings.answered?.(answer);
+    return answer.kind === 'text' ? writtenFrom(kind, answer.text) : undefined;
+  }
   /** Writes a status with AI: changes what was typed the way asked, or writes one from an idea. Nothing is posted. */
   async writeStatus(how: string, typed: string): Promise<string | undefined> {
     const answer = await this.sessionSettings.assistant().ask(statusAsk(how, typed, nameOf(this.language)), [], this.language);

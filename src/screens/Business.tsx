@@ -20,6 +20,7 @@ import { Icon, type IconName } from '../ui/icons.tsx';
 import { Button, Field, Metal, PlainButton, RoundButton, T, Title, styles, KeyboardScreen, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { AIWave } from '../ui/AIWave.tsx';
+import { AIField } from '../ui/AIWrite.tsx';
 import { BookingFormSheet } from './BookingFormSheet.tsx';
 import { bookingCodeOf, bookingFrom, formFor } from '../core/bookingForm.ts';
 import { usualRules } from '../core/bookings.ts';
@@ -288,7 +289,7 @@ export function BusinessChat({ chat }: { chat: AnyBusinessChat }) {
       </ScrollView>
 
       <View style={{ paddingTop: 10, paddingBottom: insets.bottom + 12, gap: 10, backgroundColor: color.black, borderTopWidth: 1, borderColor: '#1F2024' }}>
-        {request && <RequestForm kind={request} hasStore={!!store} close={() => setRequest(undefined)} send={(message) => { setRequest(undefined); app.askBusiness(message); }} />}
+        {request && <RequestForm kind={request} hasStore={!!store} businessName={info.name} close={() => setRequest(undefined)} send={(message) => { setRequest(undefined); app.askBusiness(message); }} />}
         <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, paddingHorizontal: 12 }}>
           {requestKinds.map((kind) => <Chip key={kind} text={t(kind)} onPress={() => setRequest(kind)} />)}
           {chat.isWithPerson
@@ -316,7 +317,7 @@ const requestAsks: Record<RequestKind, { number?: string; details: string }> = {
   Complaint: { number: 'Order or booking number (optional)', details: 'What happened?' },
   Question: { details: 'Your question' },
 };
-function RequestForm({ kind, hasStore, close, send }: { kind: RequestKind; hasStore: boolean; close: () => void; send: (message: string) => void }) {
+function RequestForm({ kind, hasStore, businessName, close, send }: { kind: RequestKind; hasStore: boolean; businessName: string; close: () => void; send: (message: string) => void }) {
   const [number, setNumber] = useState('');
   const [details, setDetails] = useState('');
   const [toHead, setToHead] = useState(false);
@@ -339,7 +340,7 @@ function RequestForm({ kind, hasStore, close, send }: { kind: RequestKind; hasSt
         </View>
       )}
       {!!ask.number && <Field label={ask.number} value={number} onChangeText={setNumber} maxLength={30} autoCapitalize="characters" />}
-      <Field label={ask.details} value={details} onChangeText={setDetails} maxLength={400} multiline />
+      <AIField label={ask.details} value={details} onChangeText={setDetails} maxLength={400} multiline write={{ kind: 'request', business: { name: businessName } }} />
       <Button small label="Send" disabled={!details.trim() || (kind === 'Return or exchange' && !number.trim())} onPress={() => send(message())} />
     </View>
   );

@@ -16,6 +16,7 @@ import { color } from '../ui/theme.ts';
 import { Picture } from '../ui/Picture.tsx';
 import { logoFor } from '../core/pictures.ts';
 import { pickPicture } from '../pictureFiles.ts';
+import { AIField } from '../ui/AIWrite.tsx';
 
 /** Where a business picks a plan, and sees its account after. Nothing is ever bought without a yes here. */
 export function BusinessAccount() {
@@ -436,8 +437,10 @@ function PageDetails({ page, isBrand, keep }: { page: Listing; isBrand: boolean;
   const changed = about !== page.about || history !== (page.history ?? '') || website !== (page.website ?? '') || kinds.some((one) => (links[one] ?? '') !== (page.links?.[one] ?? ''));
   return (
     <Section title={t(isBrand ? 'Your brand page' : 'Your page')}>
-      <Field label={isBrand ? 'What your brand is about' : 'What you do'} value={about} onChangeText={(value) => { setAbout(value); setSaved(false); }} maxLength={160} multiline />
-      {isBrand && <Field label="Your story, such as how it started" value={history} onChangeText={(value) => { setHistory(value); setSaved(false); }} maxLength={600} multiline />}
+      <AIField label={isBrand ? 'What your brand is about' : 'What you do'} value={about} onChangeText={(value) => { setAbout(value); setSaved(false); }} maxLength={160} multiline
+        write={{ kind: 'about', business: { name: page.name, kind: page.kind } }} />
+      {isBrand && <AIField label="Your story, such as how it started" value={history} onChangeText={(value) => { setHistory(value); setSaved(false); }} maxLength={600} multiline
+        write={{ kind: 'history', business: { name: page.name, kind: page.kind } }} />}
       <Field label="Website (optional)" value={website} onChangeText={(value) => { setWebsite(value); setSaved(false); }} autoCapitalize="none" keyboardType="url" maxLength={120} />
       {!isSite && <T size={13} tone={color.dangerText}>{t('Use your website’s https link.')}</T>}
       <T bold size={13} tone={color.muted}>{t('Your links')}</T>
@@ -469,7 +472,8 @@ function OfferForHuddle({ page, keep }: { page: Listing; keep: (next: Listing) =
       <T size={13} tone={color.muted}>{t('Bring in Huddle customers with your own discount. You pay for it; Huddle takes nothing from it.')}</T>
       <View style={styles.row}>
         <Field label="Percent off" placeholder="10" keyboardType="number-pad" maxLength={2} value={percent} onChangeText={(value) => { setPercent(value.replace(/\D/g, '')); setSaved(false); }} style={{ width: 110 }} />
-        <Field label="When it applies (optional)" placeholder={t('Such as weekdays only')} value={note} maxLength={60} onChangeText={(value) => { setNote(value); setSaved(false); }} style={{ flex: 1 }} />
+        <AIField label="When it applies (optional)" placeholder={t('Such as weekdays only')} value={note} maxLength={60} onChangeText={(value) => { setNote(value); setSaved(false); }} boxStyle={{ flex: 1 }}
+          write={{ kind: 'offer', business: { name: page.name, kind: page.kind } }} />
       </View>
       {!!percent && !offer && <T size={13} tone={color.dangerText}>{t('Pick from 1% to {most}%.', { most: mostOfferPercent })}</T>}
       <View style={styles.row}>
@@ -498,8 +502,8 @@ function FollowerNews({ page, keep }: { page: Listing; keep: (next: Listing) => 
     <Section title={t('Message your followers')}>
       <T size={13} tone={color.muted}>{t('People who follow you get it in their chat with you. Tell them about a new {item}, an offer, or news.', { item: t(words.item) })}</T>
       <Chips options={newsKinds} chosen={kind} onChoose={(value) => { setKind(value); setSent(false); }} />
-      <Field label={kind === 'Offer' ? 'Such as 20% off all shakes this weekend' : kind === 'New item' ? 'Such as Try our new spicy burger' : 'Such as We’re open late on Friday'}
-        value={text} onChangeText={(value) => { setText(value); setSent(false); }} maxLength={longestNews} multiline />
+      <AIField label={kind === 'Offer' ? 'Such as 20% off all shakes this weekend' : kind === 'New item' ? 'Such as Try our new spicy burger' : 'Such as We’re open late on Friday'}
+        value={text} onChangeText={(value) => { setText(value); setSent(false); }} maxLength={longestNews} multiline write={{ kind: 'news', business: { name: page.name, kind: page.kind } }} />
       <Button small label="Send to followers" disabled={!text.trim()} onPress={send} />
       {sent && <T size={13} tone={color.soft} aria-live="polite">{t('Sent. Followers see it in their chat with you.')}</T>}
       {/* To reach people who don't follow yet: the same news as a paid card on Status, in the area the business picks. */}
