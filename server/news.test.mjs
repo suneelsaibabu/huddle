@@ -10,7 +10,7 @@ const search = (request) => request.tools.find((tool) => tool.name === 'web_sear
 test('a card mixes a little local news, the country and the world, searching the wider area', () => {
   const request = ask({ city: 'Frisco', region: 'Texas' });
   const words = request.messages[0].content;
-  assert.match(words, /up to 2 from near the reader, in <area>Frisco, Texas, United States<\/area> \(its wider metro area/);
+  assert.match(words, /2 from near the reader, in <area>Frisco, Texas, United States<\/area> \(its wider metro area/);
   assert.match(words, /only if there is real local news/);
   assert.match(words, /If there is no local news, use more from United States and the world instead/);
   assert.deepEqual(search(request).user_location, { type: 'approximate', country: 'US', city: 'Frisco', region: 'Texas' });
@@ -19,7 +19,7 @@ test('a card mixes a little local news, the country and the world, searching the
 
 test('without a city it is the country and the world', () => {
   const request = ask({});
-  assert.match(request.messages[0].content, /4 or 5 from United States and 1 or 2 from around the world/);
+  assert.match(request.messages[0].content, /4 from United States, then 2 from around the world/);
   assert.deepEqual(search(request).user_location, { type: 'approximate', country: 'US' });
 });
 

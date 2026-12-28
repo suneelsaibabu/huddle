@@ -6,7 +6,7 @@ import { isPolitics } from '../src/core/news.ts';
 export const maxSearches = 3;
 export const maxStories = 6;
 /** Cards made before each card mixed news near the reader, from their country and from the world are made again. */
-export const newsVersion = 4;
+export const newsVersion = 5;
 /** How many related categories AI suggests for a card. */
 export const maxRelated = 5;
 const string = { type: 'string' };
@@ -17,8 +17,8 @@ export function newsRequest({ topic, focus, language, country, now, city, region
   const isCountry = place && place.id !== 'OTHER';
   const town = [city, region].filter(Boolean).join(', ').replace(/[<>]/g, ' ');
   // One mix on every card: a little news near the reader if there is any, then their country's, then the world's.
-  const where = isCountry && town ? `Mix where the stories are from: up to 2 from near the reader, in <area>${town}, ${place.name}</area> (its wider metro area and its state or province, not only the town), only if there is real local news on it; 2 or 3 from ${place.name} as a whole; and 1 or 2 from around the world. If there is no local news, use more from ${place.name} and the world instead.\n`
-    : isCountry ? `Mix where the stories are from: 4 or 5 from ${place.name} and 1 or 2 from around the world.\n`
+  const where = isCountry && town ? `Mix where the stories are from: 2 from near the reader, in <area>${town}, ${place.name}</area> (its wider metro area and its state or province, not only the town), only if there is real local news on it; 2 from ${place.name} as a whole; and 2 from around the world. List them in that order: near, then national, then world. If there is no local news, use more from ${place.name} and the world instead.\n`
+    : isCountry ? `Mix where the stories are from: 4 from ${place.name}, then 2 from around the world.\n`
     : 'Use the biggest stories from around the world.\n';
   const location = isCountry ? { type: 'approximate', country: place.id, ...(city && { city: city.slice(0, 60) }), ...(city && region && { region: region.slice(0, 60) }) } : undefined;
   return {
@@ -107,8 +107,10 @@ export function storiesFrom(content) {
     if (!story.headline || !story.summary || sites.has(source)) return [];
     sites.add(source);
     return [story];
-  }).slice(0, maxStories);
+  }).slice(0, maxStories).sort((a, b) => order.indexOf(a.where ?? 'national') - order.indexOf(b.where ?? 'national'));
 }
+/** Stories near the reader first, then the country's, then the world's. */
+const order = ['near', 'national', 'world'];
 
 /**
  * Adds each story's own preview picture: the one its site gives for link previews (og:image).

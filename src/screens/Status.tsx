@@ -451,7 +451,7 @@ function News({ topic, post, isNear }: { topic: string; post: (text: string, sou
       </View>
       {/* Up to 6 stories, all in the card; the card grows with them and Status scrolls, with no scrolling inside. */}
       <View style={{ gap: 12, paddingBottom: 4 }}>
-        {news?.stories.map((story) => <Item key={story.url} story={story} post={post} topic={topic} summarize={() => setReading(story)} />)}
+        {news && [...news.stories].sort((a, b) => whereOrder.indexOf(a.where ?? 'national') - whereOrder.indexOf(b.where ?? 'national')).map((story) => <Item key={story.url} story={story} post={post} topic={topic} summarize={() => setReading(story)} />)}
       </View>
       {isDigest && <SummarySheet title={t('{topic} today', { topic: t(focus || topic) })} load={() => app.summarizeNews(topic, focus).then(({ lines }) => ({ lines }))} close={() => setDigest(false)} caution={caution} />}
       {reading && <SummarySheet title={reading.headline} story={reading} post={post} load={() => app.summarizeStory(reading.url!, topic)} close={() => setReading(undefined)} caution={caution} />}
@@ -550,13 +550,18 @@ const topicPictures: [RegExp, IconName][] = [
 ];
 const pictureFor = (topic: string): IconName => topicPictures.find(([words]) => words.test(topic))?.[1] ?? 'globe';
 
+/** Near you first, then the country, then the world. */
+const whereOrder = ['near', 'national', 'world'];
+
 /** Where a story is from: near the reader, their country, or the world. */
 function WhereTag({ where }: { where: NonNullable<Story['where']> }) {
+  // Each its own colour: green near you, blue for the country, violet for the world.
+  const tint = where === 'near' ? '#30D158' : where === 'national' ? '#64D2FF' : '#BF5AF2';
   const name = where === 'near' ? t('Near you') : where === 'national' ? t(findCountry(app.newsCountry)?.name ?? 'National') : t('World');
   return (
-    <View style={[styles.row, { gap: 4, height: 20, paddingHorizontal: 7, borderRadius: 10, backgroundColor: '#FFFFFF14' }]}>
-      <Icon name={where === 'near' ? 'pin' : where === 'national' ? 'flag' : 'globe'} size={10} color={color.soft} />
-      <T bold size={11} tone={color.soft}>{name}</T>
+    <View style={[styles.row, { gap: 4, height: 20, paddingHorizontal: 8, borderRadius: 10, borderWidth: 1, borderColor: `${tint}55`, backgroundColor: `${tint}26` }]}>
+      <Icon name={where === 'near' ? 'pin' : where === 'national' ? 'flag' : 'globe'} size={10} color={tint} />
+      <T bold size={11} tone={tint}>{name}</T>
     </View>
   );
 }
