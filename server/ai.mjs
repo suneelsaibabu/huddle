@@ -58,7 +58,9 @@ const [eventSearchesPerPhone, eventSearchesPerDay] = [40, 2400];
 const recordingsPerPhone = 400;
 
 const price = ({ input, output }, tokensIn, tokensOut) => (tokensIn * input + tokensOut * output) / 1e6;
-const mostForNews = maxSearches * webSearchPrice + price(haiku, 100_000, maxTokens);
+// News is longer in languages like Telugu and Hindi, which take more tokens for the same words, so it gets more room.
+const newsTokens = 8000;
+const mostForNews = maxSearches * webSearchPrice + price(haiku, 100_000, newsTokens);
 const mostForDeskAnswer = price(haiku, 20_000, 2000);
 const mostForSummary = price(haiku, 8_000, 1200);
 /** Article summaries and card summaries, for one phone in a day. Each one is kept and shared, so asking again is free. */
@@ -864,7 +866,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
       let cost = mostForNews;
       spent.news = (spent.news ?? 0) + cost;
       try {
-        const message = await callClaude(haiku, { ...newsRequest(about), output_config: { effort: 'low' } }, (dollars) => { cost = dollars; costs(dollars); });
+        const message = await callClaude(haiku, { max_tokens: newsTokens, ...newsRequest(about), output_config: { effort: 'low' } }, (dollars) => { cost = dollars; costs(dollars); });
         if (message.stop_reason !== 'tool_use') throw new Error(message.stop_reason);
         const card = { at: about.now, stories: await withPictures(storiesFrom(message.content), get), related: relatedFrom(message.content), pictured: true, version: newsVersion };
         for (const [name, { at }] of Object.entries(saved.news)) if (now() - at > 86_400_000) delete saved.news[name];
