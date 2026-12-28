@@ -85,6 +85,10 @@ function CardCounts({ ad }: { ad: Ad }) {
   );
 }
 
+/** What tapping a card's name opens, if the business has a page in Huddle. */
+const pageOf = (ad: Ad): (() => void) | undefined => (ad.isMine ? () => app.set({ showsBusinessAccount: true })
+  : app.businesses.some(({ info }) => info.id === ad.businessID) ? () => app.set({ businessID: ad.businessID, showsBusinessPage: true }) : undefined);
+
 /** The same size as a video card's video: the business's photo, a sample's picture, or its kind's icon. */
 export const cardAspect = 4 / 3;
 function Media({ ad }: { ad: Ad }) {
@@ -121,6 +125,8 @@ export function SponsoredCard({ shown: { ad, because }, video }: { shown: ShownA
   return (
     <View accessibilityLabel={`${t(ad.isPaid ? 'Sponsored' : 'Business card')}: ${ad.name}`} style={[styles.box, card]}>
       <View style={[styles.row, { gap: 10 }]}>
+        {/* The name opens the business's page: one's own on the business account, a sample's in its chat. */}
+        <Pressable role="button" disabled={!pageOf(ad)} accessibilityLabel={t('Open {name}’s page', { name: ad.name })} onPress={pageOf(ad)} style={[styles.row, { gap: 10, flex: 1 }]}>
         <Avatar name={ad.name} size={40} ring />
         <View style={{ flex: 1, gap: 3 }}>
           <T bold size={15}>{ad.name}</T>
@@ -130,6 +136,7 @@ export function SponsoredCard({ shown: { ad, because }, video }: { shown: ShownA
             {(ad.isMine || !ad.isReal) && <T size={12} tone={color.muted}>{ad.isMine ? t('Your ad') : t('Sample')}</T>}
           </View>
         </View>
+        </Pressable>
         <PlainButton icon="more" label={t('About this ad from {name}', { name: ad.name })} tone={color.muted} onPress={() => setOpen(!isOpen)} />
       </View>
       {/* Every card has the same shape, so they line up as they're swiped: the picture or video, then the words. */}
