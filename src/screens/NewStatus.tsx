@@ -8,7 +8,7 @@ import { mediaURI, deleteMedia, type Media } from '../postMedia.ts';
 import { KeyboardScreen, PlainButton, RoundButton, T } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
-type Props = { media: Media; cancel: () => void; share: (caption: string) => void };
+type Props = { media: Media; cancel: () => void; share: (caption: string) => void; /** What was already typed in the status box, so words and picture go as one post. */ caption?: string };
 
 /** A modal covers the whole phone, notch included, so it measures the phone's own edges rather than the app's. */
 export function NewStatus(props: Props) {
@@ -20,9 +20,9 @@ export function NewStatus(props: Props) {
   );
 }
 
-function Composer({ media, cancel, share }: Props) {
+function Composer({ media, cancel, share, caption: typed = '' }: Props) {
   const insets = useSafeAreaInsets();
-  const [caption, setCaption] = useState('');
+  const [caption, setCaption] = useState(typed);
   const uri = mediaURI(media);
   // Cancelling throws the copied file away, so nothing is left behind.
   const drop = () => { deleteMedia(media); cancel(); };

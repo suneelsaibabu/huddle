@@ -95,7 +95,8 @@ export function Status() {
       </View>
       <StatusAILine note={aiNote} clear={() => setAINote(undefined)} />
       {!!mediaProblem && <T size={13} tone={color.dangerText}>{t(mediaProblem)}</T>}
-      {media && <NewStatus media={media} cancel={() => setMedia(undefined)} share={(caption) => { app.post(caption, undefined, media); setMedia(undefined); }} />}
+      {/* Words typed in the box go with the photo or video as its caption, as one post. */}
+      {media && <NewStatus media={media} caption={text.trim()} cancel={() => setMedia(undefined)} share={(caption) => { app.post(caption, undefined, media); setMedia(undefined); setText(''); setFont(undefined); setAINote(undefined); }} />}
       {sponsored.length > 0 && <Pager pages={sponsored.map((ad) => ({ id: ad.ad.id, content: <SponsoredCard shown={ad} /> }))} names={sponsored.map((ad) => ad.ad.name)} />}
       {isEditing ? <TopicEditor close={() => { setEditing(false); setCard(0); }} /> : (
         <Swiper names={['Reviews', ...topics.map((topic) => topic.name)]} edit={() => setEditing(true)} moved={setCard} tapFirst={() => app.openReviews()}>
