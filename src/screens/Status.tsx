@@ -210,7 +210,7 @@ function Swiper({ names, edit, moved: shows, children, tapFirst }: { names: stri
         <PlainButton icon="moreVertical" label="Edit cards" tone={color.soft} onPress={edit} />
       </View>
       {/* Round and round: past the last card comes Reviews again. */}
-      {width > 0 && <Loop ref={loop} width={width} onPage={moved} start={index} pageStyle={{ minHeight: tall, paddingHorizontal: 1 }}
+      {width > 0 && <Loop ref={loop} width={width} onPage={moved} start={index} fitsShown pageStyle={{ minHeight: tall, paddingHorizontal: 1 }}
         pages={children.map((child, i) => ({ id: names[i]!, content: child }))} />}
       <Dots count={names.length} shown={index} names={names.map((name) => t(name))} go={(i) => loop.current?.go(i)} />
     </View>
@@ -416,10 +416,10 @@ function News({ topic, post, isNear }: { topic: string; post: (text: string, sou
           </View>
         )}
       </View>
-      {/* Up to 6 stories; the card scrolls when they don't all fit. */}
-      <ScrollView style={{ flex: 1, marginHorizontal: -16 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 12, paddingBottom: 8 }} showsVerticalScrollIndicator={false} nestedScrollEnabled>
+      {/* Up to 6 stories, all in the card; the card grows with them and Status scrolls, with no scrolling inside. */}
+      <View style={{ gap: 12, paddingBottom: 4 }}>
         {news?.stories.map((story) => <Item key={story.url} story={story} post={post} topic={topic} />)}
-      </ScrollView>
+      </View>
     </View>
   );
 }

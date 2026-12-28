@@ -14,8 +14,9 @@ export const PageHold = createContext<(isHeld: boolean) => void>(() => {});
  * Pages side by side that swipe left and right without an end: past the last page comes the first again, and before the
  * first comes the last. A copy of each end sits beyond the other, and once a swipe settles on a copy it jumps to the real page.
  */
-export const Loop = forwardRef<LoopHandle, { pages: { id: string; content: ReactNode }[]; width: number; onPage: (index: number) => void; pageStyle?: object; /** The page it opens on. */ start?: number; /** Held still, as while sliding along its dots. */ isHeld?: boolean }>(
-  function Loop({ pages, width, onPage, pageStyle, start = 0, isHeld: isHeldOutside = false }, handle) {
+export const Loop = forwardRef<LoopHandle, { pages: { id: string; content: ReactNode }[]; width: number; onPage: (index: number) => void; pageStyle?: object; /** The page it opens on. */ start?: number; /** Held still, as while sliding along its dots. */ isHeld?: boolean;
+  /** As tall as the page on screen, not the tallest page, so a short page leaves no empty space and a long one shows all of it. */ fitsShown?: boolean }>(
+  function Loop({ pages, width, onPage, pageStyle, start = 0, isHeld: isHeldOutside = false, fitsShown = false }, handle) {
     const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
     const count = pages.length;
     const loops = count > 1;
@@ -24,10 +25,13 @@ export const Loop = forwardRef<LoopHandle, { pages: { id: string; content: React
     const shown = useRef(first);
     const placed = useRef(false);
     const real = (slot: number) => (loops ? (slot - 1 + count) % count : 0);
+    const [heights, setHeights] = useState<Record<string, number>>({});
+    const [shownIndex, setShownIndex] = useState(first);
     const tell = (slot: number) => {
       const index = real(slot);
       if (index === shown.current) return;
       shown.current = index;
+      setShownIndex(index);
       onPage(index);
     };
     // If the width changes, as when the screen rotates or settles, it lines the card up again instead of showing part of the next.
@@ -44,13 +48,18 @@ export const Loop = forwardRef<LoopHandle, { pages: { id: string; content: React
     const slots = loops ? [{ ...pages[count - 1]!, id: `${pages[count - 1]!.id}-before` }, ...pages, { ...pages[0]!, id: `${pages[0]!.id}-after` }] : pages;
     return (
       <PageHold.Provider value={setHeld}>
-      <ScrollView ref={scroll} scrollEnabled={!isHeld && !isHeldOutside} horizontal pagingEnabled snapToInterval={width} snapToAlignment="start" decelerationRate="fast" disableIntervalMomentum showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
+      <ScrollView ref={scroll} style={fitsShown && heights[pages[shownIndex]?.id ?? ''] ? { height: heights[pages[shownIndex]!.id] } : undefined} scrollEnabled={!isHeld && !isHeldOutside} horizontal pagingEnabled snapToInterval={width} snapToAlignment="start" decelerationRate="fast" disableIntervalMomentum showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
         contentOffset={{ x: (loops ? first + 1 : first) * width, y: 0 }}
         onContentSizeChange={() => { if (!placed.current && loops) { placed.current = true; scroll.current?.scrollTo({ x: (shown.current + 1) * width, animated: false }); } }}
         onScroll={(event) => tell(Math.round(event.nativeEvent.contentOffset.x / width))}
         onMomentumScrollEnd={(event) => settle(event.nativeEvent.contentOffset.x)}
         onScrollEndDrag={(event) => { if (!event.nativeEvent.velocity?.x) settle(event.nativeEvent.contentOffset.x); }}>
-        {slots.map(({ id, content }) => <View key={id} style={[{ width, overflow: 'hidden' }, pageStyle]}>{content}</View>)}
+        {slots.map(({ id, content }, slot) => (
+          <View key={id} style={[{ width, overflow: 'hidden' }, fitsShown && { alignSelf: 'flex-start' }, pageStyle]}
+            onLayout={fitsShown ? (event) => { const page = pages[real(slot)]!.id; const tall = Math.ceil(event.nativeEvent.layout.height); if (slot === (loops ? real(slot) + 1 : slot)) setHeights((before) => (before[page] === tall ? before : { ...before, [page]: tall })); } : undefined}>
+            {content}
+          </View>
+        ))}
       </ScrollView>
       </PageHold.Provider>
     );
