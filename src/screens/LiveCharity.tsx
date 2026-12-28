@@ -74,34 +74,41 @@ export function CharityPicker({ picked, pick, close }: { picked?: string; pick: 
 
 /** The charity, the goal and how much is raised, at the top of a charity live, with Donate for fans. */
 export function CharityBar({ charity, canDonate, onDonate }: { charity: CharityView; canDonate: boolean; onDonate: () => void }) {
+  // Small by default so the video stays clear; tap it to read the charity and the host's note.
+  const [isOpen, setOpen] = useState(false);
   const part = charity.goal ? Math.min(1, charity.raised / charity.goal) : undefined;
+  const amount = charity.goal ? t('${raised} of ${goal}', { raised: charity.raised.toLocaleString(), goal: charity.goal.toLocaleString() })
+    : t('${raised} raised', { raised: charity.raised.toLocaleString() });
   return (
-    <View style={{ gap: 8, padding: 12, borderRadius: 16, backgroundColor: '#000000A6', borderWidth: 0.5, borderColor: '#FFFFFF33' }}>
-      <View style={[styles.row, { gap: 8 }]}>
-        <T size={16}>{causeEmoji[charity.cause] ?? '❤️'}</T>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <T bold size={13} numberOfLines={1}>{t('Raising money for {charity}', { charity: charity.name })}</T>
-          <T size={12} tone="#FFFFFFB3" numberOfLines={1}>
-            {charity.goal ? t('${raised} of ${goal} · {count} donors', { raised: charity.raised.toLocaleString(), goal: charity.goal.toLocaleString(), count: String(charity.donors) })
-              : t('${raised} raised · {count} donors', { raised: charity.raised.toLocaleString(), count: String(charity.donors) })}
-          </T>
+    <Pressable role="button" accessibilityLabel={t('Raising money for {charity}', { charity: charity.name })} onPress={() => setOpen((before) => !before)}
+      style={{ alignSelf: 'flex-start', maxWidth: '86%', gap: 6, paddingVertical: 6, paddingLeft: 10, paddingRight: canDonate && !charity.isPaused ? 4 : 12, borderRadius: 18, backgroundColor: '#00000080', borderWidth: 0.5, borderColor: '#FFFFFF33' }}>
+      <View style={[styles.row, { gap: 7 }]}>
+        <T size={13}>{causeEmoji[charity.cause] ?? '❤️'}</T>
+        <View style={{ gap: 3, minWidth: 0, flexShrink: 1 }}>
+          <T bold size={12} numberOfLines={1}>{amount}</T>
+          {part !== undefined && (
+            <View style={{ width: 96, height: 3, borderRadius: 2, backgroundColor: '#FFFFFF26', overflow: 'hidden' }}>
+              <View style={{ width: `${Math.max(part * 100, 3)}%`, height: 3, borderRadius: 2, backgroundColor: part >= 1 ? '#30D158' : tint }} />
+            </View>
+          )}
         </View>
         {charity.isTest && <TestBadge />}
         {canDonate && !charity.isPaused && (
           <Pressable role="button" onPress={() => { void Haptics.selectionAsync(); onDonate(); }}
-            style={({ pressed }) => [styles.center, { height: 32, paddingHorizontal: 14, borderRadius: 16, backgroundColor: pressed ? '#C92E4D' : tint }]}>
-            <T bold size={13}>{t('Donate')}</T>
+            style={({ pressed }) => [styles.center, { height: 26, paddingHorizontal: 11, borderRadius: 13, backgroundColor: pressed ? '#C92E4D' : tint }]}>
+            <T bold size={12}>{t('Donate')}</T>
           </Pressable>
         )}
       </View>
-      {part !== undefined && (
-        <View style={{ height: 6, borderRadius: 3, backgroundColor: '#FFFFFF26', overflow: 'hidden' }}>
-          <View style={{ width: `${Math.max(part * 100, 2)}%`, height: 6, borderRadius: 3, backgroundColor: part >= 1 ? '#30D158' : tint }} />
+      {isOpen && (
+        <View style={{ gap: 3, paddingRight: 8, paddingBottom: 2 }}>
+          <T bold size={12}>{t('Raising money for {charity}', { charity: charity.name })}</T>
+          <T size={11} tone="#FFFFFFB3">{t('{count} donors', { count: String(charity.donors) })}</T>
+          {!!charity.why && <T size={12} tone="#FFFFFFCC" style={{ fontStyle: 'italic' }}>{`“${charity.why}”`}</T>}
         </View>
       )}
-      {!!charity.why && <T size={12} tone="#FFFFFFCC" numberOfLines={2} style={{ fontStyle: 'italic' }}>{`“${charity.why}”`}</T>}
-      {charity.isPaused && <T size={12} tone="#F5C451">{t('Donations are paused while Huddle checks a report.')}</T>}
-    </View>
+      {charity.isPaused && <T size={11} tone="#F5C451">{t('Donations are paused while Huddle checks a report.')}</T>}
+    </Pressable>
   );
 }
 
