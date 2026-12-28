@@ -192,10 +192,11 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
       tidyChats();
       const chats = Object.values(saved.chats).filter((chat) => chat.customer === id && saved.pages[chat.page] && isShown(saved.pages[chat.page]))
         .sort((a, b) => b.at - a.at).map((chat) => {
-          const page = saved.pages[chat.page].page;
+          const shown = saved.pages[chat.page];
+          const page = shown.page;
           const last = chat.messages.at(-1);
           return {
-            id: chat.page, name: page.name, kind: page.kind, ...(page.logo && { logo: page.logo }), last: last?.text.slice(0, 120) ?? '', lastFrom: last?.from ?? 'customer', at: chat.at,
+            id: chat.page, name: page.name, ...(shown.checked && { checked: true }), kind: page.kind, ...(page.logo && { logo: page.logo }), last: last?.text.slice(0, 120) ?? '', lastFrom: last?.from ?? 'customer', at: chat.at,
             unread: chat.messages.filter((message) => message.from === 'business' && message.at > (chat.customerSeen ?? 0)).length,
           };
         });

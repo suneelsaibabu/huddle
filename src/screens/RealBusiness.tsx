@@ -8,7 +8,7 @@ import { answerLines, type Answers } from '../core/bookingForm.ts';
 import { localeOf, t } from '../core/language.ts';
 import type { InboxChat, PageMessage, PublicPage } from '../core/pages.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Avatar, Button, KeyboardScreen, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
+import { Avatar, Button, KeyboardScreen, Metal, PlainButton, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { AIWave } from '../ui/AIWave.tsx';
 import { BookingFormSheet } from './BookingFormSheet.tsx';
@@ -20,6 +20,19 @@ const listRefreshMs = 15_000;
 const Logo = ({ page, size }: { page: Pick<PublicPage, 'name' | 'logo'>; size: number }) => (page.logo
   ? <Image source={{ uri: `data:image/jpeg;base64,${page.logo}` }} accessibilityLabel={t('{business} logo', { business: page.name })} style={{ width: size, height: size, borderRadius: size * 0.25, backgroundColor: color.field }} />
   : <Avatar name={page.name} size={size} />);
+/**
+ * The name, with a blue tick only when Huddle checked the business is real (its website names it). A business not
+ * checked yet gets a New tag instead, so the tick means something.
+ */
+export function RealName({ name, checked, size }: { name: string; checked?: boolean; size: number }) {
+  return (
+    <View style={[styles.row, { gap: 6, flexShrink: 1 }]}>
+      <T bold size={size} numberOfLines={1} style={{ flexShrink: 1 }}>{name}</T>
+      {checked ? <View accessibilityLabel={t('Verified business')} style={[styles.center, { width: 16, height: 16, borderRadius: 8, backgroundColor: color.accent }]}><Icon name="check" size={11} color={color.white} /></View>
+        : <T size={11} tone={color.soft} style={{ borderWidth: 1, borderColor: color.lineStrong, borderRadius: 10, paddingHorizontal: 7 }}>{t('New')}</T>}
+    </View>
+  );
+}
 /** ✓ when its website names it; else it's new on Huddle, which is fine for a small business with no website. */
 const Badge = ({ page }: { page: PublicPage }) => (
   <View style={[styles.row, { gap: 4 }]}>
@@ -28,6 +41,29 @@ const Badge = ({ page }: { page: PublicPage }) => (
   </View>
 );
 const timeOf = (at: number) => new Date(at).toLocaleTimeString(localeOf(app.language), { hour: 'numeric', minute: '2-digit' });
+
+/** The person's own business, at the top of their business chats: its customers' chats open from here. */
+export function MyBusinessRow() {
+  const page = app.serverPage;
+  const [unread, setUnread] = useState(0);
+  useRefresh(async () => {
+    if (page?.status !== 'live') return;
+    try { setUnread((await app.aiServer!.inbox(app.pageKey)).reduce((sum, chat) => sum + chat.unread, 0)); } catch { /* tries again */ }
+  }, [page?.status], listRefreshMs);
+  useEffect(() => { if (!page) void app.loadMyPage(); }, [page]);
+  if (!page || page.status !== 'live' || app.businessAccount?.owns) return null;
+  return (
+    <Pressable role="button" onPress={() => app.set({ showsInbox: true })}
+      style={({ pressed }) => [styles.row, styles.divider, { gap: 12, paddingVertical: 10, opacity: pressed ? 0.7 : 1 }]}>
+      <Logo page={page} size={52} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <T bold size={16} numberOfLines={1}>{page.name}</T>
+        <T size={14} tone={color.muted} numberOfLines={1}>{t(unread ? 'Your business · {count} new from customers' : 'Your business · Customer chats', { count: unread })}</T>
+      </View>
+      {unread > 0 && <View style={[styles.center, { minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 10, backgroundColor: color.accent }]}><T bold size={11}>{unread}</T></View>}
+    </Pressable>
+  );
+}
 
 /** This person's chats with real businesses, in the Chats list. Kept fresh while the list shows. */
 export function PageChatRows({ query = '', onlyUnread = false }: { query?: string; onlyUnread?: boolean }) {
@@ -39,7 +75,7 @@ export function PageChatRows({ query = '', onlyUnread = false }: { query?: strin
       <Logo page={chat} size={52} />
       <View style={{ flex: 1, gap: 2 }}>
         <View style={styles.row}>
-          <T bold size={16} numberOfLines={1} style={{ flex: 1 }}>{chat.name}</T>
+          <View style={{ flex: 1 }}><RealName name={chat.name} checked={chat.checked} size={16} /></View>
           <T size={12} tone={chat.unread ? color.accent : color.faint}>{timeOf(chat.at)}</T>
         </View>
         <View style={styles.row}>
@@ -73,7 +109,7 @@ export function FoundBusinesses({ search }: { search: string }) {
           <Pressable key={page.id} role="button" onPress={() => app.set({ pageChatID: page.id })} style={[styles.row, { gap: 12, paddingHorizontal: 14, paddingVertical: 10 }]}>
             <Logo page={page} size={44} />
             <View style={{ flex: 1, gap: 2 }}>
-              <T bold size={16}>{page.name}</T>
+              <RealName name={page.name} checked={!!page.checked} size={16} />
               <T size={13} tone={color.muted} numberOfLines={1}>{[t(page.kind), page.km !== undefined && t('{km} km', { km: page.km }), page.about].filter(Boolean).join(' · ')}</T>
               <Badge page={page} />
             </View>
@@ -94,7 +130,7 @@ function PageIntro({ page, follow, book }: { page: PublicPage; follow: () => voi
         <Title size={22}>{page.name}</Title>
         <T size={14} tone={color.muted} style={{ textAlign: 'center' }}>{[t(page.kind), page.about].filter(Boolean).join(' · ')}</T>
         <Badge page={page} />
-        {typeof page.followers === 'number' && <T size={12} tone={color.muted}>{t('{count} followers', { count: page.followers })}</T>}
+        {!!page.followers && <T size={12} tone={color.muted}>{typeof page.followers === 'number' ? t('{count} followers', { count: page.followers }) : t('Under 10 followers')}</T>}
       </View>
       {!page.isMine && (
         <View style={styles.row}>
@@ -120,22 +156,61 @@ function PageIntro({ page, follow, book }: { page: PublicPage; follow: () => voi
   );
 }
 
-/** Messages in a chat with a business, either side. */
-function Bubbles({ messages, mine }: { messages: PageMessage[]; mine: PageMessage['from'] }) {
+/** Messages in a chat with a business, either side, in the same bubbles as other business chats. */
+function Bubbles({ messages, mine, other }: { messages: PageMessage[]; mine: PageMessage['from']; other: string }) {
   return messages.map((message) => {
     const isMine = message.from === mine;
     return (
-      <View key={message.id} style={{ alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: '82%', gap: 2 }}>
-        <View style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18, backgroundColor: isMine ? color.accent : color.field,
-          borderWidth: message.kind ? 1 : 0, borderColor: message.kind === 'confirmed' ? '#30D158' : color.line }}>
-          {message.kind === 'booking' && <T bold size={12} tone={isMine ? color.white : color.muted}>{t('Booking request')}</T>}
-          {message.kind === 'confirmed' && <T bold size={12} tone="#30D158">{t('Confirmed')}</T>}
-          <T size={15}>{message.text}</T>
-        </View>
-        <T size={11} tone={color.faint} style={{ alignSelf: isMine ? 'flex-end' : 'flex-start' }}>{timeOf(message.at)}</T>
+      <View key={message.id} style={{
+        alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: '84%', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1, gap: 4, overflow: 'hidden',
+        borderBottomRightRadius: isMine ? 4 : 16, borderBottomLeftRadius: isMine ? 16 : 4,
+        borderColor: message.kind === 'confirmed' ? '#30D158' : isMine ? color.mineLine : color.theirsLine, backgroundColor: isMine ? color.mine : color.theirs,
+      }}>
+        <Metal finish={isMine ? 'bubble' : 'theirs'} />
+        {!isMine && <T bold size={11} tone={color.muted} style={{ letterSpacing: 0.4 }}>{other.toUpperCase()}</T>}
+        {message.kind === 'booking' && <T bold size={12} tone={color.soft}>{t('Booking request')}</T>}
+        {message.kind === 'confirmed' && <T bold size={12} tone="#30D158">{t('Confirmed')}</T>}
+        <T size={16}>{message.text}</T>
+        <T size={11} tone={isMine ? color.soft : color.faint} style={{ alignSelf: 'flex-end' }}>{timeOf(message.at)}</T>
       </View>
     );
   });
+}
+
+/** The header of a chat with a real business, the same as other business chats. Tapping the name shows its details. */
+function ChatTop({ page, name, line, onBack, onInfo }: { page?: Pick<PublicPage, 'name' | 'logo' | 'checked'>; name: string; line: string; onBack: () => void; onInfo?: () => void }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={{ paddingTop: insets.top + 4, paddingLeft: 4, paddingRight: 12, paddingBottom: 8, gap: 6, backgroundColor: color.black, borderBottomWidth: 1, borderColor: '#1F2024', flexDirection: 'row', alignItems: 'center' }}>
+      <PlainButton icon="back" label="Back to chats" onPress={onBack} />
+      <Pressable role="button" disabled={!onInfo} accessibilityLabel={`${name}. ${t('Business info')}`} onPress={onInfo} style={[styles.row, { flex: 1, minWidth: 0, minHeight: 48 }]}>
+        {page ? <Logo page={page} size={36} /> : <Avatar name={name} size={36} />}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          {page ? <RealName name={name} checked={!!page.checked} size={15} /> : <T bold size={15} numberOfLines={1}>{name}</T>}
+          <T size={12} tone={color.muted} numberOfLines={1}>{line}</T>
+        </View>
+      </Pressable>
+    </View>
+  );
+}
+
+/** The message box at the bottom of a chat, the same as other business chats. */
+function Composer({ send, placeholder }: { send: (text: string) => Promise<void>; placeholder: string }) {
+  const [text, setText] = useState('');
+  const [isSending, setSending] = useState(false);
+  const go = async () => {
+    if (!text.trim() || isSending) return;
+    setSending(true);
+    try { await send(text.trim()); setText(''); } finally { setSending(false); }
+  };
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12 }}>
+      <TextInput accessibilityLabel={t('Message')} placeholder={placeholder} placeholderTextColor={color.faint} value={text} onChangeText={setText}
+        onSubmitEditing={() => void go()} submitBehavior="submit" returnKeyType="send" keyboardAppearance="dark"
+        style={{ flex: 1, minWidth: 0, height: 44, borderRadius: 22, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.panel, paddingHorizontal: 16, fontSize: 15, color: color.white }} />
+      <RoundButton icon="send" label="Send" finish="silver" disabled={!text.trim() || isSending} onPress={() => void go()} />
+    </View>
+  );
 }
 
 /** Keeps a chat current while it's open. */
@@ -149,22 +224,6 @@ function useRefresh(load: () => Promise<void>, deps: unknown[], every = refreshM
   }, [...deps, every]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-function Composer({ send, placeholder }: { send: (text: string) => Promise<void>; placeholder: string }) {
-  const [text, setText] = useState('');
-  const [isSending, setSending] = useState(false);
-  const go = async () => {
-    if (!text.trim() || isSending) return;
-    setSending(true);
-    try { await send(text.trim()); setText(''); } finally { setSending(false); }
-  };
-  return (
-    <View style={[styles.row, { gap: 8, padding: 12 }]}>
-      <TextInput value={text} onChangeText={setText} placeholder={placeholder} placeholderTextColor={color.faint} multiline maxLength={1000} keyboardAppearance="dark"
-        accessibilityLabel={placeholder} style={[styles.field, { flex: 1, maxHeight: 120 }]} />
-      <RoundButton icon="send" label="Send" onPress={() => void go()} />
-    </View>
-  );
-}
 
 /**
  * A chat with a real business: its details on top, then messages with its people. Requests, orders and bookings go
@@ -196,37 +255,48 @@ export function RealChat() {
     return undefined;
   };
   const name = page?.name ?? '';
+  const [showsInfo, setShowsInfo] = useState(false);
+  const pill = { alignSelf: 'center', textAlign: 'center', borderWidth: 1, borderColor: color.line, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 } as const;
   return (
-    <KeyboardScreen>
-      <View style={[styles.row, { gap: 12, paddingHorizontal: 16, paddingVertical: 8 }]}>
-        <RoundButton icon="back" label="Back" onPress={() => { app.set({ pageChatID: undefined }); void app.loadPageChats(); }} />
-        <View style={{ flex: 1 }}>
-          <T bold size={17}>{name}</T>
-          <T size={12} tone={color.muted}>{t(isMine ? 'Your business, as customers see it' : 'Its people answer here')}</T>
-        </View>
-      </View>
-      <ScrollView ref={scroll} onContentSizeChange={() => { if (messages.length) scroll.current?.scrollToEnd({ animated: true }); }} keyboardDismissMode={dismissMode} contentContainerStyle={{ padding: 16, gap: 10 }}>
-        {!page ? (problem ? <T tone={color.dangerText}>{t(problem)}</T> : <AIWave size={6} />) : <PageIntro page={page} follow={follow} book={page.bookingForm ? () => setBooking(true) : undefined} />}
-        {!!page && !messages.length && <T size={14} tone={color.muted} style={{ textAlign: 'center', paddingVertical: 16 }}>{isMine
-          ? t('Customers write to you here. Their messages come to Customer chats in your business account.')
-          : t('Write to {name}. Its people reply here, usually during opening hours.', { name: name || t('this business') })}</T>}
-        <Bubbles messages={messages} mine="customer" />
+    <KeyboardScreen style={{ backgroundColor: color.black }}>
+      <ChatTop page={page} name={name} line={t(isMine ? 'Your business, as customers see it' : 'Its people answer here')}
+        onBack={() => { app.set({ pageChatID: undefined }); void app.loadPageChats(); }} onInfo={() => setShowsInfo(!showsInfo)} />
+      <ScrollView ref={scroll} style={{ flex: 1 }} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })} keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1, justifyContent: 'flex-end' }}>
+        {!page ? (problem ? <T tone={color.dangerText}>{t(problem)}</T> : <AIWave size={6} />) : (
+          <>
+            {/* Tapping the name shows what the business published, as in other business chats. */}
+            {showsInfo && <PageIntro page={page} follow={follow} book={page.bookingForm ? () => setBooking(true) : undefined} />}
+            <T size={11} tone={color.faint} style={pill}>{t(page.checked ? 'On Huddle · checked by its website' : 'New on Huddle · not checked by a website yet')}</T>
+            {!messages.length && <T size={14} tone={color.muted} style={{ textAlign: 'center', paddingVertical: 12 }}>{isMine
+              ? t('Customers write to you here. Their messages come to Customer chats in your business account.')
+              : t('Write to {name}. Its people reply here, usually during opening hours.', { name })}</T>}
+          </>
+        )}
+        <Bubbles messages={messages} mine="customer" other={name} />
         {!!problem && !!page && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
       </ScrollView>
-      {!isMine && !!page && (
-        <>
-          {request && <RequestForm kind={request} hasStore={false} businessName={name} close={() => setRequest(undefined)} send={(text) => { setRequest(undefined); void send(text); }} />}
-          {isBooking && page.bookingForm && <BookingFormSheet form={page.bookingForm} businessName={name} asks close={() => setBooking(false)} book={book} />}
-          <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, paddingHorizontal: 12 }}>
-            {requestKinds.map((kind) => <Pressable key={kind} role="button" onPress={() => setRequest(kind)} style={[styles.chip, { minHeight: 40 }]}><T size={13}>{t(kind)}</T></Pressable>)}
-          </ScrollView>
-          <View style={{ paddingBottom: insets.bottom }}><Composer send={(text) => send(text)} placeholder={t('Message')} /></View>
-        </>
-      )}
-      {isMine && <View style={{ padding: 16, paddingBottom: insets.bottom + 8 }}><Button label="Customer chats" icon="chats" onPress={() => app.set({ pageChatID: undefined, showsInbox: true })} /></View>}
+      <View style={{ paddingTop: 10, paddingBottom: insets.bottom + 12, gap: 10, backgroundColor: color.black, borderTopWidth: 1, borderColor: '#1F2024' }}>
+        {!isMine && !!page ? (
+          <>
+            {request && <RequestForm kind={request} hasStore={false} businessName={name} close={() => setRequest(undefined)} send={(text) => { setRequest(undefined); void send(text); }} />}
+            {isBooking && page.bookingForm && <BookingFormSheet form={page.bookingForm} businessName={name} asks close={() => setBooking(false)} book={book} />}
+            <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, paddingHorizontal: 12 }}>
+              {page.bookingForm && <Chip text={t('Book')} onPress={() => setBooking(true)} />}
+              {requestKinds.map((kind) => <Chip key={kind} text={t(kind)} onPress={() => setRequest(kind)} />)}
+              <Chip text={t(page.isFollowing ? 'Following' : 'Follow')} onPress={follow} />
+            </ScrollView>
+            <Composer send={(text) => send(text)} placeholder={t('Ask {who}', { who: name })} />
+          </>
+        ) : isMine ? <View style={{ paddingHorizontal: 12 }}><Button label="Customer chats" icon="chats" onPress={() => app.set({ pageChatID: undefined, showsInbox: true })} /></View> : null}
+      </View>
     </KeyboardScreen>
   );
 }
+
+const Chip = ({ text, onPress }: { text: string; onPress: () => void }) => (
+  <Pressable role="button" onPress={onPress} style={[styles.chip, { minHeight: 40 }]}><T size={13}>{text}</T></Pressable>
+);
 
 /** The business's chats with its customers, newest first. */
 export function Inbox() {
@@ -272,21 +342,21 @@ function InboxThread({ chat, close }: { chat: string; close: () => void }) {
   const reply = async (text: string, kind?: 'confirmed') => { const found = await app.aiServer!.reply(app.pageKey, chat, text, kind); setMessages(found.messages); };
   const hasBooking = messages.some((message) => message.kind === 'booking');
   return (
-    <KeyboardScreen>
-      <View style={[styles.row, { gap: 12, paddingHorizontal: 16, paddingVertical: 8 }]}>
-        <RoundButton icon="back" label="Back" onPress={close} />
-        <T bold size={17} style={{ flex: 1 }}>{name}</T>
-      </View>
-      <ScrollView ref={scroll} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })} keyboardDismissMode={dismissMode} contentContainerStyle={{ padding: 16, gap: 10 }}>
-        <Bubbles messages={messages} mine="business" />
+    <KeyboardScreen style={{ backgroundColor: color.black }}>
+      <ChatTop name={name} line={t('Customer · {business}', { business: app.serverPage?.name ?? '' })} onBack={close} />
+      <ScrollView ref={scroll} style={{ flex: 1 }} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })} keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1, justifyContent: 'flex-end' }}>
+        <Bubbles messages={messages} mine="business" other={name} />
       </ScrollView>
-      {hasBooking && (
-        <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingHorizontal: 12 }}>
-          <Pressable role="button" onPress={() => void reply(t('I have your booking request. Is there anything you’d like to change, or is this final?'))} style={[styles.chip, { minHeight: 40 }]}><T size={13}>{t('Ask if it’s final')}</T></Pressable>
-          <Pressable role="button" onPress={() => void reply(t('Your booking is confirmed. See you then!'), 'confirmed')} style={[styles.chip, { minHeight: 40 }]}><T size={13}>{t('Confirm booking')}</T></Pressable>
-        </ScrollView>
-      )}
-      <View style={{ paddingBottom: insets.bottom }}><Composer send={(text) => reply(text)} placeholder={t('Reply')} /></View>
+      <View style={{ paddingTop: 10, paddingBottom: insets.bottom + 12, gap: 10, backgroundColor: color.black, borderTopWidth: 1, borderColor: '#1F2024' }}>
+        {hasBooking && (
+          <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, paddingHorizontal: 12 }}>
+            <Chip text={t('Ask if it’s final')} onPress={() => void reply(t('I have your booking request. Is there anything you’d like to change, or is this final?'))} />
+            <Chip text={t('Confirm booking')} onPress={() => void reply(t('Your booking is confirmed. See you then!'), 'confirmed')} />
+          </ScrollView>
+        )}
+        <Composer send={(text) => reply(text)} placeholder={t('Reply to {who}', { who: name })} />
+      </View>
     </KeyboardScreen>
   );
 }
