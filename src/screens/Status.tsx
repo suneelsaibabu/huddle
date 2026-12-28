@@ -59,15 +59,6 @@ export function Status() {
   useEffect(() => { app.dropOldPosts(); });
 
   const post = (value: string, source?: string, url?: string) => app.post(value, source, undefined, url);
-  const postText = () => {
-    if (!text.trim()) return;
-    app.post(text.trim(), undefined, undefined, undefined, font, background);
-    setText('');
-    setFont(undefined);
-    setBackground(undefined);
-    setPreviewing(false);
-    setAINote(undefined);
-  };
   const addMedia = async () => {
     setMediaProblem(undefined);
     const picked = await pickMedia();
@@ -96,13 +87,12 @@ export function Status() {
             style={{ paddingHorizontal: 16, paddingVertical: 14, fontSize: 17, color: color.white, ...fontStyle(font) }} />
         </View>
         <StatusAI text={text} setText={setText} font={font} setFont={setFont} setNote={setAINote} background={background} />
-        <Button label="Post" disabled={!text.trim()} onPress={postText} />
+        <Button label="Post" disabled={!text.trim()} onPress={() => setPreviewing(true)} />
       </View>
       <StatusAILine note={aiNote} clear={() => setAINote(undefined)} />
-      {/* A text status's background and font: one button opens them full screen, to try each and see it as friends will. */}
-      {!!text.trim() && <StyleButton background={background} font={font} open={() => setPreviewing(true)} />}
-      {isPreviewing && <TextStudio text={text} font={font} background={background} close={() => setPreviewing(false)}
-        keep={(next) => { setText(next.text); setFont(next.font); setBackground(next.background); setPreviewing(false); }} />}
+      {/* Post opens the status full screen, to pick a background and font and see it as friends will, then post it there. */}
+      {isPreviewing && <TextStudio text={text} font={font} background={background} close={(next) => { setText(next.text); setFont(next.font); setBackground(next.background); setPreviewing(false); }}
+        post={(next) => { app.post(next.text.trim(), undefined, undefined, undefined, next.font, next.background); setText(''); setFont(undefined); setBackground(undefined); setAINote(undefined); setPreviewing(false); }} />}
       {!!mediaProblem && <T size={13} tone={color.dangerText}>{t(mediaProblem)}</T>}
       {/* Words typed in the box go with the photo or video as its caption, as one post. */}
       {media && <NewStatus media={media} caption={text.trim()} cancel={() => setMedia(undefined)} share={(caption, edited) => { app.post(caption, undefined, edited); setMedia(undefined); setText(''); setFont(undefined); setAINote(undefined); }} />}
@@ -673,29 +663,12 @@ function HeroShow({ items, width, hot }: { items: ReviewItem[]; width: number; h
   );
 }
 
-/** The button under the status box: the picked background as a small swatch, and what it opens. */
-function StyleButton({ background, font, open }: { background?: string; font?: string; open: () => void }) {
-  const name = backgroundOf(background)?.name;
-  return (
-    <Pressable role="button" accessibilityLabel={t('Background and font')} onPress={open}
-      style={({ pressed }) => [styles.row, { alignSelf: 'flex-start', gap: 10, height: 44, paddingLeft: 6, paddingRight: 14, borderRadius: 22, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#FFFFFF1F' : color.surface }]}>
-      <View style={[styles.center, { width: 32, height: 32, borderRadius: 16, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF55' }]}>
-        <StatusBackdrop id={background} fallback={color.card2} />
-        <T bold size={13} tone={inkOn(background)} style={fontStyle(font)}>Aa</T>
-      </View>
-      <T bold size={14}>{name ? t(name) : t('Background and font')}</T>
-      <Icon name="next" size={14} color={color.muted} />
-    </Pressable>
-  );
-}
-
+type Styled = { text: string; font?: string; background?: string };
 /**
  * A text status full screen, as friends will see it: tap a background or a font below and it changes at once, so each
- * can be tried. Done keeps what's picked and goes back to post it; ✕ goes back without changing anything.
+ * can be tried. Post posts it; ✕ goes back to the box, keeping what was picked.
  */
-function TextStudio({ text: startText, font: startFont, background: startBackground, close, keep }: {
-  text: string; font?: string; background?: string; close: () => void; keep: (picked: { text: string; font?: string; background?: string }) => void;
-}) {
+function TextStudio({ text: startText, font: startFont, background: startBackground, close, post }: Styled & { close: (picked: Styled) => void; post: (picked: Styled) => void }) {
   const insets = useSafeAreaInsets();
   const [text, setText] = useState(startText);
   const [font, setFont] = useState(startFont);
@@ -703,15 +676,15 @@ function TextStudio({ text: startText, font: startFont, background: startBackgro
   const [tab, setTab] = useState<'background' | 'font'>('background');
   const ink = inkOn(background);
   return (
-    <Modal visible animationType="slide" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={close}>
+    <Modal visible animationType="slide" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={() => close({ text, font, background })}>
       <View style={{ flex: 1, backgroundColor: '#000000' }}>
         <StatusBackdrop id={background} fallback={color.surface} />
         <View style={[styles.row, { position: 'absolute', left: 16, right: 16, top: insets.top + 10, zIndex: 2 }]}>
-          <PlainButton icon="close" label="Back" tone="#FFFFFF" onPress={close} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#00000066' }} />
+          <PlainButton icon="close" label="Back" tone="#FFFFFF" onPress={() => close({ text, font, background })} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#00000066' }} />
           <View style={{ flex: 1 }} />
-          <Pressable role="button" accessibilityLabel={t('Done')} onPress={() => keep({ text, font, background })}
-            style={({ pressed }) => [styles.center, { height: 40, paddingHorizontal: 20, borderRadius: 20, backgroundColor: pressed ? '#C7C7CC' : '#F5F5F7' }]}>
-            <T bold size={15} tone="#000000">{t('Done')}</T>
+          <Pressable role="button" accessibilityLabel={t('Post')} disabled={!text.trim()} onPress={() => post({ text, font, background })}
+            style={({ pressed }) => [styles.center, { height: 40, paddingHorizontal: 22, borderRadius: 20, backgroundColor: pressed ? '#C7C7CC' : '#F5F5F7', opacity: text.trim() ? 1 : 0.5 }]}>
+            <T bold size={15} tone="#000000">{t('Post')}</T>
           </Pressable>
         </View>
         {/* The words, as they'll look. They can still be changed here. */}
