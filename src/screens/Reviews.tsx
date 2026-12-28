@@ -163,10 +163,7 @@ function SearchResults({ query, open, category }: { query: string; open: (catego
   // How many people looked at each result today, asked once the typing stops.
   const ids = items.map((item) => item.id).join(',');
   useEffect(() => { const timer = setTimeout(() => app.loadLooking(searchItems(app.reviews, query)), 600); return () => clearTimeout(timer); }, [ids, query]);
-  // Asking AI looks in the category the words point to, or else the one last open.
-  const where = chips[0]?.category ?? category;
   const typed = query.trim().slice(0, 40);
-  const isLoading = app.isLoadingReviews(where, typed);
   // A product few loaded items match, such as "kily matt foundation", is looked up on the web once the typing stops.
   useEffect(() => {
     if (typed.length < 3 || items.length >= 3) return;
@@ -174,7 +171,6 @@ function SearchResults({ query, open, category }: { query: string; open: (catego
     return () => clearTimeout(timer);
   }, [typed, items.length]);
   const product = app.productFor(typed);
-  const isProduct = product?.found?.isProduct;
   return (
     <View style={{ gap: 14 }}>
       <LowAINote />
@@ -195,11 +191,6 @@ function SearchResults({ query, open, category }: { query: string; open: (catego
           {items.map((item, i) => <ItemRow key={item.id} item={item} isLast={i === items.length - 1} showsCategory />)}
         </View>
       ) : !product && <T size={14} tone={ui.second}>{t('Nothing here matches “{query}” yet.', { query: typed })}</T>}
-      {isProduct ? null : isLoading ? (
-        <View style={[styles.row, { gap: 10 }]}><AIWave size={5} tint={tintOf[where]} /><T size={13} tone={ui.second}>{t('Huddle is searching for the newest from {brand}…', { brand: typed })}</T></View>
-      ) : typed.length > 1 && (
-        <Pill label={t('Search Huddle for “{query}” in {category}', { query: typed, category: t(where) })} icon="sparkle" onPress={() => void app.loadReviewItems(where, typed, true)} />
-      )}
     </View>
   );
 }
