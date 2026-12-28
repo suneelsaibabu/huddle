@@ -23,7 +23,7 @@ import { LiveLayer } from './LiveChat.tsx';
 import { PersonSheet } from './People.tsx';
 import { GiftButton, GiftPop, GiftSheet, type GiftPopItem } from './LiveGifts.tsx';
 import { Gradient, talkFetch } from './MovieTalk.tsx';
-import { topicIcons } from './LiveConnect.tsx';
+import { homeCountry, topicIcons } from './LiveConnect.tsx';
 import { Coin, liveCountry, useLiveWallet } from './LivePlans.tsx';
 
 /** What the live screen is doing. */
@@ -206,7 +206,7 @@ function Hosting({ start }: { start: Extract<LiveCallStart, { kind: 'host' }> })
     let isDone = false;
     const checkIn = async () => {
       try {
-        const response = await talkFetch('live/online', { method: 'POST', body: JSON.stringify({ mode: start.mode, topic: start.topic, title: start.title, charity: start.charity }) });
+        const response = await talkFetch('live/online', { method: 'POST', body: JSON.stringify({ mode: start.mode, topic: start.topic, title: start.title, charity: start.charity, country: homeCountry() }) });
         const answer = (await response.json()) as { online?: typeof online; video?: VideoPass | null; error?: string };
         if (isDone) return;
         if (!response.ok) { setProblem(answer.error ?? t('Something went wrong. Try again.')); return; }

@@ -1,0 +1,35 @@
+# Keys Huddle needs
+
+The list of outside services the app uses, and the key each one needs. Suneel creates every key himself, near the end,
+and puts them in `server/.env` (never in the app, never in git). `server/.env.example` has the same names.
+Without a key, that part of the app shows its "not set up" state or test data clearly marked as such.
+
+Status: ✅ in `server/.env` · ⬜ not yet
+
+## In use now
+
+| Key in `server/.env` | What it's for in Huddle | Where to get it | Status |
+|---|---|---|---|
+| `ANTHROPIC_API_KEY` | All Huddle AI | platform.claude.com → API keys. Set a monthly limit | ✅ |
+| `GOOGLE_PLACES_KEY` | Real places, restaurants, "near me" | Google Cloud → key limited to Places API (New) | ✅ |
+| `TICKETMASTER_KEY` | Real concerts, games, shows | developer.ticketmaster.com ("Consumer Key"), free | ⬜ |
+| `OPENAI_API_KEY` | Speech to text in Expo Go only (full builds don't need it) | platform.openai.com | ⬜ |
+| `TMDB_API_KEY` | Movie facts and director photos in CineChat Spotlight | themoviedb.org → Settings → API, free (credit TMDB) | ⬜ |
+| `GIPHY_API_KEY` | GIF search in chats | developers.giphy.com | ⬜ |
+| `GOOGLE_SEARCH_KEY` + `GOOGLE_SEARCH_ID` | Web search answers for AI | Google Cloud (Custom Search API) + programmablesearchengine.google.com | ⬜ |
+| `LIVEKIT_URL` + `LIVEKIT_API_KEY` + `LIVEKIT_API_SECRET` | Live video: lives, Live Connect calls, dating video | cloud.livekit.io → project → Settings → Keys | ⬜ |
+| `EVERY_ORG_KEY` | Charity lives: search real US charities | staging.every.org/developer for testing, every.org/developer for real. Public API key | ⬜ |
+| `EVERY_ORG_WEBHOOK_TOKEN` | Charity lives: Every.org tells Huddle about each gift | Same developer page → Partner webhook. Use the webhook address shown on Huddle's review page | ⬜ |
+| `EVERY_ORG_STAGING` | `1` while testing with fake cards on staging.every.org, `0` for real money | (a setting, not a key) | ⬜ |
+
+## Needed before release (not built yet)
+
+| Service | What for | Notes |
+|---|---|---|
+| Apple Developer account | App Store, own app build (video works there), push alerts | $99 a year, developer.apple.com |
+| In-app purchases (Apple, maybe through RevenueCat) | Coins, Live Connect Plus | Replaces `HUDDLE_TEST_PURCHASES` |
+| ID check (e.g. Persona or Stripe Identity) | Blue tick and Live Connect providers, 18+ | Replaces the manual review |
+| Payouts (e.g. Stripe Connect) | Paying hosts for gifts | Needs a lawyer first |
+| Charity partner outside the US | India (80G receipts, e.g. GiveIndia), UK (PayPal Giving Fund), others (GlobalGiving) | Partner agreement + lawyer |
+| Photos for places/events (Unsplash or Pexels) | Pictures where Google has none | Free keys, credit the photographer |
+| Hosting for the server | Running Huddle's server for everyone | Then `HUDDLE_BEHIND_PROXY=1` |

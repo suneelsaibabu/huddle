@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeServer } from './server.mjs';
 import { cleanName, cleanText, makeTalk } from './talk.mjs';
+import { makeCharities } from './charities.mjs';
 
 // A stand-in for Huddle's AI server: it knows passes that start with "pass-".
 // Its AI calls a message with "scam" in it against the rules, and isn't sure about one with "hmm".
@@ -704,6 +705,55 @@ test('charity lives (test mode): only listed charities, the goal is fixed, total
   await post(`live/report/${id}`, 'shy', { why: 'Misleading fundraiser' });
   assert.equal((await post(`live/donate/${id}`, 'fan', { amount: 5 })).status, 423, 'paused for everyone after that report');
 }));
+
+test('charity lives with Every.org: real charities for US hosts, coming soon elsewhere, and only gifts Every.org confirms count, once', async () => {
+  // A stand-in for Every.org's charity list; nothing goes to the real one.
+  const asked = [];
+  const nonprofit = { name: 'Neighborhood Food Bank', profileUrl: 'https://www.every.org/neighborhood-food-bank', description: 'Meals for families.', ein: '12-3456789', logoUrl: 'https://res.cloudinary.com/logo.png' };
+  const fetcher = async (url) => {
+    asked.push(String(url));
+    if (String(url).includes('/search/')) return new Response(JSON.stringify({ nonprofits: [nonprofit, { name: 'No EIN', profileUrl: 'https://www.every.org/no-ein' }] }));
+    if (String(url).includes('/nonprofit/neighborhood-food-bank')) return new Response(JSON.stringify({ data: { nonprofit: { ...nonprofit, primarySlug: 'neighborhood-food-bank' } } }));
+    return new Response('{}', { status: 404 });
+  };
+  const secret = 'a'.repeat(48);
+  const charities = makeCharities({ key: 'public-key', webhookToken: 'hook-token', isStaging: true, secret, fetcher });
+  await withTalk(async ({ post, get, base }) => {
+    const found = await get('live/charities?q=food%20bank&country=US', 'giver');
+    assert.equal(found.isTest, false);
+    assert.deepEqual(found.charities.map((one) => one.id), ['eo-neighborhood-food-bank'], 'only charities with an EIN');
+    await get('live/charities?q=food%20bank&country=US', 'giver');
+    assert.equal(asked.filter((url) => url.includes('/search/')).length, 1, 'the same search is kept for a while');
+    assert.equal((await get('live/charities?q=food&country=IN', 'giver')).isOpen, false, 'coming soon outside the US');
+    assert.equal((await post('live/online', 'giver', { mode: 'group', country: 'IN', charity: { charity: 'eo-neighborhood-food-bank' } }, 'Giver')).status, 400);
+    assert.equal((await post('live/online', 'giver', { mode: 'group', country: 'US', charity: { charity: 'test-a' } }, 'Giver')).status, 400, 'no made-up charities on real lives');
+    const started = await post('live/online', 'giver', { mode: 'group', country: 'US', charity: { charity: 'eo-neighborhood-food-bank', goal: 100 } }, 'Giver');
+    assert.equal(started.online.charity.name, 'Neighborhood Food Bank');
+    assert.equal(started.online.charity.isStaging, true);
+    const id = started.online.id;
+    await post(`live/watch/${id}`, 'fan', {}, 'Fan');
+    const giving = await post(`live/donate/${id}`, 'fan', { amount: 25 }, 'Fan');
+    const link = new URL(giving.url);
+    assert.equal(link.origin, 'https://staging.every.org');
+    assert.equal(link.pathname, '/neighborhood-food-bank');
+    assert.equal(link.hash, '#donate');
+    assert.equal(link.searchParams.get('amount'), '25');
+    assert.equal(link.searchParams.get('webhook_token'), 'hook-token');
+    const donationId = link.searchParams.get('partner_donation_id');
+    assert.equal((await post(`live/watch/${id}`, 'fan', {}, 'Fan')).live.charity.raised, 0, 'nothing counts until Every.org confirms');
+    const hook = (path, body) => fetch(base.replace('/talk', path), { method: 'POST', body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, ...(await r.json()) }));
+    const gift = { chargeId: 'ch_1', partnerDonationId: donationId, amount: '30.00', netAmount: '29.00', currency: 'USD', toNonprofit: { slug: 'neighborhood-food-bank', name: 'Neighborhood Food Bank' } };
+    assert.equal((await hook(`/charity/every-org/${'b'.repeat(48)}`, gift)).status, 404, 'a wrong secret address is turned away');
+    assert.equal((await hook(`/charity/every-org/${secret}`, { ...gift, partnerDonationId: 'made-up' })).result, 'ignored', 'a gift Huddle didn’t start');
+    assert.equal((await hook(`/charity/every-org/${secret}`, gift)).result, 'counted');
+    assert.equal((await hook(`/charity/every-org/${secret}`, gift)).result, 'ignored', 'the same gift counts once');
+    const after = (await post(`live/watch/${id}`, 'fan', {}, 'Fan')).live;
+    assert.equal(after.charity.raised, 30, 'what Every.org says was given');
+    assert.deepEqual(after.charityTotals, { raised: 30, lives: 1 });
+    const lines = (await get(`live/chat/${id}`, 'fan')).lines.filter((line) => line.kind === 'donation');
+    assert.deepEqual(lines.map((line) => `${line.name}:${line.amount}`), ['Fan:30']);
+  }, { charities });
+});
 
 test('stars: search approved stars by name or field, their page, and the Following list with live ones and blocks hidden', () => withTalk(async (helpers) => {
   const { post, get } = helpers;

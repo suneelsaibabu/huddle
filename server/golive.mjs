@@ -7,7 +7,8 @@
 // still match, skip and end, and the phone says video isn't set up. Test version: kept in memory.
 import { createHmac, randomUUID } from 'node:crypto';
 import { offApp } from '../src/core/dating.ts';
-import { charityOf, charityProblem, charityTestMode, donationProblem } from '../src/core/charity.ts';
+import { charityProblem, donationProblem } from '../src/core/charity.ts';
+import { makeCharities } from './charities.mjs';
 import { callExtension, coinPacks, giftOf, hostEarns, skipPack, isPlanItem, planDays, priceOf, purchaseProblem, walletOf } from '../src/core/livePlans.ts';
 
 const CHAT_LENGTH = 150;
@@ -24,6 +25,9 @@ const lineView = ({ id, seq, kind, from, name, text, isHost, gift, amount }) => 
 const ONLINE_MS = 60_000; // an online provider who hasn't checked in for a minute is gone
 const CALL_MS = 2 * 3_600_000; // a call is closed after two hours whatever happens
 const TOKEN_MS = 2 * 3_600_000;
+const PENDING_MS = 24 * 3_600_000; // a gift started on the partner's page is matched for a day
+const PENDING_KEEP = 20_000;
+const donationMostConfirmed = 100_000; // the partner may take more than Huddle offers; beyond this, someone checks
 const topics = ['motivation', 'friendship', 'travel', 'general', 'love', 'fitness'];
 
 const base64url = (value) => Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)).toString('base64url');
@@ -41,7 +45,7 @@ export function liveKitToken({ key, secret, room, identity, name, canPublish, no
  * The going-live part of the talk server. It needs, from talk.mjs: each person's sign-up, whether one blocked the
  * other, the block list to add to, and the strike rule (24 hours, then a week) for someone reported and found at fault.
  */
-export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlocked, livekit = {}, allowsTestPurchases = false }) {
+export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlocked, livekit = {}, allowsTestPurchases = false, charities = makeCharities({ now }) }) {
   /** Each person's trial, plan, coins and purchases, by id. */
   const wallets = new Map();
   const recordOf = (id) => { let one = wallets.get(id); if (!one) { one = { coins: 0, skips: [], history: [] }; wallets.set(id, one); } return one; };
@@ -58,12 +62,17 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
   /** Each host's charity lives, all time: how many, and how much was raised. */
   const charityTotals = new Map();
   /** A live's charity as everyone sees it: the charity, the goal, what's raised, and the biggest donors who gave their name. */
+  /** Gifts a fan started on the partner's page, by Huddle's id for each, until the partner says it went through. */
+  const pendingGifts = new Map();
+  /** The partner's ids for gifts already counted, so one can't be counted twice. */
+  const countedCharges = new Set();
   const charityView = (host) => {
     const one = host?.charity;
-    const charity = one && charityOf(one.charity);
+    const charity = one?.info;
     if (!charity) return null;
-    return { id: charity.id, name: charity.name, cause: charity.cause, country: charity.country, goal: one.goal ?? null, why: one.why ?? null, raised: one.raised, donors: one.donors.size,
-      isPaused: one.isPaused, isTest: charityTestMode,
+    return { id: charity.id, name: charity.name, cause: charity.cause ?? null, country: charity.country, ein: charity.ein ?? null, logo: charity.logo ?? null, website: charity.website ?? null,
+      goal: one.goal ?? null, why: one.why ?? null, raised: one.raised, donors: one.donors.size,
+      isPaused: one.isPaused, isTest: charities.isTest, partner: charities.partner ?? null, isStaging: charities.isStaging,
       topDonors: [...one.donors.values()].filter((donor) => !donor.isAnonymous).sort((a, b) => b.amount - a.amount).slice(0, 3).map(({ name, amount }) => ({ name, amount })) };
   };
   const hasVideo = !!(livekit.url && livekit.key && livekit.secret);
@@ -86,6 +95,40 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
   const publicProfile = (application) => application && { name: application.name, bio: application.bio, topics: application.topics, languages: application.languages,
     country: application.country, kind: application.kind, knownFor: application.knownFor, isOfficial: application.status === 'approved' };
   const endCall = (call, how) => { if (!call.endedAt) { call.endedAt = now(); call.how = how; } };
+
+  /** Adds a gift to a live's charity: its total, the donor, a line in the chat, and the host's all-time total. */
+  const countGift = (host, { from, name, isAnonymous, amount }) => {
+    const donor = host.charity.donors.get(from) ?? { name, amount: 0, isAnonymous };
+    donor.amount += amount; donor.name = name; donor.isAnonymous = isAnonymous;
+    host.charity.donors.set(from, donor);
+    host.charity.raised += amount;
+    host.charity.count += 1;
+    addLine(host.chat, { kind: 'donation', from: isAnonymous ? 'someone' : from, name, amount });
+  };
+  const addToTotals = (hostId, amount) => {
+    const totals = charityTotals.get(hostId) ?? { raised: 0, lives: 1 };
+    totals.raised = Math.round((totals.raised + amount) * 100) / 100;
+    charityTotals.set(hostId, totals);
+  };
+  /**
+   * The partner's message that a gift went through. It counts once, only if it matches a gift Huddle started, and
+   * only for what the partner says was given. A gift after the live ended still counts toward the host's total.
+   */
+  const confirmGift = (message) => {
+    const gift = typeof message?.partnerDonationId === 'string' ? pendingGifts.get(message.partnerDonationId) : undefined;
+    const charge = typeof message?.chargeId === 'string' ? message.chargeId.slice(0, 120) : '';
+    const amount = Math.round(Number(message?.amount) * 100) / 100;
+    if (!gift || !charge || countedCharges.has(charge)) return 'ignored';
+    if (message.currency && String(message.currency).toUpperCase() !== 'USD') return 'ignored';
+    if (!Number.isFinite(amount) || amount <= 0 || amount > donationMostConfirmed) return 'ignored';
+    const host = groupLives.get(gift.hostId);
+    if (host?.charity && message.toNonprofit?.slug && host.charity.info?.slug && message.toNonprofit.slug !== host.charity.info.slug) return 'ignored';
+    countedCharges.add(charge);
+    pendingGifts.delete(message.partnerDonationId);
+    if (host?.charity && host.startedAt === gift.startedAt) countGift(host, { ...gift, amount });
+    addToTotals(gift.hostId, amount);
+    return 'counted';
+  };
 
   /** Answers /talk/live/... and /talk/connect/... for going live and calls, and says whether it did. */
   const handle = async (path, req, res, me, name, { bodyOf, reply }) => {
@@ -114,9 +157,13 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
       let charity = mode === 'group' ? before?.charity : undefined;
       if (mode === 'group' && !before && body.json?.charity) {
         const asked = { charity: body.json.charity.charity, goal: body.json.charity.goal ?? undefined, why: typeof body.json.charity.why === 'string' ? body.json.charity.why.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim() || undefined : undefined };
-        const problem = charityProblem(asked) ?? (asked.why && offApp.test(asked.why) ? 'Leave out phone numbers, links and other apps.' : undefined);
+        const country = countryOf(body.json?.country) ?? approved?.country;
+        if (!charities.servesHost(country)) { reply(res, 400, { error: 'Charity lives are coming soon in your country.' }); return true; }
+        let found;
+        try { found = await charities.find(asked.charity); } catch { reply(res, 503, { error: 'Couldn’t check the charity. Try again.' }); return true; }
+        const problem = charityProblem(asked, found) ?? (asked.why && offApp.test(asked.why) ? 'Leave out phone numbers, links and other apps.' : undefined);
         if (problem) { reply(res, 400, { error: problem }); return true; }
-        charity = { ...asked, raised: 0, donors: new Map(), count: 0, isPaused: false };
+        charity = { ...asked, info: found, raised: 0, donors: new Map(), count: 0, isPaused: false };
         const totals = charityTotals.get(me) ?? { raised: 0, lives: 0 };
         totals.lives += 1;
         charityTotals.set(me, totals);
@@ -306,16 +353,28 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
       if (problem) { reply(res, 400, { error: problem }); return true; }
       const isAnonymous = body.json?.anonymous === true;
       const shown = isAnonymous ? 'Someone' : (name || 'Someone');
-      const donor = host.charity.donors.get(me) ?? { name: shown, amount: 0, isAnonymous };
-      donor.amount += amount; donor.name = shown; donor.isAnonymous = isAnonymous;
-      host.charity.donors.set(me, donor);
-      host.charity.raised += amount;
-      host.charity.count += 1;
-      const totals = charityTotals.get(host.id) ?? { raised: 0, lives: 1 };
-      totals.raised += amount;
-      charityTotals.set(host.id, totals);
-      addLine(host.chat, { kind: 'donation', from: isAnonymous ? 'someone' : me, name: shown, amount });
-      reply(res, 200, { charity: charityView(host), isTest: charityTestMode });
+      // With the partner: the fan pays on the partner's page, and nothing counts until the partner says it went through.
+      if (!charities.isTest) {
+        const donationId = randomUUID();
+        for (const [id, one] of pendingGifts) if (now() - one.at > PENDING_MS) pendingGifts.delete(id);
+        if (pendingGifts.size >= PENDING_KEEP) { reply(res, 503, { error: 'Too many donations at once. Try again soon.' }); return true; }
+        pendingGifts.set(donationId, { hostId: host.id, startedAt: host.startedAt, from: me, name: shown, isAnonymous, at: now() });
+        reply(res, 200, { url: charities.donateLink(host.charity.info, amount, donationId), isTest: false });
+        return true;
+      }
+      countGift(host, { from: me, name: shown, isAnonymous, amount });
+      addToTotals(host.id, amount);
+      reply(res, 200, { charity: charityView(host), isTest: true });
+      return true;
+    }
+    // The charities a host can pick from, and whether charity lives are open to a host in their country.
+    if (path === 'live/charities' && req.method === 'GET') {
+      const params = new URL(req.url, 'http://x').searchParams;
+      const country = countryOf(params.get('country')) ?? applicationOf(me)?.country;
+      if (!charities.servesHost(country)) { reply(res, 200, { charities: [], isTest: charities.isTest, partner: charities.partner ?? null, isOpen: false }); return true; }
+      try {
+        reply(res, 200, { charities: await charities.search(params.get('q')), isTest: charities.isTest, partner: charities.partner ?? null, isStaging: charities.isStaging, isOpen: true });
+      } catch { reply(res, 503, { error: 'Couldn’t reach the charity list. Try again.' }); }
       return true;
     }
     // A gift, in coins, to the host of a live being watched or to the other person on a call. The host earns their
@@ -445,6 +504,9 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
     /** Charity lives on now, and every host's totals, for the review page. */
     charityLives: () => [...groupLives.values()].filter((host) => fresh(host) && host.charity).map((host) => ({ host: host.name, hostId: host.id, ...charityView(host) })),
     charityTotals: () => [...charityTotals.entries()].map(([hostId, totals]) => ({ hostId, name: groupLives.get(hostId)?.name ?? applicationOf(hostId)?.name ?? hostId, ...totals })),
+    confirmGift,
+    charityPartner: () => ({ partner: charities.partner ?? null, isTest: charities.isTest, isStaging: charities.isStaging, hasWebhook: charities.hasWebhook, webhookPath: charities.webhookPath }),
+    isPartnerAddress: (given) => charities.isPartnerAddress(given),
     resumeCharity: (hostId) => { const host = groupLives.get(hostId); if (host?.charity) host.charity.isPaused = false; },
     addReport: (report) => { reports.unshift({ id: randomUUID(), ...report, at: now(), status: 'waiting' }); if (reports.length > 2000) reports.pop(); },
     /** A video pass for a room, when video is on. */

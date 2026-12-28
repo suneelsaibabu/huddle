@@ -115,7 +115,13 @@ ${callReports || '<p class="note">No call reports yet.</p>'}
 <p class="note">Everyone's public profile photo. Reported ones are hidden at once and show first. Hide anything with nudity, a child alone, someone else, or contact details.</p>
 ${profilePhotos ? `<div class="photos">${profilePhotos}</div>` : '<p class="note">No profile photos yet.</p>'}
 <h1 style="margin-top:28px">Charity lives</h1>
-<p class="note">Test mode: the charities are made up and no money moves. A live reported as a misleading fundraiser stops taking donations until you resume it.</p>
+${(() => {
+  const partner = talk.charityPartner?.() ?? { isTest: true };
+  if (partner.isTest) return '<p class="note">Test mode: the charities are made up and no money moves. Add EVERY_ORG_KEY to server/.env for real US charities. A live reported as a misleading fundraiser stops taking donations until you resume it.</p>';
+  return `<p class="note">${escape(partner.partner)}${partner.isStaging ? ' practice site (staging): test cards only, no money moves' : ': real money'}. A live reported as a misleading fundraiser stops taking donations until you resume it.</p>
+<p class="note">Webhook address for the partner's developer page (put your server's or tunnel's address in front): <code>${escape(partner.webhookPath ?? '')}</code>. Keep it private.
+${partner.hasWebhook ? 'EVERY_ORG_WEBHOOK_TOKEN is set, so gifts are confirmed.' : 'Add EVERY_ORG_WEBHOOK_TOKEN to server/.env: until then no gift can be confirmed or counted.'}</p>`;
+})()}
 ${charityLives || '<p class="note">No charity lives on now.</p>'}
 ${charityTotals ? `<ul>${charityTotals}</ul>` : ''}
 <h1 style="margin-top:28px">Dating photos</h1>
