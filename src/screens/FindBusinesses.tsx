@@ -24,7 +24,7 @@ const isListingMatch = (listing: Listing, query: string) =>
 export function FindBusinesses() {
   const insets = useSafeAreaInsets();
   const [search, setSearch] = useState('');
-  useEffect(() => { app.locate(); }, []);
+  useEffect(() => { app.locate(); void app.loadMyPage(); }, []);
   const found = app.businesses.filter((chat) => isBusinessMatch(chat.info, search));
   // The nearest location of each business, so a chain shows its closest store with that store's own hours and deals.
   const near = nearbyListings(app.listings.filter((listing) => isListingMatch(listing, search)), app.here ?? samplePoint).slice(0, 5);
@@ -81,7 +81,14 @@ function YourBusiness() {
         {!!page?.about && <T size={14} tone={color.soft}>{page.about}</T>}
         <PageLinkButtons links={{ ...page?.links, ...(page?.website && { website: page.website }) }} />
         {page && <AskPage listing={page} />}
-        <T size={12} tone={color.faint}>{t('Only you see it until Huddle checks it’s yours.')}</T>
+        {/* A business made before pages could be published isn't on Huddle until its owner publishes it. */}
+        {!account.owns && app.serverPage?.status !== 'live' ? (
+          <View style={[styles.box, { padding: 12, gap: 8, borderColor: '#FF9F0A', borderWidth: 1 }]}>
+            <T bold size={14}>{t('Not on Huddle yet')}</T>
+            <T size={13} tone={color.soft}>{t('Customers can’t find your page until you publish it. Check your details, then publish at the bottom of your business page.')}</T>
+            <Button small label="Publish your page" onPress={() => app.set({ findsBusinesses: false, showsBusinessAccount: true })} />
+          </View>
+        ) : <T size={12} tone={color.faint}>{t(app.serverPage?.isClosed ? 'Closed for now: customers don’t find you.' : 'Live on Huddle: customers find you here.')}</T>}
         <Button small label="Edit your page" finish="graphite" onPress={() => app.set({ findsBusinesses: false, showsBusinessAccount: true })} />
       </View>
     </>
