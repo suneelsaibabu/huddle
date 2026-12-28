@@ -287,8 +287,8 @@ export const brandsOf: Record<ReviewCategory, string[]> = {
   Deals: ['Beauty & makeup', 'Skincare', 'Fashion', 'Handbags', 'Jewelry', 'Sephora', 'Ulta', 'Amazon', 'Best Buy', 'Walmart', 'Target', 'Costco', 'Apple'],
   // Famous makeup, skincare and fragrance brands people follow, then kinds and stores.
   Beauty: ['Kylie Cosmetics', 'Fenty Beauty', 'Rare Beauty', 'Charlotte Tilbury', 'Huda Beauty', 'Dior', 'MAC', 'NARS', 'Glossier', 'Sol de Janeiro', 'The Ordinary', 'Drunk Elephant', 'Laneige', 'Makeup', 'Skincare', 'Fragrance', 'Hair care', 'Sephora', 'Ulta'],
-  // Shoes and flip-flops: kinds first, then the brands people follow.
-  Footwear: ['Sneakers', 'Running', 'Flip-flops & slides', 'Sandals', 'Boots', 'Formal', 'Kids', 'Nike', 'Adidas', 'Puma', 'New Balance', 'Skechers', 'Crocs', 'Havaianas'],
+  // Shoes and flip-flops: men's or women's, then kinds, then the brands people follow.
+  Footwear: ['Men', 'Women', 'Sneakers', 'Running', 'Flip-flops & slides', 'Sandals', 'Boots', 'Formal', 'Kids', 'Nike', 'Adidas', 'Puma', 'New Balance', 'Skechers', 'Crocs', 'Havaianas'],
   Movies: ['English', 'Telugu', 'Hindi', 'Tamil', 'Malayalam', 'Kannada', 'Korean', 'Spanish', 'Japanese'],
   Music: ['Pop', 'Hip-hop', 'R&B', 'Rock', 'Country', 'K-pop', 'Latin', 'Bollywood'],
   Gifts: ['Birthday', 'For her', 'For him', 'For kids', 'For teens', 'Under $50', 'Tech gifts'],

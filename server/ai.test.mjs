@@ -450,3 +450,10 @@ test('Footwear lists shoes and flip-flops from the person\'s own country\'s stor
   assert.match(ask, /Myntra, Ajio, Bata/);
   assert.match(ask, /up to 16/);
 }));
+
+test('Footwear can be only men\'s or only women\'s', () => withAI({}, async ({ asked, phone, reply }) => {
+  const ana = phone();
+  reply({ content: [{ type: 'text', text: JSON.stringify({ items: [] }) }] });
+  await ana.server.reviewItems('Footwear', { city: 'Frisco', country: 'US' }, 'Women').catch(() => {});
+  assert.ok(asked.some((one) => /only women's shoes, sneakers, sandals and flip-flops/.test(one.body.messages[0].content)));
+}));
