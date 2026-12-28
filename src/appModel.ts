@@ -39,7 +39,7 @@ import { exactLocation, roughLocation, roughPlace, watchLocation } from './rough
 import { showDayIn } from './core/catalog.ts';
 import { sampleEvents, type EventAsk, type LiveEvent } from './core/events.ts';
 import { samplePlaces, type Place, type PlaceAsk } from './core/places.ts';
-import { AIServer, ServerProblem, type NewsWhere } from './core/aiServer.ts';
+import { AIServer, ServerProblem, type DealEvent, type NewsWhere } from './core/aiServer.ts';
 import { forgetClaudeKey, load, save, serverPassStore, serverURL } from './storage.ts';
 import { deletePhoto, photoURI } from './postMedia.ts';
 import { showMyPhoto } from './ui/myPhoto.ts';
@@ -54,7 +54,7 @@ export type PostCard = { itemId: string; title: string; category: string; image?
 export type Post = { id: string; text: string; at: number; source?: string; /** A photo or video, kept in the app's folder. */ media?: Media; /** The article a posted story came from. */ url?: string; card?: PostCard; /** A text status's font, from statusFonts. */ font?: string; /** A text status's background, from statusBackgrounds. */ background?: string };
 /** Kept on this phone. The friend isn't told. `mutedUntil: null` means always. */
 type ChatChoices = { mutedUntil?: number | null; isArchived?: boolean };
-type AIChoices = { /** Missing until the person chooses. */ readsChats?: boolean; privateIdeas: boolean };
+type AIChoices = { /** Missing until the person chooses. */ readsChats?: boolean; privateIdeas: boolean; /** Counts, with no name, what's shown, opened and bought in Reviews. On unless turned off. */ helpsReviews?: boolean };
 
 const isGroupAsk = (text: string) => /\b(groups?|grupos?|grupp[oi]|community|communities|comunidad|comunità)\b/i.test(text) || /గ్రూప్|ग्रुप|समूह/.test(text);
 
@@ -1316,6 +1316,46 @@ class AppModel {
     for (const category of [first, ...reviewCategories.filter((name) => name !== first)]) await this.loadReviewItems(category);
   }
   leaveReviews() { this.showsReviews = false; this.reviewItemID = undefined; this.changed(); }
+  /** How many people looked at an item today, by its id: only real counts of 20 or more, from Huddle's server. */
+  looking: Record<string, number> = {};
+  private dealEvents: DealEvent[] = [];
+  private dealSeen = new Set<string>();
+  private dealTimer?: ReturnType<typeof setTimeout>;
+  get helpsReviews() { return this.ai.helpsReviews !== false; }
+  /**
+   * Counts what the person did with a deal or product: shown (once a day on this phone), opened, tapped to buy or
+   * shared. Sent together every 15 seconds, with no name or number. Nothing when Help improve Reviews is off.
+   */
+  countDeal(item: ReviewItem, kind: NonNullable<DealEvent['kind']>) {
+    if (!this.aiServer || !this.helpsReviews || item.isSample) return;
+    if (kind === 'seen') {
+      const key = `${new Date().toDateString()}|${item.id}`;
+      if (this.dealSeen.has(key)) return;
+      this.dealSeen.add(key);
+    }
+    this.dealEvents.push({ kind, id: item.id, item: dealOf(item) });
+    if (this.dealEvents.length >= 40) this.sendDeals();
+    else this.dealTimer ??= setTimeout(() => this.sendDeals(), 15_000);
+  }
+  private sendDeals() {
+    clearTimeout(this.dealTimer);
+    this.dealTimer = undefined;
+    const events = this.dealEvents.splice(0);
+    if (!events.length || !this.aiServer) return;
+    void this.aiServer.dealStats(events, this.prices.id).then((looking) => this.keepLooking(looking), () => {});
+  }
+  /** Asks how many people looked at these today, for search results and an item's page. */
+  loadLooking(items: ReviewItem[]) {
+    const real = items.filter((item) => !item.isSample).slice(0, 60);
+    if (!this.aiServer || !real.length) return;
+    void this.aiServer.dealsLooking(real.map((item) => ({ id: item.id, item: dealOf(item) })), this.prices.id).then((looking) => this.keepLooking(looking), () => {});
+  }
+  private keepLooking(looking: Record<string, number>) {
+    if (!Object.keys(looking).length) return;
+    this.looking = { ...this.looking, ...looking };
+    this.changed();
+  }
+
   openReviews(itemID?: string, category?: ReviewCategory) { this.showsReviews = true; this.reviewItemID = itemID; this.reviewCategory = category ?? 'Movies'; this.changed(); void this.findMissingPictures(); }
   closeReviews() { if (this.reviewItemID) this.reviewItemID = undefined; else this.showsReviews = false; this.changed(); }
   /** Whether the person booked or bought it through Huddle. */
@@ -1477,3 +1517,6 @@ export function useApp() {
   useSyncExternalStore(app.subscribe, app.getVersion, app.getVersion);
   return app;
 }
+
+/** What a deal or product is, the same on every phone: never who looked. */
+const dealOf = (item: ReviewItem) => ({ category: item.category, title: item.title, ...(item.brand && { brand: item.brand }), ...(item.store && { store: item.store }) });

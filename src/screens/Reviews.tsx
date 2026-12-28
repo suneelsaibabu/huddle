@@ -1,6 +1,6 @@
 // Reviews: new movies, cars, phones, tech and products. A category's poll, what's trending and what's older; then an item's
 // rating, AI summary, reviews as cards (friends first, then most Helpful), and replies one level deep.
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Image as WebImage } from 'expo-image';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -158,6 +158,9 @@ function SearchBox({ query, setQuery }: { query: string; setQuery: (query: strin
 function SearchResults({ query, open, category }: { query: string; open: (category: ReviewCategory, chip?: string) => void; category: ReviewCategory }) {
   const items = searchItems(app.reviews, query);
   const chips = chipsMatching(query);
+  // How many people looked at each result today, asked once the typing stops.
+  const ids = items.map((item) => item.id).join(',');
+  useEffect(() => { const timer = setTimeout(() => app.loadLooking(searchItems(app.reviews, query)), 600); return () => clearTimeout(timer); }, [ids, query]);
   // Asking AI looks in the category the words point to, or else the one last open.
   const where = chips[0]?.category ?? category;
   const typed = query.trim().slice(0, 40);
@@ -426,7 +429,7 @@ function ItemName({ item }: { item: ReviewItem }) {
 
 export function BuyChip({ item }: { item: ReviewItem }) {
   return (
-    <Pressable role="link" accessibilityLabel={t('Buy {item}', { item: item.title })} hitSlop={6} onPress={() => void Linking.openURL(buyLinkOf(item))}
+    <Pressable role="link" accessibilityLabel={t('Buy {item}', { item: item.title })} hitSlop={6} onPress={() => { app.countDeal(item, 'buy'); void Linking.openURL(buyLinkOf(item)); }}
       style={({ pressed }) => [styles.row, { alignSelf: 'flex-start', gap: 5, height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: pressed ? '#48484A' : '#3A3A3C' }]}>
       <Icon name="tag" size={13} color={pearl} />
       <T bold size={13} tone={pearl}>{buyWhere(item) ? t('Buy at {store}', { store: buyWhere(item)! }) : t('Buy')}</T>
@@ -485,7 +488,38 @@ function ComingSoon({ item }: { item: ReviewItem }) {
 const monthText = (value: string) => new Date(`${value}T12:00:00`).toLocaleDateString(localeOf(app.language), { month: 'short', year: 'numeric' });
 
 const Section = ({ title }: { title: string }) => <Text role="heading" style={{ fontSize: 22, lineHeight: 28, fontWeight: '700', color: ui.label, marginTop: 4 }}>{t(title)}</Text>;
-const openItem = (item: ReviewItem) => { app.openReviews(item.id, item.category); void app.summarizeReviews(item.id); };
+const openItem = (item: ReviewItem) => { app.countDeal(item, 'opened'); app.openReviews(item.id, item.category); void app.summarizeReviews(item.id); app.loadLooking([item]); };
+
+/**
+ * Counts an item as shown once it has been on screen for a second, checked each second while it's there, so a card
+ * swiped past or lower down the page isn't counted.
+ */
+function useSeen(item: ReviewItem) {
+  const ref = useRef<ComponentRef<typeof View>>(null);
+  const screen = useWindowDimensions();
+  useEffect(() => {
+    let onScreenFor = 0;
+    const timer = setInterval(() => ref.current?.measureInWindow((x, y, width, height) => {
+      const isOnScreen = width > 0 && x + width / 2 > 0 && x + width / 2 < screen.width && y + height / 2 > 0 && y + height / 2 < screen.height;
+      onScreenFor = isOnScreen ? onScreenFor + 1 : 0;
+      if (onScreenFor >= 1) { app.countDeal(item, 'seen'); clearInterval(timer); }
+    }), 1000);
+    return () => clearInterval(timer);
+  }, [item, screen.width, screen.height]);
+  return ref;
+}
+
+/** "320 people looked at this today": only a real count from Huddle's server, of 20 or more. */
+function Looking({ item, size = 12 }: { item: ReviewItem; size?: number }) {
+  const count = app.looking[item.id];
+  if (!count) return null;
+  return (
+    <View style={[styles.row, { gap: 5 }]}>
+      <Icon name="eye" size={size} color="#FF9F0A" />
+      <T bold size={size} tone="#FF9F0A">{t('{count} people looked at this today', { count: count.toLocaleString(localeOf(app.language)) })}</T>
+    </View>
+  );
+}
 
 export function PollBox({ poll, compact }: { poll: ReviewPoll; /** Inside another card, with no box of its own. */ compact?: boolean }) {
   const mine = app.profile && poll.voters[app.profile.id];
@@ -609,14 +643,16 @@ function FullPicture({ item, close }: { item: ReviewItem; close: () => void }) {
 /** A tall card with the picture, for swiping through what's trending. */
 // Rows and cards redraw only when their own item changes, not each time something loads in the background.
 const BigCard = memo(function BigCard({ item, isHot }: { item: ReviewItem; isHot?: boolean }) {
+  const seen = useSeen(item);
   return (
-    <Pressable role="button" accessibilityLabel={item.title} onPress={() => openItem(item)} style={({ pressed }) => ({ width: 168, gap: 8, opacity: pressed ? 0.75 : 1 })}>
+    <Pressable ref={seen} role="button" accessibilityLabel={item.title} onPress={() => openItem(item)} style={({ pressed }) => ({ width: 168, gap: 8, opacity: pressed ? 0.75 : 1 })}>
       <View>
         <Picture item={item} width={168} height={210} radius={16} />
         {!!isHot && <View style={{ position: 'absolute', top: 10, left: 10, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: ui.red }}><T bold size={11} tone={ui.label}>🔥 {t('Hot today')}</T></View>}
       </View>
       <T bold size={15} numberOfLines={2}>{item.title}</T>
       <DealPrice item={item} size={13} />
+      <Looking item={item} size={11} />
       {!!isBuyable(item) && <BuyChip item={item} />}
       {item.ratingCount ? (
         <>
@@ -633,8 +669,9 @@ const BigCard = memo(function BigCard({ item, isHot }: { item: ReviewItem; isHot
 
 const ItemRow = memo(function ItemRow({ item, isLast, showsCategory }: { item: ReviewItem; isLast?: boolean; /** In search and For you, where categories mix. */ showsCategory?: boolean }) {
   const now = useNow(false);
+  const seen = useSeen(item);
   return (
-    <Pressable role="button" onPress={() => openItem(item)} style={({ pressed }) => [styles.row, { gap: 12, paddingLeft: 12, backgroundColor: pressed ? ui.raised : undefined }]}>
+    <Pressable ref={seen} role="button" onPress={() => openItem(item)} style={({ pressed }) => [styles.row, { gap: 12, paddingLeft: 12, backgroundColor: pressed ? ui.raised : undefined }]}>
       <Picture item={item} width={46} radius={10} />
       <View style={[styles.row, { flex: 1, gap: 8, paddingVertical: 12, paddingRight: 12, borderBottomWidth: isLast ? 0 : StyleSheet.hairlineWidth, borderColor: ui.line }]}>
         <View style={{ flex: 1, gap: 3 }}>
@@ -643,6 +680,7 @@ const ItemRow = memo(function ItemRow({ item, isLast, showsCategory }: { item: R
             {item.ratingCount > 0 && <Stars value={item.avgRating} size={12} />}
             <T size={13} tone={ui.second} numberOfLines={1} style={{ flexShrink: 1 }}>{showsCategory ? `${t(item.category)}${item.language && item.category === 'Movies' ? ` · ${t(item.language)}` : item.brand ? ` · ${item.brand}` : ''} · ` : ''}{item.ratingCount ? `${item.avgRating.toFixed(1)} · ` : ''}{t(isUpcoming(item, now) ? 'Coming {date}' : 'Released {date}', { date: dateText(item.releaseDate) })}</T>
           </View>
+          <Looking item={item} />
         </View>
         <Icon name="next" size={15} color={ui.second} />
       </View>
@@ -693,6 +731,7 @@ function ItemView({ item }: { item: ReviewItem }) {
             </View>
           )}
           <DealPrice item={item} size={16} />
+          <Looking item={item} size={13} />
           {!!(item.director || item.star || item.language) && <T size={13} tone={ui.second}>{[item.language, item.director && t('Directed by {name}', { name: item.director }), item.star && t('Starring {name}', { name: item.star })].filter(Boolean).join(' · ')}</T>}
           {!!item.suggestedBy && <T size={13} tone={ui.second}>{t('Suggested by {name}', { name: item.suggestedBy })}</T>}
           {!!(!!item.link && !item.price) && <Pressable role="link" hitSlop={6} onPress={() => void Linking.openURL(item.link!)}><T bold size={14} tone={ui.blue}>{t('Official page')}</T></Pressable>}
@@ -725,7 +764,7 @@ function ItemView({ item }: { item: ReviewItem }) {
       </View>
       {!!(videoLinkOf(item) || isBuyable(item) || !item.image) && (
         <View style={[styles.row, { gap: 10, flexWrap: 'wrap' }]}>
-          {!!isBuyable(item) && <Pill label={item.price ? 'Get this deal' : buyWhere(item) ? t('Buy at {store}', { store: buyWhere(item)! }) : 'Find where to buy'} icon="tag" filled onPress={() => void Linking.openURL(buyLinkOf(item))} style={{ flexGrow: 1 }} />}
+          {!!isBuyable(item) && <Pill label={item.price ? 'Get this deal' : buyWhere(item) ? t('Buy at {store}', { store: buyWhere(item)! }) : 'Find where to buy'} icon="tag" filled onPress={() => { app.countDeal(item, 'buy'); void Linking.openURL(buyLinkOf(item)); }} style={{ flexGrow: 1 }} />}
           {!!videoLinkOf(item) && <Pill label="Watch video" icon="play" onPress={() => void Linking.openURL(videoLinkOf(item)!)} style={{ flexGrow: 1 }} />}
           {!item.image && <Pill label="See photos" icon="image" onPress={() => void Linking.openURL(photosLinkOf(item))} style={{ flexGrow: 1 }} />}
         </View>
@@ -739,7 +778,7 @@ function ItemView({ item }: { item: ReviewItem }) {
       <Pill label={posted ? 'Posted to your Status ✓' : 'Post to Status'} icon="status" disabled={posted} onPress={() => { app.postReviewItem(item.id); setPosted(true); }} />
       {/* Sends it to a friend as a message; booking stays on each business's own page. */}
       <SendTo label="Send to a friend" icon="share" isQuiet message={() => shareText(item)}
-        pick={(session) => { void session.perform({ type: 'message', text: shareText(item) }); app.leaveReviews(); app.openChat(session); }} />
+        pick={(session) => { app.countDeal(item, 'shared'); void session.perform({ type: 'message', text: shareText(item) }); app.leaveReviews(); app.openChat(session); }} />
       <Section title="Reviews" />
       {!sorted.length && <T size={15} tone={ui.second}>{item.isArchived ? t('Only the final rating is kept now.') : t('Be the first to review it.')}</T>}
       {sorted.map((review) => <ReviewCard key={review.id} review={review} isFriend={app.reviewFriends.has(review.userId)} isFlagged={flagged.has(review.id)} open={() => setOpenReview(review.id)} />)}

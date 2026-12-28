@@ -122,6 +122,16 @@ export class AIServer {
     const found = await this.call('reviews/pictures', 'POST', { items: asked }, true) as { pictures?: Record<string, string> };
     return found.pictures && typeof found.pictures === 'object' ? found.pictures : {};
   }
+  /** Counts what the person did with deals and products, with no name or number. Answers how many looked at each today, from 20. */
+  async dealStats(events: DealEvent[], country: string): Promise<Record<string, number>> {
+    const found = await this.call('reviews/stats', 'POST', { events, country }, true) as { looking?: Record<string, number> };
+    return found.looking && typeof found.looking === 'object' ? found.looking : {};
+  }
+  /** How many people looked at these items today, for those with at least 20. */
+  async dealsLooking(items: DealEvent[], country: string): Promise<Record<string, number>> {
+    const found = await this.call('reviews/looking', 'POST', { items, country }, true) as { looking?: Record<string, number> };
+    return found.looking && typeof found.looking === 'object' ? found.looking : {};
+  }
   async reviewItems(category: string, place?: RoughPlace, brand?: string, languages?: string[]): Promise<WebItem[]> {
     const found = await this.call('reviews/items', 'POST', { category, place, brand, languages }, true) as { items?: WebItem[] };
     return Array.isArray(found.items) ? found.items : [];
@@ -189,3 +199,6 @@ export class AIServer {
 
 /** The city and state a news card's few local stories are from. */
 export type NewsWhere = { city?: string; region?: string };
+
+/** One thing done with a deal or product in Reviews: shown, opened, tapped to buy or shared. Only what the item is, never who. */
+export type DealEvent = { kind?: 'seen' | 'opened' | 'buy' | 'shared'; id: string; item: { category: string; title: string; brand?: string; store?: string } };

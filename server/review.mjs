@@ -1,13 +1,14 @@
 // The owner's review page for CineChat reports: http://localhost:8787/review, opened in a browser on the computer
 // running the server. Only that computer can open it: phones on the Wi-Fi and the internet are turned away.
 import { randomUUID } from 'node:crypto';
+import { shown } from './dealStats.mjs';
 
 const isLoopback = (address) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address ?? '');
 const escape = (text) => String(text ?? '').replace(/[&<>"']/g, (letter) => `&#${letter.charCodeAt(0)};`);
 const when = (at) => (at ? new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
 
 /** Answers /review and /review/decide, and says whether it did. */
-export function makeReview({ talk, isBehindProxy }) {
+export function makeReview({ talk, isBehindProxy, dealStats }) {
   // A new secret each start, written into the page: another website open in the same browser can't read it, so it can't press the buttons.
   const secret = randomUUID();
   return async (req, res, url, { bodyOf, reply }) => {
@@ -103,6 +104,7 @@ export function makeReview({ talk, isBehindProxy }) {
   button{font:inherit;font-weight:600;border:0;border-radius:18px;padding:8px 14px;background:#2c2c2e;color:#fff;cursor:pointer}
   button[data-decision=block],button[data-decision=approve],button[data-decision=call-block],button[data-decision=photo-hide]{background:#f5f5f7;color:#000} a{color:#9ec2ff}
   .photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px} figure{margin:0;background:#1c1c1e;border:1px solid #2c2c2e;border-radius:16px;padding:8px}
+  table{border-collapse:collapse;width:100%;font-size:13px;margin-bottom:12px} th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #2c2c2e} th{color:#8e8e93;font-weight:600} h2{font-size:16px;margin:16px 0 6px}
   figure.waiting{border-color:#ff9f0a} figure.blocked{opacity:.6} figure img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:10px} figcaption{font-size:13px;color:#aeaeb2;margin:6px 2px}
 </style></head><body>
 <h1>Live sign-ups</h1>
@@ -114,6 +116,7 @@ ${callReports || '<p class="note">No call reports yet.</p>'}
 <h1 style="margin-top:28px">Profile photos</h1>
 <p class="note">Everyone's public profile photo. Reported ones are hidden at once and show first. Hide anything with nudity, a child alone, someone else, or contact details.</p>
 ${profilePhotos ? `<div class="photos">${profilePhotos}</div>` : '<p class="note">No profile photos yet.</p>'}
+${dealsSection(dealStats)}
 <h1 style="margin-top:28px">Charity lives</h1>
 ${(() => {
   const partner = talk.charityPartner?.() ?? { isTest: true };
@@ -139,4 +142,22 @@ ${rows || '<p class="note">No reports yet.</p>'}
 </script></body></html>`);
     return true;
   };
+}
+
+const percent = (part, whole) => (whole >= 10 ? `${Math.round((part / whole) * 1000) / 10}%` : '–');
+/** Deal and product stats, for showing companies what Huddle's Reviews do: the last 7 and 30 days. Counts under 10 show as "under 10". */
+function dealsSection(dealStats) {
+  if (!dealStats) return '<h1 style="margin-top:28px">Deal and product stats</h1><p class="note">Off: the AI server isn\'t running.</p>';
+  const table = (rows, label) => (rows.length ? `<table><tr><th>${label}</th><th>People</th><th>Shown</th><th>Opened</th><th>Buy taps</th><th>Shared</th><th>Buy rate</th></tr>${rows.map((row) => `<tr><td>${escape(row.name)}</td><td>${shown(row.people)}</td><td>${shown(row.seen)}</td><td>${shown(row.opened)}</td><td>${shown(row.buy)}</td><td>${shown(row.shared)}</td><td>${percent(row.buy, row.seen)}</td></tr>`).join('')}</table>` : '<p class="note">Nothing yet.</p>');
+  return [7, 30].map((days) => {
+    const report = dealStats.report(days);
+    const { all } = report;
+    return `<h1 style="margin-top:28px">Deal and product stats · last ${days} days</h1>
+<p class="note">Totals only, from phones with “Help improve Reviews” on. No names or numbers; people are counted with a code that changes every day. ${shown(all.people)} people · shown ${shown(all.seen)} · opened ${shown(all.opened)} (${percent(all.opened, all.seen)}) · buy taps ${shown(all.buy)} (${percent(all.buy, all.seen)}) · shared ${shown(all.shared)}</p>
+<h2>Top items</h2>${table(report.item, 'Item')}
+<h2>Brands</h2>${table(report.brand, 'Brand')}
+<h2>Stores</h2>${table(report.store, 'Store')}
+<h2>Categories</h2>${table(report.category, 'Category')}
+<h2>Countries</h2>${table(report.country, 'Country')}`;
+  }).join('');
 }

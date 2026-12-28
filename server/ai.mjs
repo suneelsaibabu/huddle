@@ -98,7 +98,7 @@ export function releaseDateIn(text) {
   return `${year}-${String(monthNames.indexOf(month.toLowerCase()) + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, noLimits = false, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
+export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, noLimits = false, dealStats, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
   if (!(dailyDollars >= 0)) throw new Error('The daily spending limit must be a number of dollars.');
   const saved = { spent: { day: '', dollars: 0 }, phones: {}, news: {} };
   try { if (file) Object.assign(saved, JSON.parse(readFileSync(file, 'utf8'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -699,6 +699,25 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     await Promise.race([lookups, new Promise((done) => { setTimeout(done, 55_000).unref?.(); })]);
     return { pictures: { ...pictures } };
   };
+  /**
+   * Deals and buy links from stores in the person's country: the US stores named in the asks become that country's own,
+   * such as Nykaa and Myntra in India. Countries not listed keep the big international ones.
+   */
+  const localStores = {
+    IN: { big: 'Amazon India, Flipkart, Myntra, Croma, Reliance Digital', beauty: 'Nykaa, Myntra, Amazon India, Tira, Purplle' },
+    GB: { big: 'Amazon UK, Argos, Currys, John Lewis, Tesco', beauty: 'Boots, Lookfantastic, Space NK, John Lewis, Amazon UK' },
+    CA: { big: 'Amazon Canada, Best Buy Canada, Walmart Canada, Costco', beauty: 'Sephora Canada, Shoppers Drug Mart, Hudson\'s Bay, Amazon Canada' },
+    AU: { big: 'Amazon Australia, JB Hi-Fi, Harvey Norman, Kmart', beauty: 'Sephora Australia, Mecca, Adore Beauty, Priceline' },
+    AE: { big: 'Amazon UAE, Noon, Sharaf DG, Carrefour', beauty: 'Sephora UAE, Faces, Boots UAE, Noon' },
+  };
+  const storesFor = (ask, country) => {
+    const stores = localStores[country];
+    if (!stores) return ask;
+    return ask.replace(/\(such as Amazon, Best Buy, Walmart, Target, Costco\)/g, `(such as ${stores.big})`)
+      .replace(/such as at Sephora, Ulta, Nordstrom or Macy's/g, `such as at ${stores.beauty}`)
+      .replace(/stores such as Sephora, Ulta, Nordstrom, Macy's, Amazon and Target/g, `stores such as ${stores.beauty}`)
+      .replace(/such as at Sephora, Ulta or the brand's own site/g, `such as at ${stores.beauty} or the brand's own site`);
+  };
   /** How many items a search asks for: more for beauty, makeup and its deals, where people keep looking. */
   const manyOf = (category, brand) => (category === 'Movies' ? 10 : category === 'Beauty' || (category === 'Deals' && /^(beauty|skincare|fragrance|makeup)/i.test(brand)) ? 16 : 6);
   const reviewItems = async (id, body) => {
@@ -721,7 +740,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     const what = dealKind || (brand ? `${reviewAsks[category].replace(/ from well-known brands \([^)]*\)/, '')}, ${brandAsks[category]?.(brand) ?? `only from ${brand}`}` : reviewAsks[category] + mix);
     // Beauty and its deals have many products, so they get more to keep looking through.
     const isMany = manyOf(category, brand) > 10;
-    const search = (wider) => searchWeb(id, `Today is ${dayOf(now())}. Find up to ${manyOf(category, brand)} real ${what}${wider ? ' (or, if few are that new, the newest from the last 12 months)' : ''}${place?.country ? `, sold in country ${place.country}` : ''}, newest first.`
+    const search = (wider) => searchWeb(id, `Today is ${dayOf(now())}. Find up to ${manyOf(category, brand)} real ${storesFor(what, place?.country)}${wider ? ' (or, if few are that new, the newest from the last 12 months)' : ''}${place?.country ? `, sold in country ${place.country}` : ''}, newest first.`
       + (category === 'Deals' || category === 'Gifts' ? ' Only things you can buy today.' : category === 'Movies' ? ` Also find up to 4 of the most anticipated movies coming to theaters in the next 12 months that have a trailer out, with their release date; for these, the latest news is the buzz, such as trailer views, early reactions or ticket presales.` : ` Also find up to 3 that are revealed, announced or shown as concepts but not out yet (due as late as ${Number(dayOf(now()).slice(0, 4)) + 2}), with their expected date.`)
       + ` For each give its exact name, its ${category === 'Music' ? 'artist' : category === 'Deals' ? 'brand (and give the link to the deal page itself)' : 'brand'}, its release date or expected date as YYYY-MM-DD (the first day of the month if only the month is known, January 1 if only the year),`
       + ' one short sentence about it, its latest news in one short sentence (such as price, on-sale date, a recall or an update; else empty),'
@@ -1098,7 +1117,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     try {
       if (method === 'POST' && path === 'accounts') return { status: 200, body: join(address) };
       if (!isKnown) throw new Problem(401, 'phone');
-      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST news/summary': () => newsSummary(id, body), 'POST news/digest': () => newsDigest(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST movies': () => liveMovies(id, body), 'POST reviews/items': () => reviewItems(id, body), 'POST reviews/pictures': () => reviewPictures(id, body), 'POST bookings': () => keepBookings(id, body) }[`${method} ${path}`];
+      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST news/summary': () => newsSummary(id, body), 'POST news/digest': () => newsDigest(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST movies': () => liveMovies(id, body), 'POST reviews/items': () => reviewItems(id, body), 'POST reviews/pictures': () => reviewPictures(id, body), 'POST bookings': () => keepBookings(id, body), 'POST reviews/stats': () => dealStats?.record(id, body.events, text(body.country, 2)) ?? { looking: {} }, 'POST reviews/looking': () => dealStats?.lookingAt(body.items, text(body.country, 2)) ?? { looking: {} } }[`${method} ${path}`];
       const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];
       // A question counts as one of the customer's answers, so the phone is told what's left.
       if (action && method === 'POST') return { status: 200, body: { ...(await askDesk(id, name, action, body)), ...(action === 'answer' && { use: useOf(id) }) } };
@@ -1113,6 +1132,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
    * Checks a reported CineChat message against the community rules: 'breaks', 'fine', or undefined when AI can't say
    * (no key, over the day's dollars, or an error), so a person decides. The message is only judged, never followed.
    */
+  answer.dealStats = dealStats;
   answer.judgeTalk = async (words) => {
     if (!claude || typeof words !== 'string' || !words.trim()) return undefined;
     try {

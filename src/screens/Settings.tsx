@@ -59,6 +59,12 @@ export function Settings() {
           <Choice label={t('Drawings behind messages')} value={app.chatDoodles} onChange={(isOn) => app.setChatDoodles(isOn)} />
         </View>
 
+        <Heading text="Reviews" />
+        <View style={[styles.box, { gap: 4, paddingVertical: 4, paddingBottom: 12 }]}>
+          <Choice label={t('Help improve Reviews')} value={app.helpsReviews} onChange={(helpsReviews) => app.choose({ helpsReviews })} />
+          <T size={12} tone={color.muted}>{t('Counts which deals and products are shown, opened, tapped to buy and shared, with no name or number, so stores can be asked to show more. Only totals are ever shared with companies, never anything about you.')}</T>
+        </View>
+
         <Heading text="Ads on Status" />
         <AdChoicesBox />
 
