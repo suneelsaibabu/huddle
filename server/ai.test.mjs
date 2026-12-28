@@ -398,14 +398,14 @@ test('Claude suggests changes to a shared doc, which count as one answer and are
 
 test('a typed product is spelled right, its stores come cheapest first, and only real links stay', () => withAI({}, async ({ asked, phone, reply }) => {
   const ana = phone();
-  const found = { isProduct: true, title: 'Kylie Cosmetics Matte Liquid Foundation', brand: 'Kylie Cosmetics', category: 'Beauty', about: 'A matte foundation.',
+  const found = { kind: 'product', title: 'Kylie Cosmetics Matte Liquid Foundation', brand: 'Kylie Cosmetics', category: 'Beauty', about: 'A matte foundation.',
     offers: [
       { store: 'Sephora', price: '$32.00', wasPrice: '', link: 'https://www.sephora.com/product/kylie-matte' },
       { store: 'Ulta', price: '$24.00', wasPrice: '$32.00', link: 'https://www.ulta.com/p/kylie-matte' },
       { store: 'Fake', price: '$1.00', wasPrice: '', link: 'javascript:alert(1)' },
       { store: 'Ulta', price: '$25.00', wasPrice: '', link: 'https://www.ulta.com/p/again' },
     ],
-    similar: [{ title: 'Fenty Pro Filt’r Foundation', brand: 'Fenty Beauty', store: 'Sephora', price: '$40.00', link: 'https://www.sephora.com/fenty' }] };
+    similar: [{ title: 'Fenty Pro Filt’r Foundation', brand: 'Fenty Beauty', store: 'Sephora', price: '$40.00', link: 'https://www.sephora.com/fenty' }], choices: [] };
   reply({ content: [{ type: 'text', text: JSON.stringify(found) }] });
   const result = await ana.server.productSearch('kily matt foundation', { city: 'Frisco', region: 'Texas', country: 'US' });
   assert.equal(result.title, 'Kylie Cosmetics Matte Liquid Foundation');
@@ -415,6 +415,28 @@ test('a typed product is spelled right, its stores come cheapest first, and only
   // The same search again is shared, with no second AI call.
   await ana.server.productSearch('Kily Matt Foundation', { city: 'Frisco', country: 'US' });
   assert.equal(asked.length, 1);
-  reply({ content: [{ type: 'text', text: JSON.stringify({ ...found, isProduct: false }) }] });
-  assert.equal((await ana.server.productSearch('pushpa 2', { city: 'Frisco', country: 'US' })).isProduct, false, 'a movie is not a product');
+  reply({ content: [{ type: 'text', text: JSON.stringify({ ...found, kind: 'none' }) }] });
+  const movie = await ana.server.productSearch('pushpa 2', { city: 'Frisco', country: 'US' });
+  assert.equal(movie.isProduct, false, 'a movie is not a product');
+  assert.equal(movie.choices, undefined);
+}));
+
+test('a brand or a kind of thing lists real products, and opening one compares its prices without using a search', () => withAI({}, async ({ asked, phone, reply }) => {
+  const ana = phone();
+  const choice = (title, price, link) => ({ title, brand: 'Dior', category: 'Beauty', about: 'A cologne.', store: 'Sephora', price, wasPrice: '', link });
+  reply({ content: [{ type: 'text', text: JSON.stringify({ kind: 'list', title: '', brand: '', category: 'Beauty', about: '', offers: [], similar: [], choices: [
+    choice('Dior Sauvage Eau de Toilette', '$114.00', 'https://www.sephora.com/sauvage'),
+    choice('Dior Homme Intense', '$150.00', 'https://www.sephora.com/homme'),
+    choice('Dior Sauvage Eau de Toilette', '$110.00', 'https://www.sephora.com/again'),
+    choice('Fake', '$1.00', 'javascript:alert(1)'),
+  ] }) }] });
+  const list = await ana.server.productSearch('dior', { city: 'Frisco', country: 'US' });
+  assert.equal(list.isProduct, false);
+  assert.deepEqual(list.choices.map((one) => `${one.title} ${one.price}`), ['Dior Sauvage Eau de Toilette $114.00', 'Dior Homme Intense $150.00'], 'one of each, real links only');
+  assert.match(asked.at(-1).body.messages[0].content, /kind "list"/);
+  const before = (await ana.server.refresh()).searches ?? 0;
+  reply({ content: [{ type: 'text', text: JSON.stringify({ kind: 'product', title: 'Dior Homme Intense', brand: 'Dior', category: 'Beauty', about: '', offers: [{ store: 'Ulta', price: '$140.00', wasPrice: '', link: 'https://www.ulta.com/homme' }], similar: [], choices: [] }) }] });
+  const opened = await ana.server.productSearch('Dior Homme Intense', { city: 'Frisco', country: 'US' }, true);
+  assert.equal(opened.offers[0].store, 'Ulta');
+  assert.equal((await ana.server.refresh()).searches ?? 0, before, 'opening a listed product uses no web search');
 }));

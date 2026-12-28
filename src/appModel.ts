@@ -1408,7 +1408,7 @@ class AppModel {
     } finally { this.loadingReviews.delete(name); this.changed(); }
   }
   /** Products searched for in Reviews, by what was typed: the product found with its best prices, or why not. */
-  private products = new Map<string, { found?: ProductFound & { itemID?: string }; problem?: string; isLoading?: boolean }>();
+  private products = new Map<string, { found?: ProductFound & { itemID?: string; itemIDs?: string[] }; problem?: string; isLoading?: boolean }>();
   productFor(query: string) { return this.products.get(query.trim().toLowerCase()); }
   /**
    * Looks a typed product up on the web, once per search: its exact name, its price at stores in the person's country,
@@ -1420,9 +1420,19 @@ class AppModel {
     this.products.set(key, { isLoading: true });
     this.changed();
     try {
-      const found: ProductFound & { itemID?: string } = await this.aiServer.productSearch(query.trim(), await roughPlace(), !!listed);
+      const found: ProductFound & { itemID?: string; itemIDs?: string[] } = await this.aiServer.productSearch(query.trim(), await roughPlace(), !!listed);
       // Opened from Reviews: it's already there, so only its prices are kept.
       if (found.isProduct && listed) found.itemID = listed.id;
+      // A brand or a kind of thing: each product goes into Reviews, where opening it compares its prices.
+      else if (!found.isProduct && found.choices?.length) {
+        const day = new Date().toISOString().slice(0, 10);
+        for (const category of new Set(found.choices.map((one) => one.category))) {
+          this.keepReviews(await this.reviewSource.addWebItems(category, found.choices.filter((one) => one.category === category).map((one) => ({
+            title: one.title, brand: one.brand, about: one.about, image: one.image, releaseDate: day, price: one.price, wasPrice: one.wasPrice, store: one.store, buyLink: one.link, link: one.link,
+          })), Date.now()));
+        }
+        found.itemIDs = found.choices.map((one) => this.reviews.items.find((item) => item.category === one.category && item.title.toLowerCase() === one.title.toLowerCase())?.id).filter((id): id is string => !!id);
+      }
       else if (found.isProduct) {
         const best = found.offers[0]!;
         this.keepReviews(await this.reviewSource.addWebItems(found.category, [{ title: found.title, brand: found.brand, about: found.about, image: found.image, releaseDate: new Date().toISOString().slice(0, 10),

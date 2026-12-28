@@ -39,8 +39,11 @@ const liveMoviesSchema = strictObject({ movies: { type: 'array', items: strictOb
 const webEventsSchema = strictObject({ events: { type: 'array', items: strictObject({ name: string, day: string, time: string, venue: string, city: string, price: string, url: string }) } });
 const reviewItemsSchema = strictObject({ items: { type: 'array', items: strictObject({ title: string, brand: string, releaseDate: string, about: string, update: string, price: string, wasPrice: string, store: string, buyLink: string, video: string, language: string, director: string, star: string, wikipediaTitle: string, link: string }) } });
 const offer = strictObject({ store: string, price: string, wasPrice: string, link: string });
-const productSchema = strictObject({ isProduct: { type: 'boolean' }, title: string, brand: string, category: { type: 'string', enum: ['Beauty', 'Phones', 'Tech', 'Cars', 'Products'] }, about: string,
-  offers: { type: 'array', items: offer }, similar: { type: 'array', items: strictObject({ title: string, brand: string, store: string, price: string, link: string }) } });
+const productCategory = { type: 'string', enum: ['Beauty', 'Phones', 'Tech', 'Cars', 'Products'] };
+/** `kind`: one exact product, a list for a brand or a kind of thing (such as "Dior" or "protein powder"), or nothing to buy. */
+const productSchema = strictObject({ kind: { type: 'string', enum: ['product', 'list', 'none'] }, title: string, brand: string, category: productCategory, about: string,
+  offers: { type: 'array', items: offer }, similar: { type: 'array', items: strictObject({ title: string, brand: string, store: string, price: string, link: string }) },
+  choices: { type: 'array', items: strictObject({ title: string, brand: string, category: productCategory, about: string, store: string, price: string, wasPrice: string, link: string }) } });
 const webPlacesSchema = strictObject({ places: { type: 'array', items: strictObject({
   name: string, address: string, phone: string, rating: { type: 'number' }, ratings: { type: 'integer' }, isOpen: { type: 'boolean' },
   kind: string, about: string, website: string, hours: { type: 'array', items: string },
@@ -437,6 +440,8 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
   // How a brand chip narrows the search in each category.
   const brandAsks = { Movies: (name) => `only ${name}-language movies${/telugu|hindi|tamil|malayalam|kannada/i.test(name) ? ' (Indian films, in theaters in India and abroad)' : ''}`, Deals: (name) => (/^(beauty|skincare|fashion|handbags|jewelry)/i.test(name) ? `only deals on ${name.toLowerCase()}${/fashion/i.test(name) ? ' for women' : ''}, at stores such as Sephora, Ulta, Nordstrom, Macy\'s, Amazon and Target` : `only deals at ${name}`), Music: (name) => `only ${name} music`, Beauty: (name) => (/^(makeup|skincare|fragrance|hair care)$/i.test(name) ? `only ${name.toLowerCase()} products, from famous brands` : /^(sephora|ulta)$/i.test(name) ? `only products sold at ${name}, from famous brands` : `only ${name} products: at least 6, both its newest launches and its best sellers`), Gifts: (name) => `only gifts ${/^(for|under)\b/i.test(name) ? name.toLowerCase() : `for a ${name.toLowerCase()}`}` };
   const reviewItemsKept = new Map();
+  /** Products found for a brand or a kind of thing, such as "protein powder": their prices are then compared for free. */
+  const listedProducts = new Set();
   // A new time limit for each request: one made once would have run out for every request after the first few seconds.
   // Wikimedia asks for a clear client name and one request at a time.
   const wiki = () => ({ headers: { 'user-agent': 'HuddleReviews/1.0 (photo lookup for a chat app)', accept: 'application/json' }, signal: AbortSignal.timeout(6000) });
@@ -759,14 +764,18 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     const country = place?.country || 'US';
     // A product already listed in Reviews, opened to compare its prices: shared by everyone like the list itself, so it
     // doesn't use one of the person's web searches, and its name is taken as it is.
-    const isListed = body.isListed === true && [...reviewItemsKept.values()].some((result) => result.items.some((item) => item.title.toLowerCase() === query.toLowerCase()));
+    const isListed = body.isListed === true && (listedProducts.has(query.toLowerCase())
+      || [...reviewItemsKept.values()].some((result) => result.items.some((item) => item.title.toLowerCase() === query.toLowerCase())));
     const key = `${query.toLowerCase()}|${country}`;
     const kept = productsFound.get(key);
     if (kept && now() - kept.at < 6 * 3_600_000) return kept.value;
     const stores = (localStores[country] ?? { big: 'Amazon, Walmart, Target, Best Buy, Costco', beauty: 'Sephora, Ulta, Amazon, Target and the brand\'s own site' });
     const found = await searchWeb(id, `Today is ${dayOf(now())}. Someone searched a shopping and reviews app for <search>${query.replace(/[<>]/g, ' ')}</search>. It may be misspelled or short, such as "kily matt foundation" for Kylie Cosmetics Matte Liquid Foundation.
-${isListed ? 'This is the exact name of a product listed in the app: keep it as it is.' : 'Work out the one real product they most likely mean.'} If it is not a product you can buy (such as a movie, a song, a place or a person), set isProduct false and leave the rest empty.
-Otherwise give its exact full name as the maker calls it, the brand, its category, and one short sentence about it.
+${isListed ? 'This is the exact name of a product listed in the app: keep it as it is, and set kind "product".' : `Work out what they mean.
+- If it names one real product, even misspelled or short, set kind "product".
+- If it names a brand or a kind of thing rather than one product (such as "Dior", "cologne", "protein powder" or "running shoes"), set kind "list" and give in choices up to 10 popular real products of it sold in country ${country} right now, best known first: each with its exact full name, its brand, its category, one short sentence about it, one store that sells it, its price there now with its currency sign, its usual price if it is on sale (else empty), and the link to its page at that store. Leave the other fields empty.`}
+If it is not something you can buy (such as a movie, a song, a place or a person), set kind "none" and leave the rest empty.
+For kind "product": give its exact full name as the maker calls it, the brand, its category, and one short sentence about it, and leave choices empty.
 Then find its price today at up to 6 different stores that sell it in country ${country}, such as ${/beauty|makeup|skin|foundation|lip|perfume|serum/i.test(query) ? stores.beauty : stores.big}, or the brand's own store. For each: the store's name, the price now with its currency sign, the usual price if it is on sale (else empty), and the link to that exact product's page at that store from the search results (never a search page, list or deals site). Leave out a store whose price you didn't see.
 Also give up to 4 similar products people might like instead, each with its brand, one store, its price there and the link to its page.`, productSchema, place, 3, 6000, !isListed);
     const offers = (Array.isArray(found.offers) ? found.offers : []).filter((one) => one?.store && one.price && isLink(one.link))
@@ -774,7 +783,23 @@ Also give up to 4 similar products people might like instead, each with its bran
       .filter((one, i, all) => all.findIndex((other) => other.store.toLowerCase() === one.store.toLowerCase()) === i)
       .sort((a, b) => amountOf(a.price) - amountOf(b.price)).slice(0, 6);
     const title = text(found.title, 120);
-    const value = !found.isProduct || !title || !offers.length ? { isProduct: false } : {
+    if (found.kind === 'list' && !isListed) {
+      const choices = (Array.isArray(found.choices) ? found.choices : []).filter((one) => one?.title && one.price && isLink(one.link))
+        .filter((one, i, all) => all.findIndex((other) => other.title.toLowerCase() === one.title.toLowerCase()) === i).slice(0, 10)
+        .map((one) => ({ title: text(one.title, 120), brand: text(one.brand, 60), category: one.category, about: text(one.about, 240), store: text(one.store, 40), price: text(one.price, 20),
+          ...(one.wasPrice && amountOf(one.wasPrice) > amountOf(one.price) && { wasPrice: text(one.wasPrice, 20) }), link: one.link }));
+      await Promise.all(choices.map(async (one) => {
+        one.image = (await googlePictureOf(`${one.brand && !one.title.toLowerCase().includes(one.brand.toLowerCase()) ? `${one.brand} ` : ''}${one.title}`, one.title)) || (await previewPictureOf(one.link, one.title)) || undefined;
+      }));
+      // Opening one of these to compare its prices is then shared by everyone, like the Reviews lists.
+      if (listedProducts.size > 5000) listedProducts.clear();
+      for (const one of choices) listedProducts.add(one.title.toLowerCase());
+      const value = { isProduct: false, choices };
+      if (productsFound.size > 2000) productsFound.clear();
+      productsFound.set(key, { at: now(), value });
+      return value;
+    }
+    const value = found.kind !== 'product' || !title || !offers.length ? { isProduct: false } : {
       isProduct: true, title, brand: text(found.brand, 60), category: found.category, about: text(found.about, 240), offers,
       similar: (Array.isArray(found.similar) ? found.similar : []).filter((one) => one?.title && isLink(one.link)).slice(0, 4)
         .map((one) => ({ title: text(one.title, 120), brand: text(one.brand, 60), store: text(one.store, 40), price: text(one.price, 20), link: one.link })),

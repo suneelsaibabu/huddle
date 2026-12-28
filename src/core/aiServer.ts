@@ -215,7 +215,9 @@ export type DealEvent = { kind?: 'seen' | 'opened' | 'buy' | 'shared'; id: strin
 
 /** A store's price for a product: the store, the price now, the usual price if on sale, and its page. */
 export type Offer = { store: string; price: string; wasPrice?: string; link: string };
-export type ProductFound = { isProduct: false } | {
+/** One of the products found for a brand or a kind of thing, with one store's price. */
+export type ProductChoice = { title: string; brand?: string; category: 'Beauty' | 'Phones' | 'Tech' | 'Cars' | 'Products'; about?: string; store: string; price: string; wasPrice?: string; link: string; image?: string };
+export type ProductFound = { isProduct: false; /** For a brand or a kind of thing, such as "cologne": the products to pick from. */ choices?: ProductChoice[] } | {
   isProduct: true; title: string; brand?: string; category: 'Beauty' | 'Phones' | 'Tech' | 'Cars' | 'Products'; about?: string; image?: string;
   /** Cheapest first. */ offers: Offer[]; similar: { title: string; brand?: string; store?: string; price?: string; link: string }[];
 };

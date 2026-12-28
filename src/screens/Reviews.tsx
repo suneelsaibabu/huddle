@@ -164,12 +164,13 @@ function SearchResults({ query, open, category }: { query: string; open: (catego
   const ids = items.map((item) => item.id).join(',');
   useEffect(() => { const timer = setTimeout(() => app.loadLooking(searchItems(app.reviews, query)), 600); return () => clearTimeout(timer); }, [ids, query]);
   const typed = query.trim().slice(0, 40);
-  // A product few loaded items match, such as "kily matt foundation", is looked up on the web once the typing stops.
+  // What was typed is looked up on the web once the typing stops: one product, such as "kily matt foundation", or a
+  // brand or a kind of thing, such as "Dior" or "protein powder", which lists the products to pick from.
   useEffect(() => {
-    if (typed.length < 3 || items.length >= 3) return;
-    const timer = setTimeout(() => void app.searchProduct(typed), 1000);
+    if (typed.length < 3) return;
+    const timer = setTimeout(() => void app.searchProduct(typed), 1300);
     return () => clearTimeout(timer);
-  }, [typed, items.length]);
+  }, [typed]);
   const product = app.productFor(typed);
   return (
     <View style={{ gap: 14 }}>
@@ -200,9 +201,10 @@ function SearchResults({ query, open, category }: { query: string; open: (catego
  * first, each with Buy, and a few similar ones. Prices come from the web, so the store's page has the final word.
  */
 function ProductResult({ query, product }: { query: string; product: NonNullable<ReturnType<typeof app.productFor>> }) {
-  if (product.isLoading) return <View style={[styles.row, { gap: 10 }]}><AIWave size={5} tint="#32D74B" /><T size={13} tone={ui.second} style={{ flex: 1 }}>{t('Finding the best price for “{query}”…', { query })}</T></View>;
+  if (product.isLoading) return <View style={[styles.row, { gap: 10 }]}><AIWave size={5} tint="#32D74B" /><T size={13} tone={ui.second} style={{ flex: 1 }}>{t('Finding “{query}” for you…', { query })}</T></View>;
   if (product.problem) return <T size={13} tone={ui.second}>{t(product.problem)}</T>;
   const found = product.found;
+  if (found && !found.isProduct) return <ProductChoices query={query} ids={found.itemIDs ?? []} />;
   if (!found?.isProduct) return null;
   const item = app.reviews.items.find((one) => one.id === found.itemID);
   const [best, ...others] = found.offers;
@@ -248,6 +250,21 @@ function ProductResult({ query, product }: { query: string; product: NonNullable
           </View>
         </View>
       )}
+    </View>
+  );
+}
+
+/** The products found for a brand or a kind of thing. Opening one shows its prices at other stores. */
+function ProductChoices({ query, ids }: { query: string; ids: string[] }) {
+  const items = ids.map((id) => app.reviews.items.find((item) => item.id === id)).filter((item): item is ReviewItem => !!item);
+  if (!items.length) return null;
+  return (
+    <View style={{ gap: 8 }}>
+      <T bold size={16}>{t('Popular for “{query}”', { query })}</T>
+      <T size={12} tone={ui.second}>{t('Tap one to compare its prices at other stores.')}</T>
+      <View style={{ borderRadius: 14, backgroundColor: ui.card, overflow: 'hidden' }}>
+        {items.map((item, i) => <ItemRow key={item.id} item={item} isLast={i === items.length - 1} showsCategory />)}
+      </View>
     </View>
   );
 }
