@@ -623,10 +623,11 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
         if (released) item.filmDate = released;
       }), () => previewPictureOf(item.link, name), () => coverOf(item.title, '', 'movie')]
       : category === 'Deals'
-        ? [google, () => previewPictureOf(item.buyLink, name), () => previewPictureOf(item.link, name), () => pictureOf(item.wikipediaTitle || item.title, name)]
-      // Makeup and skincare are seldom on Wikipedia: the brand's own page and the store's come first, so Wikipedia is kept for films.
+        // Not Wikipedia: a product's name, such as Urban Decay, can be a page about something else entirely.
+        ? [google, () => previewPictureOf(item.buyLink, name), () => previewPictureOf(item.link, name)]
+      // Makeup and skincare are seldom on Wikipedia, and a brand's page there shows a shop or a logo: only the brand's and store's pages.
       : category === 'Beauty'
-        ? [google, () => previewPictureOf(item.link, name), () => previewPictureOf(item.buyLink, name), () => pictureOf(item.wikipediaTitle || item.title, name)]
+        ? [google, () => previewPictureOf(item.link, name), () => previewPictureOf(item.buyLink, name)]
         // Cars, phones, gadgets and products: the page is that kind of thing and names its brand.
         : [google, () => pictureOf(item.wikipediaTitle || item.title, name, { Cars: 'car|vehicle|automobile|suv|truck|sedan|crossover|hatchback|minivan|pickup', Phones: 'phone|smartphone' }[category], [item.brand]), () => previewPictureOf(item.link, name), () => previewPictureOf(item.buyLink, name)];
     for (const tryOne of tries) { const found = await tryOne(); if (found) return found; }
@@ -698,6 +699,8 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     await Promise.race([lookups, new Promise((done) => { setTimeout(done, 55_000).unref?.(); })]);
     return { pictures: { ...pictures } };
   };
+  /** How many items a search asks for: more for beauty, makeup and its deals, where people keep looking. */
+  const manyOf = (category, brand) => (category === 'Movies' ? 10 : category === 'Beauty' || (category === 'Deals' && /^(beauty|skincare|fragrance|makeup)/i.test(brand)) ? 16 : 6);
   const reviewItems = async (id, body) => {
     const category = Object.keys(reviewAsks).find((name) => name === body.category);
     if (!category) throw new Problem(400, 'request');
@@ -716,7 +719,9 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     const mix = category === 'Movies' && !brand && tastes.some((name) => name !== 'English')
       ? `, mixing ${tastes.join(', ')} movies${isIndian ? ' (Indian films playing in theaters near the person and in India)' : ''}, about half of them in ${tastes.filter((name) => name !== 'English').join(' and ')}` : '';
     const what = dealKind || (brand ? `${reviewAsks[category].replace(/ from well-known brands \([^)]*\)/, '')}, ${brandAsks[category]?.(brand) ?? `only from ${brand}`}` : reviewAsks[category] + mix);
-    const search = (wider) => searchWeb(id, `Today is ${dayOf(now())}. Find up to ${category === 'Movies' ? 10 : 6} real ${what}${wider ? ' (or, if few are that new, the newest from the last 12 months)' : ''}${place?.country ? `, sold in country ${place.country}` : ''}, newest first.`
+    // Beauty and its deals have many products, so they get more to keep looking through.
+    const isMany = manyOf(category, brand) > 10;
+    const search = (wider) => searchWeb(id, `Today is ${dayOf(now())}. Find up to ${manyOf(category, brand)} real ${what}${wider ? ' (or, if few are that new, the newest from the last 12 months)' : ''}${place?.country ? `, sold in country ${place.country}` : ''}, newest first.`
       + (category === 'Deals' || category === 'Gifts' ? ' Only things you can buy today.' : category === 'Movies' ? ` Also find up to 4 of the most anticipated movies coming to theaters in the next 12 months that have a trailer out, with their release date; for these, the latest news is the buzz, such as trailer views, early reactions or ticket presales.` : ` Also find up to 3 that are revealed, announced or shown as concepts but not out yet (due as late as ${Number(dayOf(now()).slice(0, 4)) + 2}), with their expected date.`)
       + ` For each give its exact name, its ${category === 'Music' ? 'artist' : category === 'Deals' ? 'brand (and give the link to the deal page itself)' : 'brand'}, its release date or expected date as YYYY-MM-DD (the first day of the month if only the month is known, January 1 if only the year),`
       + ' one short sentence about it, its latest news in one short sentence (such as price, on-sale date, a recall or an update; else empty),'
@@ -724,7 +729,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
       + ({ Cars: ' for cars the maker\'s reveal or walkaround video, or a first-drive review from a big car channel, as the video,', Movies: ' for movies the official trailer as the video,', Phones: ' for phones the official launch video or a hands-on review as the video,', Tech: ' for gadgets the official video or a hands-on review as the video,' }[category] ?? '')
       + (['Movies', 'Music', 'Cars'].includes(category) ? '' : ' the store\'s own page for this one product, where it can be bought today, such as on Amazon, Best Buy, Walmart, Target, Sephora or the maker\'s own store (not a deals site or sale list), with the store\'s name in the store field (else empty),')
       + (category === 'Movies' ? ' the movie\'s main language (such as English, Telugu, Hindi, Tamil, Korean), its director, its lead actor (the hero or heroine),' : '')
-      + ` the exact title of its English Wikipedia article about this exact ${category === 'Movies' ? 'film' : category === 'Music' ? 'album' : 'thing'} if one exists (else empty), and always the address of its own page from the search results: ${category === 'Movies' ? 'the film\'s page on Rotten Tomatoes, or its official site, never a box office chart or news list' : category === 'Music' ? 'the album\'s page on Apple Music, Spotify or the artist\'s site' : 'the product\'s own page at the maker or store, never a list, sale page, article or deals site'}.`, reviewItemsSchema, place, 3, 8000);
+      + ` the exact title of its English Wikipedia article about this exact ${category === 'Movies' ? 'film' : category === 'Music' ? 'album' : 'thing'} if one exists (else empty), and always the address of its own page from the search results: ${category === 'Movies' ? 'the film\'s page on Rotten Tomatoes, or its official site, never a box office chart or news list' : category === 'Music' ? 'the album\'s page on Apple Music, Spotify or the artist\'s site' : 'the product\'s own page at the maker or store, never a list, sale page, article or deals site'}.`, reviewItemsSchema, place, isMany ? 4 : 3, isMany ? 14000 : 8000);
     const dayIn = (value) => { const [, year, month, date = '01'] = /^(\d{4})-(\d\d)(?:-(\d\d))?/.exec(value ?? '') ?? []; return year ? `${year}-${month}-${date}` : ''; };
     // Nothing found is never the answer: a second, wider search follows.
     let found = await search(false);
@@ -744,7 +749,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
       .filter((item) => (category !== 'Deals' && category !== 'Gifts') || item.releaseDate <= dayOf(now()))
       // The same thing found twice, such as by the language search too, shows once.
       .filter((item, i, all) => all.findIndex((other) => other.title.trim().toLowerCase() === item.title.trim().toLowerCase()) === i)
-      .slice(0, category === 'Movies' ? 14 : 9);
+      .slice(0, category === 'Movies' ? 14 : isMany ? 16 : 9);
     if (!items.length) log(`No ${category} found for reviews (${Array.isArray(found.items) ? found.items.length : 0} before checks; ${JSON.stringify(found.items?.[0] ?? {}).slice(0, 300)})`);
     // Wikipedia's photo first, as it shows the thing itself; then the official page's preview photo.
     // A deal's own page shows the exact product, so it goes first there.
