@@ -39,7 +39,7 @@ const liveMoviesSchema = strictObject({ movies: { type: 'array', items: strictOb
 const webEventsSchema = strictObject({ events: { type: 'array', items: strictObject({ name: string, day: string, time: string, venue: string, city: string, price: string, url: string }) } });
 const reviewItemsSchema = strictObject({ items: { type: 'array', items: strictObject({ title: string, brand: string, releaseDate: string, about: string, update: string, price: string, wasPrice: string, store: string, buyLink: string, video: string, language: string, director: string, star: string, wikipediaTitle: string, link: string }) } });
 const offer = strictObject({ store: string, price: string, wasPrice: string, link: string });
-const productCategory = { type: 'string', enum: ['Beauty', 'Phones', 'Tech', 'Cars', 'Products'] };
+const productCategory = { type: 'string', enum: ['Beauty', 'Footwear', 'Phones', 'Tech', 'Cars', 'Products'] };
 /** `kind`: one exact product, a list for a brand or a kind of thing (such as "Dior" or "protein powder"), or nothing to buy. */
 const productSchema = strictObject({ kind: { type: 'string', enum: ['product', 'list', 'none'] }, title: string, brand: string, category: productCategory, about: string,
   offers: { type: 'array', items: offer }, similar: { type: 'array', items: strictObject({ title: string, brand: string, store: string, price: string, link: string }) },
@@ -435,10 +435,11 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     Deals: 'deals on right now at big stores (such as Amazon, Best Buy, Walmart, Target, Costco) on popular products such as phones, laptops, TVs, headphones, home gadgets, makeup, skincare, perfume, women\'s fashion, handbags and jewelry, with a real discount; include at least 2 beauty, fashion or jewelry deals (such as at Sephora, Ulta, Nordstrom or Macy\'s); use the deal\'s start date as its release date',
     Music: 'music albums released in the last 4 weeks or coming soon by well-known artists',
     Beauty: 'makeup, skincare, fragrance and hair care from the most famous, most followed beauty brands, mostly ones such as Kylie Cosmetics, Fenty Beauty, Rare Beauty, Charlotte Tilbury, Huda Beauty, Dior Beauty, MAC, NARS, Glossier, Sol de Janeiro, Laneige and Drunk Elephant (at least 6 of the items from brands like these): their launches from the last 3 months and their viral, best-selling products people are talking about now, with their price and a link to buy them (such as at Sephora, Ulta or the brand\'s own site); use the launch date as the release date',
+    Footwear: 'shoes and flip-flops people want right now, new and on sale: sneakers, running shoes, flip-flops, slides, sandals, boots and formal shoes for men, women and kids, from famous brands such as Nike, Adidas, Puma, New Balance, Skechers, Crocs, Havaianas, Birkenstock, Converse and Vans, at stores (such as Nike, Foot Locker, DSW, Zappos, Amazon); give each one\'s price now and its usual price if it is on sale',
     Gifts: 'the best gift ideas this year, as picked by gift guides from well-known sites (such as Wirecutter, The Verge, Good Housekeeping); use the guide\'s date as the release date',
   };
   // How a brand chip narrows the search in each category.
-  const brandAsks = { Movies: (name) => `only ${name}-language movies${/telugu|hindi|tamil|malayalam|kannada/i.test(name) ? ' (Indian films, in theaters in India and abroad)' : ''}`, Deals: (name) => (/^(beauty|skincare|fashion|handbags|jewelry)/i.test(name) ? `only deals on ${name.toLowerCase()}${/fashion/i.test(name) ? ' for women' : ''}, at stores such as Sephora, Ulta, Nordstrom, Macy\'s, Amazon and Target` : `only deals at ${name}`), Music: (name) => `only ${name} music`, Beauty: (name) => (/^(makeup|skincare|fragrance|hair care)$/i.test(name) ? `only ${name.toLowerCase()} products, from famous brands` : /^(sephora|ulta)$/i.test(name) ? `only products sold at ${name}, from famous brands` : `only ${name} products: at least 6, both its newest launches and its best sellers`), Gifts: (name) => `only gifts ${/^(for|under)\b/i.test(name) ? name.toLowerCase() : `for a ${name.toLowerCase()}`}` };
+  const brandAsks = { Footwear: (name) => (/^(sneakers|running|flip-flops|sandals|boots|formal|kids)/i.test(name) ? `only ${name.toLowerCase()}${/^kids/i.test(name) ? ' shoes' : ''}` : `only from ${name}`), Movies: (name) => `only ${name}-language movies${/telugu|hindi|tamil|malayalam|kannada/i.test(name) ? ' (Indian films, in theaters in India and abroad)' : ''}`, Deals: (name) => (/^(beauty|skincare|fashion|handbags|jewelry)/i.test(name) ? `only deals on ${name.toLowerCase()}${/fashion/i.test(name) ? ' for women' : ''}, at stores such as Sephora, Ulta, Nordstrom, Macy\'s, Amazon and Target` : `only deals at ${name}`), Music: (name) => `only ${name} music`, Beauty: (name) => (/^(makeup|skincare|fragrance|hair care)$/i.test(name) ? `only ${name.toLowerCase()} products, from famous brands` : /^(sephora|ulta)$/i.test(name) ? `only products sold at ${name}, from famous brands` : `only ${name} products: at least 6, both its newest launches and its best sellers`), Gifts: (name) => `only gifts ${/^(for|under)\b/i.test(name) ? name.toLowerCase() : `for a ${name.toLowerCase()}`}` };
   const reviewItemsKept = new Map();
   /** Products found for a brand or a kind of thing, such as "protein powder": their prices are then compared for free. */
   const listedProducts = new Set();
@@ -656,7 +657,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
         // Not Wikipedia: a product's name, such as Urban Decay, can be a page about something else entirely.
         ? [google, () => previewPictureOf(item.buyLink, name), () => previewPictureOf(item.link, name)]
       // Makeup and skincare are seldom on Wikipedia, and a brand's page there shows a shop or a logo: only the brand's and store's pages.
-      : category === 'Beauty'
+      : category === 'Beauty' || category === 'Footwear'
         ? [google, () => previewPictureOf(item.link, name), () => previewPictureOf(item.buyLink, name)]
         // Cars, phones, gadgets and products: the page is that kind of thing and names its brand.
         : [google, () => pictureOf(item.wikipediaTitle || item.title, name, { Cars: 'car|vehicle|automobile|suv|truck|sedan|crossover|hatchback|minivan|pickup', Phones: 'phone|smartphone' }[category], [item.brand]), () => previewPictureOf(item.link, name), () => previewPictureOf(item.buyLink, name)];
@@ -734,16 +735,16 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
    * such as Nykaa and Myntra in India. Countries not listed keep the big international ones.
    */
   const localStores = {
-    IN: { big: 'Amazon India, Flipkart, Myntra, Croma, Reliance Digital', beauty: 'Nykaa, Myntra, Amazon India, Tira, Purplle' },
-    GB: { big: 'Amazon UK, Argos, Currys, John Lewis, Tesco', beauty: 'Boots, Lookfantastic, Space NK, John Lewis, Amazon UK' },
-    CA: { big: 'Amazon Canada, Best Buy Canada, Walmart Canada, Costco', beauty: 'Sephora Canada, Shoppers Drug Mart, Hudson\'s Bay, Amazon Canada' },
-    AU: { big: 'Amazon Australia, JB Hi-Fi, Harvey Norman, Kmart', beauty: 'Sephora Australia, Mecca, Adore Beauty, Priceline' },
-    AE: { big: 'Amazon UAE, Noon, Sharaf DG, Carrefour', beauty: 'Sephora UAE, Faces, Boots UAE, Noon' },
+    IN: { big: 'Amazon India, Flipkart, Myntra, Croma, Reliance Digital', beauty: 'Nykaa, Myntra, Amazon India, Tira, Purplle', shoes: 'Myntra, Ajio, Bata, Nike India, Amazon India' },
+    GB: { big: 'Amazon UK, Argos, Currys, John Lewis, Tesco', beauty: 'Boots, Lookfantastic, Space NK, John Lewis, Amazon UK', shoes: 'JD Sports, Schuh, Office, Next, Amazon UK' },
+    CA: { big: 'Amazon Canada, Best Buy Canada, Walmart Canada, Costco', beauty: 'Sephora Canada, Shoppers Drug Mart, Hudson\'s Bay, Amazon Canada', shoes: 'Sport Chek, Foot Locker Canada, Browns, Amazon Canada' },
+    AU: { big: 'Amazon Australia, JB Hi-Fi, Harvey Norman, Kmart', beauty: 'Sephora Australia, Mecca, Adore Beauty, Priceline', shoes: 'Platypus, The Athlete\'s Foot, Foot Locker Australia, Amazon Australia' },
+    AE: { big: 'Amazon UAE, Noon, Sharaf DG, Carrefour', beauty: 'Sephora UAE, Faces, Boots UAE, Noon', shoes: 'Level Shoes, Namshi, Sun & Sand Sports, Noon' },
   };
   const storesFor = (ask, country) => {
     const stores = localStores[country];
     if (!stores) return ask;
-    return ask.replace(/\(such as Amazon, Best Buy, Walmart, Target, Costco\)/g, `(such as ${stores.big})`)
+    return ask.replace(/\(such as Amazon, Best Buy, Walmart, Target, Costco\)/g, `(such as ${stores.big})`).replace(/\(such as Nike, Foot Locker, DSW, Zappos, Amazon\)/g, `(such as ${stores.shoes})`)
       .replace(/such as at Sephora, Ulta, Nordstrom or Macy's/g, `such as at ${stores.beauty}`)
       .replace(/stores such as Sephora, Ulta, Nordstrom, Macy's, Amazon and Target/g, `stores such as ${stores.beauty}`)
       .replace(/such as at Sephora, Ulta or the brand's own site/g, `such as at ${stores.beauty} or the brand's own site`);
@@ -769,14 +770,14 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     const key = `${query.toLowerCase()}|${country}`;
     const kept = productsFound.get(key);
     if (kept && now() - kept.at < 6 * 3_600_000) return kept.value;
-    const stores = (localStores[country] ?? { big: 'Amazon, Walmart, Target, Best Buy, Costco', beauty: 'Sephora, Ulta, Amazon, Target and the brand\'s own site' });
+    const stores = (localStores[country] ?? { big: 'Amazon, Walmart, Target, Best Buy, Costco', beauty: 'Sephora, Ulta, Amazon, Target and the brand\'s own site', shoes: 'Nike, Foot Locker, DSW, Zappos, Amazon and the brand\'s own site' });
     const found = await searchWeb(id, `Today is ${dayOf(now())}. Someone searched a shopping and reviews app for <search>${query.replace(/[<>]/g, ' ')}</search>. It may be misspelled or short, such as "kily matt foundation" for Kylie Cosmetics Matte Liquid Foundation.
 ${isListed ? 'This is the exact name of a product listed in the app: keep it as it is, and set kind "product".' : `Work out what they mean.
 - If it names one real product, even misspelled or short, set kind "product".
 - If it names a brand or a kind of thing rather than one product (such as "Dior", "cologne", "protein powder" or "running shoes"), set kind "list" and give in choices up to 10 popular real products of it sold in country ${country} right now, best known first: each with its exact full name, its brand, its category, one short sentence about it, one store that sells it, its price there now with its currency sign, its usual price if it is on sale (else empty), and the link to its page at that store. Leave the other fields empty.`}
 If it is not something you can buy (such as a movie, a song, a place or a person), set kind "none" and leave the rest empty.
 For kind "product": give its exact full name as the maker calls it, the brand, its category, and one short sentence about it, and leave choices empty.
-Then find its price today at up to 6 different stores that sell it in country ${country}, such as ${/beauty|makeup|skin|foundation|lip|perfume|serum/i.test(query) ? stores.beauty : stores.big}, or the brand's own store. For each: the store's name, the price now with its currency sign, the usual price if it is on sale (else empty), and the link to that exact product's page at that store from the search results (never a search page, list or deals site). Leave out a store whose price you didn't see.
+Then find its price today at up to 6 different stores that sell it in country ${country}, such as ${/beauty|makeup|skin|foundation|lip|perfume|serum/i.test(query) ? stores.beauty : /shoe|sneaker|flip.?flop|slide|sandal|boot|crocs|trainer|footwear/i.test(query) ? stores.shoes ?? stores.big : stores.big}, or the brand's own store. For each: the store's name, the price now with its currency sign, the usual price if it is on sale (else empty), and the link to that exact product's page at that store from the search results (never a search page, list or deals site). Leave out a store whose price you didn't see.
 Also give up to 4 similar products people might like instead, each with its brand, one store, its price there and the link to its page.`, productSchema, place, 3, 6000, !isListed);
     const offers = (Array.isArray(found.offers) ? found.offers : []).filter((one) => one?.store && one.price && isLink(one.link))
       .map((one) => ({ store: text(one.store, 40), price: text(one.price, 20), ...(one.wasPrice && amountOf(one.wasPrice) > amountOf(one.price) && { wasPrice: text(one.wasPrice, 20) }), link: one.link }))
@@ -813,7 +814,7 @@ Also give up to 4 similar products people might like instead, each with its bran
     return value;
   };
   /** How many items a search asks for: more for beauty, makeup and its deals, where people keep looking. */
-  const manyOf = (category, brand) => (category === 'Movies' ? 10 : category === 'Beauty' || (category === 'Deals' && /^(beauty|skincare|fragrance|makeup)/i.test(brand)) ? 16 : 6);
+  const manyOf = (category, brand) => (category === 'Movies' ? 10 : category === 'Beauty' || category === 'Footwear' || (category === 'Deals' && /^(beauty|skincare|fragrance|makeup)/i.test(brand)) ? 16 : 6);
   const reviewItems = async (id, body) => {
     const category = Object.keys(reviewAsks).find((name) => name === body.category);
     if (!category) throw new Problem(400, 'request');
@@ -823,7 +824,7 @@ Also give up to 4 similar products people might like instead, each with its bran
     const tastes = (Array.isArray(body.languages) ? body.languages : []).map((name) => text(name, 20)).filter((name) => /^[A-Za-z]{3,20}$/.test(name)).slice(0, 5);
     const isIndian = tastes.some((name) => /^(telugu|hindi|tamil|malayalam|kannada)$/i.test(name));
     // Kept for a while, then looked up fresh: deals every 6 hours, movies and music every 12, the rest once a day.
-    const hours = { Deals: 6, Beauty: 12, Movies: 12, Music: 12 }[category] ?? 24;
+    const hours = { Deals: 6, Beauty: 12, Footwear: 12, Movies: 12, Music: 12 }[category] ?? 24;
     const key = `${category}:${brand}:${place?.country || 'US'}:${category === 'Movies' && !brand ? tastes.join('+') : ''}:${Math.floor(now() / (hours * 3_600_000))}`;
     if (reviewItemsKept.has(key)) return reviewItemsKept.get(key);
     // A kind of deal, such as Beauty & makeup, gets a search of its own rather than the general one.

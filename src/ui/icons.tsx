@@ -76,6 +76,7 @@ export const iconPaths = {
   forward: 'M14 7l6 5-6 5M20 12H10a6 6 0 0 0-6 6v1',
   // A lipstick.
   beauty: 'M9 21h6V11H9zM9 11l1-6 4-2v8M8 21h8',
+  shoe: 'M2 18h20v-2c0-1.5-1-2.5-3-3l-5-1.5L11 7H8l-.5 2H4L2 13zM2 18v-5M11 11l-1 2M14 11.5l-1 2',
   gift: 'M4 11h16v10H4zM2 7h20v4H2zM12 7v14M12 7C10 3 6 3 6 6s6 1 6 1M12 7c2-4 6-4 6-1s-6 1-6 1',
   // A five-pointed star, for Star Live.
   star: 'M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5l-5.3 2.9 1.2-6-4.5-4.1 6-.7z',

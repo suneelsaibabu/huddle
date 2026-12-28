@@ -440,3 +440,13 @@ test('a brand or a kind of thing lists real products, and opening one compares i
   assert.equal(opened.offers[0].store, 'Ulta');
   assert.equal((await ana.server.refresh()).searches ?? 0, before, 'opening a listed product uses no web search');
 }));
+
+test('Footwear lists shoes and flip-flops from the person\'s own country\'s stores, with a kind picked', () => withAI({}, async ({ asked, phone, reply }) => {
+  const ana = phone();
+  reply({ content: [{ type: 'text', text: JSON.stringify({ items: [] }) }] });
+  await ana.server.reviewItems('Footwear', { city: 'Hyderabad', country: 'IN' }, 'Flip-flops & slides').catch(() => {});
+  const ask = asked.find((one) => /flip-flops/i.test(one.body.messages[0].content))?.body.messages[0].content ?? '';
+  assert.match(ask, /only flip-flops & slides/);
+  assert.match(ask, /Myntra, Ajio, Bata/);
+  assert.match(ask, /up to 16/);
+}));
