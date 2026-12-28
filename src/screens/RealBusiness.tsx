@@ -240,9 +240,7 @@ export function RealChat() {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   useEffect(() => { void app.aiServer?.page(id).then(setPage).catch((error: Error) => setProblem(error.message)); }, [id]);
   const isMine = !!page?.isMine;
-  // The owner opening their own business goes to its customer chats, where they answer.
-  useEffect(() => { if (isMine) app.set({ pageChatID: undefined, showsInbox: true }); }, [isMine]);
-  useRefresh(async () => { if (isMine) return; try { setMessages(await app.aiServer!.chatWith(id)); } catch { /* tries again */ } }, [id, isMine]);
+  useRefresh(async () => { try { setMessages(await app.aiServer!.chatWith(id)); } catch { /* tries again */ } }, [id, isMine]);
   const send = async (text: string, kind?: 'booking') => {
     setProblem(undefined);
     try { setMessages(await app.aiServer!.writeTo(id, app.profile?.name ?? '', text, kind)); } catch (error) { setProblem(error instanceof Error ? error.message : 'Couldn’t send. Try again.'); }
@@ -261,7 +259,7 @@ export function RealChat() {
   const pill = { alignSelf: 'center', textAlign: 'center', borderWidth: 1, borderColor: color.line, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 } as const;
   return (
     <KeyboardScreen style={{ backgroundColor: color.black }}>
-      <ChatTop page={page} name={name} line={t(isMine ? 'Your business, as customers see it' : 'Its people answer here')}
+      <ChatTop page={page} name={name} line={t(isMine ? 'Your business · try it as a customer' : 'Its people answer here')}
         onBack={() => { app.set({ pageChatID: undefined }); void app.loadPageChats(); }} onInfo={() => setShowsInfo(!showsInfo)} />
       <ScrollView ref={scroll} style={{ flex: 1 }} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })} keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1, justifyContent: 'flex-end' }}>
@@ -271,7 +269,7 @@ export function RealChat() {
             {showsInfo && <PageIntro page={page} follow={follow} book={page.bookingForm ? () => setBooking(true) : undefined} />}
             <T size={11} tone={color.faint} style={pill}>{t(page.checked ? 'On Huddle · checked by its website' : 'New on Huddle · not checked by a website yet')}</T>
             {!messages.length && <T size={14} tone={color.muted} style={{ textAlign: 'center', paddingVertical: 12 }}>{isMine
-              ? t('Customers write to you here. Their messages come to Customer chats in your business account.')
+              ? t('Write here to try it. Your message arrives in Customer chats, marked as a test, where you answer as the owner.')
               : t('Write to {name}. Its people reply here, usually during opening hours.', { name })}</T>}
           </>
         )}
@@ -279,18 +277,18 @@ export function RealChat() {
         {!!problem && !!page && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
       </ScrollView>
       <View style={{ paddingTop: 10, paddingBottom: insets.bottom + 12, gap: 10, backgroundColor: color.black, borderTopWidth: 1, borderColor: '#1F2024' }}>
-        {!isMine && !!page ? (
+        {page ? (
           <>
             {request && <RequestForm kind={request} hasStore={false} businessName={name} close={() => setRequest(undefined)} send={(text) => { setRequest(undefined); void send(text); }} />}
             {isBooking && page.bookingForm && <BookingFormSheet form={page.bookingForm} businessName={name} asks close={() => setBooking(false)} book={book} />}
             <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, paddingHorizontal: 12 }}>
               {page.bookingForm && <Chip text={t('Book')} onPress={() => setBooking(true)} />}
               {requestKinds.map((kind) => <Chip key={kind} text={t(kind)} onPress={() => setRequest(kind)} />)}
-              <Chip text={t(page.isFollowing ? 'Following' : 'Follow')} onPress={follow} />
+              {isMine ? <Chip text={t('Customer chats')} onPress={() => app.set({ pageChatID: undefined, showsInbox: true })} /> : <Chip text={t(page.isFollowing ? 'Following' : 'Follow')} onPress={follow} />}
             </ScrollView>
             <Composer send={(text) => send(text)} placeholder={t('Ask {who}', { who: name })} />
           </>
-        ) : isMine ? <View style={{ paddingHorizontal: 12 }}><Button label="Customer chats" icon="chats" onPress={() => app.set({ pageChatID: undefined, showsInbox: true })} /></View> : null}
+        ) : null}
       </View>
     </KeyboardScreen>
   );

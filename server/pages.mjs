@@ -170,10 +170,11 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
     send(id, body) {
       const page = saved.pages[clean(body?.id, 40)];
       const text = clean(body?.text, mostText);
-      if (!page || !isShown(page) || page.owner === id || !text) return { problem: 'request' };
+      if (!page || !isShown(page) || !text) return { problem: 'request' };
       const key = chatKey(page.id, id);
       const chat = (saved.chats[key] ??= { page: page.id, customer: id, name: '', messages: [], at: now(), unread: 0 });
-      chat.name = clean(body.name, 40) || chat.name || 'Customer';
+      // The owner can write to their own business to try it, as a customer would; it's marked as a test in their inbox.
+      chat.name = page.owner === id ? 'You (test)' : clean(body.name, 40) || chat.name || 'Customer';
       chat.messages = [...chat.messages, { id: randomBytes(5).toString('hex'), from: 'customer', text, at: now(), ...(body.kind === 'booking' && { kind: 'booking' }) }].slice(-mostMessages);
       chat.at = now();
       chat.unread += 1;
