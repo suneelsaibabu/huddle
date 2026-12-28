@@ -3,7 +3,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { answersLeft, count, countryPrices, countsFor, placesLeft, topUpAnswers, usageToday } from '../src/core/aiLimit.ts';
+import { answersLeft, count, countryPrices, countsFor, dailyCounts, placesLeft, searchCountsFor, searchesLeft, searchPacks, topUpAnswers, usageToday } from '../src/core/aiLimit.ts';
 import { askPrompt, askSchema, rules } from '../src/core/claudeTasks.ts';
 import { docPrompt, docRules, docSchema } from '../src/core/docAI.ts';
 import { docText, tidyContent } from '../src/core/docs.ts';
@@ -126,6 +126,8 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     const use = usageToday(saved.phones[id], new Date(now()));
     return { ...use, resetsAt: use.resetsAt ?? midnightAfter(now()), monthResetsAt: use.monthResetsAt ?? monthAfter(now()) };
   };
+  /** What the phone is told: its counts, and while testing without limits, that nothing runs out. */
+  const shownUse = (id) => ({ ...useOf(id), ...(noLimits && { isUnlimited: true }) });
 
   const join = (address) => {
     const day = dayOf(now());
@@ -161,7 +163,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     const giveBack = () => {
       const today = useOf(id);
       // A count that has started again since has nothing to give back.
-      saved.phones[id] = count(today, counts.filter((item) => (['used', 'strong'].includes(item) ? today.resetsAt === use.resetsAt : today.monthResetsAt === use.monthResetsAt)), -1);
+      saved.phones[id] = count(today, counts.filter((item) => (dailyCounts.includes(item) ? today.resetsAt === use.resetsAt : today.monthResetsAt === use.monthResetsAt)), -1);
       keep();
     };
     saved.phones[id] = count(use, counts);
@@ -176,6 +178,8 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     }
   };
   /** Counted, and also within the day's dollars. */
+  /** When Claude last said the account is out of credit, for the owner's page. */
+  let outOfCreditAt;
   const paid = (id, most, counts, work) => billed(most, (costs) => counted(id, counts, () => work(costs)));
 
   /** Asks Claude, and works out what it cost. */
@@ -187,7 +191,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
       // An answer with a status means Claude did no work. After a lost connection it might have, so that stays counted as spent.
       if (error.status) costs(0);
       // An account out of credit turns everything down: said plainly, so it isn't mistaken for a bad connection.
-      if (error.status === 400 && /credit balance/i.test(error.message ?? '')) { log('Claude: the account is out of credit. Add credit in the Claude Console, under Plans & Billing.'); throw new Problem(503, 'paused'); }
+      if (error.status === 400 && /credit balance/i.test(error.message ?? '')) { outOfCreditAt = now(); log('Claude: the account is out of credit. Add credit in the Claude Console, under Plans & Billing.'); throw new Problem(503, 'paused'); }
       log(`Claude: ${error.status ?? error.name}`);
       throw new Problem(502, 'claude');
     }
@@ -209,7 +213,8 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     const counts = countsFor(use, now());
     const model = counts.includes('strong') ? opus : haiku;
     // Anything but writing and code may need today's facts (a menu, prices, hours, what's new), so Claude may search the web, at most twice, and does only when needed.
-    const searches = isWritingTask(question) ? 0 : maxAskSearches;
+    // With no web searches left, it answers from what it knows.
+    const searches = isWritingTask(question) || (!noLimits && searchesLeft(use) < 1) ? 0 : maxAskSearches;
     return paid(id, price(model, maxPromptTokens + searches * searchTokens, maxTokens) + searches * webSearchPrice, counts, async (costs) => {
       const message = await callClaude(model, {
         system: `${rules}${searches ? '\nWhen the answer depends on current or local facts, such as a restaurant\'s menu and prices, store hours, deals, events or anything new, search the web and answer from what you find; never say you have no live data. Read past typos: "chcikfille memu" is the Chick-fil-A menu.' : ''}`, metadata: { user_id: id },
@@ -219,6 +224,8 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
         // Another model answers if Opus declines a harmless question. Haiku has no such option.
         ...(model === opus && { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
       }, costs);
+      // An answer that looked things up on the web uses one of the person's web searches too.
+      if ((message.usage?.server_tool_use?.web_search_requests ?? 0) > 0) { saved.phones[id] = count(useOf(id), searchCountsFor(useOf(id))); keep(); }
       try {
         if (message.stop_reason !== 'end_turn') throw new Error(message.stop_reason);
         return { output: JSON.parse(message.content.filter((block) => block.type === 'text').pop().text) };
@@ -346,10 +353,15 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
    * Real, current facts found on the web by Claude, as JSON in a given shape. Used when Huddle has no key for a better source,
    * such as showtimes, or places without Google's key. Each search is $0.01; the answer is checked against the shape.
    */
-  const searchWeb = (id, prompt, schema, place, searches = 3, longest = maxTokens) => {
+  /**
+   * `isPersonal`: a search for this one person, such as a product's prices or places near them, which also uses one of
+   * their web searches. Lists everyone shares, such as a category's deals, use only an answer.
+   */
+  const searchWeb = (id, prompt, schema, place, searches = 3, longest = maxTokens, isPersonal = false) => {
     const use = useOf(id);
     if (!noLimits && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
-    const counts = countsFor(use, now());
+    if (!noLimits && isPersonal && searchesLeft(use) < 1) throw new Problem(429, 'web-limit');
+    const counts = [...countsFor(use, now()), ...(isPersonal ? searchCountsFor(use) : [])];
     return paid(id, price(haiku, maxPromptTokens + searches * searchTokens, longest) + searches * webSearchPrice, counts, async (costs) => {
       const message = await callClaude(haiku, {
         max_tokens: longest,
@@ -397,7 +409,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     const day = /^\d{4}-\d\d-\d\d$/.test(body.day ?? '') ? body.day : dayOf(now());
     const movie = text(body.movie, 80);
     if (!where) throw new Problem(400, 'request');
-    const found = await kept(`movies:${movie.toLowerCase()}:${where.toLowerCase()}:${day}`, () => searchWeb(id, `Find ${movie ? `showtimes for "${movie}"` : 'movies playing'} at movie theaters within 20 miles of ${where} on ${day}, the nearest first. Give up to 6 movies, and for each up to 3 nearby theaters with their address, that day's showtimes as times like 7:30 PM, and the page to buy tickets. Use theater or ticket sites' listings for that day.`, liveMoviesSchema, place));
+    const found = await kept(`movies:${movie.toLowerCase()}:${where.toLowerCase()}:${day}`, () => searchWeb(id, `Find ${movie ? `showtimes for "${movie}"` : 'movies playing'} at movie theaters within 20 miles of ${where} on ${day}, the nearest first. Give up to 6 movies, and for each up to 3 nearby theaters with their address, that day's showtimes as times like 7:30 PM, and the page to buy tickets. Use theater or ticket sites' listings for that day.`, liveMoviesSchema, place, 3, maxTokens, true));
     return { movies: (Array.isArray(found.movies) ? found.movies : []).slice(0, 6), where, day };
   };
 
@@ -737,15 +749,18 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     if (query.length < 3) throw new Problem(400, 'request');
     const place = placeOf(body);
     const country = place?.country || 'US';
+    // A product already listed in Reviews, opened to compare its prices: shared by everyone like the list itself, so it
+    // doesn't use one of the person's web searches, and its name is taken as it is.
+    const isListed = body.isListed === true && [...reviewItemsKept.values()].some((result) => result.items.some((item) => item.title.toLowerCase() === query.toLowerCase()));
     const key = `${query.toLowerCase()}|${country}`;
     const kept = productsFound.get(key);
     if (kept && now() - kept.at < 6 * 3_600_000) return kept.value;
     const stores = (localStores[country] ?? { big: 'Amazon, Walmart, Target, Best Buy, Costco', beauty: 'Sephora, Ulta, Amazon, Target and the brand\'s own site' });
     const found = await searchWeb(id, `Today is ${dayOf(now())}. Someone searched a shopping and reviews app for <search>${query.replace(/[<>]/g, ' ')}</search>. It may be misspelled or short, such as "kily matt foundation" for Kylie Cosmetics Matte Liquid Foundation.
-Work out the one real product they most likely mean. If it is not a product you can buy (such as a movie, a song, a place or a person), set isProduct false and leave the rest empty.
+${isListed ? 'This is the exact name of a product listed in the app: keep it as it is.' : 'Work out the one real product they most likely mean.'} If it is not a product you can buy (such as a movie, a song, a place or a person), set isProduct false and leave the rest empty.
 Otherwise give its exact full name as the maker calls it, the brand, its category, and one short sentence about it.
 Then find its price today at up to 6 different stores that sell it in country ${country}, such as ${/beauty|makeup|skin|foundation|lip|perfume|serum/i.test(query) ? stores.beauty : stores.big}, or the brand's own store. For each: the store's name, the price now with its currency sign, the usual price if it is on sale (else empty), and the link to that exact product's page at that store from the search results (never a search page, list or deals site). Leave out a store whose price you didn't see.
-Also give up to 4 similar products people might like instead, each with its brand, one store, its price there and the link to its page.`, productSchema, place, 3, 6000);
+Also give up to 4 similar products people might like instead, each with its brand, one store, its price there and the link to its page.`, productSchema, place, 3, 6000, !isListed);
     const offers = (Array.isArray(found.offers) ? found.offers : []).filter((one) => one?.store && one.price && isLink(one.link))
       .map((one) => ({ store: text(one.store, 40), price: text(one.price, 20), ...(one.wasPrice && amountOf(one.wasPrice) > amountOf(one.price) && { wasPrice: text(one.wasPrice, 20) }), link: one.link }))
       .filter((one, i, all) => all.findIndex((other) => other.store.toLowerCase() === one.store.toLowerCase()) === i)
@@ -839,7 +854,7 @@ Also give up to 4 similar products people might like instead, each with its bran
     const place = placeOf(body);
     const [what, where] = [text(body.what, 60), whereOf(text(body.near, 80), place)];
     if (!what || !where) throw new Problem(400, 'request');
-    const found = await kept(`places:${what.toLowerCase()}:${where.toLowerCase()}`, () => searchWeb(id, `Find up to 5 real ${what} within 20 miles of ${where}, best rated first. For each give its name, full street address, phone, rating out of 5 and number of ratings if shown, whether it's open now if shown, its kind, one line about it, its website, and its opening hours by weekday.`, webPlacesSchema, place));
+    const found = await kept(`places:${what.toLowerCase()}:${where.toLowerCase()}`, () => searchWeb(id, `Find up to 5 real ${what} within 20 miles of ${where}, best rated first. For each give its name, full street address, phone, rating out of 5 and number of ratings if shown, whether it's open now if shown, its kind, one line about it, its website, and its opening hours by weekday.`, webPlacesSchema, place, 3, maxTokens, true));
     // A place with no address can't be found on a map, so it's left out.
     return { places: (Array.isArray(found.places) ? found.places : []).filter((item) => item?.name && item.address).slice(0, 5).map((item, i) => ({ ...item, id: `web-${i}-${item.name}`, website: /^https?:\/\//.test(item.website ?? '') ? item.website : undefined, rating: item.rating || undefined, ratings: item.ratings || undefined })), isFromWeb: true };
   };
@@ -852,7 +867,7 @@ Also give up to 4 similar products people might like instead, each with its bran
     const isTime = (value) => Number.isFinite(value) && Math.abs(value - now()) < 2 * 366 * 86_400_000;
     const from = dayOf(isTime(body.after) ? body.after : now());
     const to = dayOf(isTime(body.before) ? body.before : now() + 14 * 86_400_000);
-    const found = await kept(`events:${what.toLowerCase()}:${where.toLowerCase()}:${from}:${to}`, () => searchWeb(id, `Find up to 5 real upcoming ${what} within 20 miles of ${where} between ${from} and ${to}. For each give its name, the day as YYYY-MM-DD, the start time like 7:30 PM, the venue, the city, the lowest price if shown, and the page to buy tickets.`, webEventsSchema, place));
+    const found = await kept(`events:${what.toLowerCase()}:${where.toLowerCase()}:${from}:${to}`, () => searchWeb(id, `Find up to 5 real upcoming ${what} within 20 miles of ${where} between ${from} and ${to}. For each give its name, the day as YYYY-MM-DD, the start time like 7:30 PM, the venue, the city, the lowest price if shown, and the page to buy tickets.`, webEventsSchema, place, 3, maxTokens, true));
     return { events: (Array.isArray(found.events) ? found.events : []).filter((item) => item?.name && /^\d{4}-\d\d-\d\d$/.test(item.day ?? '')).slice(0, 5)
       .map((item, i) => ({ id: `web-${i}-${item.name}`, name: item.name, day: item.day, time: item.time || undefined, venue: item.venue, city: item.city, price: item.price || undefined, url: /^https:\/\//.test(item.url ?? '') ? item.url : undefined })) };
   };
@@ -1128,6 +1143,7 @@ Also give up to 4 similar products people might like instead, each with its bran
     if (!allowsTestPurchases) throw new Problem(403, 'purchases');
     const use = useOf(id);
     if (purchase === 'topUp') use.extra += topUpAnswers;
+    else if (Object.hasOwn(searchPacks, purchase)) use.searchExtra = (use.searchExtra ?? 0) + searchPacks[purchase];
     else if (purchase === 'month' || purchase === 'year') [use.plus, use.country] = [purchase, countryPrices.find((item) => item.id === country)?.id ?? 'US'];
     else if (purchase === 'end') use.plus = undefined;
     else throw new Problem(400, 'request');
@@ -1166,12 +1182,12 @@ Also give up to 4 similar products people might like instead, each with its bran
       const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST news/summary': () => newsSummary(id, body), 'POST news/digest': () => newsDigest(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST movies': () => liveMovies(id, body), 'POST reviews/items': () => reviewItems(id, body), 'POST reviews/pictures': () => reviewPictures(id, body), 'POST bookings': () => keepBookings(id, body), 'POST reviews/product': () => productSearch(id, body), 'POST reviews/stats': () => dealStats?.record(id, body.events, text(body.country, 2)) ?? { looking: {} }, 'POST reviews/looking': () => dealStats?.lookingAt(body.items, text(body.country, 2)) ?? { looking: {} } }[`${method} ${path}`];
       const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];
       // A question counts as one of the customer's answers, so the phone is told what's left.
-      if (action && method === 'POST') return { status: 200, body: { ...(await askDesk(id, name, action, body)), ...(action === 'answer' && { use: useOf(id) }) } };
+      if (action && method === 'POST') return { status: 200, body: { ...(await askDesk(id, name, action, body)), ...(action === 'answer' && { use: shownUse(id) }) } };
       if (!work) throw new Problem(404, 'request');
-      return { status: 200, body: { ...(await work()), use: useOf(id) } };
+      return { status: 200, body: { ...(await work()), use: shownUse(id) } };
     } catch (error) {
       if (!(error instanceof Problem)) throw error;
-      return { status: error.status, body: { code: error.code, ...(isKnown && { use: useOf(id) }) } };
+      return { status: error.status, body: { code: error.code, ...(isKnown && { use: shownUse(id) }) } };
     }
   };
   /**
@@ -1179,6 +1195,8 @@ Also give up to 4 similar products people might like instead, each with its bran
    * (no key, over the day's dollars, or an error), so a person decides. The message is only judged, never followed.
    */
   answer.dealStats = dealStats;
+  /** For the owner's page only: today's dollars, how much went to news, the cap, and when the account last ran out of credit. */
+  answer.spending = () => ({ day: saved.spent?.day, dollars: saved.spent?.dollars ?? 0, news: saved.spent?.news ?? 0, cap: dailyDollars, noLimits, outOfCreditAt });
   answer.judgeTalk = async (words) => {
     if (!claude || typeof words !== 'string' || !words.trim()) return undefined;
     try {

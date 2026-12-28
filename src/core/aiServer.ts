@@ -4,7 +4,7 @@ import { tidyLiveMovies, type LiveMovies } from './liveMovies.ts';
 import type { RoughPlace } from '../roughLocation.ts';
 import type { Language } from './language.ts';
 // Huddle's own server, which asks Claude and finds places with Huddle's keys. It counts each phone's answers.
-import type { AIUse, Period } from './aiLimit.ts';
+import type { AIUse, Period, SearchPack } from './aiLimit.ts';
 import { asksAbout, huddleAssistant, type Answer, type MoviesWanted, type Understander } from './assistant.ts';
 import { answerFrom, type AskOutput } from './claudeTasks.ts';
 import { dayOf, timesOf, type EventAsk, type LiveEvent } from './events.ts';
@@ -21,6 +21,8 @@ type Settings = {
   counted(use: AIUse): void;
   /** Today's answers are used up. */
   ranOut(): void;
+  /** Huddle's own AI is paused (out of credit or the day's dollars) or working again. */
+  paused?(isPaused: boolean): void;
   /** The person is talking out loud, so answers should be short enough to say. */
   isSpoken?(): boolean;
 };
@@ -28,7 +30,7 @@ type Settings = {
 /** What the person is told for each of the server's codes. */
 const problems: Record<string, string> = {
   limit: "You've used your AI answers for now.",
-  budget: 'Huddle AI has reached today’s limit. Upgrade to Huddle Plus for more, or try again tomorrow. Movies, rides, food and chats still work.',
+  budget: 'Huddle AI has reached today’s limit. Upgrade to Huddle Plus for more, or try again tomorrow. Chats, calls and saved deals still work.',
   purchases: "Plans aren't on sale yet.",
   'events-failed': "Couldn't search for events. Try again in a few minutes.",
   searches: "That's enough event searches for today. Try again tomorrow.",
@@ -39,6 +41,7 @@ const problems: Record<string, string> = {
   summary: "Couldn't sum this up. Try again.",
   summaries: "That's enough summaries for today. Try again tomorrow.",
   off: "Huddle AI isn't set up on the server yet.",
+  'web-limit': "You've used your web searches for now. Get 20 or 50 more, or plain answers still work without searching.",
   paused: 'Huddle AI is paused for a while. Chats, calls and saved items still work. Try again later.',
   'doc-size': 'This doc is too long for AI to change. Edit it by hand, or ask about a shorter one.',
   'hear-off': 'Speaking to type uses the phone’s own speech recognition, which Expo Go doesn’t include. It works in Huddle’s own app build. You can type instead.',
@@ -96,9 +99,11 @@ export class AIServer {
     // The server no longer knows this phone, so it starts again.
     if (answer.status === 401) answer = await this.send(path, method, body, await this.pass(true));
     if (answer.body.use) this.settings.counted(answer.body.use);
+    // Paused for everyone: one banner says so; any answer that comes back clears it.
+    if (path !== 'use') this.settings.paused?.(answer.body.code === 'paused' || answer.body.code === 'budget');
     if (answer.status !== 200) {
-      // Today's own answers, or the server's daily spending, ran out: both offer Huddle Plus.
-      if (!quiet && (answer.body.code === 'limit' || answer.body.code === 'budget')) this.settings.ranOut();
+      // The person's own answers or web searches, or the server's daily spending, ran out: all offer Huddle Plus or a pack.
+      if (!quiet && (answer.body.code === 'limit' || answer.body.code === 'budget' || answer.body.code === 'web-limit')) this.settings.ranOut();
       throw new ServerProblem(answer.body.code);
     }
     return answer.body;
@@ -107,7 +112,7 @@ export class AIServer {
   /** This phone's pass, for CineChat on the same server. `isNew` gets a fresh one when the server forgot it. */
   talkPass(isNew = false) { return this.pass(isNew); }
   refresh() { return this.call('use', 'GET'); }
-  buy(purchase: Period | 'topUp' | 'end', country?: string) { return this.call('plan', 'POST', { purchase, country }); }
+  buy(purchase: Period | 'topUp' | 'end' | SearchPack, country?: string) { return this.call('plan', 'POST', { purchase, country }); }
   async places(ask: PlaceAsk, at: { latitude: number; longitude: number } | undefined, language: string, place?: RoughPlace): Promise<Place[]> {
     return (await this.call('places', 'POST', { ...ask, at, language, place })).places;
   }
@@ -134,8 +139,8 @@ export class AIServer {
     return found.looking && typeof found.looking === 'object' ? found.looking : {};
   }
   /** A product typed in Reviews search, spelled right, with its price at up to 6 stores, cheapest first, and similar ones. */
-  async productSearch(query: string, place?: RoughPlace): Promise<ProductFound> {
-    return this.call('reviews/product', 'POST', { query, place }) as Promise<ProductFound>;
+  async productSearch(query: string, place?: RoughPlace, isListed = false): Promise<ProductFound> {
+    return this.call('reviews/product', 'POST', { query, place, ...(isListed && { isListed }) }, isListed) as Promise<ProductFound>;
   }
   async reviewItems(category: string, place?: RoughPlace, brand?: string, languages?: string[]): Promise<WebItem[]> {
     const found = await this.call('reviews/items', 'POST', { category, place, brand, languages }, true) as { items?: WebItem[] };

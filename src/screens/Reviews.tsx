@@ -17,6 +17,8 @@ import { Icon, type IconName } from '../ui/icons.tsx';
 import { Field, T, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { AIWave } from '../ui/AIWave.tsx';
+import type { Offer } from '../core/aiServer.ts';
+import { LowAINote } from '../ui/AIMeter.tsx';
 import { useNow } from './useNow.ts';
 import { SendTo } from './SendTo.tsx';
 import { Sheet } from './Sheet.tsx';
@@ -175,6 +177,7 @@ function SearchResults({ query, open, category }: { query: string; open: (catego
   const isProduct = product?.found?.isProduct;
   return (
     <View style={{ gap: 14 }}>
+      <LowAINote />
       {!!product && <ProductResult query={typed} product={product} />}
       {chips.length > 0 && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
@@ -212,7 +215,7 @@ function ProductResult({ query, product }: { query: string; product: NonNullable
   if (!found?.isProduct) return null;
   const item = app.reviews.items.find((one) => one.id === found.itemID);
   const [best, ...others] = found.offers;
-  const buy = (offer: typeof best) => { if (item) app.countDeal({ ...item, store: offer!.store }, 'buy'); void Linking.openURL(offer!.link); };
+  const buy = (offer: Offer) => { if (item) app.countDeal({ ...item, store: offer.store }, 'buy'); void Linking.openURL(offer.link); };
   const isSpelledOtherwise = !found.title.toLowerCase().includes(query.toLowerCase());
   return (
     <View style={{ gap: 10 }}>
@@ -232,20 +235,8 @@ function ProductResult({ query, product }: { query: string; product: NonNullable
             {item && <Looking item={item} />}
           </View>
         </Pressable>
-        <Pill label={t('Buy at {store}', { store: best!.store })} icon="tag" filled onPress={() => buy(best)} />
-        {others.length > 0 && (
-          <View style={{ borderRadius: 12, backgroundColor: ui.raised, overflow: 'hidden' }}>
-            {others.map((offer, i) => (
-              <Pressable key={offer.store} role="link" accessibilityLabel={t('Buy at {store}', { store: offer.store })} onPress={() => buy(offer)}
-                style={({ pressed }) => [styles.row, { gap: 10, paddingHorizontal: 12, minHeight: 46, borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderColor: ui.line, opacity: pressed ? 0.7 : 1 }]}>
-                <T bold size={14} style={{ flex: 1 }}>{offer.store}</T>
-                {!!offer.wasPrice && <Text style={{ fontSize: 12, color: '#8E8E93', textDecorationLine: 'line-through' }}>{offer.wasPrice}</Text>}
-                <T bold size={14} tone={ui.label}>{offer.price}</T>
-                <Icon name="next" size={13} color={ui.second} />
-              </Pressable>
-            ))}
-          </View>
-        )}
+        <Pill label={t('Buy at {store}', { store: best!.store })} icon="tag" filled onPress={() => buy(best!)} />
+        <OfferRows offers={others} buy={buy} />
         <T size={11} tone={ui.second}>{t('Prices are from the web and can change. Check the store’s page before you buy.')}</T>
       </View>
       {found.similar.length > 0 && (
@@ -266,6 +257,44 @@ function ProductResult({ query, product }: { query: string; product: NonNullable
           </View>
         </View>
       )}
+    </View>
+  );
+}
+
+/** Stores and their prices, each opening the store's page for it. */
+function OfferRows({ offers, buy, bestFirst }: { offers: Offer[]; buy: (offer: Offer) => void; /** The first is the cheapest, marked Best price. */ bestFirst?: boolean }) {
+  if (!offers.length) return null;
+  return (
+    <View style={{ borderRadius: 12, backgroundColor: ui.raised, overflow: 'hidden' }}>
+      {offers.map((offer, i) => (
+        <Pressable key={offer.store} role="link" accessibilityLabel={t('Buy at {store}', { store: offer.store })} onPress={() => buy(offer)}
+          style={({ pressed }) => [styles.row, { gap: 10, paddingHorizontal: 12, minHeight: 46, borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderColor: ui.line, opacity: pressed ? 0.7 : 1 }]}>
+          <T bold size={14} style={{ flexShrink: 1 }}>{offer.store}</T>
+          {bestFirst && i === 0 && <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8, backgroundColor: '#32D74B26' }}><T bold size={10} tone="#32D74B">{t('Best price')}</T></View>}
+          <View style={{ flex: 1 }} />
+          {!!offer.wasPrice && <Text style={{ fontSize: 12, color: '#8E8E93', textDecorationLine: 'line-through' }}>{offer.wasPrice}</Text>}
+          <T bold size={14} tone={bestFirst && i === 0 ? '#32D74B' : ui.label}>{offer.price}</T>
+          <Icon name="next" size={13} color={ui.second} />
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** On a product's own page: its price at other stores in the person's country, cheapest first, looked up when it opens. */
+function StorePrices({ item }: { item: ReviewItem }) {
+  useEffect(() => { void app.searchProduct(item.title, item); }, [item]);
+  const product = app.productFor(item.title);
+  if (!product) return null;
+  if (product.isLoading) return <View style={[styles.row, { gap: 10 }]}><AIWave size={5} tint="#32D74B" /><T size={13} tone={ui.second}>{t('Comparing prices at other stores…')}</T></View>;
+  const found = product.found;
+  if (!found?.isProduct || !found.offers.length) return null;
+  const buy = (offer: Offer) => { app.countDeal({ ...item, store: offer.store }, 'buy'); void Linking.openURL(offer.link); };
+  return (
+    <View style={{ gap: 8 }}>
+      <T bold size={16}>{t('Prices at other stores')}</T>
+      <OfferRows offers={found.offers} buy={buy} bestFirst />
+      <T size={11} tone={ui.second}>{t('Prices are from the web and can change. Check the store’s page before you buy.')}</T>
     </View>
   );
 }
@@ -815,6 +844,15 @@ function ItemView({ item }: { item: ReviewItem }) {
           {!!(!!item.link && !item.price) && <Pressable role="link" hitSlop={6} onPress={() => void Linking.openURL(item.link!)}><T bold size={14} tone={ui.blue}>{t('Official page')}</T></Pressable>}
         </View>
       </View>
+      {/* Buy, then the prices at other stores: under what it is, above the ratings. */}
+      {!!(videoLinkOf(item) || isBuyable(item) || !item.image) && (
+        <View style={[styles.row, { gap: 10, flexWrap: 'wrap' }]}>
+          {!!isBuyable(item) && <Pill label={item.price ? 'Get this deal' : buyWhere(item) ? t('Buy at {store}', { store: buyWhere(item)! }) : 'Find where to buy'} icon="tag" filled onPress={() => { app.countDeal(item, 'buy'); void Linking.openURL(buyLinkOf(item)); }} style={{ flexGrow: 1 }} />}
+          {!!videoLinkOf(item) && <Pill label="Watch video" icon="play" onPress={() => void Linking.openURL(videoLinkOf(item)!)} style={{ flexGrow: 1 }} />}
+          {!item.image && <Pill label="See photos" icon="image" onPress={() => void Linking.openURL(photosLinkOf(item))} style={{ flexGrow: 1 }} />}
+        </View>
+      )}
+      {!!isBuyable(item) && !['Movies', 'Music'].includes(item.category) && <StorePrices item={item} />}
       <View style={[styles.row, { gap: 18, padding: 16, borderRadius: 18, backgroundColor: ui.card }]}>
         <View style={{ alignItems: 'center', gap: 2 }}>
           <Text style={{ fontSize: 52, lineHeight: 58, fontWeight: '800', color: ui.label }}>{item.ratingCount ? item.avgRating.toFixed(1) : '–'}</Text>
@@ -840,13 +878,6 @@ function ItemView({ item }: { item: ReviewItem }) {
         }) : <T size={15} tone={ui.second}>{all.length ? t('Summing up the reviews…') : t('No reviews yet, so there’s nothing to sum up.')}</T>}
         {!!item.isArchived && <T size={12} tone={ui.second}>{t('Reviews for this were deleted after their keep time. The final rating and summary stay.')}</T>}
       </View>
-      {!!(videoLinkOf(item) || isBuyable(item) || !item.image) && (
-        <View style={[styles.row, { gap: 10, flexWrap: 'wrap' }]}>
-          {!!isBuyable(item) && <Pill label={item.price ? 'Get this deal' : buyWhere(item) ? t('Buy at {store}', { store: buyWhere(item)! }) : 'Find where to buy'} icon="tag" filled onPress={() => { app.countDeal(item, 'buy'); void Linking.openURL(buyLinkOf(item)); }} style={{ flexGrow: 1 }} />}
-          {!!videoLinkOf(item) && <Pill label="Watch video" icon="play" onPress={() => void Linking.openURL(videoLinkOf(item)!)} style={{ flexGrow: 1 }} />}
-          {!item.image && <Pill label="See photos" icon="image" onPress={() => void Linking.openURL(photosLinkOf(item))} style={{ flexGrow: 1 }} />}
-        </View>
-      )}
       {item.category === 'Movies' && <TalkAboutIt item={item} />}
       {!item.isArchived && (
         <View style={[styles.row, { gap: 10 }]}>

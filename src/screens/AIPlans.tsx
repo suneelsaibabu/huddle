@@ -2,7 +2,8 @@ import { useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
-import { plusPerks, plusMonthOf, yearSavesPercent, answersLeft, freePlan, placesLeft, plusIn, priceLabels, topUpAnswers, totalFor, type Period } from '../core/aiLimit.ts';
+import { plusMonthOf, yearSavesPercent, answersLeft, freePlan, placesLeft, plusIn, priceLabels, searchPacks, searchesLeft, topUpAnswers, type Period, type SearchPack } from '../core/aiLimit.ts';
+import { AIMeter } from '../ui/AIMeter.tsx';
 import { localeOf, t } from '../core/language.ts';
 import { TopBar } from './TopBar.tsx';
 import { Button, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
@@ -11,7 +12,7 @@ import { color } from '../ui/theme.ts';
 /** How much AI is left today and the ways to get more. It opens by itself when the day's AI runs out. Nothing is ever bought without a yes here. */
 export function AIPlans() {
   const insets = useSafeAreaInsets();
-  const [confirming, setConfirming] = useState<Period | 'topUp'>();
+  const [confirming, setConfirming] = useState<Period | 'topUp' | SearchPack>();
   const [period, setPeriod] = useState<Period>('month');
   // Only this person's own country's prices are shown. They pick the country at sign-in, or in Settings.
   const country = app.prices;
@@ -25,10 +26,10 @@ export function AIPlans() {
   const time = use.plus ? new Date(use.monthResetsAt ?? new Date(today.getFullYear(), today.getMonth() + 1, 1)).toLocaleDateString(locale, { month: 'long', day: 'numeric' })
     : new Date(use.resetsAt ?? new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
 
-  const confirm = (purchase: Period | 'topUp', question: string) => (
+  const confirm = (purchase: Period | 'topUp' | SearchPack, question: string) => (
     <View style={{ gap: 8 }}>
       <T bold size={14}>{question}</T>
-      {purchase !== 'topUp' && <T size={13} tone={color.muted}>{t(purchase === 'year' ? 'Renews every year until you cancel.' : 'Renews every month until you cancel.')}</T>}
+      {(purchase === 'month' || purchase === 'year') && <T size={13} tone={color.muted}>{t(purchase === 'year' ? 'Renews every year until you cancel.' : 'Renews every month until you cancel.')}</T>}
       <T size={13} tone={color.muted}>{t('Test version: no money is charged. In the finished app, Apple or Google will ask you to confirm.')}</T>
       <View style={styles.row}>
         <Button small label="Confirm test purchase" onPress={() => { setConfirming(undefined); void app.buy(purchase).then(setProblem); }} style={{ flex: 1 }} />
@@ -47,22 +48,27 @@ export function AIPlans() {
         </View>
         <ScrollView keyboardDismissMode={dismissMode} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: insets.bottom + 24 }}>
           <View aria-live="polite" style={{ gap: 6 }}>
-            <T bold size={17}>{left ? t(use.plus ? '{left} of {total} answers left this month' : '{left} of {total} answers left today', { left, total: totalFor(use) }) : t("You've used your AI answers for now.")}</T>
+            {!left && <T bold size={17}>{t("You've used your AI answers for now.")}</T>}
+            {!!left && !searchesLeft(use) && <T bold size={17}>{t("You've used your web searches for now.")}</T>}
+            <View style={[styles.box, { padding: 14 }]}><AIMeter /></View>
+            <T size={13} tone={color.muted}>{t('A web search is when AI looks things up for you: a product’s prices, places, events or the latest facts. Plain answers don’t use one.')}</T>
             <T size={14} tone={color.muted}>{t("Chats, calls and everything else keep working. You only pay if you choose a plan or top-up.")}</T>
             <T size={14} tone={color.muted}>{t(use.plus ? 'Your answers start again on {time}.' : 'You get new answers at {time}.', { time })}</T>
-            <T size={14} tone={color.muted}>{t('Rides, food, movies and events don’t use up answers. {count} place searches left this month.', { count: placesLeft(use) })}</T>
+            <T size={14} tone={color.muted}>{t('Chats, calls, Live and saved deals don’t use up answers. {count} place searches left this month.', { count: placesLeft(use) })}</T>
           </View>
 
           {!!problem && <T size={14} tone={color.dangerText} aria-live="polite">{t(problem)}</T>}
-          <Option title={t('Free')} detail={t('{count} answers a day, {first} a day in your first week, and {places} place searches a month', { count: freePlan.answers, first: freePlan.firstWeek, places: freePlan.places })}>
+          <Option title={t('Free')} detail={t('{count} answers and {searches} web searches a day, and {places} place searches a month', { count: freePlan.answers, searches: freePlan.searches, places: freePlan.places })}>
             {!left && <Button small label="I'll wait" finish="graphite" onPress={close} />}
           </Option>
-          <Option title="Huddle Plus" detail={plus.strong ? t('{count} answers a month, {best} a day from a stronger AI, and {places} place searches', { count: plus.answers, best: plus.strong, places: plus.places })
-            : t('{count} answers a month and {places} place searches', { count: plus.answers, places: plus.places })}>
+          <Option title="Huddle Plus" detail={plus.strong ? t('{count} answers and {searches} web searches a month, {best} a day from a stronger AI, and {places} place searches', { count: plus.answers, searches: plus.searches, best: plus.strong, places: plus.places })
+            : t('{count} answers and {searches} web searches a month, and {places} place searches', { count: plus.answers, searches: plus.searches, places: plus.places })}>
             <View style={{ gap: 4 }}>
-              <T size={13} tone={color.soft}>{t('• Book flights in Huddle with no fee')}</T>
-              <T size={13} tone={color.soft}>{t('• Yearly: no movie booking fee, {hotel}% off hotels and {movie}% off movies', { hotel: plusPerks.yearlyHotelPercent, movie: plusPerks.yearlyMoviePercent })}</T>
-              <T size={13} tone={color.muted}>{t('Prices are the same as anywhere else. Nobody pays extra to book.')}</T>
+              {/* What the searches are for: Huddle's AI, deals and reviews, news and places. */}
+              <T size={13} tone={color.soft}>{t('• Best prices: compare any product across stores in your country')}</T>
+              <T size={13} tone={color.soft}>{t('• More deals and products to look through in Reviews')}</T>
+              <T size={13} tone={color.soft}>{t('• AI that looks things up: places, events and the latest facts')}</T>
+              <T size={13} tone={color.soft}>{t('• News and reviews summed up in your language')}</T>
             </View>
             {use.plus ? (
               <>
@@ -80,6 +86,23 @@ export function AIPlans() {
                   : <Button small label="Choose Huddle Plus" onPress={() => setConfirming(period)} />}
               </>
             )}
+          </Option>
+          {/* Web search packs, for when the plan's searches run out. Used until the month ends. */}
+          <Option title={t('Web search packs')} detail={t('More web searches, to use this month. Used only after your plan’s run out.')}>
+            {confirming === 'search20' || confirming === 'search50'
+              ? confirm(confirming, t('Add {count} web searches for {price}?', { count: searchPacks[confirming], price: prices[confirming] }))
+              : (
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  {(['search20', 'search50'] as const).map((pack) => (
+                    <Pressable key={pack} role="button" accessibilityLabel={t('{count} web searches for {price}', { count: searchPacks[pack], price: prices[pack] })} onPress={() => setConfirming(pack)}
+                      style={({ pressed }) => ({ flex: 1, padding: 12, gap: 2, borderRadius: 14, borderWidth: 1.5, borderColor: pack === 'search50' ? color.bright : color.line, backgroundColor: pressed ? '#FFFFFF14' : color.field })}>
+                      <T bold size={15}>{t('{count} searches', { count: searchPacks[pack] })}</T>
+                      <T size={13} tone={color.soft}>{t('{price} once', { price: prices[pack] })}</T>
+                      {pack === 'search50' && <T bold size={12} tone={color.bright}>{t('Best value')}</T>}
+                    </Pressable>
+                  ))}
+                </View>
+              )}
           </Option>
           <Option title={t('Top-up')} detail={t('{count} more answers, to use this month', { count: topUpAnswers })} price={t('{price} once', { price: prices.topUp })}>
             {confirming === 'topUp' ? confirm('topUp', t('Add {count} answers for {price}?', { count: topUpAnswers, price: prices.topUp }))

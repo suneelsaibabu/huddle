@@ -8,7 +8,7 @@ const escape = (text) => String(text ?? '').replace(/[&<>"']/g, (letter) => `&#$
 const when = (at) => (at ? new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
 
 /** Answers /review and /review/decide, and says whether it did. */
-export function makeReview({ talk, isBehindProxy, dealStats }) {
+export function makeReview({ talk, isBehindProxy, dealStats, spending }) {
   // A new secret each start, written into the page: another website open in the same browser can't read it, so it can't press the buttons.
   const secret = randomUUID();
   return async (req, res, url, { bodyOf, reply }) => {
@@ -116,6 +116,7 @@ ${callReports || '<p class="note">No call reports yet.</p>'}
 <h1 style="margin-top:28px">Profile photos</h1>
 <p class="note">Everyone's public profile photo. Reported ones are hidden at once and show first. Hide anything with nudity, a child alone, someone else, or contact details.</p>
 ${profilePhotos ? `<div class="photos">${profilePhotos}</div>` : '<p class="note">No profile photos yet.</p>'}
+${spendingSection(spending?.())}
 ${dealsSection(dealStats)}
 <h1 style="margin-top:28px">Charity lives</h1>
 ${(() => {
@@ -160,4 +161,16 @@ function dealsSection(dealStats) {
 <h2>Categories</h2>${table(report.category, 'Category')}
 <h2>Countries</h2>${table(report.country, 'Country')}`;
   }).join('');
+}
+
+/** What Huddle AI cost today, for the owner only. People in the app only ever see answers and searches left, never money. */
+function spendingSection(spent) {
+  if (!spent) return '';
+  const money = (dollars) => `$${dollars.toFixed(2)}`;
+  const isRecent = spent.outOfCreditAt && Date.now() - spent.outOfCreditAt < 3_600_000;
+  const share = spent.cap ? spent.dollars / spent.cap : 0;
+  return `<h1 style="margin-top:28px">Huddle AI spending</h1>
+${isRecent ? '<p class="note" style="color:#ff6961"><b>The Claude account is out of credit.</b> Every AI answer is paused for everyone until you add credit in the Claude Console, under Plans and Billing.</p>' : ''}
+<p class="note">Today (${escape(spent.day ?? '')}): <b>${money(spent.dollars)}</b>, of which news ${money(spent.news)} · daily cap ${money(spent.cap)}${spent.noLimits ? ' (not applied: testing without limits)' : share >= 0.8 ? ' · <b style="color:#ffb340">close to the cap</b>' : ''}.
+Restarting the server loses saved deal lists and product searches, so testing costs more than real use.</p>`;
 }

@@ -10,6 +10,7 @@ import { isSampleVoice } from '../voice';
 import { LanguagePicker, MoreLanguages } from './LanguagePicker.tsx';
 import { AskBox } from './AskBox.tsx';
 import { NewsPlacePicker } from './NewsPlacePicker.tsx';
+import { AIPausedBanner } from '../ui/AIMeter.tsx';
 import { Sheet } from './Sheet.tsx';
 import { useVoice } from './useVoice.ts';
 
@@ -45,6 +46,7 @@ export function TopBar({ hidesAI, showsLanguage }: { hidesAI?: boolean; showsLan
           <PlainButton icon="close" label="Dismiss" tone={color.muted} onPress={() => app.set({ languageNote: undefined })} />
         </View>
       )}
+      <AIPausedBanner />
       {app.sheet === 'language' && <LanguageSheet />}
       {app.sheet === 'ai' && <AskSheet />}
     </View>

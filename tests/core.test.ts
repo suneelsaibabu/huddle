@@ -479,8 +479,8 @@ test('the daily AI limit counts answers, starts again each day and stops questio
 });
 
 test('AI plans use the price of the person\'s country, and a year is $49.90 where a month is $5.99', () => {
-  assert.deepEqual(priceLabels(pricesFor('+91 9876543210'), 'en-IN'), { month: '₹99', year: '₹825', topUp: '₹19' });
-  assert.deepEqual(priceLabels(pricesFor('+1 5125550147'), 'en-US'), { month: '$5.99', year: '$49.90', topUp: '$0.99' });
+  assert.deepEqual(priceLabels(pricesFor('+91 9876543210'), 'en-IN'), { month: '₹99', year: '₹825', topUp: '₹19', search20: '₹129', search50: '₹299' });
+  assert.deepEqual(priceLabels(pricesFor('+1 5125550147'), 'en-US'), { month: '$5.99', year: '$49.90', topUp: '$0.99', search20: '$1.49', search50: '$3.49' });
   assert.equal(pricesFor('+999 1').id, 'US');
   assert.equal(new Set(countryPrices.map((item) => item.phone)).size, countryPrices.length);
 });

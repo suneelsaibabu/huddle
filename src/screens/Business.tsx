@@ -514,8 +514,7 @@ function FlightQuoteCard({ chat, id }: { chat: AirlineChat; id: string }) {
       {!changing && isOpen && !booksFlightsInApp(app.aiUse) ? (
         <View style={{ gap: 8 }}>
           <Button small label="Book on the airline's site" icon="globe" onPress={() => void Linking.openURL(flightPartnerLink(flight))} />
-          <T size={12} tone={color.muted}>{t('Same price as in Huddle. Huddle Plus members book here with no fee.')}</T>
-          <PlainButton label="See Huddle Plus" onPress={() => app.set({ showsPlans: true })} />
+          <T size={12} tone={color.muted}>{t('Booked and paid on the airline’s own site.')}</T>
         </View>
       ) : (
       <TwoStep result={quote.result} canApprove={chat.canApprove(quote)} isOpen={isOpen} first={pay} sure={sure} confirmLabel={amount > 0 ? 'Confirm and pay' : 'Confirm'}

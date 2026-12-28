@@ -7,7 +7,7 @@ import { SavedDates } from './SavedDates.tsx';
 import { Pressable, View } from 'react-native';
 import { pickProfilePhoto } from '../postMedia.ts';
 import { app } from '../appModel.ts';
-import { answersLeft, leftText } from '../core/aiLimit.ts';
+import { AIMeter } from '../ui/AIMeter.tsx';
 import { isWebPreview } from '../storage.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, Button, Field, Page, PlainButton, T, styles } from '../ui/kit.tsx';
@@ -57,11 +57,15 @@ export function You() {
         </View>
         <Icon name="next" size={16} color={color.faint} />
       </Pressable>
-      <Pressable role="button" onPress={() => app.set({ showsPlans: true })} style={[styles.box, styles.row, { padding: 14 }]}>
-        <Icon name="sparkle" size={18} />
-        <T bold size={16} style={{ flex: 1 }}>Huddle AI</T>
-        <T tone={color.muted}>{t(leftText(app.aiUse), { count: answersLeft(app.aiUse) })}</T>
-        <Icon name="next" size={16} color={color.faint} />
+      {/* What's left, in answers and web searches, never in money. */}
+      <Pressable role="button" onPress={() => app.set({ showsPlans: true })} style={[styles.box, { padding: 14, gap: 12 }]}>
+        <View style={styles.row}>
+          <Icon name="sparkle" size={18} />
+          <T bold size={16} style={{ flex: 1, marginLeft: 8 }}>Huddle AI</T>
+          <T size={13} tone={color.muted}>{t(app.aiUse.plus ? 'Huddle Plus' : 'Free')}</T>
+          <Icon name="next" size={16} color={color.faint} />
+        </View>
+        <AIMeter />
       </Pressable>
 
       <Pressable role="button" onPress={() => app.openBookings()} style={[styles.box, styles.row, { padding: 14 }]}>

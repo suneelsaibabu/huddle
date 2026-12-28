@@ -18,7 +18,7 @@ import { useSyncExternalStore } from 'react';
 import type { Region } from './core/countries.ts';
 import { AIChat, fitStatus, polishAsk, statusAsk } from './core/aiChat.ts';
 import { huddleAssistant, localAnswer, withFinders, type Answer } from './core/assistant.ts';
-import { answersLeft, count, countryOf, countsFor, pricesIn, topUpAnswers, usageToday, type AIUse, type CountryPrices, type Period } from './core/aiLimit.ts';
+import { answersLeft, count, countryOf, countsFor, pricesIn, searchPacks, topUpAnswers, usageToday, type AIUse, type CountryPrices, type Period, type SearchPack } from './core/aiLimit.ts';
 import { businessChats, businessFor, type AnyBusinessChat, type BusinessAccount } from './core/directory.ts';
 import { answerFromListings, applyLive, asksAbout, listingText, milesBetween, sampleListings, sampleLiveSource, samplePoint, withLocation, type Listing, type ListingReply, type Point } from './core/listing.ts';
 import { adsFor, endOf, interestsOf, isRunning, sampleAds, sampleVideoAds, usualAdChoices, videoAdsFor, type Ad, type AdChoices, type Audience, seenOnce } from './core/ads.ts';
@@ -78,6 +78,8 @@ class AppModel {
   aiStep?: string;
   showsSettings = false;
   showsPlans = false;
+  /** Huddle's own AI is paused for everyone: out of credit, or the day's dollars are spent. A banner says so. */
+  aiPaused = false;
   private savedUse?: AIUse;
   /** Keeps message text off the chat list. */
   hidesPreviews = false;
@@ -282,7 +284,7 @@ class AppModel {
   private changed = () => { this.version++; this.listeners.forEach((listener) => listener()); };
 
   /** Changes what's on screen: `app.set({ tab: 'you' })`. */
-  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'call' | 'showsArchived' | 'note' | 'talkInBar' | 'showsBookings' | 'bookingCode' | 'livePage' | 'liveCall' | 'liveStar'>>) {
+  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'call' | 'showsArchived' | 'note' | 'talkInBar' | 'showsBookings' | 'bookingCode' | 'livePage' | 'liveCall' | 'liveStar' | 'aiPaused'>>) {
     Object.assign(this, values);
     this.changed();
   }
@@ -896,15 +898,16 @@ class AppModel {
   }
 
   /** A test purchase. The finished app must use Apple's and Google's in-app purchases here and never charge without the person's yes. */
-  async buy(purchase: Period | 'topUp' | 'end'): Promise<string | undefined> {
+  async buy(purchase: Period | 'topUp' | 'end' | SearchPack): Promise<string | undefined> {
     if (this.aiServer) return this.aiServer.buy(purchase, this.prices.id).then(() => undefined, (error: Error) => error.message);
-    this.keepUse(purchase === 'topUp' ? { extra: this.aiUse.extra + topUpAnswers } : purchase === 'end' ? { plus: undefined } : { plus: purchase, country: this.prices.id });
+    this.keepUse(purchase === 'topUp' ? { extra: this.aiUse.extra + topUpAnswers } : purchase in searchPacks ? { searchExtra: (this.aiUse.searchExtra ?? 0) + searchPacks[purchase as SearchPack] }
+      : purchase === 'end' ? { plus: undefined } : { plus: purchase as Period, country: this.prices.id });
     return undefined;
   }
 
   /** Huddle's own server, when the app was built with one. */
   readonly aiServer = serverURL ? new AIServer({
-    url: serverURL, token: serverPassStore, counted: (use) => this.keepUse(use), ranOut: () => this.set({ showsPlans: true }), isSpoken: () => !!this.talk,
+    url: serverURL, token: serverPassStore, counted: (use) => this.keepUse(use), ranOut: () => this.set({ showsPlans: true }), paused: (isPaused) => { if (this.aiPaused !== isPaused) this.set({ aiPaused: isPaused }); }, isSpoken: () => !!this.talk,
   }) : undefined;
 
   /** Turns a recording into text on Huddle's server, for Expo Go, which has no speech recognizer. */
@@ -1410,14 +1413,16 @@ class AppModel {
    * Looks a typed product up on the web, once per search: its exact name, its price at stores in the person's country,
    * cheapest first. The product is added to Reviews too, so it can be opened, rated and counted like any other.
    */
-  async searchProduct(query: string) {
+  async searchProduct(query: string, listed?: ReviewItem) {
     const key = query.trim().toLowerCase();
     if (!this.aiServer || key.length < 3 || this.products.has(key)) return;
     this.products.set(key, { isLoading: true });
     this.changed();
     try {
-      const found: ProductFound & { itemID?: string } = await this.aiServer.productSearch(query.trim(), await roughPlace());
-      if (found.isProduct) {
+      const found: ProductFound & { itemID?: string } = await this.aiServer.productSearch(query.trim(), await roughPlace(), !!listed);
+      // Opened from Reviews: it's already there, so only its prices are kept.
+      if (found.isProduct && listed) found.itemID = listed.id;
+      else if (found.isProduct) {
         const best = found.offers[0]!;
         this.keepReviews(await this.reviewSource.addWebItems(found.category, [{ title: found.title, brand: found.brand, about: found.about, image: found.image, releaseDate: new Date().toISOString().slice(0, 10),
           price: best.price, wasPrice: best.wasPrice, store: best.store, buyLink: best.link, link: best.link }], Date.now()));
