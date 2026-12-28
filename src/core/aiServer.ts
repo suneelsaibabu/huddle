@@ -159,7 +159,7 @@ export class AIServer {
   /** The person's own Huddle AI asking a business's system. Each question counts as one of their answers; the business never pays for them. */
   readonly deskFor = (business: string): Desk => (action, body) => this.call(`business/${business}/${action}`, 'POST', body);
 
-  /** `where` is local (with the city and state, nothing finer), national or world. */
+  /** `where` is the city and state for a few stories near the person, nothing finer. */
   async news(topic: string, language: string, country?: string, focus?: string, where?: NewsWhere): Promise<News> { return (await this.call('news', 'POST', { topic, language, country, ...(focus && { focus }), ...where })).card; }
   /** One article in a few points, in the person's language. `isUnreadable` when its site doesn't give the page to apps. */
   async newsSummary(url: string, language: string, topic: string): Promise<{ points: string[]; isUnreadable?: boolean }> { return this.call('news/summary', 'POST', { url, language, topic }); }
@@ -187,5 +187,5 @@ export class AIServer {
   };
 }
 
-/** Where a news card is from, as sent to the server: the scope, and for local news the city and state only. */
-export type NewsWhere = { scope: 'local' | 'national' | 'world'; city?: string; region?: string };
+/** The city and state a news card's few local stories are from. */
+export type NewsWhere = { city?: string; region?: string };

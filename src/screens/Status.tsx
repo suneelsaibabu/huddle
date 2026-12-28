@@ -5,9 +5,8 @@ import { hotToday, itemsIn, pollIn, reviewCategories, type ReviewCategory, type 
 import { BuyChip, DealPrice, Picture, PollBox, categoryIcons, tintOf } from './Reviews.tsx';
 import { app } from '../appModel.ts';
 import { timeLabel } from '../core/catalog.ts';
-import { cardFor, cautionFor, maxTopics, placeLabel, relatedFor, scopesFor, tidyTopics, topicIdeas, topicNameLength, type NewsScope, type Story, type Topic } from '../core/news.ts';
+import { cardFor, cautionFor, maxTopics, placeLabel, relatedFor, tidyTopics, topicIdeas, topicNameLength, type Story, type Topic } from '../core/news.ts';
 import { findCountry } from '../core/countries.ts';
-import { NewsPlacePicker } from './NewsPlacePicker.tsx';
 import { SwipeSheet } from '../ui/SwipeSheet.tsx';
 import { AIWave } from '../ui/AIWave.tsx';
 import { StatusBackdrop, backgroundOf, glowOn, inkOn, statusBackgrounds } from '../ui/statusBackgrounds.tsx';
@@ -398,33 +397,20 @@ function ReviewsCard() {
 
 function News({ topic, post, isNear }: { topic: string; post: (text: string, source: string, url?: string) => void; /** On screen or next to it. Others wait, so nobody pays for news that isn't read. */ isNear: boolean }) {
   const isReal = !!app.aiServer;
-  // Where the news is from: Local (the city and state), National (the country) or World. National to start.
-  const scopes = scopesFor(topic);
-  const [scopeAt, setScopeAt] = useState(() => recall(`status:scope:${topic}`));
-  const scope = scopes[scopeAt - 1] ?? 'national';
   const place = placeLabel(app.newsPlace);
-  const needsPlace = scope === 'local' && !app.newsPlace;
-  const all = app.newsOn(topic, '', scope);
+  const all = app.newsOn(topic);
   // The filters: narrower parts of the topic, such as Fitness on Health. "All" is the whole topic.
-  const filters = relatedFor(topic, all?.news?.related);
+  const filters = relatedFor(topic, all?.news?.related, app.newsCountry);
   const [picked, setPicked] = useState(() => recall(`status:focus:${topic}`));
   const focus = picked > 0 ? filters[picked - 1] ?? '' : '';
   const [isDigest, setDigest] = useState(false);
   const [reading, setReading] = useState<Story>();
-  useEffect(() => { if (isNear) void app.loadNews(topic, false, focus, scope); }, [topic, isNear, focus, scope, place, app.language]);
+  useEffect(() => { if (isNear) void app.loadNews(topic, false, focus); }, [topic, isNear, focus, place, app.language]);
   if (!isReal) return <SampleNews topic={topic} post={post} />;
-  const loaded = needsPlace ? undefined : app.newsOn(topic, focus, scope);
+  const loaded = app.newsOn(topic, focus);
   const { news, problem } = loaded ?? {};
   const caution = cautionFor(topic);
   const pick = (index: number) => { setPicked(index); remember(`status:focus:${topic}`, index); };
-  const pickScope = (one: NewsScope) => {
-    setScopeAt(scopes.indexOf(one) + 1);
-    remember(`status:scope:${topic}`, scopes.indexOf(one) + 1);
-    // The first time Local is picked, the phone asks once for its location.
-    if (one === 'local' && !app.newsPlace && !app.newsPlaceProblem) void app.findNewsPlace();
-  };
-  const scopeName = (one: NewsScope) => (one === 'local' ? place?.split(',')[0] ?? t('Local') : one === 'national' ? t(findCountry(app.newsCountry)?.name ?? 'National') : t('World'));
-  const titleFor = (name: string) => (scope === 'national' ? name : `${name} · ${scopeName(scope)}`);
   return (
     <View style={[styles.box, { gap: 12, padding: 16 }]}>
       <View style={[styles.row, { gap: 8 }]}>
@@ -437,21 +423,7 @@ function News({ topic, post, isNear }: { topic: string; post: (text: string, sou
           </Pressable>
         )}
       </View>
-      {/* Local, National or World, as one row of three. */}
-      <View role="radiogroup" style={{ flexDirection: 'row', padding: 3, borderRadius: 18, backgroundColor: '#FFFFFF0D', borderWidth: 1, borderColor: color.lineStrong }}>
-        {scopes.map((one) => {
-          const isOn = scope === one;
-          return (
-            <Pressable key={one} role="radio" aria-checked={isOn} accessibilityLabel={t(one === 'local' ? 'Local' : one === 'national' ? 'National' : 'World')} onPress={() => pickScope(one)}
-              style={[styles.row, { flex: 1, justifyContent: 'center', gap: 5, height: 32, borderRadius: 15, paddingHorizontal: 6, backgroundColor: isOn ? '#F5F5F7' : 'transparent' }]}>
-              <Icon name={one === 'local' ? 'pin' : one === 'national' ? 'flag' : 'globe'} size={13} color={isOn ? '#000000' : color.soft} />
-              <T bold size={13} numberOfLines={1} tone={isOn ? '#000000' : color.soft} style={{ flexShrink: 1 }}>{scopeName(one)}</T>
-            </Pressable>
-          );
-        })}
-      </View>
-      {needsPlace && (app.isFindingNewsPlace ? <View style={[styles.row, { gap: 10 }]}><AIWave size={6} /><T tone={color.soft}>{t('Finding your city…')}</T></View> : <NewsPlacePicker isCompact />)}
-      {filters.length > 0 && !needsPlace && (
+      {filters.length > 0 && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
           {['All', ...filters].map((name, i) => {
             const isOn = picked === i || (i === 0 && !focus);
@@ -464,16 +436,16 @@ function News({ topic, post, isNear }: { topic: string; post: (text: string, sou
           })}
         </View>
       )}
-      {news && !needsPlace && <T size={13} tone={color.muted}>{[t('Summarized by AI at {time}. It can make mistakes, so check the source.', { time: timeLabel(news.at) }), caution && t(caution)].filter(Boolean).join(' ')}</T>}
+      {news && <T size={13} tone={color.muted}>{[t('Summarized by AI at {time}. It can make mistakes, so check the source.', { time: timeLabel(news.at) }), caution && t(caution)].filter(Boolean).join(' ')}</T>}
       <View aria-live="polite" style={{ gap: 10 }}>
-        {!news && !problem && !needsPlace && <View style={[styles.row, { gap: 10 }]}><AIWave size={6} /><T tone={color.soft}>{t('Getting the latest news…')}</T></View>}
+        {!news && !problem && <View style={[styles.row, { gap: 10 }]}><AIWave size={6} /><T tone={color.soft}>{t('Getting the latest news…')}</T></View>}
         {!!problem && <T tone={color.soft}>{t(problem)}</T>}
-        {!!problem && <Button small label="Try again" finish="graphite" onPress={() => void app.loadNews(topic, true, focus, scope)} />}
+        {!!problem && <Button small label="Try again" finish="graphite" onPress={() => void app.loadNews(topic, true, focus)} />}
         {news && !news.stories.length && (
           <View style={{ gap: 10 }}>
             <T tone={color.soft}>{t('Nothing new on {topic} in the last month.', { topic: t(focus || topic) })}</T>
             <AppLink label={t('Search the web for {topic}', { topic: t(focus || topic) })} url={`https://www.google.com/search?tbm=nws&q=${encodeURIComponent(`${t(topic)} ${focus}`.trim())}`} />
-            <Button small label="Try again" finish="graphite" onPress={() => void app.loadNews(topic, true, focus, scope)} />
+            <Button small label="Try again" finish="graphite" onPress={() => void app.loadNews(topic, true, focus)} />
           </View>
         )}
       </View>
@@ -481,7 +453,7 @@ function News({ topic, post, isNear }: { topic: string; post: (text: string, sou
       <View style={{ gap: 12, paddingBottom: 4 }}>
         {news?.stories.map((story) => <Item key={story.url} story={story} post={post} topic={topic} summarize={() => setReading(story)} />)}
       </View>
-      {isDigest && <SummarySheet title={titleFor(t('{topic} today', { topic: t(focus || topic) }))} load={() => app.summarizeNews(topic, focus, scope).then(({ lines }) => ({ lines }))} close={() => setDigest(false)} caution={caution} />}
+      {isDigest && <SummarySheet title={t('{topic} today', { topic: t(focus || topic) })} load={() => app.summarizeNews(topic, focus).then(({ lines }) => ({ lines }))} close={() => setDigest(false)} caution={caution} />}
       {reading && <SummarySheet title={reading.headline} story={reading} post={post} load={() => app.summarizeStory(reading.url!, topic)} close={() => setReading(undefined)} caution={caution} />}
     </View>
   );
@@ -578,6 +550,17 @@ const topicPictures: [RegExp, IconName][] = [
 ];
 const pictureFor = (topic: string): IconName => topicPictures.find(([words]) => words.test(topic))?.[1] ?? 'globe';
 
+/** Where a story is from: near the reader, their country, or the world. */
+function WhereTag({ where }: { where: NonNullable<Story['where']> }) {
+  const name = where === 'near' ? t('Near you') : where === 'national' ? t(findCountry(app.newsCountry)?.name ?? 'National') : t('World');
+  return (
+    <View style={[styles.row, { gap: 4, height: 20, paddingHorizontal: 7, borderRadius: 10, backgroundColor: '#FFFFFF14' }]}>
+      <Icon name={where === 'near' ? 'pin' : where === 'national' ? 'flag' : 'globe'} size={10} color={color.soft} />
+      <T bold size={11} tone={color.soft}>{name}</T>
+    </View>
+  );
+}
+
 function Item({ story, post, topic, summarize }: { story: Story; post: (text: string, source: string, url?: string) => void; topic: string; /** Opens AI's few points on it. */ summarize?: () => void }) {
   const isPosted = app.posts.some((item) => item.text === story.headline && item.source === story.source);
   const postIt = <Button small label={isPosted ? 'Posted' : 'Post'} hint={isPosted ? `Posted: ${story.headline}` : `Post to my status: ${story.headline}`} finish="graphite" disabled={isPosted} onPress={() => post(story.headline, story.source, story.url)} />;
@@ -590,7 +573,10 @@ function Item({ story, post, topic, summarize }: { story: Story; post: (text: st
         <View style={{ flex: 1, gap: 2 }}>
           <T bold>{story.headline}</T>
           {!!story.summary && <T size={14} tone={color.soft}>{story.summary}</T>}
-          <T size={12} tone={color.muted}>{[story.source, story.date].filter(Boolean).join(' · ')}</T>
+          <View style={[styles.row, { gap: 6, flexWrap: 'wrap' }]}>
+            {story.where && <WhereTag where={story.where} />}
+            <T size={12} tone={color.muted} style={{ flexShrink: 1 }}>{[story.source, story.date].filter(Boolean).join(' · ')}</T>
+          </View>
         </View>
         {!story.url && postIt}
       </View>

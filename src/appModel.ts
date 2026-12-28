@@ -29,7 +29,7 @@ import { addLanguage, defaultLanguage, hasLanguage, isBuiltIn, localeOf, nameOf,
 import { languageRequestIn } from './core/languageRequest.ts';
 import { commandIn, isSameName, languageOf } from './core/understand.ts';
 import { demoFriends, demoHistory } from './core/demoFriend.ts';
-import { defaultTopics, placeLabel, type News, type NewsPlace, type NewsScope, type Topic } from './core/news.ts';
+import { defaultTopics, placeLabel, type News, type NewsPlace, type Topic } from './core/news.ts';
 import { makeID } from './core/room.ts';
 import type { DocContent } from './core/docs.ts';
 import { ChatSession } from './core/session.ts';
@@ -915,23 +915,27 @@ class AppModel {
 
   /** Real news for each Status topic, by topic and language. */
   private news = new Map<string, { news?: News; problem?: string; loadedAt: number }>();
-  private newsKey(topic: string, focus = '', scope: NewsScope = 'national') {
-    const where = scope === 'local' ? `local:${placeLabel(this.newsPlace) ?? ''}` : scope;
-    return `${topic.trim().toLowerCase()}|${this.language}|${focus.trim().toLowerCase()}|${where.toLowerCase()}|${this.newsCountry}`;
-  }
-  /** A Status card's news, or with `focus` the news on one of its filters, such as Fitness on Health, and from where. */
-  newsOn(topic: string, focus = '', scope: NewsScope = 'national') { return this.news.get(this.newsKey(topic, focus, scope)); }
+  private newsKey(topic: string, focus = '') { return `${topic.trim().toLowerCase()}|${this.language}|${focus.trim().toLowerCase()}|${(placeLabel(this.newsPlace) ?? '').toLowerCase()}|${this.newsCountry}`; }
+  /** A Status card's news, or with `focus` the news on one of its filters, such as Fitness on Health. */
+  newsOn(topic: string, focus = '') { return this.news.get(this.newsKey(topic, focus)); }
 
   /**
-   * Where Local news is from: the city the phone is in, found once when Local is first picked, or a city the person
-   * typed. Only the city and state ever leave the phone. National news is from this place's country.
+   * Where the few local stories on each card are from: the city the phone is in, found once, or a city the person
+   * typed. Only the city and state ever leave the phone. The country's news is from this place's country.
    */
   newsPlace?: NewsPlace;
   isFindingNewsPlace = false;
   newsPlaceProblem?: string;
   get newsCountry() { return this.newsPlace?.country ?? this.prices.id; }
-  async findNewsPlace() {
-    if (this.isFindingNewsPlace) return;
+  private findingNewsPlace?: Promise<void>;
+  /** Looked for once each time the app opens, so news waits for it only the first time. */
+  private hasLookedForNewsPlace = false;
+  findNewsPlace() {
+    this.findingNewsPlace ??= this.lookForNewsPlace().finally(() => { this.findingNewsPlace = undefined; });
+    return this.findingNewsPlace;
+  }
+  private async lookForNewsPlace() {
+    this.hasLookedForNewsPlace = true;
     this.isFindingNewsPlace = true;
     this.newsPlaceProblem = undefined;
     this.changed();
@@ -952,18 +956,18 @@ class AppModel {
     save('newsPlace', place);
     this.changed();
   }
-  private newsWhere(scope: NewsScope): NewsWhere {
-    return scope === 'local' && this.newsPlace ? { scope, city: this.newsPlace.city, region: this.newsPlace.region } : { scope: scope === 'local' ? 'national' : scope };
-  }
+  private get newsWhere(): NewsWhere { return this.newsPlace ? { city: this.newsPlace.city, region: this.newsPlace.region } : {}; }
 
-  async loadNews(topic: string, isRetry = false, focus = '', scope: NewsScope = 'national') {
-    if (scope === 'local' && !this.newsPlace) return;
-    const key = this.newsKey(topic, focus, scope);
+  async loadNews(topic: string, isRetry = false, focus = '') {
+    // The first time, the phone finds its city first, so the card has its few local stories. Without it, the country's and the world's.
+    // Each time the app opens it checks the city again, unless the person typed one; it waits only when there's none yet.
+    if (!this.hasLookedForNewsPlace && !this.newsPlace?.isPicked) { const finding = this.findNewsPlace(); if (!this.newsPlace) await finding; }
+    const key = this.newsKey(topic, focus);
     const had = this.news.get(key);
     if (!this.aiServer || (had && !isRetry && Date.now() - had.loadedAt < 30 * 60_000)) return;
     this.news.set(key, { news: had?.news, loadedAt: Date.now() });
     this.changed();
-    const loaded = await this.aiServer.news(topic, this.language, this.newsCountry, focus || undefined, this.newsWhere(scope)).then((news) => ({ news }), (error: Error) => ({ news: had?.news, problem: error.message }));
+    const loaded = await this.aiServer.news(topic, this.language, this.newsCountry, focus || undefined, this.newsWhere).then((news) => ({ news }), (error: Error) => ({ news: had?.news, problem: error.message }));
     this.news.set(key, { ...loaded, loadedAt: Date.now() });
     this.changed();
   }
@@ -972,9 +976,9 @@ class AppModel {
     if (!this.aiServer) return Promise.reject(new Error('Summaries need Huddle’s server.'));
     return this.aiServer.newsSummary(url, this.language, topic);
   }
-  summarizeNews(topic: string, focus = '', scope: NewsScope = 'national') {
+  summarizeNews(topic: string, focus = '') {
     if (!this.aiServer) return Promise.reject(new Error('Summaries need Huddle’s server.'));
-    return this.aiServer.newsDigest(topic, this.language, this.newsCountry, focus || undefined, this.newsWhere(scope));
+    return this.aiServer.newsDigest(topic, this.language, this.newsCountry, focus || undefined, this.newsWhere);
   }
 
   private async findPlaces(ask: PlaceAsk, language: Language): Promise<Place[] | undefined> {

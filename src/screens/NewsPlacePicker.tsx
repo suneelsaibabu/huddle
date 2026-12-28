@@ -1,4 +1,4 @@
-// Where Local news is from: the city the phone is in, or one the person types, as in "News from Austin, Texas".
+// Where each news card's few local stories are from: the city the phone is in, or one the person types.
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { app } from '../appModel.ts';
@@ -11,7 +11,7 @@ import { Button, Field, T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
 /** The place, with Use my location and Change. Only the city and state leave the phone. */
-export function NewsPlacePicker({ isCompact }: { /** Inside a news card, with no title line. */ isCompact?: boolean }) {
+export function NewsPlacePicker() {
   const [isTyping, setTyping] = useState(false);
   const [city, setCity] = useState(app.newsPlace?.isPicked ? app.newsPlace.city : '');
   const [region, setRegion] = useState(app.newsPlace?.isPicked ? app.newsPlace.region ?? '' : '');
@@ -20,8 +20,8 @@ export function NewsPlacePicker({ isCompact }: { /** Inside a news card, with no
   const countryName = country && t(country);
   const keep = () => { app.pickNewsPlace(city, region); setTyping(false); };
   return (
-    <View style={[isCompact ? undefined : styles.box, { gap: 10, paddingVertical: isCompact ? 0 : 12 }]}>
-      {!isCompact && (
+    <View style={[styles.box, { gap: 10, paddingVertical: 12 }]}>
+      {(
         <View style={[styles.row, { gap: 10 }]}>
           <Icon name="pin" size={18} color={color.soft} />
           <View style={{ flex: 1 }}>
@@ -30,7 +30,7 @@ export function NewsPlacePicker({ isCompact }: { /** Inside a news card, with no
           </View>
         </View>
       )}
-      {isCompact && <T tone={color.soft}>{t('Local news needs your city. Only the city and state are sent, never your exact spot.')}</T>}
+      <T size={12} tone={color.muted}>{t('A few stories on each card come from near here. Only the city and state are sent, never your exact spot.')}</T>
       {!!app.newsPlaceProblem && <T size={13} tone={color.soft}>{t(app.newsPlaceProblem)}</T>}
       {isTyping ? (
         <View style={{ gap: 8 }}>
