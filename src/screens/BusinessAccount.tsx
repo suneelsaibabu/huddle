@@ -432,11 +432,18 @@ function PageDetails({ page, isBrand, keep }: { page: Listing; isBrand: boolean;
   const [showsAll, setShowsAll] = useState(false);
   const areLinksOK = kinds.every((one) => !links[one]?.trim() || !!tidyLink(links[one]!));
   const fold = useFold();
+  const save = () => {
+    Keyboard.dismiss();
+    const kept = Object.fromEntries(kinds.map((one) => [one, tidyLink(links[one] ?? '')]).filter(([, value]) => value));
+    keep({ ...page, about: about.trim(), history: history.trim() || undefined, website: tidyLink(website), links: Object.keys(kept).length ? kept : undefined });
+    setSaved(true);
+    fold?.done();
+  };
   const changed = about !== page.about || history !== (page.history ?? '') || website !== (page.website ?? '') || kinds.some((one) => (links[one] ?? '') !== (page.links?.[one] ?? ''));
   return (
     <Section title={t(isBrand ? 'Your brand page' : 'Your page')} isDone={!!page.about.trim()}
       summary={[t(page.kind), page.logo ? t('Logo') : '', t('{count} links', { count: Object.keys(page.links ?? {}).length + (page.website ? 1 : 0) })].filter(Boolean).join(' · ')}>
-      <FoldWatch changed={changed} />
+      <FoldWatch changed={changed} save={isSite && areLinksOK ? save : undefined} />
       <View style={[styles.row, { gap: 12 }]}>
         {page.logo ? <Picture picture={page.logo} size={56} label={t('{business} logo', { business: page.name })} />
           : <View style={{ width: 56, height: 56, borderRadius: 16, borderWidth: 1, borderStyle: 'dashed', borderColor: color.line }} />}
@@ -459,13 +466,7 @@ function PageDetails({ page, isBrand, keep }: { page: Listing; isBrand: boolean;
       ))}
       {!showsAll && <PlainButton label="Add another link" onPress={() => setShowsAll(true)} />}
       {!areLinksOK && <T size={13} tone={color.dangerText}>{t('That doesn’t look like a web link. Try something like yourshop.com/menu.')}</T>}
-      <Button small label={saved ? 'Saved' : 'Save'} disabled={!changed || !isSite || !areLinksOK} onPress={() => {
-        Keyboard.dismiss();
-        const kept = Object.fromEntries(kinds.map((one) => [one, tidyLink(links[one] ?? '')]).filter(([, value]) => value));
-        keep({ ...page, about: about.trim(), history: history.trim() || undefined, website: tidyLink(website), links: Object.keys(kept).length ? kept : undefined });
-        setSaved(true);
-        fold?.done();
-      }} />
+      <Button small label={saved ? 'Saved' : 'Save'} disabled={!changed || !isSite || !areLinksOK} onPress={save} />
       <T size={12} tone={color.muted}>{t('Keep it about your business. No phone numbers or home addresses of your people, and nothing customers could mistake for another brand.')}</T>
     </Section>
   );
@@ -478,19 +479,21 @@ function OfferForHuddle({ page, keep }: { page: Listing; keep: (next: Listing) =
   const [saved, setSaved] = useState(false);
   const offer = tidyOffer(Number(percent), note);
   const fold = useFold();
+  const save = () => { Keyboard.dismiss(); keep({ ...page, huddleOffer: offer }); setSaved(true); fold?.done(); };
   return (
     <Section title={t('Discount for Huddle users')} isDone={!!page.huddleOffer} isOptional
       summary={page.huddleOffer ? [t('{percent}% off', { percent: page.huddleOffer.percent }), page.huddleOffer.note].filter(Boolean).join(' · ') : t('No discount')}>
-      <FoldWatch changed={percent !== (page.huddleOffer ? String(page.huddleOffer.percent) : '') || note !== (page.huddleOffer?.note ?? '')} />
+      <FoldWatch changed={percent !== (page.huddleOffer ? String(page.huddleOffer.percent) : '') || note !== (page.huddleOffer?.note ?? '')} save={offer ? save : undefined} />
       <T size={13} tone={color.muted}>{t('Bring in Huddle customers with your own discount. You pay for it; Huddle takes nothing from it.')}</T>
       <View style={styles.row}>
-        <Field label="Percent off" placeholder="10" keyboardType="number-pad" maxLength={2} value={percent} onChangeText={(value) => { setPercent(value.replace(/\D/g, '')); setSaved(false); }} style={{ width: 110 }} />
+        <Field label="Percent off" placeholder="%" keyboardType="number-pad" maxLength={2} value={percent} onChangeText={(value) => { setPercent(value.replace(/\D/g, '')); setSaved(false); }} style={{ width: 110 }} />
         <AIField label="When it applies (optional)" placeholder={t('Such as weekdays only')} value={note} maxLength={60} onChangeText={(value) => { setNote(value); setSaved(false); }} boxStyle={{ flex: 1 }}
           write={{ kind: 'offer', business: { name: page.name, kind: page.kind } }} />
       </View>
+      {!percent && !!note.trim() && <T size={13} tone="#FF9F0A">{t('Type how much off first, such as 10.')}</T>}
       {!!percent && !offer && <T size={13} tone={color.dangerText}>{t('Pick from 1% to {most}%.', { most: mostOfferPercent })}</T>}
       <View style={styles.row}>
-        <Button small label={saved ? 'Saved' : 'Save'} disabled={!offer} style={{ flex: 1 }} onPress={() => { Keyboard.dismiss(); keep({ ...page, huddleOffer: offer }); setSaved(true); fold?.done(); }} />
+        <Button small label={saved ? 'Saved' : 'Save'} disabled={!offer} style={{ flex: 1 }} onPress={save} />
         {page.huddleOffer && <Button small label="Stop the discount" finish="graphite" onPress={() => { keep({ ...page, huddleOffer: undefined }); setPercent(''); setNote(''); }} />}
       </View>
     </Section>
@@ -547,7 +550,7 @@ type FoldProps = {
   /** Set up already: starts folded with a ✓. Not done starts open with To do, or Optional when it's `isOptional`. */
   isDone?: boolean; isOptional?: boolean;
 };
-const FoldContext = createContext<{ done: () => void; changed: (isChanged: boolean) => void } | undefined>(undefined);
+const FoldContext = createContext<{ done: () => void; changed: (isChanged: boolean, save?: () => void) => void } | undefined>(undefined);
 /** Inside a folding section: `done` folds it after a save, and `changed` says there are changes not saved yet. */
 export const useFold = () => useContext(FoldContext);
 
@@ -561,7 +564,12 @@ function Fold({ title, children, summary, isDone, isOptional }: FoldProps) {
   const [isChanged, setChanged] = useState(false);
   const [asks, setAsks] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
-  const [fold] = useState(() => ({ done: () => { setChanged(false); setAsks(false); setJustSaved(true); setOpen(false); }, changed: setChanged }));
+  // How to save what's changed, when it can be saved as it is.
+  const [saver, setSaver] = useState<{ save: () => void }>();
+  const [fold] = useState(() => ({
+    done: () => { setChanged(false); setAsks(false); setJustSaved(true); setOpen(false); },
+    changed: (is: boolean, save?: () => void) => { setChanged(is); setSaver(save ? { save } : undefined); },
+  }));
   const toggle = () => {
     if (isOpen && isChanged) { setAsks(true); return; }
     setJustSaved(false); setAsks(false); setOpen(!isOpen);
@@ -582,9 +590,10 @@ function Fold({ title, children, summary, isDone, isOptional }: FoldProps) {
       {asks && (
         <View role="alert" style={{ padding: 12, borderRadius: 12, borderWidth: 1, borderColor: '#5A4012', backgroundColor: '#1E170A', gap: 8 }}>
           <T bold size={14}>{t('Save changes?')}</T>
-          <T size={13} tone={color.soft}>{t('You changed this section and didn’t save it yet.')}</T>
+          <T size={13} tone={color.soft}>{t(saver ? 'You changed this section and didn’t save it yet.' : 'You changed this section, but something needs fixing before it can be saved.')}</T>
           <View style={styles.row}>
-            <Button small label="Keep editing" onPress={() => setAsks(false)} style={{ flex: 1 }} />
+            {saver ? <Button small label="Save" onPress={() => saver.save()} style={{ flex: 1 }} />
+              : <Button small label="Keep editing" onPress={() => setAsks(false)} style={{ flex: 1 }} />}
             <Button small label="Don’t save" finish="graphite" onPress={() => { setChanged(false); setAsks(false); setOpen(false); }} style={{ flex: 1 }} />
           </View>
         </View>
@@ -779,8 +788,12 @@ function Team() {
 }
 
 /** Tells the folding section around it whether there are changes not saved. */
-function FoldWatch({ changed }: { changed: boolean }) {
+function FoldWatch({ changed, save }: { changed: boolean; save?: () => void }) {
   const fold = useFold();
-  useEffect(() => { fold?.changed(changed); }, [fold, changed]);
+  // The latest save, behind one steady function, so the section isn't told again on every keystroke.
+  const latest = useRef(save);
+  useEffect(() => { latest.current = save; });
+  const canSave = !!save;
+  useEffect(() => { fold?.changed(changed, canSave ? () => latest.current?.() : undefined); }, [fold, changed, canSave]);
   return null;
 }
