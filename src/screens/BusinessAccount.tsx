@@ -445,11 +445,11 @@ function PageDetails({ page, isBrand, keep }: { page: Listing; isBrand: boolean;
             onPress={() => void pickPicture().then((picked) => { if (picked && 'uri' in picked) keep({ ...page, logo: { uri: picked.uri } }); })} />
           {page.logo && <PlainButton label="Remove logo" onPress={() => keep({ ...page, logo: undefined })} />}
         </View>
+      </View>
       <AIField label={isBrand ? 'What your brand is about' : 'What you do'} value={about} onChangeText={(value) => { setAbout(value); setSaved(false); }} maxLength={160} multiline
         write={{ kind: 'about', business: { name: page.name, kind: page.kind } }} />
       {isBrand && <AIField label="Your story, such as how it started" value={history} onChangeText={(value) => { setHistory(value); setSaved(false); }} maxLength={600} multiline
         write={{ kind: 'history', business: { name: page.name, kind: page.kind } }} />}
-      </View>
       <Field label="Website (optional)" value={website} onChangeText={(value) => { setWebsite(value); setSaved(false); }} autoCapitalize="none" keyboardType="url" maxLength={120} />
       {!isSite && <T size={13} tone={color.dangerText}>{t('Use your website’s https link.')}</T>}
       <T bold size={13} tone={color.muted}>{t('Your links')}</T>
