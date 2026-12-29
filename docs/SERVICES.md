@@ -10,12 +10,12 @@ auto-renew on anything yearly so it doesn't charge again.
 |---|---|---|---|---|---|---|---|
 | 1 | **Apple Developer Program** | Putting Huddle on the App Store, TestFlight, push alerts | Your Apple ID (Individual) | $99 a year | Yearly, automatically | 2026-12-29 (waiting for approval) | developer.apple.com/account → Membership → turn off auto-renew. Or iPhone Settings → your name → Subscriptions → Apple Developer → Cancel. The app leaves the App Store when membership ends |
 | 2 | **Web address `huddlechat.org`** (Cloudflare Registrar) | The server's address (`api.huddlechat.org`), owner dashboard, privacy, terms and support pages, invite links | Cloudflare account (not the Apple email) | $8.50 the first year, then $11.20 a year | Yearly, auto-renew **on**, next on Dec 29, 2027 | 2026-12-29 | dash.cloudflare.com → Domains → Registrations → huddlechat.org → turn off **Auto-renew**. The address stays yours until it expires. Turn it off only if you're closing Huddle: when the address lapses, the app stops working |
+| 3 | **Email forwarding** (Cloudflare Email Routing) | `support@huddlechat.org` arrives in your Gmail | Same Cloudflare account | Free | Nothing to renew | 2026-12-29 | dash.cloudflare.com → huddlechat.org → Email → Email Routing → Routing rules → switch off `support@` (or Settings → Disable, which removes its email records) |
 
 ## Not switched on yet (added here when we do)
 
 | Service | What for | Expected cost |
 |---|---|---|
-| Email forwarding (Cloudflare Email Routing) | `support@huddlechat.org` arrives in your Gmail | Free |
 | AWS (Lightsail server, S3 backups, logs) | Runs Huddle's server | About $15–25 a month to start |
 | Sentry | Crash and error reports | Free plan |
 | Twilio Verify | Texted sign-in codes | About $0.05 a code |
