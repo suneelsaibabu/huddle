@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SwipeBack } from '../ui/SwipeBack.tsx';
 import { timeLabel } from '../core/catalog.ts';
 import { cellName, columnName, deleteRow, insertRow, preview, setCell, sizeLabel, widthOf, type SharedDoc, type DocChange } from '../core/docs.ts';
 import { t } from '../core/language.ts';
@@ -18,8 +19,12 @@ export function DocView({ session }: { session: ChatSession }) {
   const doc = session.openDoc;
   if (!doc) return null;
   return (
+    // Its own safe area: the app gives pages no top gap, but this opens over everything, under the clock.
+    // A swipe right from the left edge goes back to the chat, as on every page (edge only, so the sheet still scrolls sideways).
     <Modal animationType="slide" onRequestClose={() => session.showDoc(undefined)}>
-      <DocScreen key={doc.id} session={session} doc={doc} />
+      <SafeAreaProvider style={{ backgroundColor: color.black }}>
+        <SwipeBack close={session.closeDoc} edgeOnly><DocScreen key={doc.id} session={session} doc={doc} /></SwipeBack>
+      </SafeAreaProvider>
     </Modal>
   );
 }

@@ -161,6 +161,9 @@ export class ChatSession {
     return isSent;
   }
 
+  /** Always the same function, for swipe back. */
+  readonly closeDoc = () => this.showDoc(undefined);
+
   showDoc(docID?: string) {
     if (docID !== this.openDocID) this.clearDocAsk();
     this.openDocID = docID;
