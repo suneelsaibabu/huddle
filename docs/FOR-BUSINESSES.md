@@ -55,6 +55,20 @@ In your business account → **Bookings and locations** → **Seat maps**:
 - Check it in the editor, fix any seat, set prices, and save. Customers only see maps you saved.
 - Make one map for each screen. **Copy** makes a new map from one that's the same.
 
+### Movies, trips and events
+
+Only cinemas, bus companies and event venues have seat maps, and each uses its own kind: screens, buses or halls.
+- In **Bookings and locations**, add what customers book: a **movie** with its screen and show times, a **bus trip**
+  (bus number, from, to, when it leaves) with its bus, or an **event** with its hall. Then publish your page again.
+- Customers tap **Book** on your page or in your chat, pick the movie, trip or event and a time, then pick seats on
+  that map. Seats others have show as taken.
+- Their request arrives in **Customer chats** (to whoever is free on your team) with the seats and total. The seats are
+  held for 30 minutes. **Confirm booking** books them; **Let the seats go** frees them. Unconfirmed seats go back on
+  sale after 30 minutes.
+- **Seat bookings** in your inbox lists every upcoming time: booked, waiting for you, and free seats, with who has
+  each seat. Tap a person to open their chat.
+- Customers pay you directly for now. Paying in Huddle comes later.
+
 ## 4. How customers find you
 
 - In **Chats → Businesses**, your business shows in the cards, with businesses near the customer first.

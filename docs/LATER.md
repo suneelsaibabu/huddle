@@ -48,3 +48,8 @@ Ticketmaster (events), OpenAI (speech to text in Expo Go only), TMDB (movie fact
 3. Push alerts working in the real app build.
 4. Privacy policy and terms published.
 5. Send them `docs/FOR-BUSINESSES.md`.
+
+## Paying for seats in Huddle
+- Today customers ask for seats in the chat and pay the business directly.
+- Later: a payment partner (such as Stripe Connect) so a theater, bus company or venue can take payment in the app when
+  it confirms. Needs the business's own payout account, refunds per its rules, and a key in KEYS.md.

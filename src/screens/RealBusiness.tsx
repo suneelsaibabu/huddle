@@ -1,12 +1,17 @@
 // Real businesses on Huddle's server: found in the Businesses tab, their page, a customer's chat with one, and the
 // business's own inbox of customer chats. Chats refresh every few seconds while open.
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Image, Pressable, ScrollView, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Image, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { answerLines, type Answers } from '../core/bookingForm.ts';
 import { localeOf, t } from '../core/language.ts';
-import type { CustomerChat, Inbox as InboxData, PageMessage, PublicPage, TeamMember, TeamRole, TeamStatus, Who } from '../core/pages.ts';
+import type { CustomerChat, Inbox as InboxData, PageMessage, PublicPage, SeatBookingTime, TeamMember, TeamRole, TeamStatus, Who } from '../core/pages.ts';
+import { dollars } from '../core/bookings.ts';
+import { seatKindNames, seatsOf, totalOf, type SeatPlan } from '../core/seatPlans.ts';
+import { upcomingTimes, type ShowTime, type Showing } from '../core/showings.ts';
+import { DeckTabs, PlanGrid } from './PlanPicker.tsx';
+import { seatLook } from './BookingParts.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, Button, KeyboardScreen, Metal, PlainButton, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
@@ -130,6 +135,7 @@ export function RealPage() {
   const id = app.openPageID!;
   const [page, setPage] = useState<PublicPage | undefined>(() => app.foundPages.find((one) => one.id === id) ?? (app.serverPage?.id === id ? app.serverPage : undefined));
   const [problem, setProblem] = useState<string>();
+  const [isBooking, setBooking] = useState(false);
   useEffect(() => { void app.aiServer?.page(id).then(setPage).catch((error: Error) => setProblem(error.message)); }, [id]);
   const follow = () => { if (page) void app.aiServer!.followPage(page.id, !page.isFollowing).then(setPage).catch(() => {}); };
   return (
@@ -144,7 +150,7 @@ export function RealPage() {
           </View>
           <View style={[styles.row, { gap: 10 }]}>
             <Button label="Chat" icon="chats" onPress={() => app.set({ pageChatID: page.id })} style={{ flex: 1 }} />
-            {page.bookingForm && <Button label="Book" icon="ticket" finish="graphite" onPress={() => app.set({ pageChatID: page.id })} style={{ flex: 1 }} />}
+            {(page.bookingForm || !!page.showings?.length) && <Button label="Book" icon="ticket" finish="graphite" onPress={() => (page.showings?.length ? setBooking(true) : app.set({ pageChatID: page.id }))} style={{ flex: 1 }} />}
           </View>
           <PageLinkButtons links={page.links} />
           {!!page.offer && (
@@ -177,6 +183,7 @@ export function RealPage() {
             <Line icon="status" text={t(page.checked ? 'Checked: its website names this business.' : 'New on Huddle: not checked by a website yet.')} />
           </Section>
           {page.isMine && <T size={12} tone={color.faint}>{t('This is your business, as customers see it.')}</T>}
+          {isBooking && <SeatBooking page={page} close={() => setBooking(false)} sent={() => { setBooking(false); app.set({ pageChatID: page.id }); }} />}
         </>
       )}
     </ScrollView>
@@ -309,9 +316,10 @@ export function RealChat() {
         {page ? (
           <>
             {request && <RequestForm kind={request} hasStore={false} businessName={name} close={() => setRequest(undefined)} send={(text) => { setRequest(undefined); void send(text); }} />}
-            {isBooking && page.bookingForm && <BookingFormSheet form={page.bookingForm} businessName={name} asks close={() => setBooking(false)} book={book} />}
+            {isBooking && !!page.showings?.length && <SeatBooking page={page} close={() => setBooking(false)} sent={() => { setBooking(false); void app.aiServer!.chatWith(id).then(show).catch(() => {}); }} />}
+            {isBooking && !page.showings?.length && page.bookingForm && <BookingFormSheet form={page.bookingForm} businessName={name} asks close={() => setBooking(false)} book={book} />}
             <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, paddingHorizontal: 12 }}>
-              {page.bookingForm && <Chip text={t('Book')} onPress={() => setBooking(true)} />}
+              {(page.bookingForm || !!page.showings?.length) && <Chip text={t('Book')} onPress={() => setBooking(true)} />}
               {requestKinds.map((kind) => <Chip key={kind} text={t(kind)} onPress={() => setRequest(kind)} />)}
               {isMine ? <Chip text={t('Customer chats')} onPress={() => app.set({ pageChatID: undefined, showsInbox: true })} /> : <Chip text={t(page.isFollowing ? 'Following' : 'Follow')} onPress={follow} />}
             </ScrollView>
@@ -340,12 +348,14 @@ export function Inbox() {
   const who = app.inboxWho ?? app.ownerWho;
   const [inbox, setInbox] = useState<InboxData>();
   const [open, setOpen] = useState<string>();
+  const [showsSeats, setShowsSeats] = useState(false);
   const [problem, setProblem] = useState<string>();
   useRefresh(async () => { try { setInbox(await app.aiServer!.inbox(who)); } catch { /* tries again */ } }, [JSON.stringify(who)]);
   const me = inbox?.team.find((one) => one.isMe);
   const setStatus = async (status: TeamStatus) => {
     try { setInbox(await app.aiServer!.setStatus(who, { status })); } catch (error) { setProblem(error instanceof Error ? error.message : 'Try again.'); }
   };
+  if (showsSeats && !open) return <SeatBookings who={who} close={() => setShowsSeats(false)} openChat={setOpen} />;
   if (open && inbox) return <InboxThread who={who} chat={open} team={inbox.team} business={inbox.business} close={() => setOpen(undefined)} />;
   const isLead = inbox?.role !== 'agent';
   return (
@@ -373,6 +383,7 @@ export function Inbox() {
               </View>
             </View>
           )}
+          {inbox.hasSeats && <Button label="Seat bookings" icon="ticket" finish="graphite" onPress={() => setShowsSeats(true)} />}
           {isLead && <TeamNow team={inbox.team} />}
           {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
           {!inbox.chats.length ? <T tone={color.muted}>{t('No chats yet. Customers write to you from your page.')}</T> : (
@@ -404,7 +415,7 @@ export function Inbox() {
 /** One customer's chat, answered by the business. Bookings are confirmed here; a chat can go to a teammate or be closed. */
 function InboxThread({ who, chat, team, business, close }: { who: Who; chat: string; team: TeamMember[]; business: string; close: () => void }) {
   const insets = useSafeAreaInsets();
-  const [thread, setThread] = useState<{ name: string; messages: PageMessage[]; agent?: string; isMine?: boolean; isClosed?: boolean }>({ name: '', messages: [] });
+  const [thread, setThread] = useState<{ name: string; messages: PageMessage[]; agent?: string; isMine?: boolean; isClosed?: boolean; seats?: { time: string; seat: string; status: 'held' | 'booked' }[] }>({ name: '', messages: [] });
   const [isPassing, setPassing] = useState(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   useRefresh(async () => { try { setThread(await app.aiServer!.thread(who, chat)); } catch { /* tries again */ } }, [chat]);
@@ -412,6 +423,8 @@ function InboxThread({ who, chat, team, business, close }: { who: Who; chat: str
   const pass = async (to: string) => { setPassing(false); await app.aiServer!.transfer(who, chat, to).catch(() => {}); close(); };
   const end = async () => { await app.aiServer!.closeChat(who, chat).catch(() => {}); close(); };
   const hasBooking = thread.messages.some((message) => message.kind === 'booking');
+  const held = thread.seats?.filter((seat) => seat.status === 'held') ?? [];
+  const booked = thread.seats?.filter((seat) => seat.status === 'booked') ?? [];
   const others = team.filter((one) => !one.isMe && !one.isWaiting);
   const line = thread.isClosed ? t('Closed') : thread.isMine ? t('With you') : thread.agent ? t('With {name}', { name: thread.agent }) : t('Waiting: answering takes it');
   return (
@@ -420,6 +433,12 @@ function InboxThread({ who, chat, team, business, close }: { who: Who; chat: str
       <ScrollView ref={scroll} style={{ flex: 1 }} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })} keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1, justifyContent: 'flex-end' }}>
         <Bubbles messages={thread.messages} mine="business" other={thread.name} />
+        {!!(held.length || booked.length) && (
+          <T size={12} tone={held.length ? '#FF9F0A' : '#30D158'} style={{ alignSelf: 'center', textAlign: 'center' }}>{[
+            held.length ? t('Held for 30 minutes: {seats}. Confirm booking books them.', { seats: held.map((seat) => seat.seat).join(', ') }) : '',
+            booked.length ? t('Booked: {seats}', { seats: booked.map((seat) => seat.seat).join(', ') }) : '',
+          ].filter(Boolean).join(' · ')}</T>
+        )}
       </ScrollView>
       <View style={{ paddingTop: 10, paddingBottom: insets.bottom + 12, gap: 10, backgroundColor: color.black, borderTopWidth: 1, borderColor: '#1F2024' }}>
         {isPassing && (
@@ -432,6 +451,7 @@ function InboxThread({ who, chat, team, business, close }: { who: Who; chat: str
         <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, paddingHorizontal: 12 }}>
           {hasBooking && <Chip text={t('Ask if it’s final')} onPress={() => void reply(t('I have your booking request. Is there anything you’d like to change, or is this final?'))} />}
           {hasBooking && <Chip text={t('Confirm booking')} onPress={() => void reply(t('Your booking is confirmed. See you then!'), 'confirmed')} />}
+          {held.length > 0 && <Chip text={t('Let the seats go')} onPress={() => void app.aiServer!.releaseSeats(who, chat).then(setThread).catch(() => {})} />}
           {others.length > 0 && <Chip text={t('Pass to a teammate')} onPress={() => setPassing(!isPassing)} />}
           {!thread.isClosed && <Chip text={t('Close chat')} onPress={() => void end()} />}
         </ScrollView>
@@ -519,5 +539,176 @@ export function TeamNow({ team }: { team: TeamMember[] }) {
       ))}
       <T size={12} tone={color.faint}>{t('Customers answered today, and how long they waited for a first answer. Only you and your managers see this.')}</T>
     </View>
+  );
+}
+
+const showDay = (at: number) => new Date(at).toLocaleDateString(localeOf(app.language), { weekday: 'short', month: 'short', day: 'numeric' });
+const showClock = (at: number) => new Date(at).toLocaleTimeString(localeOf(app.language), { hour: 'numeric', minute: '2-digit' });
+
+/**
+ * Booking seats with a cinema, bus company or venue: pick the movie, trip or event and its time, then seats on that
+ * screen, bus or hall. The request goes to the business's chat, where its people confirm it; seats are held meanwhile.
+ */
+export function SeatBooking({ page, close, sent }: { page: PublicPage; close: () => void; sent: () => void }) {
+  return (
+    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={close} statusBarTranslucent>
+      <SafeAreaProvider><SeatBookingSteps page={page} close={close} sent={sent} /></SafeAreaProvider>
+    </Modal>
+  );
+}
+
+function SeatBookingSteps({ page, close, sent }: { page: PublicPage; close: () => void; sent: () => void }) {
+  const insets = useSafeAreaInsets();
+  const [now] = useState(() => Date.now());
+  const [picked, setPicked] = useState<{ show: Showing; time: ShowTime }>();
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const plans = page.seatPlans ?? [];
+  const kind = plans[0]?.kind ?? 'cinema';
+  const matches = (value: string | undefined, wanted: string) => !wanted.trim() || (value ?? '').toLowerCase().includes(wanted.trim().toLowerCase());
+  const shows = (page.showings ?? []).filter((show) => upcomingTimes(show, now).length && matches(show.from, from) && matches(show.to, to));
+  const plan = picked && plans.find((one) => one.id === picked.show.plan);
+  if (picked && plan) return <SeatStep page={page} plan={plan} show={picked.show} time={picked.time} back={() => setPicked(undefined)} sent={sent} />;
+  return (
+    <View style={{ flex: 1, backgroundColor: color.black, paddingTop: insets.top + 6 }}>
+      <View style={[styles.row, { gap: 10, paddingHorizontal: 12, paddingBottom: 10, borderBottomWidth: 1, borderColor: '#1F2024' }]}>
+        <RoundButton icon="close" label="Close" onPress={close} />
+        <View style={{ flex: 1 }}>
+          <T bold size={17}>{t(kind === 'bus' ? 'Book a trip' : kind === 'hall' ? 'Book an event' : 'Book a movie')}</T>
+          <T size={12} tone={color.muted}>{page.name}</T>
+        </View>
+      </View>
+      <ScrollView keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: insets.bottom + 24 }}>
+        {kind === 'bus' && (
+          <View style={styles.row}>
+            <TextInput value={from} onChangeText={setFrom} placeholder={t('From')} placeholderTextColor={color.faint} accessibilityLabel={t('From')} keyboardAppearance="dark" style={[styles.field, { flex: 1 }]} />
+            <TextInput value={to} onChangeText={setTo} placeholder={t('To')} placeholderTextColor={color.faint} accessibilityLabel={t('To')} keyboardAppearance="dark" style={[styles.field, { flex: 1 }]} />
+          </View>
+        )}
+        {shows.map((show) => (
+          <View key={show.id} style={[styles.box, { padding: 14, gap: 10 }]}>
+            <View>
+              <T bold size={17}>{show.title}</T>
+              <T size={13} tone={color.muted}>{[show.from && show.to ? `${show.from} → ${show.to}` : '', plans.find((one) => one.id === show.plan)?.name].filter(Boolean).join(' · ')}</T>
+            </View>
+            {/* Times grouped by day. */}
+            {[...new Set(upcomingTimes(show, now).map((time) => showDay(time.at)))].map((dayName) => (
+              <View key={dayName} style={{ gap: 6 }}>
+                <T size={12} tone={color.soft}>{dayName}</T>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {upcomingTimes(show, now).filter((time) => showDay(time.at) === dayName).map((time) => (
+                    <Pressable key={time.id} role="button" onPress={() => setPicked({ show, time })} style={[styles.chip, { minHeight: 40 }]}>
+                      <T bold size={14}>{showClock(time.at)}</T>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            ))}
+          </View>
+        ))}
+        {!shows.length && <T tone={color.muted} style={{ textAlign: 'center', paddingVertical: 24 }}>{t(kind === 'bus' ? 'No trips match. Try other places, or ask in the chat.' : 'Nothing to book right now. Ask in the chat.')}</T>}
+      </ScrollView>
+    </View>
+  );
+}
+
+function SeatStep({ page, plan, show, time, back, sent }: { page: PublicPage; plan: SeatPlan; show: Showing; time: ShowTime; back: () => void; sent: () => void }) {
+  const insets = useSafeAreaInsets();
+  const [deck, setDeck] = useState(0);
+  const [taken, setTaken] = useState<string[]>([]);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [problem, setProblem] = useState<string>();
+  const [isSending, setSending] = useState(false);
+  useRefresh(async () => {
+    try {
+      const found = await app.aiServer!.pageSeats(page.id, time.id);
+      setTaken(found.taken);
+      setPicked((mine) => mine.filter((seat) => !found.taken.includes(seat)));
+    } catch { /* tries again */ }
+  }, [time.id], listRefreshMs);
+  const kinds = [...new Set(seatsOf(plan).map((seat) => seat.kind))];
+  const lookOf = (seat: string) => (picked.includes(seat) ? seatLook.picked : taken.includes(seat) ? seatLook.taken : seatLook.free);
+  const tap = (_row: number, _column: number, seat?: string) => {
+    if (!seat || taken.includes(seat)) return;
+    setProblem(undefined);
+    setPicked((mine) => (mine.includes(seat) ? mine.filter((one) => one !== seat) : [...mine, seat].slice(-10)));
+  };
+  const when = `${showDay(time.at)} · ${showClock(time.at)}`;
+  const send = async () => {
+    setSending(true);
+    try {
+      await app.aiServer!.bookSeats({ id: page.id, time: time.id, seats: picked, name: app.profile?.name ?? '', when });
+      sent();
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'Try again.');
+      void app.aiServer!.pageSeats(page.id, time.id).then((found) => setTaken(found.taken)).catch(() => {});
+    } finally { setSending(false); }
+  };
+  const cents = totalOf(plan, picked);
+  return (
+    <View style={{ flex: 1, backgroundColor: color.black, paddingTop: insets.top + 6, paddingBottom: insets.bottom + 12 }}>
+      <View style={[styles.row, { gap: 10, paddingHorizontal: 12, paddingBottom: 10, borderBottomWidth: 1, borderColor: '#1F2024' }]}>
+        <RoundButton icon="back" label="Back" onPress={back} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <T bold size={16} numberOfLines={1}>{show.title}{show.from && show.to ? ` · ${show.from} → ${show.to}` : ''}</T>
+          <T size={12} tone={color.muted} numberOfLines={1}>{when} · {plan.name}</T>
+        </View>
+      </View>
+      <View style={{ paddingTop: 12 }}><DeckTabs plan={plan} deck={deck} setDeck={setDeck} /></View>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingVertical: 16 }} maximumZoomScale={3} minimumZoomScale={1} pinchGestureEnabled>
+        <ScrollView horizontal contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 16 }} showsHorizontalScrollIndicator={false}>
+          <PlanGrid plan={plan} deck={deck} size={28} lookOf={lookOf} onTap={tap} />
+        </ScrollView>
+      </ScrollView>
+      <View style={{ paddingHorizontal: 14, gap: 8 }}>
+        <T size={12} tone={color.muted} style={{ textAlign: 'center' }}>{kinds.map((one) => `${t(seatKindNames[one])}: ${plan.prices[one] !== undefined ? dollars(plan.prices[one]!) : '—'}`).join(' · ')}</T>
+        <T bold size={15} style={{ textAlign: 'center' }}>{picked.length ? t('{seats} · {total}', { seats: picked.join(', '), total: dollars(cents) }) : t('Tap seats to pick them')}</T>
+        {!!problem && <T size={13} tone={color.dangerText} style={{ textAlign: 'center' }}>{t(problem)}</T>}
+        <Button label="Send booking request" disabled={!picked.length || isSending} onPress={() => void send()} />
+        <T size={12} tone={color.faint} style={{ textAlign: 'center' }}>{t('{business} confirms it in your chat. Your seats are held for 30 minutes meanwhile. You pay the business directly for now.', { business: page.name })}</T>
+      </View>
+    </View>
+  );
+}
+
+/** For the business: each upcoming time with the seats people booked or asked for, who they are, and their chat. */
+export function SeatBookings({ who, close, openChat }: { who: Who; close: () => void; openChat: (chat: string) => void }) {
+  const insets = useSafeAreaInsets();
+  const [times, setTimes] = useState<SeatBookingTime[]>();
+  const [problem, setProblem] = useState<string>();
+  useRefresh(async () => { try { setTimes(await app.aiServer!.seatBookings(who)); } catch (error) { setProblem(error instanceof Error ? error.message : 'Try again.'); } }, [JSON.stringify(who)], listRefreshMs);
+  return (
+    <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 14 }}>
+      <View style={[styles.row, { gap: 12 }]}>
+        <RoundButton icon="back" label="Back" onPress={close} />
+        <View style={{ flex: 1 }}><Title size={22}>{t('Seat bookings')}</Title></View>
+      </View>
+      {!times ? (problem ? <T tone={color.dangerText}>{t(problem)}</T> : <AIWave size={6} />) : !times.length ? <T tone={color.muted}>{t('Nothing booked yet. Add movies, trips or events in Bookings and locations, then publish your page.')}</T> : times.map((one) => {
+        const booked = one.seats.filter((seat) => seat.status === 'booked').length;
+        const held = one.seats.length - booked;
+        const people = [...new Map(one.seats.map((seat) => [seat.chat, seat])).values()];
+        return (
+          <View key={one.time} style={[styles.box, { padding: 14, gap: 8 }]}>
+            <T bold size={16}>{one.show}{one.from && one.to ? ` · ${one.from} → ${one.to}` : ''}</T>
+            <T size={13} tone={color.muted}>{showDay(one.at)} · {showClock(one.at)}</T>
+            <T size={13} tone={color.soft}>{t('{booked} booked · {held} waiting for you · {free} free', { booked, held, free: Math.max(0, one.seatsInAll - one.seats.length) })}</T>
+            {people.map((person) => {
+              const theirs = one.seats.filter((seat) => seat.chat === person.chat);
+              const isHeld = theirs.some((seat) => seat.status === 'held');
+              return (
+                <Pressable key={person.chat} role="button" onPress={() => openChat(person.chat)} style={[styles.row, { gap: 10, minHeight: 48 }]}>
+                  <Avatar name={person.name} size={34} />
+                  <View style={{ flex: 1 }}>
+                    <T bold size={14}>{person.name}</T>
+                    <T size={12} tone={isHeld ? '#FF9F0A' : color.muted}>{theirs.map((seat) => seat.seat).join(', ')} · {t(isHeld ? 'Waiting for you to confirm' : 'Booked')}</T>
+                  </View>
+                  <T size={13} tone={color.accent}>{t('Open chat')}</T>
+                </Pressable>
+              );
+            })}
+          </View>
+        );
+      })}
+    </ScrollView>
   );
 }

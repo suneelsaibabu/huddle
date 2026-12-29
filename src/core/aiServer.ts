@@ -1,7 +1,7 @@
 import type { PlanKind, PlanReading } from './seatPlans.ts';
-import type { CustomerChat, Inbox, MyPageChat, PageMessage, PublicPage, TeamStatus, Who, WorkPlace } from './pages.ts';
+import type { ChatSeat, CustomerChat, Inbox, MyPageChat, PageMessage, PublicPage, SeatBookingTime, TeamStatus, Who, WorkPlace } from './pages.ts';
 type Invite = { code: string; until: number; days: number };
-type Thread = { name: string; messages: PageMessage[]; agent?: string; isMine?: boolean; isClosed?: boolean };
+type Thread = { name: string; messages: PageMessage[]; agent?: string; isMine?: boolean; isClosed?: boolean; seats?: ChatSeat[] };
 import type { ReviewItem } from './reviews.ts';
 import type { WebItem } from './reviews.ts';
 import { tidyLiveMovies, type LiveMovies } from './liveMovies.ts';
@@ -52,6 +52,7 @@ const problems: Record<string, string> = {
   gone: 'This business page isn’t on Huddle any more.',
   code: 'That code didn’t work. Check it with the business owner.',
   'too-many': 'Too many wrong codes today. Try again tomorrow.',
+  'seats-gone': 'Someone just took one of those seats. Pick another seat.',
   paused: 'Huddle AI is paused for a while. Chats, calls and saved items still work. Try again later.',
   'doc-size': 'This doc is too long for AI to change. Edit it by hand, or ask about a shorter one.',
   'hear-off': 'Speaking to type uses the phone’s own speech recognition, which Expo Go doesn’t include. It works in Huddle’s own app build. You can type instead.',
@@ -174,6 +175,12 @@ export class AIServer {
   async followPage(id: string, on: boolean): Promise<PublicPage> { return (await this.call('pages/follow', 'POST', { id, on }, true) as { page: PublicPage }).page; }
   async writeTo(id: string, name: string, text: string, kind?: 'booking'): Promise<CustomerChat> { return this.call('pages/send', 'POST', { id, name, text, kind }, true); }
   async myPageChats(): Promise<MyPageChat[]> { return (await this.call('pages/chats', 'POST', {}, true) as { chats: MyPageChat[] }).chats; }
+  /** Seats for one time of a showing: those gone to others, and this customer's own. */
+  async pageSeats(id: string, time: string): Promise<{ taken: string[]; mine: string[] }> { return this.call('pages/seats', 'POST', { id, time }, true); }
+  /** Asks for seats; they're held while the business confirms in the chat. */
+  async bookSeats(body: { id: string; time: string; seats: string[]; name: string; when: string }): Promise<CustomerChat & { held: string[] }> { return this.call('pages/book', 'POST', body, true); }
+  async releaseSeats(who: Who, chat: string): Promise<Thread> { return this.call('pages/release', 'POST', { ...who, chat }, true); }
+  async seatBookings(who: Who): Promise<SeatBookingTime[]> { return (await this.call('pages/seatbook', 'POST', who, true) as { times: SeatBookingTime[] }).times; }
   async chatWith(id: string): Promise<CustomerChat> { return this.call('pages/chat', 'POST', { id }, true); }
   async createAd(body: Record<string, unknown>): Promise<Ad> { return (await this.call('ads', 'POST', body, true) as { ad: Ad }).ad; }
   async myServerAds(): Promise<Ad[]> { const found = await this.call('ads/mine', 'GET', undefined, true) as { ads?: Ad[] }; return found.ads ?? []; }

@@ -4,12 +4,15 @@ import type { BusinessKind } from './business.ts';
 import type { BookingForm } from './bookingForm.ts';
 import type { Listing } from './listing.ts';
 import type { PageLinks } from './pageLinks.ts';
+import type { SeatPlan } from './seatPlans.ts';
+import type { Showing } from './showings.ts';
 
 export type PagePlace = { id: string; name: string; address: string; hours: string; at?: { lat: number; lon: number } };
 /** A published page as the server gives it. `status`, `reason` and `isClosed` come only to its own business. */
 export type PublicPage = {
   id: string; name: string; kind: BusinessKind; about: string; history: string; links: PageLinks; locations: PagePlace[];
   logo?: string; offer?: { percent: number; note: string }; bookingForm?: BookingForm; isBrand?: boolean;
+  /** A cinema's screens, a bus company's buses or a venue's halls, and what's booked on them. */ seatPlans?: SeatPlan[]; showings?: Showing[];
   /** The business's website names it. */ checked?: 'website';
   /** How many follow, from 20, rounded to tens; its own business sees "under 10" for few. */ followers?: number | 'under 10';
   isFollowing: boolean; isMine?: boolean; km?: number;
@@ -25,11 +28,14 @@ export type TeamRole = 'owner' | 'manager' | 'agent';
 export type TeamStatus = 'available' | 'busy' | 'away';
 /** `today`: customers answered, replies, and the average wait for a first answer. */
 export type TeamMember = { code: string; name: string; role: TeamRole; status: TeamStatus; most: number; open: number; isWaiting?: boolean; isMe?: boolean; today?: { chats: number; replies: number; waitMs?: number } };
-export type Inbox = { chats: InboxChat[]; team: TeamMember[]; business: string; role: TeamRole };
+export type Inbox = { chats: InboxChat[]; team: TeamMember[]; business: string; role: TeamRole; hasSeats?: boolean };
 /** How a phone speaks for a business: its owner by the business's key, or staff by its page. */
 export type Who = { key: string } | { page: string };
 /** A business this person works for, or asked to. */
 export type WorkPlace = { page: string; business: string; logo?: string; role: TeamRole; status: TeamStatus; name: string; isWaiting?: boolean };
+/** Seats for one time of a showing, for the business: who holds or booked each, and their chat. */
+export type SeatBookingTime = { show: string; from?: string; to?: string; time: string; at: number; plan?: string; seatsInAll: number; seats: { seat: string; status: 'held' | 'booked'; chat: string; name: string }[] };
+export type ChatSeat = { time: string; seat: string; status: 'held' | 'booked' };
 export type CustomerChat = { messages: PageMessage[]; line?: number; agent?: string };
 
 const hourText = (hour: number) => {
@@ -51,5 +57,6 @@ export function pageBody(listing: Listing, key: string, logo?: string) {
     })),
     ...(logo && { logo }), ...(listing.huddleOffer && { offer: listing.huddleOffer }), ...(listing.bookingForm && { bookingForm: listing.bookingForm }),
     ...(listing.isBrand && { isBrand: true }),
+    ...(listing.seatPlans?.length && { seatPlans: listing.seatPlans }), ...(listing.showings?.length && { showings: listing.showings }),
   };
 }

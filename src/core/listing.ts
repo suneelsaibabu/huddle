@@ -6,6 +6,7 @@ import type { Picture } from './pictures.ts';
 import type { PageLinks } from './pageLinks.ts';
 import type { BookingRules } from './bookings.ts';
 import type { SeatPlan } from './seatPlans.ts';
+import type { Showing } from './showings.ts';
 import { formFor, type BookingForm } from './bookingForm.ts';
 import { translate, type Language, type Values } from './language.ts';
 import { fold, matcher, tokensOf } from './understand.ts';
@@ -44,6 +45,7 @@ export type Listing = {
   /** The logo the business uploaded. Every location shows it unless its owner sets its own. */ logo?: Picture;
   /** How customers may change or cancel bookings, set by the business. */ bookingRules?: BookingRules;
   /** The business's own seat maps: one for each screen, bus or hall. */ seatPlans?: SeatPlan[];
+  /** What customers book on those maps: movies and their times, bus trips, events. */ showings?: Showing[];
   /** What customers fill in when they book: how many people, then the business's own questions. */ bookingForm?: BookingForm;
   /** The brand's story for its page: how it started and what it stands for. */ history?: string;
   /** The business's own website, shown on its page. */ website?: string;

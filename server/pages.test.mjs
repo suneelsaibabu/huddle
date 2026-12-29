@@ -162,3 +162,48 @@ test('a chat left unanswered for 10 minutes moves to someone else who is free', 
   time += 11 * 60_000;
   assert.notEqual(pages.chat('ana', { id: page.id }).agent, first);
 });
+
+test('a cinema publishes movies on its screens; customers ask for seats, which are held, then booked when confirmed', async () => {
+  let time = 1_000_000;
+  const pages = makePages({ now: () => time, check: async () => ({ ok: true }), fetchPage: async () => '' });
+  const screen = { id: 's4', name: 'Screen 4', kind: 'cinema', prices: { regular: 1200 }, decks: [{ name: 'Seats', prefix: '', rows: [{ label: 'A', cells: 'ss.ss' }] }] };
+  const bus = { ...screen, id: 'b1', kind: 'bus' };
+  const later = time + 86_400_000;
+  const { page } = await pages.publish('owner', {
+    isCorrect: true, key: 'k', name: 'Bussy Cinema', kind: 'Cinema', about: 'Movies', links: {}, locations: [],
+    seatPlans: [screen, bus], showings: [{ id: 'm1', title: 'Dune 3', plan: 's4', times: [{ id: 't1', at: later }] }, { id: 'm2', title: 'Nowhere', plan: 'nope', times: [{ id: 't2', at: later }] }],
+  });
+  const found = pages.get('ana', { id: page.id }).page;
+  assert.deepEqual(found.seatPlans.map((plan) => plan.id), ['s4'], 'only seat maps of its own kind');
+  assert.deepEqual(found.showings.map((show) => show.title), ['Dune 3'], 'a showing needs a real seat map');
+  // Ana asks for two seats: they're held and the request reaches the business's chat.
+  const asked = pages.bookSeats('ana', { id: page.id, time: 't1', seats: ['A1', 'A2'], name: 'Ana', when: 'Fri 7:30 pm' });
+  assert.deepEqual(asked.held, ['A1', 'A2']);
+  assert.match(asked.messages.at(-1).text, /Dune 3[\s\S]*Seats: A1, A2[\s\S]*Total: \$24\.00/);
+  assert.deepEqual(pages.seats('bo', { id: page.id, time: 't1' }).taken, ['A1', 'A2'], 'others see them taken');
+  assert.deepEqual(pages.bookSeats('bo', { id: page.id, time: 't1', seats: ['A2', 'A3'], name: 'Bo' }), { problem: 'seats-gone', gone: ['A2'] });
+  assert.deepEqual(pages.bookSeats('bo', { id: page.id, time: 't1', seats: ['Z9'], name: 'Bo' }), { problem: 'request' }, 'only real seats');
+  // The business sees who holds what, confirms, and the seats are booked for good.
+  const [show] = pages.seatBookings('owner', { key: 'k' }).times;
+  assert.deepEqual(show.seats.map((one) => [one.seat, one.status, one.name]), [['A1', 'held', 'Ana'], ['A2', 'held', 'Ana']]);
+  pages.reply('owner', { key: 'k', chat: show.seats[0].chat, text: 'Confirmed!', kind: 'confirmed' });
+  time += 60 * 60_000;
+  assert.deepEqual(pages.seatBookings('owner', { key: 'k' }).times[0].seats.map((one) => one.status), ['booked', 'booked']);
+  // Held seats no one confirms go back on sale after 30 minutes.
+  pages.bookSeats('bo', { id: page.id, time: 't1', seats: ['A3'], name: 'Bo' });
+  time += 31 * 60_000;
+  assert.deepEqual(pages.seats('cy', { id: page.id, time: 't1' }).taken, ['A1', 'A2']);
+});
+
+test('a salon has no seat maps, and the business can let held seats go', async () => {
+  const pages = makePages({ check: async () => ({ ok: true }), fetchPage: async () => '' });
+  const screen = { id: 's4', name: 'Screen 4', kind: 'cinema', prices: { regular: 1200 }, decks: [{ name: 'Seats', prefix: '', rows: [{ label: 'A', cells: 'ss' }] }] };
+  const { page: salon } = await pages.publish('owner', { isCorrect: true, key: 'k', name: 'Bussy Salon', kind: 'Salon', about: 'Hair', links: {}, locations: [], seatPlans: [screen] });
+  assert.equal(salon.seatPlans, undefined);
+  const { page } = await pages.publish('o2', { isCorrect: true, key: 'c', name: 'Bus Co', kind: 'Cinema', about: 'Movies', links: {}, locations: [], seatPlans: [screen], showings: [{ id: 'm', title: 'Dune', plan: 's4', times: [{ id: 't', at: Date.now() + 9e7 }] }] });
+  pages.bookSeats('ana', { id: page.id, time: 't', seats: ['A1'], name: 'Ana' });
+  const [chat] = pages.inbox('o2', { key: 'c' }).chats;
+  assert.deepEqual(pages.thread('o2', { key: 'c', chat: chat.id }).seats, [{ time: 't', seat: 'A1', status: 'held' }]);
+  pages.releaseSeats('o2', { key: 'c', chat: chat.id });
+  assert.deepEqual(pages.seats('bo', { id: page.id, time: 't' }).taken, []);
+});

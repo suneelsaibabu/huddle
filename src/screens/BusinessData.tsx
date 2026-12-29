@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { locationPlan, planOf, planPrice } from '../core/directory.ts';
@@ -13,6 +13,8 @@ import { color } from '../ui/theme.ts';
 import { rulesText, sampleInbox, usualRules, type BookingRules } from '../core/bookings.ts';
 import { InboxRow } from './MyBookings.tsx';
 import { planFromReading, planKindNames, seatsOf, type PlanKind, type SeatPlan } from '../core/seatPlans.ts';
+import { dayTimes, nextDays, showingWords, timeAt, type Showing } from '../core/showings.ts';
+import { Icon } from '../ui/icons.tsx';
 import { pickPlanFile, pickPlanPhoto } from '../pictureFiles.ts';
 import { AIWave } from '../ui/AIWave.tsx';
 import { SeatPlanEditor } from './SeatPlanEditor.tsx';
@@ -72,7 +74,10 @@ export function BusinessData() {
       </Section>
 
       <BookingFormSection form={listing.bookingForm} kind={account.kind} businessName={account.name} keep={(bookingForm) => keep({ ...listing, bookingForm })} />
-      <SeatMaps plans={listing.seatPlans ?? []} keep={(seatPlans) => keep({ ...listing, seatPlans })} />
+      {/* Only cinemas, bus companies and venues have seats; each has its own kind. */}
+      {seatKindOf(account.kind) && <SeatMaps plans={listing.seatPlans ?? []} keep={(seatPlans) => keep({ ...listing, seatPlans })} />}
+      {seatKindOf(account.kind) && <Showings kind={seatKindOf(account.kind)!} plans={(listing.seatPlans ?? []).filter((plan) => plan.kind === seatKindOf(account.kind))}
+        showings={listing.showings ?? []} keep={(showings) => keep({ ...listing, showings })} />}
 
       <BookingRulesEditor rules={listing.bookingRules ?? usualRules} keep={(bookingRules) => keep({ ...listing, bookingRules })} />
       {account.kind === 'Hotel' && <RoomsSection rooms={listing.rooms} keep={(rooms) => keep({ ...listing, rooms })} />}
@@ -258,7 +263,7 @@ function SeatMaps({ plans, keep }: { plans: SeatPlan[]; keep: (plans: SeatPlan[]
 function FromFloorPlan({ count, open }: { count: number; open: (plan: SeatPlan, notes: string[]) => void }) {
   const [isReading, setReading] = useState(false);
   const [problem, setProblem] = useState<string>();
-  const kindOf = (business?: BusinessKind): PlanKind => (business === 'Bus company' ? 'bus' : business === 'Cinema' ? 'cinema' : business === 'Event venue' ? 'hall' : 'cinema');
+  const kindOf = (business?: BusinessKind): PlanKind => seatKindOf(business) ?? 'cinema';
   const read = async (pick: () => Promise<{ image: string } | { problem: string } | undefined>) => {
     setProblem(undefined);
     const picked = await pick();
@@ -293,5 +298,103 @@ function FromFloorPlan({ count, open }: { count: number; open: (plan: SeatPlan, 
       )}
       {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
     </View>
+  );
+}
+
+/** What each kind of business has seats for, if any. */
+const seatKindOf = (business?: BusinessKind): PlanKind | undefined => (business === 'Cinema' ? 'cinema' : business === 'Bus company' ? 'bus' : business === 'Event venue' ? 'hall' : undefined);
+const dayText = (at: number) => new Date(at).toLocaleDateString(localeOf(app.language), { weekday: 'short', month: 'short', day: 'numeric' });
+const clockText = (at: number) => new Date(at).toLocaleTimeString(localeOf(app.language), { hour: 'numeric', minute: '2-digit' });
+
+/**
+ * What customers book: a movie on a screen with its times, a bus trip from one place to another, or an event in a
+ * hall. Published with the page; customers pick a time, then seats.
+ */
+function Showings({ kind, plans, showings, keep }: { kind: PlanKind; plans: SeatPlan[]; showings: Showing[]; keep: (showings: Showing[]) => void }) {
+  const words = showingWords[kind];
+  const [editing, setEditing] = useState<Showing>();
+  if (editing) return <ShowingEditor kind={kind} plans={plans} start={editing} close={() => setEditing(undefined)}
+    save={(show) => { keep(showings.some((one) => one.id === show.id) ? showings.map((one) => (one.id === show.id ? show : one)) : [...showings, show]); setEditing(undefined); }}
+    remove={() => { keep(showings.filter((one) => one.id !== editing.id)); setEditing(undefined); }} />;
+  return (
+    <Section title={t(words.section)}>
+      <T size={13} tone={color.muted}>{t(plans.length ? words.empty : 'Make a seat map first, above. Then add what customers book on it.')}</T>
+      {showings.map((show) => (
+        <Pressable key={show.id} role="button" onPress={() => setEditing(show)} style={[styles.row, { gap: 10, minHeight: 48 }]}>
+          <View style={{ flex: 1 }}>
+            <T bold size={15}>{show.title}{show.from && show.to ? ` · ${show.from} → ${show.to}` : ''}</T>
+            <T size={12} tone={color.muted}>{[plans.find((plan) => plan.id === show.plan)?.name, t('{count} times', { count: show.times.length })].filter(Boolean).join(' · ')}</T>
+          </View>
+          <Icon name="next" size={16} color={color.faint} />
+        </Pressable>
+      ))}
+      {!!plans.length && <Button small label={words.add} icon="plus" finish="graphite" onPress={() => setEditing({ id: `show-${Date.now().toString(36)}`, title: '', plan: plans[0]!.id, times: [] })} />}
+    </Section>
+  );
+}
+
+function ShowingEditor({ kind, plans, start, save, close, remove }: { kind: PlanKind; plans: SeatPlan[]; start: Showing; save: (show: Showing) => void; close: () => void; remove: () => void }) {
+  const [show, setShow] = useState(start);
+  const [today] = useState(() => Date.now());
+  const days = nextDays(today);
+  const [day, setDay] = useState(days[0]!);
+  const words = showingWords[kind];
+  const addTime = (minutes: number) => {
+    const at = timeAt(day, minutes);
+    if (show.times.some((time) => time.at === at) || at < today) return;
+    setShow({ ...show, times: [...show.times, { id: `time-${at.toString(36)}`, at }].sort((a, b) => a.at - b.at) });
+  };
+  const ready = show.title.trim() && show.times.length && (kind !== 'bus' || (show.from?.trim() && show.to?.trim()));
+  return (
+    <Section title={t(words.add)}>
+      <Field label={words.title} value={show.title} onChangeText={(title) => setShow({ ...show, title: title.slice(0, 60) })} maxLength={60} />
+      {kind === 'bus' && (
+        <View style={styles.row}>
+          <Field label="From" value={show.from ?? ''} onChangeText={(from) => setShow({ ...show, from })} maxLength={60} style={{ flex: 1 }} />
+          <Field label="To" value={show.to ?? ''} onChangeText={(to) => setShow({ ...show, to })} maxLength={60} style={{ flex: 1 }} />
+        </View>
+      )}
+      <T size={13} tone={color.muted}>{t(kind === 'bus' ? 'Which bus' : kind === 'hall' ? 'Which hall' : 'Which screen')}</T>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+        {plans.map((plan) => (
+          <Pressable key={plan.id} role="button" aria-selected={show.plan === plan.id} onPress={() => setShow({ ...show, plan: plan.id })}
+            style={[styles.chip, { minHeight: 40 }, show.plan === plan.id && { backgroundColor: color.white }]}>
+            <T bold size={13} tone={show.plan === plan.id ? color.ink : color.white}>{plan.name}</T>
+          </Pressable>
+        ))}
+      </ScrollView>
+      <T size={13} tone={color.muted}>{t(kind === 'bus' ? 'When it leaves: pick a day, then tap times' : 'Pick a day, then tap the times')}</T>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+        {days.map((one) => (
+          <Pressable key={one} role="button" aria-selected={day === one} onPress={() => setDay(one)} style={[styles.chip, { minHeight: 40 }, day === one && { backgroundColor: color.white }]}>
+            <T bold size={13} tone={day === one ? color.ink : color.white}>{dayText(one)}</T>
+          </Pressable>
+        ))}
+      </ScrollView>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+        {dayTimes.map((minutes) => {
+          const at = timeAt(day, minutes);
+          const isOn = show.times.some((time) => time.at === at);
+          return (
+            <Pressable key={minutes} role="button" aria-selected={isOn} disabled={at < today} onPress={() => (isOn ? setShow({ ...show, times: show.times.filter((time) => time.at !== at) }) : addTime(minutes))}
+              style={[styles.chip, { minHeight: 40, opacity: at < today ? 0.35 : 1 }, isOn && { backgroundColor: color.accent }]}>
+              <T bold size={13}>{clockText(at)}</T>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      {show.times.map((time) => (
+        <View key={time.id} style={[styles.row, { gap: 8, minHeight: 40 }]}>
+          <T size={14} style={{ flex: 1 }}>{dayText(time.at)} · {clockText(time.at)}</T>
+          <Button small label="Remove" finish="graphite" onPress={() => setShow({ ...show, times: show.times.filter((one) => one.id !== time.id) })} />
+        </View>
+      ))}
+      <View style={styles.row}>
+        <Button small label="Save" disabled={!ready} onPress={() => save({ ...show, title: show.title.trim(), from: show.from?.trim(), to: show.to?.trim() })} style={{ flex: 1 }} />
+        <Button small label="Cancel" finish="graphite" onPress={close} style={{ flex: 1 }} />
+      </View>
+      {start.title && <Button small label="Remove" finish="graphite" onPress={remove} />}
+      <T size={12} tone={color.faint}>{t('Publish your page again to show changes to customers.')}</T>
+    </Section>
   );
 }

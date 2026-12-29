@@ -17,6 +17,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { kmBetween } from './ads.mjs';
+import { seatsOf, tidyPlan, totalOf } from '../src/core/seatPlans.ts';
 
 export const pageKinds = ['Airline', 'Bus company', 'Cinema', 'Hotel', 'Restaurant', 'Store', 'Clinic', 'Salon', 'Event venue', 'Other'];
 export const linkKinds = ['menu', 'shop', 'showtimes', 'flights', 'rooms', 'tickets', 'booking', 'website'];
@@ -31,6 +32,11 @@ const statuses = ['available', 'busy', 'away'];
 const inviteDays = [1, 30, 180];
 const mostTries = 5;
 const stuckMs = 10 * 60_000;
+/** Seats asked for stay held this long for the business to confirm, then go back on sale. */
+const seatHoldMs = 30 * 60_000;
+const mostSeatsAtOnce = 10;
+/** What each kind of business has seats for. */
+const seatKindFor = { Cinema: 'cinema', 'Bus company': 'bus', 'Event venue': 'hall' };
 const clean = (value, length) => (typeof value === 'string' ? value.replace(/[\u0000-\u0009\u000b-\u001f<>]/g, ' ').replace(/[ \t]+/g, ' ').trim().slice(0, length) : '');
 const isNumber = (value, most) => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= most;
 const link = (value) => (typeof value === 'string' && /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?(\/[^\s<>]*)?$/i.test(value) ? value.slice(0, 300) : undefined);
@@ -52,14 +58,22 @@ export function pageOf(body) {
   const offer = Number.isInteger(body.offer?.percent) && body.offer.percent >= 1 && body.offer.percent <= 50 ? { percent: body.offer.percent, note: clean(body.offer.note, 60) } : undefined;
   // The booking form is kept as the business made it, within a size limit; phones check it again before showing it.
   const form = body.bookingForm && typeof body.bookingForm === 'object' && JSON.stringify(body.bookingForm).length <= 12_000 ? body.bookingForm : undefined;
+  // Seat maps of the business's own kind only, and what customers book on them: movies and their times, bus trips, events.
+  const seatKind = seatKindFor[kind];
+  const seatPlans = seatKind ? (Array.isArray(body.seatPlans) ? body.seatPlans : []).slice(0, 20).map(tidyPlan).filter((plan) => plan && plan.kind === seatKind && seatsOf(plan).length) : [];
+  const showings = (Array.isArray(body.showings) ? body.showings : []).slice(0, 60).map((show) => ({
+    id: clean(show?.id, 40), title: clean(show?.title, 60), plan: clean(show?.plan, 40), from: clean(show?.from, 60), to: clean(show?.to, 60),
+    times: (Array.isArray(show?.times) ? show.times : []).slice(0, 80).map((time) => ({ id: clean(time?.id, 40), at: Number(time?.at) })).filter((time) => time.id && Number.isFinite(time.at)),
+  })).filter((show) => show.id && show.title && seatPlans.some((plan) => plan.id === show.plan) && show.times.length);
   return {
     name, kind, about: clean(body.about, 300), history: clean(body.history, 600), links, locations,
     ...(logo && { logo }), ...(offer && { offer }), ...(form && { bookingForm: form }), ...(body.isBrand === true && { isBrand: true }),
+    ...(seatPlans.length && { seatPlans }), ...(showings.length && { showings }),
   };
 }
 
 export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
-  let saved = { secret: randomBytes(24).toString('hex'), pages: {}, chats: {}, tries: {} };
+  let saved = { secret: randomBytes(24).toString('hex'), pages: {}, chats: {}, tries: {}, seats: {} };
   if (file && existsSync(file)) { try { saved = { ...saved, ...JSON.parse(readFileSync(file, 'utf8')) }; } catch { /* starts again */ } }
   let timer;
   const save = () => {
@@ -90,8 +104,9 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
   };
 
   /** What anyone sees: never the owner or the followers. */
+  const upcoming = (showings) => showings?.map((show) => ({ ...show, times: show.times.filter((time) => time.at > now() - 15 * 60_000) })).filter((show) => show.times.length);
   const publicOf = (page, id) => ({
-    id: page.id, ...page.page, checked: page.checked, followers: page.followers.length >= 20 ? Math.floor(page.followers.length / 10) * 10 : undefined,
+    id: page.id, ...page.page, ...(page.page.showings && { showings: upcoming(page.page.showings) }), checked: page.checked, followers: page.followers.length >= 20 ? Math.floor(page.followers.length / 10) * 10 : undefined,
     isFollowing: page.followers.includes(codeOf('follow', page.id, id)), ...(page.owner === id && { isMine: true }),
   });
   const ownerOf = (page) => ({
@@ -102,6 +117,24 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
   const tidyChats = () => {
     for (const [key, chat] of Object.entries(saved.chats)) if (now() - chat.at > keepChatDays * day || !saved.pages[chat.page]) delete saved.chats[key];
   };
+
+  /** Who has which seat for one time of a showing: held while the business confirms, or booked. */
+  const seatBookOf = (pageID, timeID) => {
+    const key = `${pageID}|${timeID}`;
+    const book = (saved.seats[key] ??= {});
+    for (const [seat, one] of Object.entries(book)) if (one.status === 'held' && one.until <= now()) delete book[seat];
+    return book;
+  };
+  const showingOf = (page, timeID) => {
+    for (const show of page.page.showings ?? []) {
+      const time = show.times.find((one) => one.id === timeID);
+      if (time) return { show, time, plan: page.page.seatPlans?.find((plan) => plan.id === show.plan) };
+    }
+    return undefined;
+  };
+  /** A chat's seats, for both sides of the chat to see. */
+  const seatsOfChat = (key) => Object.entries(saved.seats).flatMap(([at, book]) => Object.entries(book)
+    .filter(([, one]) => one.chat === key && (one.status === 'booked' || one.until > now())).map(([seat, one]) => ({ time: at.split('|')[1], seat, status: one.status })));
 
   /** The page's team, the owner first; made for pages published before teams. */
   const teamOf = (page) => {
@@ -297,7 +330,7 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
           ...(chat.agent && { agent: nameOf(page, chat.agent), isMine: chat.agent === member.code }), ...(chat.isClosed && { isClosed: true }),
           ...(!chat.agent && !chat.isClosed && { line: lineOf(page, chat), waitingMs: now() - (chat.waitingSince ?? chat.at) }),
         }));
-      return { chats, team: teamView(page, member), business: page.page.name, role: member.role };
+      return { chats, team: teamView(page, member), business: page.page.name, role: member.role, ...(page.page.showings?.length && { hasSeats: true }) };
     },
     /** One chat, read by the business: opening it marks it read. */
     thread(id, body) {
@@ -306,7 +339,8 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
       if (!actor || !chat || chat.page !== actor.page.id || !canSee(actor.member, chat)) return { problem: 'request' };
       if (chat.agent === actor.member.code || actor.member.role === 'owner') chat.unread = 0;
       save();
-      return { name: chat.name, messages: chat.messages, ...(chat.agent && { agent: nameOf(actor.page, chat.agent), isMine: chat.agent === actor.member.code }), ...(chat.isClosed && { isClosed: true }) };
+      const seats = seatsOfChat(clean(body?.chat, 40));
+      return { name: chat.name, messages: chat.messages, ...(chat.agent && { agent: nameOf(actor.page, chat.agent), isMine: chat.agent === actor.member.code }), ...(chat.isClosed && { isClosed: true }), ...(seats.length && { seats }) };
     },
     /** Answering takes a waiting chat; the customer sees the name of whoever answered. */
     reply(id, body) {
@@ -322,6 +356,8 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
       today.replies += 1;
       if (chat.waitingSince) { today.waitTotal += now() - chat.waitingSince; today.waitCount += 1; }
       chat.messages = [...chat.messages, { id: randomBytes(5).toString('hex'), from: 'business', text, at: now(), by: member.name, ...(body.kind === 'confirmed' && { kind: 'confirmed' }) }].slice(-mostMessages);
+      // Confirming books the seats this customer asked for.
+      if (body.kind === 'confirmed') for (const book of Object.values(saved.seats)) for (const one of Object.values(book)) if (one.chat === key && one.status === 'held' && one.until > now()) { one.status = 'booked'; delete one.until; }
       chat.at = now();
       chat.unread = 0;
       chat.waitingSince = undefined;
@@ -353,6 +389,65 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
       share(actor.page);
       save();
       return this.inbox(id, body);
+    },
+
+    /** Seats gone for one time of a showing, and this customer's own. */
+    seats(id, body) {
+      const page = saved.pages[clean(body?.id, 40)];
+      const time = clean(body?.time, 40);
+      if (!page || !showingOf(page, time)) return { problem: 'request' };
+      const mine = chatKey(page.id, id);
+      const book = seatBookOf(page.id, time);
+      return { taken: Object.keys(book).filter((seat) => book[seat].chat !== mine).sort(), mine: Object.keys(book).filter((seat) => book[seat].chat === mine).sort() };
+    },
+    /**
+     * A customer asks for seats. They're held for the business to confirm in the chat, where the request goes to
+     * whoever is free; confirming books them, and they go back on sale if no one does in 30 minutes.
+     */
+    bookSeats(id, body) {
+      const page = saved.pages[clean(body?.id, 40)];
+      const found = page && isShown(page) && showingOf(page, clean(body?.time, 40));
+      const wanted = [...new Set(Array.isArray(body?.seats) ? body.seats.map((seat) => clean(seat, 8)) : [])];
+      if (!found || !found.plan || !wanted.length || wanted.length > mostSeatsAtOnce || found.time.at < now() - 15 * 60_000) return { problem: 'request' };
+      const all = new Set(seatsOf(found.plan).map((seat) => seat.id));
+      if (wanted.some((seat) => !all.has(seat))) return { problem: 'request' };
+      const mine = chatKey(page.id, id);
+      const book = seatBookOf(page.id, found.time.id);
+      const gone = wanted.filter((seat) => book[seat] && book[seat].chat !== mine);
+      if (gone.length) return { problem: 'seats-gone', gone };
+      // A new ask replaces what this customer was holding for the same time.
+      for (const [seat, one] of Object.entries(book)) if (one.chat === mine && one.status === 'held') delete book[seat];
+      for (const seat of wanted) if (!book[seat]) book[seat] = { chat: mine, status: 'held', until: now() + seatHoldMs };
+      const total = totalOf(found.plan, wanted);
+      const lines = [found.show.title, found.show.from && found.show.to ? `${found.show.from} → ${found.show.to}` : '', clean(body.when, 60), found.plan.name,
+        `${wanted.length === 1 ? 'Seat' : 'Seats'}: ${wanted.join(', ')}`, total ? `Total: $${(total / 100).toFixed(2)}` : ''].filter(Boolean);
+      const answer = this.send(id, { id: page.id, name: body.name, text: lines.join('\n'), kind: 'booking' });
+      return { ...answer, held: wanted };
+    },
+    /** The business lets a customer's held seats go, such as when it can't take the booking. */
+    releaseSeats(id, body) {
+      const actor = actorOf(id, body);
+      const key = clean(body?.chat, 40);
+      if (!actor || saved.chats[key]?.page !== actor.page.id) return { problem: 'request' };
+      for (const book of Object.values(saved.seats)) for (const [seat, one] of Object.entries(book)) if (one.chat === key && one.status === 'held') delete book[seat];
+      save();
+      return this.thread(id, body);
+    },
+    /** For the business: each upcoming time with its booked and held seats, who has them, and their chat. */
+    seatBookings(id, body) {
+      const actor = actorOf(id, body);
+      if (!actor) return { problem: 'request' };
+      const { page } = actor;
+      return {
+        times: (page.page.showings ?? []).flatMap((show) => show.times.filter((time) => time.at > now() - day).map((time) => {
+          const book = seatBookOf(page.id, time.id);
+          const plan = page.page.seatPlans?.find((one) => one.id === show.plan);
+          return {
+            show: show.title, from: show.from, to: show.to, time: time.id, at: time.at, plan: plan?.id, seatsInAll: plan ? seatsOf(plan).length : 0,
+            seats: Object.entries(book).map(([seat, one]) => ({ seat, status: one.status, chat: one.chat, name: saved.chats[one.chat]?.name ?? 'Customer' })).sort((a, b) => a.seat.localeCompare(b.seat)),
+          };
+        })).sort((a, b) => a.at - b.at),
+      };
     },
 
     /** The owner makes a code for staff to join, for a day, a month or six months, or stops one. */

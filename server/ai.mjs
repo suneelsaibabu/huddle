@@ -222,7 +222,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     return JSON.parse(message.content.filter((block) => block.type === 'text').pop().text);
   }).catch(() => ({ ok: false, unavailable: true }));
   const pages = makePages({ file: pagesFile, now, fetchPage, check: checkPage });
-  const pagesAnswer = (result) => { if (result.problem) throw new Problem(result.problem === 'gone' ? 404 : result.problem === 'checking' ? 503 : result.problem === 'too-many' ? 429 : 400, result.problem); return result; };
+  const pagesAnswer = (result) => { if (result.problem) throw new Problem(result.problem === 'gone' ? 404 : result.problem === 'checking' ? 503 : result.problem === 'too-many' ? 429 : result.problem === 'seats-gone' ? 409 : 400, result.problem); return result; };
   /** A business's own pages, read as text and kept for 6 hours, so prices come from the business and stay current. */
   const pagesRead = new Map();
   const askPage = async (id, body) => {
@@ -1328,7 +1328,8 @@ Also give up to 4 similar products people might like instead, each with its bran
         'POST pages/follow': () => pagesAnswer(pages.follow(id, body)), 'POST pages/send': () => pagesAnswer(pages.send(id, body)), 'POST pages/chat': () => pages.chat(id, body), 'POST pages/chats': () => pages.myChats(id),
         'POST pages/transfer': () => pagesAnswer(pages.transfer(id, body)), 'POST pages/close': () => pagesAnswer(pages.close(id, body)),
         'POST pages/invite': () => pagesAnswer(pages.invite(id, body)), 'POST pages/invites': () => pages.invites(id, body), 'POST pages/join': () => pagesAnswer(pages.join(id, body)), 'POST pages/work': () => pages.work(id),
-        'POST pages/member': () => pagesAnswer(pages.member(id, body)), 'POST pages/status': () => pagesAnswer(pages.status(id, body)),
+        'POST pages/member': () => pagesAnswer(pages.member(id, body)), 'POST pages/seats': () => pagesAnswer(pages.seats(id, body)), 'POST pages/book': () => pagesAnswer(pages.bookSeats(id, body)),
+        'POST pages/release': () => pagesAnswer(pages.releaseSeats(id, body)), 'POST pages/seatbook': () => pagesAnswer(pages.seatBookings(id, body)), 'POST pages/status': () => pagesAnswer(pages.status(id, body)),
         'POST pages/inbox': () => pages.inbox(id, body), 'POST pages/thread': () => pagesAnswer(pages.thread(id, body)), 'POST pages/reply': () => pagesAnswer(pages.reply(id, body)),
         'POST business/ask': () => askPage(id, body), 'POST seats/read': () => readSeatPlan(id, body), 'POST ads': async () => adsAnswer(await ads.create(id, body)), 'GET ads/mine': () => ads.mine(id), 'POST ads/near': () => ads.near(id, body), 'POST ads/reach': () => ads.reach(body),
         'POST ads/events': () => ads.record(id, body.events), 'POST ads/remove': () => adsAnswer(ads.remove(id, body.id)) }[`${method} ${path}`];
