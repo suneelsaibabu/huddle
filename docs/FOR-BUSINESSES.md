@@ -60,6 +60,9 @@ In your business account → **Bookings and locations** → **Seat maps**:
 Only cinemas, bus companies and event venues have seat maps, and each uses its own kind: screens, buses or halls.
 - In **Bookings and locations**, add what customers book: a **movie** with its screen and show times, a **bus trip**
   (bus number, from, to, when it leaves) with its bus, or an **event** with its hall. Then publish your page again.
+- **Fill in from your schedule**: upload a picture or PDF of your showtimes or timetable. Huddle AI lists each movie,
+  trip or event with its times and screen; you untick anything wrong, pick a screen it couldn't match, and tap **Add these**.
+  Times already in your list aren't added twice, and past times are skipped.
 - Customers tap **Book** on your page or in your chat, pick the movie, trip or event and a time, then pick seats on
   that map. Seats others have show as taken.
 - Their request arrives in **Customer chats** (to whoever is free on your team) with the seats and total. The seats are

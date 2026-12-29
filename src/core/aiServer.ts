@@ -1,4 +1,5 @@
 import type { PlanKind, PlanReading } from './seatPlans.ts';
+import type { ScheduleReading } from './showings.ts';
 import type { ChatSeat, CustomerChat, Inbox, MyPageChat, PageMessage, PublicPage, SeatBookingTime, TeamStatus, Who, WorkPlace } from './pages.ts';
 type Invite = { code: string; until: number; days: number };
 type Thread = { name: string; messages: PageMessage[]; agent?: string; isMine?: boolean; isClosed?: boolean; seats?: ChatSeat[] };
@@ -151,6 +152,8 @@ export class AIServer {
     return (await this.call('business/ask', 'POST', { link, name, question, language }) as { answer: string }).answer;
   }
   /** AI reads a photo of a floor plan into rows of seats. */
+  /** A schedule read from a picture or PDF: each show's local times as "YYYY-MM-DDTHH:MM". Nothing is saved. */
+  async readSchedule(picture: string, kind: PlanKind, plans: string[], today: string): Promise<ScheduleReading> { return this.call('schedule/read', 'POST', { picture, kind, plans, today }, true); }
   async readSeatPlan(picture: string, kind: PlanKind): Promise<PlanReading> { return this.call('seats/read', 'POST', { picture, kind }, true); }
   /** The business's own page on Huddle's server, published or updated; and its chats with customers. */
   async publishPage(body: Record<string, unknown>): Promise<{ page?: PublicPage; ask?: string }> { return this.call('pages', 'POST', body, true); }

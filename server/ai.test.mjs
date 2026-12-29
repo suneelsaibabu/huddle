@@ -520,3 +520,11 @@ test('a floor plan picture is read into rows of seats by the strongest model, an
   assert.equal(sent.messages[0].content[0].type, 'image');
   await assert.rejects(owner.server.readSeatPlan('not a picture', 'cinema'));
 }));
+
+test('a schedule is read into shows on the business’s own screens', () => withAI({}, async ({ phone, reply, asked }) => {
+  const owner = phone();
+  reply({ content: [{ type: 'text', text: JSON.stringify({ shows: [{ title: 'Dune 3', plan: 'Screen 2', from: '', to: '', times: ['2026-12-29T19:30', 'Fri 7pm'] }, { title: 'X', plan: 'Screen 9', from: '', to: '', times: ['2026-12-29T18:00'] }], unsure: [] }) }] });
+  const reading = await owner.server.readSchedule('/9j/AAAA', 'cinema', ['Screen 1', 'Screen 2'], '2026-12-28');
+  assert.deepEqual(reading.shows.map((show) => [show.title, show.plan, show.times]), [['Dune 3', 'Screen 2', ['2026-12-29T19:30']], ['X', '', ['2026-12-29T18:00']]]);
+  assert.match(asked.at(-1).body.system, /Today is 2026-12-28[\s\S]*"Screen 1","Screen 2"/);
+}));

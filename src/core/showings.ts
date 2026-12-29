@@ -19,3 +19,33 @@ export const timeAt = (day: number, minutes: number) => day + minutes * 60_000;
 
 /** Times still to come, soonest first. A time just started stays a little while, for latecomers. */
 export const upcomingTimes = (show: Showing, now: number) => show.times.filter((time) => time.at > now - 15 * 60_000).sort((a, b) => a.at - b.at);
+
+/** What Huddle AI read from a schedule. `plan` is a seat map's name, or empty when it didn't match one. */
+export type ScheduleReading = { shows: { title: string; plan: string; from: string; to: string; times: string[] }[]; unsure: string[] };
+
+/** "2026-12-31T19:30" as this phone's own time. */
+export const localTime = (text: string) => {
+  const [date, clock] = text.split('T');
+  const [year, month, day] = date!.split('-').map(Number);
+  const [hour, minute] = clock!.split(':').map(Number);
+  return new Date(year!, month! - 1, day!, hour, minute).getTime();
+};
+const sameName = (a = '', b = '') => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * A schedule's shows added to what the business has: a show with the same title, map and route gets the new times
+ * added, and times already past are left out. Returns the showings and how many times were added.
+ */
+export function mergeSchedule(showings: Showing[], picked: { title: string; plan: string; from?: string; to?: string; times: string[] }[], now: number, idOf: (i: number) => string) {
+  const next = showings.map((show) => ({ ...show, times: [...show.times] }));
+  let added = 0;
+  picked.forEach((one, i) => {
+    const times = [...new Set(one.times.map(localTime))].filter((at) => Number.isFinite(at) && at > now);
+    if (!times.length || !one.plan) return;
+    let show = next.find((old) => sameName(old.title, one.title) && old.plan === one.plan && sameName(old.from, one.from) && sameName(old.to, one.to));
+    if (!show) { show = { id: idOf(i), title: one.title, plan: one.plan, ...(one.from && { from: one.from }), ...(one.to && { to: one.to }), times: [] }; next.push(show); }
+    for (const at of times) if (!show.times.some((time) => time.at === at)) { show.times.push({ id: `time-${at.toString(36)}`, at }); added += 1; }
+    show.times.sort((a, b) => a.at - b.at);
+  });
+  return { showings: next, added };
+}

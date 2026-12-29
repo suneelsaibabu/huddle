@@ -288,6 +288,47 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
       return { rows: reading.rows.slice(0, 40), printedSeats: Math.max(0, Math.min(5000, reading.printedSeats | 0)), unsure: reading.unsure.slice(0, 8).map((one) => text(one, 120)) };
     });
   };
+  const scheduleSchema = strictObject({
+    shows: { type: 'array', items: strictObject({ title: string, plan: string, from: string, to: string, times: { type: 'array', items: string } }) },
+    unsure: { type: 'array', items: string },
+  });
+  /**
+   * Reads a picture or PDF of a business's schedule: movies and show times, bus trips, or events. Each time comes back
+   * as the local date and time written on it; the phone turns them into its own time. Nothing is saved here.
+   */
+  const readSchedule = async (id, body) => {
+    const isPDF = typeof body.picture === 'string' && body.picture.startsWith('JVBERi0');
+    const picture = typeof body.picture === 'string' && body.picture.length <= (isPDF ? 6_000_000 : 480_000) && (isPDF || /^\/9j\//.test(body.picture)) ? body.picture : '';
+    const kind = ['cinema', 'bus', 'hall'].includes(body.kind) ? body.kind : 'cinema';
+    const plans = (Array.isArray(body.plans) ? body.plans : []).slice(0, 20).map((name) => text(name, 40)).filter(Boolean);
+    const today = /^\d{4}-\d{2}-\d{2}$/.test(body.today ?? '') ? body.today : new Date(now()).toISOString().slice(0, 10);
+    if (!picture) throw new Problem(400, 'request');
+    const use = useOf(id);
+    if (!noLimits && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
+    return paid(id, price(opus, isPDF ? 20_000 : 6000, 8000), countsFor(use, now()), async (costs) => {
+      const what = { cinema: 'movie, with the screen it plays on', bus: 'bus trip: the bus number as title, where it leaves from and goes to, and the bus', hall: 'event, with the hall it is in' }[kind];
+      const message = await callClaude(opus, {
+        max_tokens: 8000,
+        system: `You read a business's schedule from a photo or PDF. List each ${what}, and every date and time it is on. `
+          + `Today is ${today}. Give each time as local "YYYY-MM-DDTHH:MM", 24-hour, as written. When the schedule shows weekdays without dates, use the next such day from today; `
+          + 'when it has no year, use the year that makes the date today or later. For plan, use exactly one of these names when the schedule matches one '
+          + `(such as "Screen 2" for "Auditorium 2" or "Sc 2"), or leave it empty: ${JSON.stringify(plans)}. Leave from and to empty except for bus trips. `
+          + 'Keep titles as written, without ratings or formats unless they are part of the name. In unsure, list each thing you could not read, in a few words. '
+          + 'If the file is not a schedule, give no shows and say so in unsure.',
+        output_config: { format: { type: 'json_schema', schema: scheduleSchema } },
+        metadata: { user_id: id },
+        messages: [{ role: 'user', content: [isPDF ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: picture } } : { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: picture } }, { type: 'text', text: 'Read this schedule.' }] }],
+      }, costs);
+      const reading = JSON.parse(message.content.filter((block) => block.type === 'text').pop().text);
+      return {
+        shows: reading.shows.slice(0, 60).map((show) => ({
+          title: text(show.title, 60), plan: plans.includes(show.plan) ? show.plan : '', from: text(show.from, 60), to: text(show.to, 60),
+          times: show.times.filter((time) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(time)).slice(0, 80),
+        })).filter((show) => show.title && show.times.length),
+        unsure: reading.unsure.slice(0, 8).map((one) => text(one, 120)),
+      };
+    });
+  };
   const adsAnswer = (result) => { if (result.problem) throw new Problem(result.problem === 'payment' ? 402 : result.problem === 'ad-checking' ? 503 : 400, result.problem); return result; };
 
   /** When Claude last said the account is out of credit, for the owner's page. */
@@ -1331,7 +1372,7 @@ Also give up to 4 similar products people might like instead, each with its bran
         'POST pages/member': () => pagesAnswer(pages.member(id, body)), 'POST pages/seats': () => pagesAnswer(pages.seats(id, body)), 'POST pages/book': () => pagesAnswer(pages.bookSeats(id, body)),
         'POST pages/release': () => pagesAnswer(pages.releaseSeats(id, body)), 'POST pages/seatbook': () => pagesAnswer(pages.seatBookings(id, body)), 'POST pages/status': () => pagesAnswer(pages.status(id, body)),
         'POST pages/inbox': () => pages.inbox(id, body), 'POST pages/thread': () => pagesAnswer(pages.thread(id, body)), 'POST pages/reply': () => pagesAnswer(pages.reply(id, body)),
-        'POST business/ask': () => askPage(id, body), 'POST seats/read': () => readSeatPlan(id, body), 'POST ads': async () => adsAnswer(await ads.create(id, body)), 'GET ads/mine': () => ads.mine(id), 'POST ads/near': () => ads.near(id, body), 'POST ads/reach': () => ads.reach(body),
+        'POST business/ask': () => askPage(id, body), 'POST seats/read': () => readSeatPlan(id, body), 'POST schedule/read': () => readSchedule(id, body), 'POST ads': async () => adsAnswer(await ads.create(id, body)), 'GET ads/mine': () => ads.mine(id), 'POST ads/near': () => ads.near(id, body), 'POST ads/reach': () => ads.reach(body),
         'POST ads/events': () => ads.record(id, body.events), 'POST ads/remove': () => adsAnswer(ads.remove(id, body.id)) }[`${method} ${path}`];
       const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];
       // A question counts as one of the customer's answers, so the phone is told what's left.

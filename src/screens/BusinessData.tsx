@@ -13,7 +13,7 @@ import { color } from '../ui/theme.ts';
 import { rulesText, sampleInbox, usualRules, type BookingRules } from '../core/bookings.ts';
 import { InboxRow } from './MyBookings.tsx';
 import { planFromReading, planKindNames, seatsOf, type PlanKind, type SeatPlan } from '../core/seatPlans.ts';
-import { dayTimes, nextDays, showingWords, timeAt, type Showing } from '../core/showings.ts';
+import { dayTimes, localTime, mergeSchedule, nextDays, showingWords, timeAt, type ScheduleReading, type Showing } from '../core/showings.ts';
 import { Icon } from '../ui/icons.tsx';
 import { pickPlanFile, pickPlanPhoto } from '../pictureFiles.ts';
 import { AIWave } from '../ui/AIWave.tsx';
@@ -319,6 +319,7 @@ function Showings({ kind, plans, showings, keep }: { kind: PlanKind; plans: Seat
   return (
     <Section title={t(words.section)}>
       <T size={13} tone={color.muted}>{t(plans.length ? words.empty : 'Make a seat map first, above. Then add what customers book on it.')}</T>
+      {!!plans.length && <FromSchedule kind={kind} plans={plans} showings={showings} keep={keep} />}
       {showings.map((show) => (
         <Pressable key={show.id} role="button" onPress={() => setEditing(show)} style={[styles.row, { gap: 10, minHeight: 48 }]}>
           <View style={{ flex: 1 }}>
@@ -371,18 +372,20 @@ function ShowingEditor({ kind, plans, start, save, close, remove }: { kind: Plan
           </Pressable>
         ))}
       </ScrollView>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-        {dayTimes.map((minutes) => {
+      {/* Every time left that day, all in view: times already past today aren't shown. */}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        {dayTimes.filter((minutes) => timeAt(day, minutes) > today).map((minutes) => {
           const at = timeAt(day, minutes);
           const isOn = show.times.some((time) => time.at === at);
           return (
-            <Pressable key={minutes} role="button" aria-selected={isOn} disabled={at < today} onPress={() => (isOn ? setShow({ ...show, times: show.times.filter((time) => time.at !== at) }) : addTime(minutes))}
-              style={[styles.chip, { minHeight: 40, opacity: at < today ? 0.35 : 1 }, isOn && { backgroundColor: color.accent }]}>
+            <Pressable key={minutes} role="button" aria-selected={isOn} onPress={() => (isOn ? setShow({ ...show, times: show.times.filter((time) => time.at !== at) }) : addTime(minutes))}
+              style={[styles.chip, { minHeight: 38, paddingHorizontal: 10 }, isOn && { backgroundColor: color.accent }]}>
               <T bold size={13}>{clockText(at)}</T>
             </Pressable>
           );
         })}
-      </ScrollView>
+        {!dayTimes.some((minutes) => timeAt(day, minutes) > today) && <T size={13} tone={color.muted}>{t('No times left today. Pick another day.')}</T>}
+      </View>
       {show.times.map((time) => (
         <View key={time.id} style={[styles.row, { gap: 8, minHeight: 40 }]}>
           <T size={14} style={{ flex: 1 }}>{dayText(time.at)} · {clockText(time.at)}</T>
@@ -396,5 +399,101 @@ function ShowingEditor({ kind, plans, start, save, close, remove }: { kind: Plan
       {start.title && <Button small label="Remove" finish="graphite" onPress={remove} />}
       <T size={12} tone={color.faint}>{t('Publish your page again to show changes to customers.')}</T>
     </Section>
+  );
+}
+
+type ReadShow = ScheduleReading['shows'][number] & { isOn: boolean };
+
+/**
+ * Movies and times, bus trips or events read by Huddle AI from a picture or PDF of the business's schedule. The
+ * business checks the list, picks a screen for any AI couldn't match, and adds them; nothing is added before that.
+ */
+function FromSchedule({ kind, plans, showings, keep }: { kind: PlanKind; plans: SeatPlan[]; showings: Showing[]; keep: (showings: Showing[]) => void }) {
+  const [isReading, setReading] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const [found, setFound] = useState<{ shows: ReadShow[]; unsure: string[] }>();
+  const [done, setDone] = useState<string>();
+  const [now] = useState(() => Date.now());
+  const read = async (pick: () => Promise<{ image: string } | { problem: string } | undefined>) => {
+    setProblem(undefined); setDone(undefined);
+    const picked = await pick();
+    if (!picked) return;
+    if ('problem' in picked) { setProblem(picked.problem); return; }
+    if (!app.aiServer) { setProblem('Reading a schedule needs Huddle’s server.'); return; }
+    setReading(true);
+    try {
+      const day = new Date();
+      const today = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+      const reading = await app.aiServer.readSchedule(picked.image, kind, plans.map((plan) => plan.name), today);
+      if (!reading.shows.length) { setProblem(reading.unsure[0] ?? 'Huddle AI couldn’t find a schedule in that file. Try a clearer picture.'); return; }
+      setFound({
+        shows: reading.shows.map((show) => ({ ...show, plan: plans.find((plan) => plan.name === show.plan)?.id ?? '', isOn: true })),
+        unsure: reading.unsure,
+      });
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'Try again.');
+    } finally { setReading(false); }
+  };
+  const change = (i: number, next: Partial<ReadShow>) => setFound(found && { ...found, shows: found.shows.map((show, j) => (j === i ? { ...show, ...next } : show)) });
+  const add = () => {
+    if (!found) return;
+    const result = mergeSchedule(showings, found.shows.filter((show) => show.isOn), Date.now(), (i) => `show-${Date.now().toString(36)}-${i}`);
+    keep(result.showings);
+    setFound(undefined);
+    setDone(t('Added {count} times. Publish your page again to show them to customers.', { count: result.added }));
+  };
+  const noScreen = found?.shows.some((show) => show.isOn && !show.plan);
+  return (
+    <View style={[styles.box, { padding: 14, gap: 8, borderWidth: 1, borderColor: color.line }]}>
+      <T bold size={15}>{t('Fill in from your schedule')}</T>
+      {!found && <T size={13} tone={color.muted}>{t(kind === 'bus' ? 'Upload a picture or PDF of your timetable. Huddle AI fills in each trip and when it leaves, and you check them before adding.' : 'Upload a picture or PDF of your schedule. Huddle AI fills in each show and its times, and you check them before adding.')}</T>}
+      {isReading ? <View style={[styles.row, { gap: 8 }]}><AIWave size={5} /><T size={13} tone={color.muted}>{t('Reading your schedule…')}</T></View> : !found && (
+        <View style={styles.row}>
+          <Button small label="Picture" icon="image" onPress={() => void read(pickPlanPhoto)} style={{ flex: 1 }} />
+          <Button small label="PDF or file" icon="doc" finish="graphite" onPress={() => void read(pickPlanFile)} style={{ flex: 1 }} />
+        </View>
+      )}
+      {found && (
+        <>
+          {!!found.unsure.length && (
+            <View style={{ padding: 10, borderRadius: 10, borderWidth: 1, borderColor: '#5A4012', backgroundColor: '#1E170A', gap: 4 }}>
+              <T bold size={13} tone="#FF9F0A">{t('Check these')}</T>
+              {found.unsure.map((one) => <T key={one} size={13} tone={color.soft}>• {one}</T>)}
+            </View>
+          )}
+          {found.shows.map((show, i) => {
+            const upcoming = show.times.map(localTime).filter((at) => at > now).sort((a, b) => a - b);
+            return (
+              <View key={`${show.title}-${i}`} style={{ gap: 6, paddingVertical: 6, borderTopWidth: i ? 1 : 0, borderColor: color.line, opacity: show.isOn ? 1 : 0.45 }}>
+                <Pressable role="checkbox" aria-checked={show.isOn} onPress={() => change(i, { isOn: !show.isOn })} style={[styles.row, { gap: 10, minHeight: 40 }]}>
+                  <Icon name={show.isOn ? 'check' : 'close'} size={18} color={show.isOn ? color.accent : color.faint} />
+                  <View style={{ flex: 1 }}>
+                    <T bold size={15}>{show.title}{show.from && show.to ? ` · ${show.from} → ${show.to}` : ''}</T>
+                    <T size={12} tone={color.muted} numberOfLines={3}>{upcoming.length ? upcoming.slice(0, 8).map((at) => `${dayText(at)} ${clockText(at)}`).join(' · ') + (upcoming.length > 8 ? ` · +${upcoming.length - 8}` : '') : t('All these times have passed')}</T>
+                  </View>
+                </Pressable>
+                {show.isOn && (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                    {plans.map((plan) => (
+                      <Pressable key={plan.id} role="button" aria-selected={show.plan === plan.id} onPress={() => change(i, { plan: plan.id })}
+                        style={[styles.chip, { minHeight: 34 }, show.plan === plan.id && { backgroundColor: color.white }]}>
+                        <T bold size={12} tone={show.plan === plan.id ? color.ink : color.white}>{plan.name}</T>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                )}
+                {show.isOn && !show.plan && <T size={12} tone="#FF9F0A">{t(kind === 'bus' ? 'Pick which bus' : kind === 'hall' ? 'Pick which hall' : 'Pick which screen')}</T>}
+              </View>
+            );
+          })}
+          <View style={styles.row}>
+            <Button small label="Add these" disabled={noScreen || !found.shows.some((show) => show.isOn)} onPress={add} style={{ flex: 1 }} />
+            <Button small label="Cancel" finish="graphite" onPress={() => setFound(undefined)} style={{ flex: 1 }} />
+          </View>
+        </>
+      )}
+      {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
+      {!!done && <T size={13} tone="#30D158">{done}</T>}
+    </View>
   );
 }
