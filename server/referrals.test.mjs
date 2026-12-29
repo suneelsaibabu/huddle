@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeReferrals, rewardCents } from './referrals.mjs';
+
+test('invite rewards: both get $3 credit after the friend’s first purchase, once, and codes are checked', () => {
+  const referrals = makeReferrals();
+  const { code } = referrals.mine('ana');
+  assert.match(code, /^HU[A-Z0-9]{6}$/);
+  assert.equal(referrals.mine('ana').code, code, 'the same code every time');
+  assert.deepEqual(referrals.use('ana', code), { problem: 'own-code' });
+  assert.deepEqual(referrals.use('ben', 'HU000000'), { problem: 'no-code' });
+  assert.equal(referrals.use('ben', code.toLowerCase()).usedCode, true, 'typed in small letters works');
+  assert.deepEqual(referrals.use('ben', code), { problem: 'used' }, 'one code per person');
+  assert.deepEqual(referrals.use('ana', referrals.mine('ben').code), { problem: 'each-other' });
+  assert.equal(referrals.mine('ana').credit, 0, 'nothing for joining alone');
+  referrals.purchased('ben', 0);
+  assert.equal(referrals.mine('ben').credit, 0, 'paying only with credit isn’t a first purchase');
+  referrals.purchased('ben', 499);
+  assert.equal(referrals.mine('ben').credit, rewardCents);
+  assert.equal(referrals.mine('ana').credit, rewardCents);
+  assert.equal(referrals.mine('ana').rewardedFriends, 1);
+  referrals.purchased('ben', 999);
+  assert.equal(referrals.mine('ana').credit, rewardCents, 'only the first purchase counts');
+  referrals.purchased('cal', 500);
+  assert.deepEqual(referrals.use('cal', code), { problem: 'paid' }, 'codes work only before the first purchase');
+  assert.equal(referrals.spend('ana', 1000), rewardCents, 'credit covers what it can');
+  assert.equal(referrals.mine('ana').credit, 0);
+  referrals.refund('ana', 100);
+  assert.equal(referrals.mine('ana').credit, 100);
+  assert.deepEqual(Object.keys(referrals.report()).sort(), ['credit', 'given', 'people', 'rewarded', 'spent', 'used']);
+  assert.equal(referrals.report().given, 2 * rewardCents);
+});

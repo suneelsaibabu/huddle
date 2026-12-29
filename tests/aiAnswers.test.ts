@@ -38,19 +38,12 @@ test('pasted or shared code and tables keep their shape, and the chat list shows
   assert.equal(plainLine('**Name:** Ravi'), 'Name: Ravi');
 });
 
-test('an invite gives credit once, after the first booking, and never for one\'s own code', async () => {
-  const { startReferral, useCode, rewardFirstBooking, referralCreditCents } = await import('../src/core/referral.ts');
-  const ana = startReferral('ana'), ben = startReferral('ben');
-  assert.match(ana.code, /^HU[A-Z0-9]{6}$/);
-  assert.ok('problem' in useCode(ana, ana.code, false));
-  assert.ok('problem' in useCode(ben, ana.code, true));
-  const invited = useCode(ben, ana.code.toLowerCase(), false);
-  assert.ok(!('problem' in invited));
-  if ('problem' in invited) return;
-  assert.equal(rewardFirstBooking(invited, 0).creditCents, 0);
-  const rewarded = rewardFirstBooking(invited, 1);
-  assert.equal(rewarded.creditCents, referralCreditCents);
-  assert.equal(rewardFirstBooking(rewarded, 2).creditCents, referralCreditCents);
+test('invite codes are tidied, and each server problem has words for the person', async () => {
+  const { referralProblem, referralProblems, tidyCode, inviteMessage } = await import('../src/core/referral.ts');
+  assert.equal(tidyCode(' hu4k-7q2m '), 'HU4K7Q2M');
+  for (const code of ['no-code', 'own-code', 'used', 'paid', 'each-other']) assert.ok(referralProblems[code]);
+  assert.match(referralProblem('mystery'), /Try again/);
+  assert.match(inviteMessage('HU4K7Q2M', '$3.00'), /first purchase/);
 });
 
 test('an @AI answer is a card everyone in the chat sees, with its question', async () => {

@@ -62,7 +62,7 @@ const newChannel = () => ({ rev: 1, n: 1, messages: [], ids: new Set(), seen: ne
  * `keepHours` and `reportDays` say how long room messages, and reported ones, are kept.
  */
 /** `judge(words)` is AI's verdict on a reported message: 'breaks', 'fine', or undefined when it can't say. */
-export function makeTalk({ usage, now = Date.now, waitMs = 25_000, knows = () => false, keepHours = 3, reportDays = 7, judge = async () => undefined, livekit = {}, autoApprove = false, allowsTestPurchases = false, moviesKey, spotlightFetcher, charities } = {}) {
+export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, knows = () => false, keepHours = 3, reportDays = 7, judge = async () => undefined, livekit = {}, autoApprove = false, allowsTestPurchases = false, moviesKey, spotlightFetcher, charities } = {}) {
   const epoch = randomUUID();
   const rooms = new Map();
   const threads = new Map(); // private chats, by id
@@ -302,7 +302,7 @@ export function makeTalk({ usage, now = Date.now, waitMs = 25_000, knows = () =>
     return { form: { kind, name, bio, knownFor: kind === 'star' ? knownFor : undefined, field: kind === 'star' ? starFieldOf(form.field, knownFor) : undefined, link: kind === 'star' ? link : undefined, topics, languages, gender, country, birth: form.birth } };
   };
   /** Going online, matching people with providers, and calls: see golive.mjs. */
-  const goLive = makeGoLive({ now, usage, livekit, allowsTestPurchases, ...(charities && { charities }), applicationOf: (id) => applications.get(id), blocks,
+  const goLive = makeGoLive({ now, usage, referrals, livekit, allowsTestPurchases, ...(charities && { charities }), applicationOf: (id) => applications.get(id), blocks,
     block: (me, who) => blocked.set(me, new Set([...(blocked.get(me) ?? []), who])), isBlocked: (id) => (blockedUntil.get(id) ?? 0) > now() });
   /** Who follows whom, from each phone's own list, to count followers. Kept in memory: a restart clears it until phones send again. */
   const followingOf = new Map();
@@ -412,7 +412,7 @@ export function makeTalk({ usage, now = Date.now, waitMs = 25_000, knows = () =>
       reply(res, 200, { application: ownView(one) });
       return true;
     }
-    if ((path.startsWith('live/') || path.startsWith('connect/')) && await goLive.handle(path, req, res, me, name, helpers)) return true;
+    if ((path.startsWith('live/') || path.startsWith('connect/')) && await goLive.handle(path, req, res, me, name, { ...helpers, pass })) return true;
     if (path.startsWith('dating/') && await dating.handle(path, req, res, me, name, helpers)) return true;
     if (path === 'spotlight') return spotlight.handle(req, res, helpers);
     if (path.startsWith('people/') && await people.handle(path, req, res, me, name, helpers)) return true;

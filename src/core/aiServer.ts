@@ -1,3 +1,4 @@
+import type { Referral } from './referral.ts';
 import { countUse, type Feature } from './usage.ts';
 import type { PlanKind, PlanReading } from './seatPlans.ts';
 import type { ScheduleReading } from './showings.ts';
@@ -201,6 +202,11 @@ export class AIServer {
   /** Posts from businesses this phone follows. */
   async updates(): Promise<Update[]> { return (await this.call('pages/updates', 'GET', undefined, true) as { updates: Update[] }).updates; }
   async chatWith(id: string): Promise<CustomerChat> { return this.call('pages/chat', 'POST', { id }, true); }
+  async referral(): Promise<Referral> { return (await this.call('referral', 'GET', undefined, true) as { referral: Referral }).referral; }
+  async useReferral(code: string): Promise<{ referral: Referral } | { problem: string }> {
+    try { return await this.call('referral/use', 'POST', { code }, true) as { referral: Referral }; }
+    catch (error) { return { problem: (error as { code?: string }).code ?? 'request' }; }
+  }
   async createAd(body: Record<string, unknown>): Promise<Ad> { return (await this.call('ads', 'POST', body, true) as { ad: Ad }).ad; }
   async myServerAds(): Promise<Ad[]> { const found = await this.call('ads/mine', 'GET', undefined, true) as { ads?: Ad[] }; return found.ads ?? []; }
   async adReach(body: { area: AdArea; interest?: string; language?: string }): Promise<{ people?: number; few?: boolean }> { return this.call('ads/reach', 'POST', body, true); }

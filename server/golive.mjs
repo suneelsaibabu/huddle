@@ -45,7 +45,7 @@ export function liveKitToken({ key, secret, room, identity, name, canPublish, no
  * The going-live part of the talk server. It needs, from talk.mjs: each person's sign-up, whether one blocked the
  * other, the block list to add to, and the strike rule (24 hours, then a week) for someone reported and found at fault.
  */
-export function makeGoLive({ now = Date.now, usage, applicationOf, blocks, block, isBlocked, livekit = {}, allowsTestPurchases = false, charities = makeCharities({ now }) }) {
+export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, blocks, block, isBlocked, livekit = {}, allowsTestPurchases = false, charities = makeCharities({ now }) }) {
   /** Each person's trial, plan, coins and purchases, by id. */
   const wallets = new Map();
   const recordOf = (id) => { let one = wallets.get(id); if (!one) { one = { coins: 0, skips: [], history: [] }; wallets.set(id, one); } return one; };
@@ -131,7 +131,7 @@ export function makeGoLive({ now = Date.now, usage, applicationOf, blocks, block
   };
 
   /** Answers /talk/live/... and /talk/connect/... for going live and calls, and says whether it did. */
-  const handle = async (path, req, res, me, name, { bodyOf, reply }) => {
+  const handle = async (path, req, res, me, name, { bodyOf, reply, pass }) => {
     // Going live or online, sent every 20 seconds to stay listed. Anyone signed in can go live to an audience (only
     // the host on video, like Instagram Live). Taking one-to-one calls needs an approved provider: ID checked, 18+.
     if (path === 'live/online' && req.method === 'POST') {
@@ -304,8 +304,13 @@ export function makeGoLive({ now = Date.now, usage, applicationOf, blocks, block
       if (isPlanItem(item)) record.plan = { until: now() + planDays[item] * 86_400_000, country: country ?? 'US', item };
       else record.coins += pack.coins + pack.bonus;
       record.history.unshift({ id: randomUUID(), item, amount, currency, coins: pack ? pack.coins + pack.bonus : undefined, at: now() });
+      // Invite credit pays first when asked, in US dollars only for now. The rest is the purchase.
+      const cents = currency === 'USD' ? Math.round(amount * 100) : 0;
+      const payer = referrals?.idOfPass(pass);
+      const taken = payer && body.json?.useCredit === true ? referrals.spend(payer, cents) : 0;
+      if (payer) referrals.purchased(payer, currency === 'USD' ? cents - taken : 1);
       // For the owner's totals: dollars only, so currencies aren't mixed; other currencies are counted as purchases.
-      usage?.record(me, { quiet: true, events: {}, money: currency === 'USD' ? [{ kind: pack ? 'coins' : 'plus', cents: Math.round(amount * 100), isTest: true }] : [] });
+      usage?.record(me, { quiet: true, events: {}, money: currency === 'USD' && cents - taken > 0 ? [{ kind: pack ? 'coins' : 'plus', cents: cents - taken, isTest: true }] : [] });
       record.history = record.history.slice(0, 200);
       reply(res, 200, { wallet: walletOf(record, now(), country) });
       return true;

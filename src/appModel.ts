@@ -5,7 +5,7 @@ import { buyLinkOf, cleanUpEveryMs, missingPictures, withoutUncheckedPictures, w
 import { LocalReviewSource, withoutSamples, type ReviewSource } from './core/reviewSource.ts';
 import { dayKey, roomsFor, roomsLeft, type RoomCounts } from './core/hotels.ts';
 import { dateIn, dateLimits, dueToday, tidyDate, wishAsk, type PendingWish, type SavedDate } from './core/savedDates.ts';
-import { inviteCodeOf, rewardFirstBooking, startReferral, useCode, type Referral } from './core/referral.ts';
+import { referralProblem, tidyCode, type Referral } from './core/referral.ts';
 import { hearsOverSpeech, listen } from './voice';
 import { mouthFor } from './speak.ts';
 import { lineOf, recallIn, taggedIn } from './core/recall.ts';
@@ -85,24 +85,21 @@ class AppModel {
   private savedUse?: AIUse;
   /** Keeps message text off the chat list. */
   hidesPreviews = false;
-  private savedReferral?: Referral;
-  /** This person's invite code, a friend's code they used, and their Huddle credit. */
-  get referral(): Referral {
-    const id = this.profile?.id ?? 'guest';
-    return this.savedReferral?.code === inviteCodeOf(id) ? this.savedReferral : startReferral(id);
+  /** This person's invite code, how their invites are doing, and their Huddle credit, from Huddle's server. */
+  referral?: Referral;
+  async loadReferral() {
+    if (!this.aiServer || !this.profile) return;
+    try { this.referral = await this.aiServer.referral(); this.changed(); } catch { /* shown as loading */ }
   }
   /** Uses a friend's invite code. Returns why it can't be used, if it can't. */
-  useInviteCode(typed: string): string | undefined {
-    const next = useCode(this.referral, typed, this.bookings.list.length > 0);
-    if ('problem' in next) return next.problem;
-    this.keepReferral(next);
+  async useInviteCode(typed: string): Promise<string | undefined> {
+    if (!this.aiServer) return 'Invite codes need Huddle’s server.';
+    const answer = await this.aiServer.useReferral(tidyCode(typed));
+    if ('problem' in answer) return referralProblem(answer.problem);
+    this.referral = answer.referral;
+    this.changed();
     return undefined;
   }
-  private rewardInvite() {
-    const next = rewardFirstBooking(this.referral, this.bookings.list.length);
-    if (next !== this.referral) this.keepReferral(next);
-  }
-  private keepReferral(referral: Referral) { this.savedReferral = referral; save('referral', referral); this.changed(); }
   /** Faint drawings behind messages, as in other chat apps. On unless the person turns them off. */
   chatDoodles = true;
   /** Friends' messages and voice messages in another language show in this person's language by themselves. */
@@ -321,6 +318,7 @@ class AppModel {
     this.usageSince = (await load<string>('usageSince')) ?? '';
     if (!this.usageSince) { this.usageSince = usageDay(); this.usageIsNew = true; save('usageSince', this.usageSince); }
     setUsageCounter((feature) => this.countFeature(feature));
+    void this.loadReferral();
     // Opening Huddle counts as using it today, even before anything is tapped.
     if (this.aiServer && this.helpsHuddle) this.usageTimer ??= setTimeout(() => this.sendUsage(), 5_000);
     this.posts = posts ?? [];
@@ -340,7 +338,6 @@ class AppModel {
     this.talkHidden = (await load<string[]>('talkHidden')) ?? [];
     this.talkReported = (await load<string[]>('talkReported')) ?? [];
     this.talkAgreed = (await load<boolean>('talkAgreed')) ?? false;
-    this.savedReferral = await load<Referral>('referral');
     this.savedDates = (await load<SavedDate[]>('savedDates')) ?? [];
     this.pendingWishes = (await load<PendingWish[]>('pendingWishes')) ?? [];
     const keptReviews = await load<ReviewData>('reviews');
@@ -990,8 +987,9 @@ class AppModel {
   /** A paid ad for Huddle's server: AI checks it, the business's website is checked, and it's paid (a test purchase for now). */
   async placeAd(ad: { title: string; text: string; interest: string; picture?: string; area: AdArea; hours?: AdHours; action?: AdAction; website?: string; language?: string; run: AdRun['id']; startsAt?: number; price: string }): Promise<Ad> {
     if (!this.aiServer || !this.businessAccount) throw new Error('Placing ads needs Huddle’s server.');
-    const placed = await this.aiServer.createAd({ ...ad, name: this.businessAccount.name, testPurchase: true, ...(this.serverPage?.status === 'live' && { pageID: this.serverPage.id }) });
+    const placed = await this.aiServer.createAd({ ...ad, useCredit: true, name: this.businessAccount.name, testPurchase: true, ...(this.serverPage?.status === 'live' && { pageID: this.serverPage.id }) });
     countUse('promotion');
+    void this.loadReferral();
     this.serverAds = [placed, ...this.serverAds];
     void this.loadAds(true);
     this.changed();
@@ -1430,7 +1428,7 @@ class AppModel {
   aiChat = this.newAIChat();
 
   readonly bookings: Bookings = new Bookings({
-    changed: () => { save('myBookings', this.bookings.list); save('bookingInbox', this.bookings.inbox); this.rewardInvite(); this.syncBookings(); this.changed(); },
+    changed: () => { save('myBookings', this.bookings.list); save('bookingInbox', this.bookings.inbox); this.syncBookings(); this.changed(); },
     customer: () => this.profile?.name ?? 'You',
   });
 

@@ -423,6 +423,7 @@ export function CreateAd() {
           <T bold size={15}>{t('Promote for {time}: {price}?', { time: t(run.name), price: priceOf(run, isVideo) })}</T>
           <T size={13} tone={color.soft}>{startsAt ? runWhen(startsAt, startsAt + run.ms) : t('Starts when you confirm, and runs {time}.', { time: t(run.name) })}</T>
           <T size={13} tone={color.muted}>{t('You pay once. It stops by itself and never renews. A scheduled one can be cancelled before it starts, with a full refund.')}</T>
+          {!!app.referral?.credit && <T size={13} tone={color.soft}>{t('Your Huddle credit ({amount}) pays first.', { amount: '$' + (app.referral.credit / 100).toFixed(2) })}</T>}
           <T size={13} tone={color.muted}>{t('Test version: no money is charged. Plans and prices are samples.')}</T>
           {isReal && <T size={13} tone={color.muted}>{t('AI checks the ad first, and your website is checked to show your business is real. In the finished app you pay on a secure web page.')}</T>}
           <View style={styles.row}>

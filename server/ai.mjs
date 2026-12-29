@@ -106,7 +106,7 @@ export function releaseDateIn(text) {
   return `${year}-${String(monthNames.indexOf(month.toLowerCase()) + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, noLimits = false, dealStats, usage, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
+export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, noLimits = false, dealStats, usage, referrals, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
   if (!(dailyDollars >= 0)) throw new Error('The daily spending limit must be a number of dollars.');
   const saved = { spent: { day: '', dollars: 0 }, phones: {}, news: {} };
   try { if (file) Object.assign(saved, JSON.parse(readFileSync(file, 'utf8'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -329,6 +329,23 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
         unsure: reading.unsure.slice(0, 8).map((one) => text(one, 120)),
       };
     });
+  };
+  const referralAnswer = (result) => { if (result.problem) throw new Problem(400, result.problem); return { referral: result }; };
+  /** US prices for a promotion's run, in cents; other countries' prices don't take invite credit yet. */
+  const runCents = { '5h': 500, '1d': 1000, '3d': 2500, '7d': 5000 };
+  /**
+   * A promotion, paid with invite credit first when the business asks. The first one that goes live counts as the
+   * first purchase for invite rewards. Credit comes back if the card is turned down or can't be checked.
+   */
+  const placeAd = async (id, body) => {
+    const cents = typeof body.price === 'string' && body.price.startsWith('$') ? runCents[body.run] ?? 0 : 0;
+    const taken = body.useCredit === true && referrals ? referrals.spend(id, cents) : 0;
+    let result;
+    try { result = await ads.create(id, body); } catch (error) { referrals?.refund(id, taken); throw error; }
+    if (!result.ad || result.ad.status !== 'live') { referrals?.refund(id, taken); return result; }
+    referrals?.purchased(id, cents - taken);
+    usage?.record(id, { quiet: true, events: {}, money: cents ? [{ kind: 'promotion', cents: cents - taken, isTest: true }] : [] });
+    return { ...result, ...(taken && { paidWithCredit: taken }), ...(referrals && { referral: referrals.mine(id) }) };
   };
   const adsAnswer = (result) => { if (result.problem) throw new Problem(result.problem === 'payment' ? 402 : result.problem === 'ad-checking' ? 503 : 400, result.problem); return result; };
 
@@ -1374,7 +1391,7 @@ Also give up to 4 similar products people might like instead, each with its bran
         'POST pages/stats': () => pagesAnswer(pages.stats(id, body)), 'POST pages/posts': () => pagesAnswer(pages.posts(id, body)), 'POST pages/unpost': () => pagesAnswer(pages.cancelPost(id, body)), 'GET pages/updates': () => pagesAnswer(pages.updates(id)), 'POST pages/seats': () => pagesAnswer(pages.seats(id, body)), 'POST pages/book': () => pagesAnswer(pages.bookSeats(id, body)),
         'POST pages/release': () => pagesAnswer(pages.releaseSeats(id, body)), 'POST pages/seatbook': () => pagesAnswer(pages.seatBookings(id, body)), 'POST pages/status': () => pagesAnswer(pages.status(id, body)),
         'POST pages/inbox': () => pages.inbox(id, body), 'POST pages/thread': () => pagesAnswer(pages.thread(id, body)), 'POST pages/reply': () => pagesAnswer(pages.reply(id, body)),
-        'POST business/ask': () => askPage(id, body), 'POST seats/read': () => readSeatPlan(id, body), 'POST usage': () => usage?.record(id, body) ?? { ok: true }, 'POST schedule/read': () => readSchedule(id, body), 'POST ads': async () => adsAnswer(await ads.create(id, body)), 'GET ads/mine': () => ads.mine(id), 'POST ads/near': () => ads.near(id, body), 'POST ads/reach': () => ads.reach(body),
+        'POST business/ask': () => askPage(id, body), 'POST seats/read': () => readSeatPlan(id, body), 'POST usage': () => usage?.record(id, body) ?? { ok: true }, 'POST schedule/read': () => readSchedule(id, body), 'POST ads': async () => adsAnswer(await placeAd(id, body)), 'GET referral': () => ({ referral: referrals?.mine(id) }), 'POST referral/use': () => referralAnswer(referrals?.use(id, body.code) ?? { problem: 'off' }), 'GET ads/mine': () => ads.mine(id), 'POST ads/near': () => ads.near(id, body), 'POST ads/reach': () => ads.reach(body),
         'POST ads/events': () => ads.record(id, body.events), 'POST ads/remove': () => adsAnswer(ads.remove(id, body.id)) }[`${method} ${path}`];
       const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];
       // A question counts as one of the customer's answers, so the phone is told what's left.

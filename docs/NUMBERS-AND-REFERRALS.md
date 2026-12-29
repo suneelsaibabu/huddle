@@ -1,0 +1,91 @@
+# Numbers, dashboards and invite rewards
+
+What Huddle counts, who sees what, and how invite rewards work. This is for checking later that the app still matches what was decided.
+
+Decided on Dec 28–29, 2026.
+
+---
+
+## 1. Owner dashboard (Huddle's owner only)
+
+**Where:** `/stats` on Huddle's server.
+- On the Mac running the server: `http://localhost:8787/stats`.
+- On a phone: the server's internet address plus `/stats`. While testing that's the Cloudflare tunnel link, which changes every time the tunnel restarts. Once Huddle is hosted, it's a permanent address like `https://api.<your-domain>/stats`.
+- Off the Mac it asks for a password: `HUDDLE_STATS_PASSWORD` in `server/.env`, at least 12 letters (20+ once it's public). Without one, `/stats` opens only on the Mac.
+- After 10 wrong tries in 15 minutes it locks for 15 minutes.
+- `/review` (reports and sign-ups) still opens only on the Mac.
+
+**What it shows**, for the last 7, 30 or 90 days, all **exact numbers**:
+- **People:** using Huddle today, this week and this month; new people; how many come back after 1, 7 and 30 days; charts for each day.
+- **Money:** paid for each product (Live coins, Live Plus, promotions, and later business plans and invite credit), and the AI cost against the daily cap.
+- **Live:** lives started, Star lives, Live opened, lives watched, gifts, Live Connect calls, charity gifts, coins bought.
+- **Businesses:** pages (live, checked by website), followers, people on teams, customer chats and messages, booking requests and confirmed, follower posts, promotions (live, scheduled, turned down) and their views.
+- **Features used:** times and people-days for chats, messages, groups, calls, Ask AI, Status, Reviews, deals, Live, businesses, bookings, seat and ticket requests, pages published, promotions, follower posts, docs, location.
+- **Downloads** aren't counted by Huddle: see App Store Connect (Analytics) and Google Play Console (Statistics) once Huddle is in the stores.
+
+**Code:** `server/usage.mjs` (counting), `server/ownerStats.mjs` (the page), `src/core/usage.ts` (phone side). Saved in `server/data/usage.json`.
+
+## 2. How your business is doing (business owners)
+
+**Where:** the top of **Business account** in the app, once the page is live. For now only the owner sees it, not managers.
+
+**What it shows**, for the last 7 or 30 days:
+- Page views (each person once a day; the owner's own visits don't count).
+- Followers and new followers.
+- New customer chats, booking requests, and how many were confirmed. The owner's own test chats don't count.
+- Seats and tickets asked for.
+- Charts of views, and of chats and bookings, for each day; the busiest day.
+- Team: chats, replies, and how long customers waited for a first answer.
+- Posts to followers and how many people saw each one.
+
+Business card (promotion) results stay under **Business cards**.
+
+**Code:** `pages.stats` in `server/pages.mjs`, route `pages/stats`, and `src/screens/BusinessStats.tsx`.
+
+## 3. Privacy rules
+
+- Only totals are counted, never names, phone numbers, messages, contacts or places.
+- Each phone is counted with a code that changes every day (one for each week and month too), made from a secret only the server knows. Past days keep only the counts.
+- **Help improve Huddle** in Settings → Privacy turns counting off. It's on by default.
+- The owner sees exact numbers. **Businesses** see "under 10" for page views and follows, and "under 20" for post views. No customer names appear anywhere in their numbers.
+- Deal stats for companies (Reviews) keep "under 10".
+- Ad and deal stats are never sold person by person.
+
+## 4. Money
+
+- Every purchase is a **test purchase** until real payments are on. The dashboard marks them "test".
+- Live coins and Plus are added up in US dollars only for now. Other currencies aren't added yet.
+- Business plan purchases aren't counted on the dashboard yet.
+- Real payments need: Apple in-app purchases (maybe through RevenueCat), Google Play, and Stripe for business payments. Once they're on, their own reports are the true totals, with fees.
+
+## 5. Invite rewards (built Dec 29, 2026)
+
+**The old version** was "Get $3.00" credit toward bookings, saved only on the phone. It didn't work: the server never checked the code, and bookings are no longer paid in the app. It's being replaced.
+
+**The new rule:**
+- A friend joins with your invite code. Nothing is given yet.
+- When the friend makes their **first purchase** in Huddle (Live coins, Plus or a promotion), **both of you get $3 Huddle credit**.
+- Credit is spent **inside Huddle** on Live coins, Plus or promotions. It is not cash.
+- Why it's safe: fake accounts can't farm it, because each one has to pay first. The reward comes out of money already earned.
+- The server checks every code. A person can't use their own code, can use only one code, and only before their first purchase. Each person gets the reward once per friend.
+- The owner dashboard shows invites used, rewards given, and credit given and spent.
+
+**Cash out: later, not built.** After real payments are on, credit could be cashed out through Stripe Connect or PayPal. That would need a minimum (around $20), bank details, US tax forms for anyone paid $600 or more in a year, and fraud checks.
+
+While testing, first purchases are test purchases, so rewards are test credit too.
+
+**How it's built:**
+- `server/referrals.mjs` keeps codes, who invited whom, and credit, in `server/data/referrals.json`. Codes are made by the server (HU and 6 letters or numbers).
+- Routes: `GET /ai/referral` (your code, credit, friends) and `POST /ai/referral/use` (use a friend's code).
+- **What counts as a first purchase:** a Live coin pack or Plus bought (`live/buy`), or a promotion that goes live. A promotion that's turned down, or that AI couldn't check, gives the credit back and doesn't count.
+- **Spending credit:** it's used first, automatically, on Live coins and Plus (US dollar prices only) and on promotions (US prices: 5 hours $5, 1 day $10, 3 days $25, 7 days $50). The confirm screen says "Your Huddle credit pays first."
+- A purchase paid only with credit isn't a first purchase.
+- The owner dashboard has an **Invite rewards** section: codes used, friends who bought, credit given, credit spent, and credit not spent yet.
+- The app: **You → Invite friends** shows your code, credit, friends who joined and friends who bought. You can type a friend's code there before your first purchase.
+
+## 6. Still to do
+
+- Show business numbers to managers in their Work screen.
+- Count business plan purchases and Live purchases in other currencies on the dashboard.
+- Real payments (Apple, Google, Stripe). The user creates those accounts and keys.
+- A real sign-in for `/stats` once the server is hosted, if a password alone isn't enough.

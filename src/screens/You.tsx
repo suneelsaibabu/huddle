@@ -78,7 +78,7 @@ export function You() {
       <Pressable role="button" onPress={() => setInviting(true)} style={[styles.box, styles.row, { padding: 14 }]}>
         <Icon name="together" size={18} />
         <T bold size={16} style={{ flex: 1 }}>{t('Invite friends')}</T>
-        <T tone={color.muted}>{app.referral.creditCents ? money(app.referral.creditCents) : t('Get {credit}', { credit: money(referralCreditCents) })}</T>
+        <T tone={color.muted}>{app.referral?.credit ? money(app.referral.credit) : t('Get {credit}', { credit: money(referralCreditCents) })}</T>
         <Icon name="next" size={16} color={color.faint} />
       </Pressable>
       {isInviting && <Invite close={() => setInviting(false)} />}

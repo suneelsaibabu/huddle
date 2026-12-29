@@ -69,8 +69,9 @@ export function LivePlans() {
   const buy = async (item: LiveItem) => {
     setBuying(undefined);
     try {
-      const response = await talkFetch('live/buy', { method: 'POST', body: JSON.stringify({ item, country }) });
+      const response = await talkFetch('live/buy', { method: 'POST', body: JSON.stringify({ item, country, useCredit: true }) });
       const answer = (await response.json()) as { wallet?: LiveWallet; error?: string };
+      void app.loadReferral();
       if (!response.ok || !answer.wallet) { setProblem(answer.error ? t(answer.error) : t('Something went wrong. Try again.')); return; }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setProblem(undefined); keep(answer.wallet);
@@ -322,6 +323,7 @@ function ConfirmSheet({ item, country, wallet, money, close, confirm }: { item: 
         <T size={13} tone={color.muted} style={{ textAlign: 'center' }}>
           {pack ? (pack.bonus ? t('{coins} coins plus {bonus} bonus. Coins don’t expire.', { coins: String(pack.coins), bonus: String(pack.bonus) }) : t('Coins don’t expire.')) : item === 'plan-year' ? t('Renews every year until you cancel.') : t('Renews every month until you cancel.')}
         </T>
+        {!!app.referral?.credit && price.currency === 'USD' && <T size={13} tone={color.soft} style={{ textAlign: 'center' }}>{t('Your Huddle credit ({amount}) pays first.', { amount: money(app.referral.credit / 100, 'USD') })}</T>}
         {wallet?.limit !== undefined && (
           <T size={13} tone={isOver ? color.dangerText : color.muted} style={{ textAlign: 'center' }}>
             {isOver ? t('This would go over your monthly spending limit.') : t('This month: {spent} of {limit}', { spent: money(after, price.currency), limit: money(wallet.limit, price.currency) })}
