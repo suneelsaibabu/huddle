@@ -67,3 +67,9 @@ Ticketmaster (events), OpenAI (speech to text in Expo Go only), TMDB (movie fact
 - Push notifications for new group messages (the app checks every few seconds while a group is open).
 - Group photos are kept as small pictures in the server's file. Real hosting should keep them in file storage instead.
 
+## Friends
+
+- Find friends from phone contacts (needs contacts permission and phone sign-in).
+- Push notifications for friend requests and friend messages (the app checks every few seconds while open).
+- Friend counts on the owner dashboard (the server already counts usernames and friendships).
+

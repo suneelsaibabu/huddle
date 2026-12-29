@@ -43,6 +43,8 @@ export function Chats() {
   const [filter, setFilter] = useState<Filter>('All');
   // Real posts from businesses this phone follows, from Huddle's server, when Updates is open.
   const [updates, setUpdates] = useState<Update[]>([]);
+  // Friend chats, groups and friend requests, fresh each time Chats opens.
+  useEffect(() => { void app.loadGroups(); void app.loadFriends(); }, []);
   useEffect(() => { if (filter === 'Updates') void app.aiServer?.updates().then(setUpdates).catch(() => {}); }, [filter]);
   const [search, setSearch] = useState('');
   const [optionsFor, setOptionsFor] = useState<ChatSession>();
@@ -72,7 +74,10 @@ export function Chats() {
               <Title size={24}>{t('Archived')}</Title>
             </View>
           ) : <Title tone={color.brand}>Huddle</Title>}
-          <RoundButton icon="compose" label="Chat with a real friend" finish="silver" onPress={() => app.set({ tab: 'you' })} />
+          <View>
+            <RoundButton icon="compose" label="New chat" finish="silver" onPress={() => app.openGroupPage({ name: 'new-chat' })} />
+            {!!app.friends?.incoming.length && <View pointerEvents="none" style={[styles.center, { position: 'absolute', top: -2, right: -2, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: color.danger }]}><T bold size={11}>{String(app.friends.incoming.length)}</T></View>}
+          </View>
         </View>
         <View style={[styles.row, { height: 46, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: color.line, backgroundColor: color.field }]}>
           <Icon name="search" size={18} color={color.muted} />
@@ -116,8 +121,11 @@ export function Chats() {
             </Pressable>
           )}
           {!app.showsArchived && (filter === 'All' || filter === 'Unread') && <PageChatRows query={query} onlyUnread={filter === 'Unread'} />}
+          {/* Chats with friends, newest first. Groups have their own filter. */}
+          {!app.showsArchived && (filter === 'All' || filter === 'Unread') && app.myGroups.filter((group) => group.isDirect && (filter === 'All' || !!group.unread) && (!query || group.name.toLowerCase().includes(query.toLowerCase())))
+            .map((group) => <GroupRow key={group.id} group={group} />)}
           {visible.map((session) => <Row key={session.id} session={session} showOptions={() => setOptionsFor(session)} />)}
-          {!visible.length && !app.pageChats.length && !command && <T tone={color.muted} style={{ textAlign: 'center', paddingVertical: 32 }}>{t('No chats here')}</T>}
+          {!visible.length && !app.pageChats.length && !app.myGroups.some((group) => group.isDirect) && !command && <T tone={color.muted} style={{ textAlign: 'center', paddingVertical: 32 }}>{t('No chats here')}</T>}
         </View>}
         {!app.showsArchived && !!query && (
           <>
@@ -186,7 +194,7 @@ export function Chats() {
                 <Button small label="Join with a code" finish="graphite" onPress={() => app.openGroupPage({ name: 'join' })} style={{ flex: 1 }} />
               </View>
             </View>
-            {app.myGroups.length ? app.myGroups.map((group) => <GroupRow key={group.id} group={group} />) : (
+            {app.myGroups.some((group) => !group.isDirect) ? app.myGroups.filter((group) => !group.isDirect).map((group) => <GroupRow key={group.id} group={group} />) : (
               <View style={{ alignItems: 'center', gap: 8, paddingVertical: 28 }}>
                 <Icon name="together" size={30} color={color.soft} />
                 <T bold size={16}>{t('Find a group or start one')}</T>

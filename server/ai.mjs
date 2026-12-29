@@ -2,6 +2,7 @@
 // It keeps how many answers each phone used and the shared news, never what was asked. One small file is enough for testing; use a database before launch.
 import { makeGroups } from './groups.mjs';
 import { makeFiles } from './files.mjs';
+import { makeFriends } from './friends.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -108,7 +109,7 @@ export function releaseDateIn(text) {
   return `${year}-${String(monthNames.indexOf(month.toLowerCase()) + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, noLimits = false, dealStats, usage, referrals, groupsFile, filesFolder, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
+export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, noLimits = false, dealStats, usage, referrals, groupsFile, filesFolder, friendsFile, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
   if (!(dailyDollars >= 0)) throw new Error('The daily spending limit must be a number of dollars.');
   const saved = { spent: { day: '', dollars: 0 }, phones: {}, news: {} };
   try { if (file) Object.assign(saved, JSON.parse(readFileSync(file, 'utf8'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -228,6 +229,17 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
   const groups = makeGroups({ file: groupsFile, now, judge: (text) => answer.judgeTalk?.(text) });
   const groupsAnswer = (result) => { if (result.problem) throw new Problem(result.problem === 'gone' ? 404 : ['too-many', 'too-fast'].includes(result.problem) ? 429 : ['full', 'removed', 'name-taken'].includes(result.problem) ? 409 : 400, result.problem); return result; };
   const files = makeFiles({ folder: filesFolder, now });
+  const friends = makeFriends({ file: friendsFile, now });
+  const friendsAnswer = (result) => {
+    if (result.problem) throw new Problem({ gone: 404, 'name-taken': 409, full: 409, 'no-username': 409, 'too-many': 429 }[result.problem] ?? 400, result.problem);
+    return result;
+  };
+  /** Only friends: a chat between two, or a private group of several. */
+  const friendIDs = (id, usernames) => {
+    const ids = [...new Set((Array.isArray(usernames) ? usernames : []).slice(0, 200).map((one) => friends.idOf(one)))];
+    if (!ids.length || ids.some((one) => !one || !friends.areFriends(id, one))) throw new Problem(400, 'request');
+    return ids;
+  };
   const filesAnswer = (result) => { if (result.problem) throw new Problem(result.problem === 'gone' ? 404 : result.problem === 'too-big' ? 413 : result.problem === 'too-many' ? 429 : 400, result.problem); return result; };
   const pages = makePages({ file: pagesFile, now, fetchPage, check: checkPage, checkPost: checkAd });
   const pagesAnswer = (result) => { if (result.problem) throw new Problem(result.problem === 'gone' ? 404 : result.problem === 'checking' ? 503 : result.problem === 'too-many' ? 429 : result.problem === 'seats-gone' ? 409 : result.problem === 'post-checking' ? 503 : ['post-day', 'post-week'].includes(result.problem) ? 429 : 400, result.problem); return result; };
@@ -1403,7 +1415,13 @@ Also give up to 4 similar products people might like instead, each with its bran
         'POST groups/messages': () => groupsAnswer(groups.messages(id, body)), 'POST groups/send': () => groupsAnswer(groups.send(id, body)), 'POST groups/members': () => groupsAnswer(groups.members(id, body)),
         'POST groups/edit': () => groupsAnswer(groups.edit(id, body)), 'POST groups/admin': () => groupsAnswer(groups.admin(id, body)), 'POST groups/choose': () => groupsAnswer(groups.choose(id, body)),
         'POST groups/report': async () => groupsAnswer(await groups.report(id, body)), 'POST groups/trips': () => groupsAnswer(groups.trips(id, body)), 'POST groups/trip': () => groupsAnswer(groups.postTrip(id, body)),
-        'POST groups/untrip': () => groupsAnswer(groups.removeTrip(id, body)), 'POST files/put': () => filesAnswer(files.put(id, body)), 'POST files/get': () => filesAnswer(files.get(id, body)), 'POST groups/file': () => groupsAnswer(groups.file(id, body)), 'POST groups/direct': () => groupsAnswer(groups.direct(id, body)),
+        'POST groups/untrip': () => groupsAnswer(groups.removeTrip(id, body)), 'GET friends': () => friends.list(id), 'POST friends/name': () => friendsAnswer(friends.setName(id, body)),
+        'POST friends/find': () => friends.find(id, body), 'POST friends/add': () => friendsAnswer(friends.add(id, body)),
+        'POST friends/answer': () => friendsAnswer(friends.answer(id, body)), 'POST friends/remove': () => friendsAnswer(friends.remove(id, body)),
+        'POST friends/block': () => friendsAnswer(friends.block(id, body)),
+        'POST friends/chat': () => { const [other] = friendIDs(id, [body?.username]); return groupsAnswer(groups.friendChat(id, other, { mine: friends.nameOf(id), theirs: friends.nameOf(other) })); },
+        'POST friends/group': () => groupsAnswer(groups.withFriends(id, body, friends.nameOf(id), friendIDs(id, body?.usernames).map((one) => ({ id: one, name: friends.nameOf(one) })))),
+        'POST files/put': () => filesAnswer(files.put(id, body)), 'POST files/get': () => filesAnswer(files.get(id, body)), 'POST groups/file': () => groupsAnswer(groups.file(id, body)), 'POST groups/direct': () => groupsAnswer(groups.direct(id, body)),
         'GET referral': () => ({ referral: referrals?.mine(id) }), 'POST referral/use': () => referralAnswer(referrals?.use(id, body.code) ?? { problem: 'off' }), 'GET ads/mine': () => ads.mine(id), 'POST ads/near': () => ads.near(id, body), 'POST ads/reach': () => ads.reach(body),
         'POST ads/events': () => ads.record(id, body.events), 'POST ads/remove': () => adsAnswer(ads.remove(id, body.id)) }[`${method} ${path}`];
       const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];
@@ -1423,6 +1441,7 @@ Also give up to 4 similar products people might like instead, each with its bran
   answer.dealStats = dealStats;
   answer.pages = pages;
   answer.groups = groups;
+  answer.friends = friends;
   answer.adsReport = () => ads.ownerReport();
   answer.ads = ads;
   /** For the owner's page only: today's dollars, how much went to news, the cap, and when the account last ran out of credit. */

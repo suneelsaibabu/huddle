@@ -10,15 +10,12 @@ import { app } from '../appModel.ts';
 import { AIMeter } from '../ui/AIMeter.tsx';
 import { isWebPreview } from '../storage.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Avatar, Button, Field, Page, PlainButton, T, styles } from '../ui/kit.tsx';
+import { Avatar, Button, Page, PlainButton, T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
 export function You() {
   const [isInviting, setInviting] = useState(false);
   const [showsDates, setShowsDates] = useState(false);
-  const [server, setServer] = useState('');
-  const [code, setCode] = useState('');
-  const [problem, setProblem] = useState<string>();
   const [isLeaving, setLeaving] = useState(false);
   const [photoProblem, setPhotoProblem] = useState<string>();
   const changePhoto = async () => {
@@ -111,23 +108,14 @@ export function You() {
         <Icon name="next" size={16} color={color.faint} />
       </Pressable>
 
-      <T bold size={13} tone={color.muted}>{t('Chat with a real friend')}</T>
-      {isWebPreview ? (
-        <T size={14} tone={color.muted}>{t('This works in the phone app, not in this web preview. Try the chat with Alex instead.')}</T>
-      ) : app.liveRoom ? (
-        <>
-          <T>Room “{app.liveRoom.code}” on {app.liveRoom.server}</T>
-          <Button label="Leave room" finish="graphite" onPress={() => app.leaveRoom()} />
-        </>
-      ) : (
-        <>
-          <T size={13} tone={color.muted}>Start the chat server on your computer, then enter its address and the same room code on both phones. For testing only: anyone with the code can join.</T>
-          <Field label="Server address" placeholder="http://192.168.1.20:8787" value={server} onChangeText={setServer} keyboardType="url" autoCapitalize="none" autoCorrect={false} />
-          <Field label="Room code" value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} />
-          {!!problem && <T size={13} tone={color.dangerText}>{problem}</T>}
-          <Button label="Join room" onPress={() => setProblem(app.joinRoom(server, code))} />
-        </>
-      )}
+      <Pressable role="button" onPress={() => app.openGroupPage({ name: 'new-chat' })} style={[styles.box, styles.row, { padding: 14 }]}>
+        <Icon name="together" size={18} />
+        <View style={{ flex: 1 }}>
+          <T bold size={16}>{t('Friends')}</T>
+          <T size={13} tone={color.muted}>{app.friends?.username ? `@${app.friends.username}` : t('Pick your username and add friends')}</T>
+        </View>
+        <Icon name="next" size={16} color={color.faint} />
+      </Pressable>
 
       {isLeaving ? (
         <View style={[styles.box, { gap: 10 }]}>

@@ -1,3 +1,4 @@
+import type { Friend, Friends } from './friends.ts';
 import type { Group, GroupKind, GroupMember, GroupMessage, GroupTrip, TripTag } from './groups.ts';
 export type GroupChat = { group: Group; messages: GroupMessage[] };
 import type { Referral } from './referral.ts';
@@ -227,6 +228,15 @@ export class AIServer {
   async groupTrips(id: string): Promise<GroupTrip[]> { return (await this.call('groups/trips', 'POST', { id }, true) as { trips: GroupTrip[] }).trips; }
   async postGroupTrip(body: { id: string; day: string; from: string; to: string; flight?: string; text: string; tag: TripTag }): Promise<GroupTrip[]> { return (await this.call('groups/trip', 'POST', body, true) as { trips: GroupTrip[] }).trips; }
   async removeGroupTrip(id: string, trip: string): Promise<GroupTrip[]> { return (await this.call('groups/untrip', 'POST', { id, trip }, true) as { trips: GroupTrip[] }).trips; }
+  async friends(): Promise<Friends> { return this.call('friends', 'GET', undefined, true); }
+  async setUsername(username: string, name: string): Promise<Friends> { return this.call('friends/name', 'POST', { username, name }, true); }
+  async findPeople(query: string): Promise<Friend[]> { return (await this.call('friends/find', 'POST', { query }, true) as { people: Friend[] }).people; }
+  async addFriend(to: { username?: string; link?: string }): Promise<Friends> { return this.call('friends/add', 'POST', to, true); }
+  async answerFriend(username: string, accept: boolean): Promise<Friends> { return this.call('friends/answer', 'POST', { username, accept }, true); }
+  async removeFriend(username: string): Promise<Friends> { return this.call('friends/remove', 'POST', { username }, true); }
+  async blockPerson(username: string): Promise<Friends> { return this.call('friends/block', 'POST', { username }, true); }
+  async friendChat(username: string): Promise<GroupChat> { return this.call('friends/chat', 'POST', { username }, true); }
+  async friendGroup(name: string, usernames: string[], picture?: string): Promise<Group> { return (await this.call('friends/group', 'POST', { name, usernames, ...(picture && { picture }) }, true) as { group: Group }).group; }
   async directChat(id: string, member: string): Promise<GroupChat> { return this.call('groups/direct', 'POST', { id, member }, true); }
   async referral(): Promise<Referral> { return (await this.call('referral', 'GET', undefined, true) as { referral: Referral }).referral; }
   async useReferral(code: string): Promise<{ referral: Referral } | { problem: string }> {

@@ -303,6 +303,32 @@ export function makeGroups({ file, now = Date.now, judge = async () => undefined
       }
       return { group: inside(chat, id), messages: welcome(chat, id) };
     },
+    /** A private chat between two friends. The server checks they are friends before calling this. */
+    friendChat(id, other, names) {
+      const key = createHash('sha256').update(`${saved.secret}|friend|${[id, other].sort().join('|')}`).digest('hex').slice(0, 12);
+      let chat = Object.values(saved.groups).find((one) => one.isDirect && one.directKey === key);
+      if (!chat) {
+        chat = newGroup({ name: 'Private chat', kind: 'Other', about: '', isPublic: false, isDirect: true, directKey: key });
+        chat.members[id] = { name: clean(names.mine, 40) || 'Friend', role: 'member', joinedAt: now(), seen: 0 };
+        chat.members[other] = { name: clean(names.theirs, 40) || 'Friend', role: 'member', joinedAt: now(), seen: 0 };
+        changed();
+      }
+      return { group: inside(chat, id), messages: welcome(chat, id) };
+    },
+    /** A private group of friends, made by `id` as its admin. Joined only by being added or by its code. */
+    withFriends(id, body, myName, friends) {
+      const name = clean(body?.name, 60);
+      if (!name || !friends.length || (body.picture !== undefined && !isPicture(body.picture))) return { problem: 'request' };
+      const today = new Date(now()).toISOString().slice(0, 10);
+      const made = (saved.made[id] = saved.made[id]?.day === today ? saved.made[id] : { day: today, count: 0 });
+      if (made.count >= mostGroupsMade) return { problem: 'too-many' };
+      made.count += 1;
+      const group = newGroup({ name, kind: 'Other', about: '', isPublic: false, ...(body.picture && { picture: body.picture }) });
+      group.members[id] = { name: clean(myName, 40) || 'Member', role: 'admin', joinedAt: now(), seen: 0 };
+      for (const one of friends.slice(0, mostMembers - 1)) group.members[one.id] = { name: clean(one.name, 40) || 'Member', role: 'member', joinedAt: now(), seen: 0 };
+      changed();
+      return { group: inside(group, id) };
+    },
     /** For the owner's dashboard. */
     ownerReport() {
       const all = Object.values(saved.groups);

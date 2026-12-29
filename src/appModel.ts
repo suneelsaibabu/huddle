@@ -70,7 +70,7 @@ export const isLivePost = (post: Pick<Post, 'at'>, now: number) => now - post.at
 export const mostBusinesses = 10;
 
 /** A page in Groups. */
-export type GroupPage = { name: 'find'; kind?: import('./core/groups.ts').GroupKind; search?: string } | { name: 'create'; name_?: string } | { name: 'join' } | { name: 'chat'; id: string } | { name: 'info'; id: string } | { name: 'trips'; id: string } | { name: 'trip'; id: string };
+export type GroupPage = { name: 'find'; kind?: import('./core/groups.ts').GroupKind; search?: string } | { name: 'create'; name_?: string } | { name: 'join' } | { name: 'new-chat' } | { name: 'add-friend' } | { name: 'name-group'; usernames: string[] } | { name: 'chat'; id: string } | { name: 'info'; id: string } | { name: 'trips'; id: string } | { name: 'trip'; id: string };
 
 class AppModel {
   isLoaded = false;
@@ -248,6 +248,8 @@ class AppModel {
   groupStart?: { create?: string; search?: string; openID?: string };
   /** The person's groups and private trip chats, from Huddle's server, newest message first. */
   myGroups: Group[] = [];
+  /** Your username, friends and friend requests, from Huddle's server. */
+  friends?: import('./core/friends.ts').Friends;
   /** The pages open in Groups, last on top, so swiping back goes one page back. */
   groupPages: GroupPage[] = [];
   /** Where people this person books for live, kept only on this phone. */
@@ -363,6 +365,7 @@ class AppModel {
     this.otherBusinesses = (await load<BusinessAccount[]>('otherBusinesses')) ?? [];
     this.myGroups = myGroups ?? [];
     void this.loadGroups();
+    void this.loadFriends();
     this.savedPlaces = savedPlaces ?? {};
     void load<Record<string, string>>('storePicks').then((picks) => { if (picks) this.storePicks = picks; });
     void load<{ day: string; counts: Record<string, number> }>('adShows').then((shows) => { if (shows?.day === new Date().toDateString()) this.adShows = shows; });
@@ -437,6 +440,7 @@ class AppModel {
     this.adChoices = usualAdChoices;
     this.newsPlace = undefined;
     this.myGroups = [];
+    this.friends = undefined;
     this.groupPages = [];
     this.groupStart = undefined;
     this.showsReviews = false;
@@ -609,6 +613,11 @@ class AppModel {
     if (!this.aiServer || !this.profile) return;
     try { this.myGroups = await this.aiServer.myGroups(); save('myGroups', this.myGroups); this.changed(); } catch { /* the saved list stays */ }
   }
+  async loadFriends() {
+    if (!this.aiServer || !this.profile) return;
+    try { this.friends = await this.aiServer.friends(); this.changed(); } catch { /* tried again when Chats opens */ }
+  }
+  setFriends(friends: import('./core/friends.ts').Friends) { this.friends = friends; this.changed(); }
   get groupUnread() { return this.myGroups.filter((group) => !group.isMuted).reduce((sum, group) => sum + (group.unread ?? 0), 0); }
   /** Opens Groups at a page, on top of what's open. */
   openGroupPage(page: GroupPage) { this.groupPages = [...this.groupPages, page]; this.showsGroups = true; this.changed(); }

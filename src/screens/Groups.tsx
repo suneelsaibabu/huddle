@@ -18,6 +18,7 @@ import { Avatar, Button, Choice, Field, KeyboardScreen, Metal, PlainButton, Roun
 import { color } from '../ui/theme.ts';
 import { Calendar } from '../ui/Calendar.tsx';
 import { Sheet } from './Sheet.tsx';
+import { AddFriend, NameGroup, NewChat } from './Friends.tsx';
 
 const myName = () => app.profile?.name ?? '';
 const number = (value: number) => value.toLocaleString(localeOf(app.language));
@@ -61,6 +62,9 @@ export function Groups() {
       {page.name === 'create' && <Create firstName={page.name_ ?? ''} made={(group) => swap({ name: 'chat', id: group.id })} />}
       {page.name === 'join' && <JoinWithCode joined={(group) => swap({ name: 'chat', id: group.id })} />}
       {page.name === 'find' && <Find firstKind={page.kind} firstSearch={page.search ?? ''} go={go} />}
+      {page.name === 'new-chat' && <NewChat go={go} swap={swap} />}
+      {page.name === 'add-friend' && <AddFriend />}
+      {page.name === 'name-group' && <NameGroup usernames={page.usernames} swap={swap} />}
     </Scroll>
   );
 }
@@ -74,7 +78,7 @@ function Scroll({ children }: { children: ReactNode }) {
   );
 }
 
-function Header({ title, detail }: { title: string; detail?: string }) {
+export function Header({ title, detail }: { title: string; detail?: string }) {
   return (
     <View style={[styles.row, { gap: 12 }]}>
       <RoundButton icon="back" label="Back" onPress={() => app.groupBack()} />
