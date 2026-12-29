@@ -124,7 +124,7 @@ export function Reviews() {
 function CategoryTabs({ category, pick }: { category?: ReviewCategory; pick: (category: ReviewCategory) => void }) {
   const isForYou = app.showsForYou;
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} decelerationRate="fast" style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
       <Pressable role="tab" aria-selected={isForYou} onPress={() => app.setShowsForYou(true)}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: isForYou ? '#FF375F' : ui.card }}>
         <Icon name="heart" size={15} color={isForYou ? ui.label : ui.second} />
@@ -457,7 +457,7 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
     <View style={{ gap: 16 }} {...swipe.panHandlers}>
       <CategoryTabs category={category} pick={setCategory} />
       {brands.length > 0 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} decelerationRate="fast" style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6 }}>
           {category === 'Movies' && (
             <Pressable role="button" accessibilityLabel={t('Choose your movie languages')} onPress={() => setPickingLanguages(true)}
               style={[styles.row, { gap: 4, height: 30, paddingHorizontal: 12, borderRadius: 15, borderWidth: 1, borderColor: ui.line }]}>
@@ -486,7 +486,7 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
       {category === 'Movies' && !!brand && (talkLanguages as readonly string[]).includes(brand) && <JoinRoom language={brand} />}
       <Section title={category === 'Movies' ? 'Now in theaters' : isNewest ? 'Latest releases' : 'Trending now'} />
       {trending.length ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginHorizontal: -16 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 16 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} decelerationRate="fast" snapToInterval={168 + 12} snapToAlignment="start" style={{ flexGrow: 0, marginHorizontal: -16 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 16 }}>
           {trending.map((item) => <BigCard key={item.id} item={item} isHot={hot.has(item.id)} />)}
         </ScrollView>
       ) : !isLoading && (app.reviewsArePaused ? (
