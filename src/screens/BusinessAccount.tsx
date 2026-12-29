@@ -186,9 +186,14 @@ function AccountPage({ top }: { top: () => void }) {
           <T size={13} tone={page.isClosed ? color.dangerText : color.muted}>{page.isClosed ? t('Closed for now') : t(account.kind)}</T>
         </View>
       </View>
+      {app.serverPage?.status === 'live' && (
+        <View style={styles.row}>
+          <Button small label="Customer chats" icon="chats" onPress={() => app.set({ showsInbox: true })} style={{ flex: 1 }} />
+          <Button small label="See as customers" finish="graphite" onPress={() => app.set({ openPageID: app.serverPage!.id })} style={{ flex: 1 }} />
+        </View>
+      )}
       <Launched page={page} keep={keep} />
       <PageDetails page={page} isBrand={plan.id === 'brand'} keep={keep} />
-      <PublishPage />
       <Team />
       <Section title={t('Bookings and locations')} summary={[listing?.bookingForm ? t('Booking form on') : t('No booking form yet'), t('{count} locations', { count: number(locations) }), listing?.seatPlans?.length ? t('{count} seat maps', { count: number(listing.seatPlans.length) }) : ''].filter(Boolean).join(' · ')} isDone={!!listing?.bookingForm || !!listing?.seatPlans?.length}>
         <T size={14} tone={color.soft}>{listing?.bookingForm
@@ -220,6 +225,8 @@ function AccountPage({ top }: { top: () => void }) {
           </View>
         ) : <Button small label="End test plan" finish="graphite" onPress={() => setEnding(true)} />}
       </Section>
+      {/* Last: publishing sends everything above to customers. */}
+      <PublishPage />
     </>
   );
 }
@@ -627,9 +634,7 @@ function PublishPage() {
   const [isWorking, setWorking] = useState(false);
   const [ask, setAsk] = useState<string>();
   const [problem, setProblem] = useState<string>();
-  const [unread, setUnread] = useState(0);
   useEffect(() => { void app.loadMyPage(); }, []);
-  useEffect(() => { if (page?.status === 'live') void app.aiServer?.inbox(app.ownerWho).then(({ chats }) => setUnread(chats.reduce((sum, chat) => sum + chat.unread, 0))).catch(() => {}); }, [page?.status]);
   if (!app.aiServer) return null;
   const publish = async (confirmed: boolean) => {
     setWorking(true);
@@ -647,7 +652,7 @@ function PublishPage() {
       : page.isClosed ? t('Closed for now: customers don’t find you.')
         : t(page.checked ? 'Live: customers find you in the Businesses tab. Checked by your website.' : 'Live: customers find you in the Businesses tab, marked New on Huddle.');
   return (
-    <Section title={t('Your page on Huddle')} isDone={page?.status === 'live' && !page.isClosed} summary={status}>
+    <Section title={t('Save and publish')} isDone={page?.status === 'live' && !page.isClosed} summary={status}>
       <View style={[styles.row, { gap: 8 }]}>
         <Icon name={page?.status === 'live' && !page.isClosed ? 'check' : 'next'} size={16} color={page?.status === 'live' && !page.isClosed ? '#30D158' : color.faint} />
         <T size={14} tone={page?.status === 'rejected' ? color.dangerText : color.soft} style={{ flex: 1 }}>{status}</T>
@@ -671,12 +676,6 @@ function PublishPage() {
       )}
       {isWorking && <View style={[styles.row, { gap: 8 }]}><AIWave size={5} /><T size={13} tone={color.muted}>{t('Checking your page…')}</T></View>}
       {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
-      {page?.status === 'live' && (
-        <View style={styles.row}>
-          <Button small label={unread ? t('Customer chats ({count} new)', { count: unread }) : t('Customer chats')} icon="chats" onPress={() => app.set({ showsInbox: true })} style={{ flex: 1 }} />
-          <Button small label="See as customers" finish="graphite" onPress={() => app.set({ openPageID: page.id })} style={{ flex: 1 }} />
-        </View>
-      )}
     </Section>
   );
 }
