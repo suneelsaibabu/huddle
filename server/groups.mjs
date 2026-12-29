@@ -32,7 +32,7 @@ const fileOf = (file) => (file && typeof file.name === 'string' && file.name.tri
 const isDay = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 const newID = () => randomBytes(6).toString('hex');
 
-export function makeGroups({ file, now = Date.now, judge = async () => undefined } = {}) {
+export function makeGroups({ usernameOf = () => undefined, file, now = Date.now, judge = async () => undefined } = {}) {
   let saved = { secret: randomBytes(24).toString('hex'), groups: {}, invites: {}, made: {} };
   if (file && existsSync(file)) { try { saved = { ...saved, ...JSON.parse(readFileSync(file, 'utf8')) }; } catch { /* starts again */ } }
   let isDirty = false;
@@ -76,7 +76,7 @@ export function makeGroups({ file, now = Date.now, judge = async () => undefined
     const other = group.isDirect ? Object.keys(group.members).find((one) => one !== id) : undefined;
     return {
       ...outside(group), members: count(group), role: me.role, isMember: true, ...(me.isMuted && { isMuted: true }),
-      ...(group.isDirect && { name: other ? nameOf(group, other) : group.name, about: group.about }),
+      ...(group.isDirect && { name: other ? nameOf(group, other) : group.name, about: group.about, ...(other && usernameOf(other) && { withUsername: usernameOf(other) }) }),
       ...((me.role === 'admin' || group.isPublic) && !group.isDirect && { invite: group.invite }),
       ...(last && { last: { text: last.text ? last.text.slice(0, 120) : last.file ? `📄 ${last.file.name}` : '📷', name: last.from === id ? '' : nameOf(group, last.from), at: last.at } }),
       unread: shown.filter((one) => (one.seq ?? 0) > (me.seen ?? 0) && one.from !== id).length, at: last?.at ?? group.createdAt,

@@ -229,7 +229,8 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     return JSON.parse(message.content.filter((block) => block.type === 'text').pop().text);
   }).catch(() => ({ ok: false, unavailable: true }));
   // Reported group messages are checked the same way as CineChat's.
-  const groups = makeGroups({ file: groupsFile, now, judge: (text) => answer.judgeTalk?.(text) });
+  // Friends is made just below; this is only called later, when a chat is shown.
+  const groups = makeGroups({ file: groupsFile, now, judge: (text) => answer.judgeTalk?.(text), usernameOf: (who) => friends.usernameOf(who) });
   const groupsAnswer = (result) => { if (result.problem) throw new Problem(result.problem === 'gone' ? 404 : ['too-many', 'too-fast'].includes(result.problem) ? 429 : ['full', 'removed', 'name-taken'].includes(result.problem) ? 409 : 400, result.problem); return result; };
   const files = makeFiles({ folder: filesFolder, now });
   const friends = makeFriends({ file: friendsFile, now, allowsTestPhones: noLimits });

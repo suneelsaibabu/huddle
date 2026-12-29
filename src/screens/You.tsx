@@ -112,7 +112,7 @@ export function You() {
         <Icon name="together" size={18} />
         <View style={{ flex: 1 }}>
           <T bold size={16}>{t('Friends')}</T>
-          <T size={13} tone={color.muted}>{app.friends?.username ? `@${app.friends.username}` : t('Pick your username and add friends')}</T>
+          <T size={13} tone={color.muted}>{t('Add friends from your contacts')}</T>
         </View>
         <Icon name="next" size={16} color={color.faint} />
       </Pressable>

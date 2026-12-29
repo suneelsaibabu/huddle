@@ -109,7 +109,7 @@ export function Calls() {
           ) : friends.map((one) => (
             <View key={one.username} style={[styles.row, { gap: 12, minHeight: 60, borderBottomWidth: 1, borderColor: color.line }]}>
               <Avatar name={one.name} size={42} />
-              <View style={{ flex: 1, minWidth: 0 }}><T bold size={16} numberOfLines={1}>{one.name}</T><T size={13} tone={color.muted}>@{one.username}</T></View>
+              <View style={{ flex: 1, minWidth: 0 }}><T bold size={16} numberOfLines={1}>{app.nameFor(one.username, one.name)}</T></View>
               <RoundButton icon="phone" label={t('Voice call {name}', { name: one.name })} onPress={() => { setPicksFriend(false); ring(one, false); }} />
               <RoundButton icon="video" label={t('Video call {name}', { name: one.name })} onPress={() => { setPicksFriend(false); ring(one, true); }} />
             </View>
@@ -118,7 +118,6 @@ export function Calls() {
       )}
       {person && (
         <Sheet title={person.name} close={() => setPerson(undefined)}>
-          <T size={14} tone={color.muted}>@{person.username}</T>
           <View style={[styles.row, { gap: 8 }]}>
             <Button small label="Voice" icon="phone" onPress={() => { const one = person; setPerson(undefined); ring(one, false); }} style={{ flex: 1 }} />
             <Button small label="Video" icon="video" onPress={() => { const one = person; setPerson(undefined); ring(one, true); }} style={{ flex: 1 }} />

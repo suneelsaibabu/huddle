@@ -318,7 +318,8 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
       } else if (!chat) setProblem(problemOf(error));
     }
   }, [id], isMember ? 3000 : 60_000);
-  const group = chat?.group ?? preview;
+  const shownGroup = chat?.group ?? preview;
+  const group = shownGroup && app.namedGroup(shownGroup);
   const send = async (text: string, picture?: string, file?: { name: string; data: string }) => {
     try {
       setChat(await app.aiServer!.sendToGroup({ id, text, ...(picture && { picture }), ...(file && { file }), ...(replyTo && { replyTo: replyTo.id }) }));

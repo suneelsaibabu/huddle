@@ -380,6 +380,7 @@ class AppModel {
     void Promise.all([load<import('./core/calls.ts').CallRecord[]>('callHistory'), load<Partial<AppModel['callChoices']>>('callChoices')]).then(([history, choices]) => {
       if (history && !this.callHistory.length) this.callHistory = history;
       if (choices) this.callChoices = { hidden: [], starred: [], seenAt: 0, ...choices };
+      void load<Record<string, string>>('contactNames').then((names) => { if (names) { this.contactNames = { ...names, ...this.contactNames }; this.changed(); } });
       this.changed();
     });
     void load<Record<string, string>>('storePicks').then((picks) => { if (picks) this.storePicks = picks; });
@@ -457,6 +458,8 @@ class AppModel {
     this.myGroups = [];
     this.friends = undefined;
     this.callHistory = [];
+    this.contactNames = {};
+    this.hasMatchedContacts = false;
     this.incomingCall = undefined;
     this.groupPages = [];
     this.groupStart = undefined;
@@ -470,7 +473,7 @@ class AppModel {
     this.topics = defaultTopics;
     this.tab = 'chats';
     this.ai = { privateIdeas: true };
-    ['profile', 'liveRoom', 'ai', 'posts', 'topics', 'chatChoices', 'hidesPreviews', 'businessAccount', 'otherBusinesses', 'myGroups', 'myAds', 'follows', 'adChoices', 'savedPlaces', 'callHistory', 'callChoices', 'myBookings', 'bookingInbox', 'referral', 'savedDates', 'pendingWishes', 'newsPlace'].forEach((key) => save(key, undefined));
+    ['profile', 'liveRoom', 'ai', 'posts', 'topics', 'chatChoices', 'hidesPreviews', 'businessAccount', 'otherBusinesses', 'myGroups', 'myAds', 'follows', 'adChoices', 'savedPlaces', 'callHistory', 'callChoices', 'contactNames', 'myBookings', 'bookingInbox', 'referral', 'savedDates', 'pendingWishes', 'newsPlace'].forEach((key) => save(key, undefined));
     this.changed();
   }
 
@@ -628,13 +631,16 @@ class AppModel {
   /** The person's groups, from Huddle's server. Kept on the phone too, so the list shows at once next time. */
   async loadGroups() {
     if (!this.aiServer || !this.profile) return;
-    try { this.myGroups = await this.aiServer.myGroups(); save('myGroups', this.myGroups); this.changed(); } catch { /* the saved list stays */ }
+    try { this.myGroups = (await this.aiServer.myGroups()).map((group) => this.namedGroup(group)); save('myGroups', this.myGroups); this.changed(); } catch { /* the saved list stays */ }
+  }
+  /** A chat with a friend shows the name saved in your contacts. */
+  namedGroup<G extends { name: string; withUsername?: string }>(group: G): G { return group.withUsername ? { ...group, name: this.nameFor(group.withUsername, group.name) } : group;
   }
   async loadCalls() {
     if (!this.aiServer || !this.profile) return;
     try { this.callHistory = await this.aiServer.callHistory(); save('callHistory', this.callHistory); this.changed(); } catch { /* the saved list stays */ }
   }
-  get shownCalls() { return this.callHistory.filter((call) => !this.callChoices.hidden.includes(call.id)); }
+  get shownCalls() { return this.callHistory.filter((call) => !this.callChoices.hidden.includes(call.id)).map((call) => ({ ...call, with: { ...call.with, name: this.nameFor(call.with.username, call.with.name) } })); }
   get missedCalls() { return missedSince(this.shownCalls, this.callChoices.seenAt); }
   setCallChoices(next: Partial<AppModel['callChoices']>) { this.callChoices = { ...this.callChoices, ...next }; save('callChoices', this.callChoices); this.changed(); }
   /** Checks for a friend's call every few seconds while Huddle is open. (Ringing when Huddle is closed needs push notifications, which come with the release build.) */
@@ -681,7 +687,31 @@ class AppModel {
   }
   async loadFriends() {
     if (!this.aiServer || !this.profile) return;
-    try { this.friends = await this.aiServer.friends(); this.changed(); } catch { /* tried again when Chats opens */ }
+    try {
+      this.friends = await this.aiServer.friends();
+      // Friends who haven't saved your number see the name on your profile.
+      if (!this.friends.name && this.profile.name && this.friends.username) this.friends = await this.aiServer.setUsername(this.friends.username, this.profile.name);
+      this.changed();
+      if (this.friends.hasPhone && !this.hasMatchedContacts) { this.hasMatchedContacts = true; void this.matchContacts(false); }
+    } catch { /* tried again when Chats opens */ }
+  }
+  /** Names from your contacts, by each person's hidden handle, kept on this phone only. */
+  contactNames: Record<string, string> = {};
+  private hasMatchedContacts = false;
+  /** Friends show with the name saved in your contacts, as on WhatsApp; otherwise the name they chose. */
+  nameFor(username: string | undefined, fallback: string) { return (username && this.contactNames[username]) || fallback; }
+  /** Checks which contacts are on Huddle. Without `asks`, only if contacts were allowed before: never a surprise question. */
+  async matchContacts(asks = true) {
+    if (!this.aiServer) return 'Contacts need Huddle’s server.';
+    const { readContacts } = await import('./contacts.ts');
+    const read = await readContacts(/^\+\d+/.exec(this.profile?.phone ?? '')?.[0] ?? '+1', asks);
+    if (read === 'denied') return read;
+    const found = await this.aiServer.contactsOnHuddle(read.map((one) => one.hash));
+    const byHash = new Map(read.map((one) => [one.hash, one.name]));
+    this.contactNames = Object.fromEntries(found.map((one) => [one.username, byHash.get(one.hash) ?? one.name]));
+    save('contactNames', this.contactNames);
+    this.changed();
+    return { contacts: read, found };
   }
   setFriends(friends: import('./core/friends.ts').Friends) { this.friends = friends; this.changed(); }
   get groupUnread() { return this.myGroups.filter((group) => !group.isMuted).reduce((sum, group) => sum + (group.unread ?? 0), 0); }

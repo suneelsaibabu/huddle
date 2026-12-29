@@ -31,7 +31,12 @@ export function makeFriends({ file, now = Date.now, allowsTestPhones = false } =
     timer = setTimeout(() => { timer = undefined; writeFileSync(`${file}.tmp`, JSON.stringify(saved)); renameSync(`${file}.tmp`, file); }, 300);
     timer.unref?.();
   };
-  const person = (id) => (saved.people[id] ??= { friends: [], incoming: [], outgoing: [], blocks: [], link: randomBytes(5).toString('hex') });
+  /** Everyone gets a hidden handle at once, which phones use to name people in requests: nobody picks or sees one. */
+  const person = (id) => {
+    const me = (saved.people[id] ??= { friends: [], incoming: [], outgoing: [], blocks: [], link: randomBytes(5).toString('hex') });
+    if (!me.username) { me.username = `u${randomBytes(6).toString('hex')}`; me.isAutoName = true; saved.names[me.username] = id; changed(); }
+    return me;
+  };
   const idOf = (username) => saved.names[tidyName(username)];
   const card = (id) => { const one = saved.people[id]; return { username: one?.username, name: one?.name || one?.username }; };
   const drop = (list, id) => list.filter((one) => one !== id);
@@ -58,6 +63,7 @@ export function makeFriends({ file, now = Date.now, allowsTestPhones = false } =
       if (!username || !usernameRule.test(username) || kept.test(username)) return { problem: 'request' };
       if (idOf(username) && idOf(username) !== id) return { problem: 'name-taken' };
       if (me.username && me.username !== username) delete saved.names[me.username];
+      if (me.username !== username) delete me.isAutoName;
       me.username = username;
       saved.names[username] = id;
       if (body?.name !== undefined) me.name = clean(body.name, 40);
@@ -69,14 +75,14 @@ export function makeFriends({ file, now = Date.now, allowsTestPhones = false } =
       const asked = tidyName(body?.query);
       if (asked.length < 2) return { people: [] };
       const byLink = Object.entries(saved.people).find(([, one]) => one.link === asked);
-      const ids = byLink ? [byLink[0]] : Object.entries(saved.names).filter(([name]) => name.startsWith(asked)).slice(0, 20).map(([, who]) => who);
+      // Hidden handles are never searchable: people are found by contacts or an invite code.
+      const ids = byLink ? [byLink[0]] : Object.entries(saved.names).filter(([name, who]) => name.startsWith(asked) && !saved.people[who]?.isAutoName).slice(0, 20).map(([, who]) => who);
       return { people: ids.filter((who) => who !== id && saved.people[who]?.username && !saved.people[who].blocks.includes(id) && !person(id).blocks.includes(who)).map(card) };
     },
     /** Sends a friend request, or becomes friends at once when they already asked you. */
     add(id, body) {
       const me = person(id);
       const who = idOf(body?.username) ?? Object.entries(saved.people).find(([, one]) => one.link === clean(body?.link, 20))?.[0];
-      if (!me.username) return { problem: 'no-username' };
       if (!who || who === id) return { problem: 'gone' };
       const them = person(who);
       if (them.blocks.includes(id) || me.blocks.includes(who)) return { problem: 'gone' };

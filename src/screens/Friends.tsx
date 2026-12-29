@@ -1,12 +1,12 @@
 // Friends and New chat: the pencil in Chats opens New chat. Tap a friend to chat with them, or pick several for a
 // private group. Add a friend opens a search by username or invite code; they get a request to Accept or Decline.
 // Each page swipes right to go back one page.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Linking, Platform, Pressable, Share, TextInput, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { app, useApp, type GroupPage } from '../appModel.ts';
-import { findFriend, friendInvite, friendProblems, smsInvite, tidyUsername, usernameProblem, type Friend } from '../core/friends.ts';
-import { readContacts, type PhoneContact } from '../contacts.ts';
+import { findFriend, friendInvite, friendProblems, smsInvite, type Friend } from '../core/friends.ts';
+import type { PhoneContact } from '../contacts.ts';
 import { groupProblems } from '../core/groups.ts';
 import { t } from '../core/language.ts';
 import { pickAdPhoto } from '../pictureFiles.ts';
@@ -33,34 +33,10 @@ function useFriends() {
   return app.friends;
 }
 
-const search = { minHeight: 46, borderRadius: 23, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.panel, paddingHorizontal: 16, fontSize: 16, color: color.white } as const;
+/** A friend as you see them: the name in your contacts, with the name they chose kept beside it. */
+const named = (one: Friend): Friend => ({ ...one, huddleName: one.name, name: app.nameFor(one.username, one.name) });
 
-/** Your username: friends find you by it. Asked once, before adding anyone. */
-function PickUsername({ done }: { done?: () => void } = {}) {
-  const [username, setUsername] = useState(app.friends?.username ?? '');
-  const [name, setName] = useState(app.friends?.name || app.profile?.name || '');
-  const [problem, setProblem] = useState<string>();
-  const [isSaving, setSaving] = useState(false);
-  const save = async () => {
-    const wrong = usernameProblem(username);
-    if (wrong) { setProblem(wrong); return; }
-    setSaving(true); setProblem(undefined);
-    try { app.setFriends(await app.aiServer!.setUsername(tidyUsername(username), name.trim() || app.profile?.name || '')); done?.(); } catch (error) { setProblem(problemOf(error)); } finally { setSaving(false); }
-  };
-  return (
-    <View style={[styles.box, { gap: 10, padding: 16 }]}>
-      <T bold size={17}>{t(done ? 'Change your username' : 'Pick your username')}</T>
-      <T size={14} tone={color.muted}>{t(done ? 'Your friends stay your friends. Your old username is freed for others.' : 'Friends add you by it, such as @sam_k. Your phone number stays private.')}</T>
-      <Field label="Username" placeholder="sam_k" value={username} onChangeText={(next) => { setUsername(next); setProblem(undefined); }} autoCapitalize="none" autoCorrect={false} maxLength={21} />
-      <Field label="Your name" value={name} onChangeText={setName} maxLength={40} />
-      {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
-      <View style={[styles.row, { gap: 8 }]}>
-        {done && <Button label="Cancel" finish="graphite" onPress={done} style={{ flex: 1 }} />}
-        <Button label={isSaving ? 'Saving…' : 'Save'} disabled={isSaving || !username.trim()} onPress={() => void save()} style={{ flex: 1 }} />
-      </View>
-    </View>
-  );
-}
+const search = { minHeight: 46, borderRadius: 23, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.panel, paddingHorizontal: 16, fontSize: 16, color: color.white } as const;
 
 function PersonRow({ friend, detail, onPress, onLongPress, right }: { friend: Friend; detail?: string; onPress?: () => void; onLongPress?: () => void; right?: React.ReactNode }) {
   return (
@@ -69,7 +45,7 @@ function PersonRow({ friend, detail, onPress, onLongPress, right }: { friend: Fr
       <Avatar name={friend.name} size={44} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <T bold size={16} numberOfLines={1}>{friend.name}</T>
-        <T size={13} tone={color.muted} numberOfLines={1}>{detail ?? `@${friend.username}`}</T>
+        <T size={13} tone={color.muted} numberOfLines={1}>{detail ?? (friend.name !== friend.huddleName && friend.huddleName ? friend.huddleName : t('On Huddle'))}</T>
       </View>
       {right}
     </Pressable>
@@ -101,11 +77,10 @@ export function NewChat({ go, swap }: { go: (page: GroupPage) => void; swap: (pa
     swap({ name: 'chat', id: chat.group.id });
   });
   if (!friends) return <><Header title={t('New chat')} /><View style={[styles.row, { gap: 10 }]}><AIWave size={5} /><T tone={color.muted}>{t('Loading your friends…')}</T></View></>;
-  if (!friends.username) return <><Header title={t('New chat')} /><PickUsername /></>;
-  const shown = findFriend(friends.friends, query);
+  const shown = findFriend(friends.friends.map(named), query);
   return (
     <>
-      <Header title={t(isPicking ? 'New group' : 'New chat')} detail={isPicking ? t('Pick friends to add') : `@${friends.username}`} />
+      <Header title={t(isPicking ? 'New group' : 'New chat')} detail={isPicking ? t('Pick friends to add') : undefined} />
       <TextInput accessibilityLabel={t('Search friends')} placeholder={t('Search friends')} placeholderTextColor={color.faint} value={query} onChangeText={setQuery}
         autoCapitalize="none" autoCorrect={false} keyboardAppearance="dark" style={search} />
       {!isPicking && (
@@ -120,7 +95,7 @@ export function NewChat({ go, swap }: { go: (page: GroupPage) => void; swap: (pa
         <>
           <T bold size={15}>{t('Friend requests')}</T>
           <View>
-            {friends.incoming.map((friend) => (
+            {friends.incoming.map(named).map((friend) => (
               <PersonRow key={friend.username} friend={friend} right={(
                 <View style={[styles.row, { gap: 6 }]}>
                   <Button small label="Accept" disabled={!!busy} onPress={() => void act(friend.username, async () => { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); app.setFriends(await app.aiServer!.answerFriend(friend.username, true)); })} />
@@ -154,7 +129,7 @@ export function NewChat({ go, swap }: { go: (page: GroupPage) => void; swap: (pa
         <>
           <T bold size={15}>{t('Requests you sent')}</T>
           <View>
-            {friends.outgoing.map((friend) => (
+            {friends.outgoing.map(named).map((friend) => (
               <PersonRow key={friend.username} friend={friend} detail={t('Waiting for them to accept')}
                 right={<Button small label="Cancel" finish="graphite" disabled={!!busy} onPress={() => void act(friend.username, async () => app.setFriends(await app.aiServer!.removeFriend(friend.username)))} />} />
             ))}
@@ -171,7 +146,6 @@ export function NewChat({ go, swap }: { go: (page: GroupPage) => void; swap: (pa
 
       {held && (
         <Sheet title={held.name} close={() => setHeld(undefined)}>
-          <T size={14} tone={color.muted}>@{held.username}</T>
           <Button label="Message" icon="chats" onPress={() => { const friend = held; setHeld(undefined); void chatWith(friend); }} />
           <Button label="Remove friend" finish="graphite" onPress={() => { const friend = held; setHeld(undefined); void act(friend.username, async () => app.setFriends(await app.aiServer!.removeFriend(friend.username))); }} />
           <Button label="Block" finish="graphite" onPress={() => { const friend = held; setHeld(undefined); void act(friend.username, async () => app.setFriends(await app.aiServer!.blockPerson(friend.username))); }} />
@@ -182,75 +156,39 @@ export function NewChat({ go, swap }: { go: (page: GroupPage) => void; swap: (pa
   );
 }
 
-/** Find people by username or invite code, and share your own invite. */
+/** Friends from your contacts, by phone number, or by an invite code; and your own invite to share. */
 export function AddFriend() {
   const friends = useFriends();
   const [query, setQuery] = useState('');
-  const [found, setFound] = useState<Friend[]>();
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState<string>();
-  const [isChanging, setChanging] = useState(false);
-  const asked = useRef(0);
-  useEffect(() => {
-    const words = tidyUsername(query);
-    const number = ++asked.current;
-    if (words.length < 2) return;
-    const timer = setTimeout(() => {
-      void app.aiServer?.findPeople(words).then((people) => { if (number === asked.current) setFound(people); }).catch(() => {});
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [query]);
   if (!friends) return <><Header title={t('Add a friend')} /><AIWave size={5} /></>;
-  if (!friends.username) return <><Header title={t('Add a friend')} /><PickUsername /></>;
   const stateOf = (person: Friend) => friends.friends.some((one) => one.username === person.username) ? 'friend'
     : friends.outgoing.some((one) => one.username === person.username) ? 'sent'
     : friends.incoming.some((one) => one.username === person.username) ? 'asked' : 'none';
   const add = (to: { username?: string; link?: string }, key: string) => {
     setBusy(key); setProblem(undefined);
-    void app.aiServer!.addFriend(to).then((next) => { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); app.setFriends(next); })
+    void app.aiServer!.addFriend(to).then((next) => { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); app.setFriends(next); setQuery(''); })
       .catch((error: unknown) => setProblem(problemOf(error))).finally(() => setBusy(undefined));
   };
-  const words = tidyUsername(query);
+  const words = query.trim().toLowerCase();
   const isCode = /^[a-f0-9]{10}$/.test(words);
-  const results = words.length >= 2 ? found : undefined;
   return (
     <>
       <Header title={t('Add a friend')} />
-      <TextInput accessibilityLabel={t('Username or invite code')} placeholder={t('Username or invite code')} placeholderTextColor={color.faint} value={query}
-        onChangeText={(next) => { setQuery(next); setProblem(undefined); if (tidyUsername(next).length < 2) setFound(undefined); }} autoFocus
-        autoCapitalize="none" autoCorrect={false} keyboardAppearance="dark" style={search} />
+      <TextInput accessibilityLabel={t('Search contacts or enter an invite code')} placeholder={t('Search contacts or enter an invite code')} placeholderTextColor={color.faint} value={query}
+        onChangeText={(next) => { setQuery(next); setProblem(undefined); }} autoCapitalize="none" autoCorrect={false} keyboardAppearance="dark" style={search} />
       {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
       {isCode && <Button label="Add with this invite code" disabled={!!busy} onPress={() => add({ link: words }, words)} />}
-      {results && (results.length ? (
-        <View>
-          {results.map((person) => {
-            const state = stateOf(person);
-            return (
-              <PersonRow key={person.username} friend={person} right={
-                state === 'friend' ? <T size={13} tone={color.muted}>{t('Friends')}</T>
-                  : state === 'sent' ? <T size={13} tone={color.muted}>{t('Requested')}</T>
-                  : <Button small label={state === 'asked' ? 'Accept' : 'Add'} disabled={!!busy} onPress={() => add({ username: person.username }, person.username)} />
-              } />
-            );
-          })}
-        </View>
-      ) : !isCode && <T tone={color.muted}>{t('No one on Huddle has that username.')}</T>)}
 
       {/* Friends from your contacts: once your number is checked by a texted code. */}
       {friends.hasPhone ? <FromContacts query={isCode ? '' : query} stateOf={stateOf} add={add} busy={busy} /> : <ConfirmPhone />}
 
-      {isChanging ? <PickUsername done={() => setChanging(false)} /> : (
       <View style={[styles.box, { gap: 10, padding: 16, marginTop: 8 }]}>
-        <View style={[styles.row, { justifyContent: 'space-between' }]}>
-          <T bold size={15}>{t('Your username')}</T>
-          <Button small label="Change" finish="graphite" onPress={() => setChanging(true)} />
-        </View>
-        <T bold size={22}>@{friends.username}</T>
-        <T size={13} tone={color.muted}>{t('Friends find and add you by it.')}</T>
-        <T size={14} tone={color.muted}>{t('Your invite code: {code}', { code: friends.link })}</T>
+        <T bold size={15}>{t('Not in their contacts?')}</T>
+        <T size={14} tone={color.muted}>{t('Share your invite. They add you with your code: {code}', { code: friends.link })}</T>
         <Button label="Share my invite" icon="share" finish="graphite" onPress={() => void Share.share({ message: t(friendInvite(friends)) })} />
       </View>
-      )}
     </>
   );
 }
@@ -262,7 +200,7 @@ export function NameGroup({ usernames, swap }: { usernames: string[]; swap: (pag
   const [picture, setPicture] = useState<string>();
   const [problem, setProblem] = useState<string>();
   const [isMaking, setMaking] = useState(false);
-  const people = (app.friends?.friends ?? []).filter((one) => usernames.includes(one.username));
+  const people = (app.friends?.friends ?? []).filter((one) => usernames.includes(one.username)).map(named);
   const make = async () => {
     setMaking(true); setProblem(undefined);
     try { const group = await app.aiServer!.friendGroup(name.trim(), usernames, picture); void app.loadGroups(); swap({ name: 'chat', id: group.id }); }
@@ -333,15 +271,14 @@ function FromContacts({ query, stateOf, add, busy }: { query: string; stateOf: (
   const [problem, setProblem] = useState<string>();
   const [isLoading, setLoading] = useState(false);
   const [shows, setShows] = useState(30);
-  const myCode = /^\+\d+/.exec(app.profile?.phone ?? '')?.[0] ?? '+1';
   const look = async () => {
     setLoading(true); setProblem(undefined);
     try {
-      const read = await readContacts(myCode);
-      if (read === 'denied') { setProblem('Huddle can’t see your contacts. Turn on Contacts for Huddle in the iPhone’s Settings, then try again.'); return; }
-      const found = await app.aiServer!.contactsOnHuddle(read.map((one) => one.hash));
-      setOnHuddle(new Map(found.map((one) => [one.hash, { username: one.username, name: one.name }])));
-      setContacts(read);
+      const done = await app.matchContacts(true);
+      if (done === 'denied') { setProblem('Huddle can’t see your contacts. Turn on Contacts for Huddle in the iPhone’s Settings, then try again.'); return; }
+      if (typeof done === 'string') { setProblem(done); return; }
+      setOnHuddle(new Map(done.found.map((one) => [one.hash, { username: one.username, name: one.name }])));
+      setContacts(done.contacts);
     } catch { setProblem('Couldn’t check your contacts. Try again.'); } finally { setLoading(false); }
   };
   if (!contacts) {
@@ -371,7 +308,7 @@ function FromContacts({ query, stateOf, add, busy }: { query: string; stateOf: (
             const person = onHuddle.get(one.hash)!;
             const state = stateOf(person);
             return (
-              <PersonRow key={one.hash} friend={{ ...person, name: one.name }} detail={`${person.name} · @${person.username}`} right={
+              <PersonRow key={one.hash} friend={{ ...person, name: one.name }} detail={person.name === one.name ? t('On Huddle') : t('On Huddle as {name}', { name: person.name })} right={
                 state === 'friend' ? <T size={13} tone={color.muted}>{t('Friends')}</T>
                   : state === 'sent' ? <T size={13} tone={color.muted}>{t('Requested')}</T>
                   : <Button small label={state === 'asked' ? 'Accept' : 'Add'} disabled={!!busy} onPress={() => add({ username: person.username }, person.username)} />

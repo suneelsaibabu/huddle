@@ -1,5 +1,6 @@
 // Friends on Huddle: a username each, requests to Accept or Decline, and chats only between friends.
-export type Friend = { username: string; name: string };
+/** `username` is a hidden handle the server gives everyone; nobody sees it. `huddleName` is the name they chose. */
+export type Friend = { username: string; name: string; huddleName?: string };
 export type Friends = { username?: string; name: string; link: string; friends: Friend[]; incoming: Friend[]; outgoing: Friend[]; /** The number is checked by a texted code. */ hasPhone?: boolean; isFindable?: boolean };
 
 export const usernameRule = /^[a-z0-9_.]{3,20}$/;
@@ -26,7 +27,7 @@ export const friendProblems: Record<string, string> = {
 
 /** The words sent with an invite link. */
 export const friendInvite = (friends: Pick<Friends, 'username' | 'link'>) =>
-  `Add me on Huddle: @${friends.username ?? ''}. Or use my invite code ${friends.link} in Chats → New chat → Add a friend.`;
+  `Add me on Huddle: my invite code is ${friends.link} (Chats → New chat → Add a friend). Or just save my number.`;
 
 /** Friends whose name or username has the words, A to Z. */
 export const findFriend = (list: Friend[], query: string) => {
@@ -36,7 +37,7 @@ export const findFriend = (list: Friend[], query: string) => {
 
 /** The text sent to a contact who isn't on Huddle yet. */
 export const smsInvite = (friends: Pick<Friends, 'username' | 'link'>) =>
-  `Join me on Huddle, a chat app with AI help when you ask. Add me: @${friends.username ?? ''} (invite code ${friends.link}).`;
+  `Join me on Huddle, a chat app with AI help when you ask. I'm on it with this number (invite code ${friends.link}).`;
 
 /** A contact's number in +country form, using your own country code when it has none, or nothing. */
 export function fullNumber(raw: string, myCode: string): string | undefined {

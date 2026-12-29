@@ -31,6 +31,7 @@ export type Group = {
   /** Only for members. */ isMember?: boolean; role?: 'admin' | 'member'; invite?: string; isMuted?: boolean; unread?: number; at?: number;
   last?: { text: string; name: string; at: number };
   /** A private chat between two members, such as about a trip. */ isDirect?: boolean;
+  /** In a chat between two friends: the other person's hidden handle, to show them with your contact's name. */ withUsername?: string;
 };
 export type GroupMessage = {
   id: string; from: string; name: string; isMine: boolean; at: number; text?: string; picture?: string; isAdmin?: boolean;

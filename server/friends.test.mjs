@@ -5,7 +5,8 @@ import { makeGroups } from './groups.mjs';
 
 test('friends: usernames, requests, accept, decline and block', () => {
   const friends = makeFriends();
-  assert.deepEqual(friends.add('ana', { username: 'ben_k' }), { problem: 'no-username' }, 'a username comes first');
+  assert.match(friends.list('dan').username, /^u[a-f0-9]{12}$/, 'a hidden handle at once: nobody has to pick one');
+  assert.deepEqual(friends.find('ana', { query: friends.list('dan').username.slice(0, 4) }).people, [], 'hidden handles are never searchable');
   friends.setName('ana', { username: '@Ana.R', name: 'Ana' });
   friends.setName('ben', { username: 'ben_k', name: 'Ben' });
   friends.setName('cal', { username: 'cal', name: 'Cal' });

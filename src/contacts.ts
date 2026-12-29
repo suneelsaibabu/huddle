@@ -1,7 +1,7 @@
 // Your contacts, for finding friends on Huddle. Asked only when you tap Find friends in my contacts. Each number is
 // turned into a SHA-256 hash on the phone; only the hashes go to Huddle's server, which keeps none of them. Names
 // stay on the phone.
-import * as Contacts from 'expo-contacts';
+import * as Contacts from 'expo-contacts/legacy';
 import * as Crypto from 'expo-crypto';
 import { Platform } from 'react-native';
 import { fullNumber } from './core/friends.ts';
@@ -11,9 +11,10 @@ export type PhoneContact = { name: string; phone: string; hash: string };
 export const hashOfNumber = (phone: string) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, phone);
 
 /** Reads the contacts after asking. Answers 'denied' when the person said no. */
-export async function readContacts(myCode: string): Promise<PhoneContact[] | 'denied'> {
+export async function readContacts(myCode: string, asks = true): Promise<PhoneContact[] | 'denied'> {
   if (Platform.OS === 'web') return [];
-  const { status } = await Contacts.requestPermissionsAsync();
+  // Without `asks`, only when the person already said yes: never a surprise question.
+  const { status } = asks ? await Contacts.requestPermissionsAsync() : await Contacts.getPermissionsAsync();
   if (status !== 'granted') return 'denied';
   const { data } = await Contacts.getContactsAsync({ fields: [Contacts.Fields.PhoneNumbers, Contacts.Fields.Name] });
   const seen = new Set<string>();
