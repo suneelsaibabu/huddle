@@ -75,7 +75,7 @@ export function makeOwnerStats({ isBehindProxy, usage, pages, ads, spending, pas
   .box{background:#1c1c1e;border:1px solid #2c2c2e;border-radius:14px;padding:14px} nav a{color:#9ec2ff;margin-right:14px} a{color:#9ec2ff}
 </style></head><body>
 <h1>How Huddle is doing</h1>
-<p class="note">Totals only, from phones with “Help improve Huddle” on. No names, numbers, chats or places: each phone is counted with a code that changes every day. Small numbers show as “under 10”.</p>
+<p class="note">Totals only, from phones with “Help improve Huddle” on. No names, numbers, chats or places: each phone is counted with a code that changes every day. Counts of people under 10 show as “under 10”; counts of times are exact.</p>
 <nav>${[7, 30, 90].map((one) => `<a href="/stats?days=${one}"${one === days ? ' style="font-weight:700;color:#fff"' : ''}>Last ${one} days</a>`).join('')}${isHere ? '<a href="/review">Reports and sign-ups →</a>' : ''}</nav>
 
 <h2>People</h2>

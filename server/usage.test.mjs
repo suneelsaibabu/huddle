@@ -19,7 +19,8 @@ test('usage counts people, features and money as totals, hides small numbers, an
   report = usage.report(7);
   assert.equal(report.today, 'under 10', 'small numbers hidden');
   assert.deepEqual(report.comeBack.day1, { started: 12, back: 4, share: 33 });
-  assert.equal(report.features.find((one) => one.name === 'live').count, 'under 10');
+  assert.equal(report.features.find((one) => one.name === 'live').count, 4, 'times are exact');
+  assert.equal(report.features.find((one) => one.name === 'live').peopleDays, 'under 10', 'people stay hidden');
 });
 
 test('the owner dashboard opens away from this computer only with the password', async () => {

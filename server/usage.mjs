@@ -126,7 +126,8 @@ export function makeUsage({ file, now = Date.now } = {}) {
         today: under(daily.at(-1)?.active ?? 0), week: under(activeOf(thisWeek)), month: under(activeOf(thisMonth)),
         newInAll: under(daily.reduce((sum, one) => sum + one.new, 0)),
         comeBack: { day1: comeBack(1), day7: comeBack(7), day30: comeBack(30) },
-        features: Object.entries(featureTotals).map(([name, total]) => ({ name, count: under(total.count), peopleDays: under(total.peopleDays) }))
+        // Times something was used are shown exactly: they don't point to anyone. Counts of people stay hidden under 10.
+        features: Object.entries(featureTotals).map(([name, total]) => ({ name, count: total.count, peopleDays: under(total.peopleDays) }))
           .sort((a, b) => (Number(b.count) || 0) - (Number(a.count) || 0)),
         money: Object.entries(money).map(([kind, total]) => ({ kind, cents: total.cents, count: total.count, isTest: total.isTest })).sort((a, b) => b.cents - a.cents),
       };
