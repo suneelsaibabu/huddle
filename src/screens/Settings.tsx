@@ -68,6 +68,8 @@ export function Settings() {
         <Heading text="Privacy" />
         <View style={[styles.box, { gap: 4, paddingVertical: 4, paddingBottom: 12 }]}>
           <Choice label={t('Help improve Huddle')} value={app.helpsHuddle} onChange={(helpsHuddle) => app.choose({ helpsHuddle })} />
+          {!!app.friends?.hasPhone && <Choice label={t('Let contacts find me on Huddle')} value={app.friends.isFindable !== false}
+            onChange={(findable) => void app.aiServer?.setFindable(findable).then((next) => app.setFriends(next)).catch(() => {})} />}
           <T size={12} tone={color.muted}>{t('Counts how often parts of Huddle are used, like chats, Live and Reviews, with no name, number, messages or places. Only totals are kept, so Huddle knows what to improve.')}</T>
         </View>
 

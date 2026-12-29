@@ -229,6 +229,11 @@ export class AIServer {
   async groupTrips(id: string): Promise<GroupTrip[]> { return (await this.call('groups/trips', 'POST', { id }, true) as { trips: GroupTrip[] }).trips; }
   async postGroupTrip(body: { id: string; day: string; from: string; to: string; flight?: string; text: string; tag: TripTag }): Promise<GroupTrip[]> { return (await this.call('groups/trip', 'POST', body, true) as { trips: GroupTrip[] }).trips; }
   async removeGroupTrip(id: string, trip: string): Promise<GroupTrip[]> { return (await this.call('groups/untrip', 'POST', { id, trip }, true) as { trips: GroupTrip[] }).trips; }
+  /** Texts a sign-in code; without Twilio keys the server answers a test code to show instead. */
+  async sendPhoneCode(phone: string): Promise<{ testCode?: string; isReal: boolean }> { return this.call('phone/send', 'POST', { phone }, true); }
+  async checkPhoneCode(phone: string, code: string): Promise<{ ok: true; friends: Friends }> { return this.call('phone/check', 'POST', { phone, code }, true); }
+  async contactsOnHuddle(hashes: string[]): Promise<(Friend & { hash: string })[]> { return (await this.call('friends/contacts', 'POST', { hashes }, true) as { people: (Friend & { hash: string })[] }).people; }
+  async setFindable(findable: boolean): Promise<Friends> { return this.call('friends/findable', 'POST', { findable }, true); }
   async friends(): Promise<Friends> { return this.call('friends', 'GET', undefined, true); }
   async setUsername(username: string, name: string): Promise<Friends> { return this.call('friends/name', 'POST', { username, name }, true); }
   async findPeople(query: string): Promise<Friend[]> { return (await this.call('friends/find', 'POST', { query }, true) as { people: Friend[] }).people; }

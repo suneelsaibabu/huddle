@@ -1,6 +1,6 @@
 // Friends on Huddle: a username each, requests to Accept or Decline, and chats only between friends.
 export type Friend = { username: string; name: string };
-export type Friends = { username?: string; name: string; link: string; friends: Friend[]; incoming: Friend[]; outgoing: Friend[] };
+export type Friends = { username?: string; name: string; link: string; friends: Friend[]; incoming: Friend[]; outgoing: Friend[]; /** The number is checked by a texted code. */ hasPhone?: boolean; isFindable?: boolean };
 
 export const usernameRule = /^[a-z0-9_.]{3,20}$/;
 /** "@Sam.K " → "sam.k". */
@@ -33,3 +33,22 @@ export const findFriend = (list: Friend[], query: string) => {
   const words = query.trim().toLowerCase().replace(/^@/, '');
   return words ? list.filter((one) => one.name.toLowerCase().includes(words) || one.username.includes(words)) : list;
 };
+
+/** The text sent to a contact who isn't on Huddle yet. */
+export const smsInvite = (friends: Pick<Friends, 'username' | 'link'>) =>
+  `Join me on Huddle, a chat app with AI help when you ask. Add me: @${friends.username ?? ''} (invite code ${friends.link}).`;
+
+/** A contact's number in +country form, using your own country code when it has none, or nothing. */
+export function fullNumber(raw: string, myCode: string): string | undefined {
+  const plus = raw.trim().startsWith('+');
+  let digits = raw.replace(/\D/g, '');
+  const code = myCode.replace(/\D/g, '');
+  if (!digits) return undefined;
+  if (plus) return digits.length >= 8 && digits.length <= 15 ? `+${digits}` : undefined;
+  if (digits.startsWith('00')) return `+${digits.slice(2)}`;
+  // US and Canada: 1 then 10 digits.
+  if (code === '1' && digits.length === 11 && digits.startsWith('1')) return `+${digits}`;
+  if (digits.startsWith(code) && digits.length >= code.length + 9 && digits.length <= code.length + 11) return `+${digits}`;
+  if (digits.startsWith('0')) digits = digits.slice(1); // a trunk 0, as in India and the UK
+  return digits.length >= 7 && digits.length <= 12 ? `+${code}${digits}` : undefined;
+}

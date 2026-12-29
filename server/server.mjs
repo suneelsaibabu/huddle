@@ -192,6 +192,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       groupsFile: fileURLToPath(new URL('./data/groups.json', import.meta.url)),
       friendsFile: fileURLToPath(new URL('./data/friends.json', import.meta.url)),
       callsFile: fileURLToPath(new URL('./data/calls.json', import.meta.url)),
+      twilio: { accountSid: process.env.TWILIO_ACCOUNT_SID, authToken: process.env.TWILIO_AUTH_TOKEN, serviceSid: process.env.TWILIO_VERIFY_SID },
       filesFolder: fileURLToPath(new URL('./data/files', import.meta.url)),
     });
   }

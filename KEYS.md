@@ -18,6 +18,7 @@ Status: ✅ in `server/.env` · ⬜ not yet
 | `GIPHY_API_KEY` | GIF search in chats | developers.giphy.com | ⬜ |
 | `GOOGLE_SEARCH_KEY` + `GOOGLE_SEARCH_ID` | Web search answers for AI | Google Cloud (Custom Search API) + programmablesearchengine.google.com | ⬜ |
 | `LIVEKIT_URL` + `LIVEKIT_API_KEY` + `LIVEKIT_API_SECRET` | Live video: lives, Live Connect calls, dating video | cloud.livekit.io → project → Settings → Keys | ⬜ |
+| `TWILIO_ACCOUNT_SID` + `TWILIO_AUTH_TOKEN` + `TWILIO_VERIFY_SID` | Texts the sign-in code, so each number is really the person's (needed before contacts can find people) | twilio.com → Console (Account SID, Auth Token) → Verify → Services → create one (its SID starts with VA). About $0.05 a code | ⬜ |
 | `EVERY_ORG_KEY` | Charity lives: search real US charities | staging.every.org/developer for testing, every.org/developer for real. Public API key | ⬜ |
 | `EVERY_ORG_WEBHOOK_TOKEN` | Charity lives: Every.org tells Huddle about each gift | Same developer page → Partner webhook. Use the webhook address shown on Huddle's review page | ⬜ |
 | `HUDDLE_STATS_PASSWORD` | Opens the owner dashboard (`/stats`) on your phone | A password you make up, 12 letters or more (a setting, not a key) | ⬜ |

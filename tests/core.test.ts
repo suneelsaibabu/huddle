@@ -832,3 +832,13 @@ test('call history: missed calls, favorites, filters and days', async () => {
   assert.equal(lengthText(200), '3 min');
   assert.equal(lengthText(3900), '1 hr 5 min');
 });
+
+test('contacts: numbers become +country form, with your own country code when they have none', async () => {
+  const { fullNumber } = await import('../src/core/friends.ts');
+  assert.equal(fullNumber('(512) 555-0147', '+1'), '+15125550147');
+  assert.equal(fullNumber('1 512 555 0147', '+1'), '+15125550147');
+  assert.equal(fullNumber('+91 98765 43210', '+1'), '+919876543210');
+  assert.equal(fullNumber('098765 43210', '+91'), '+919876543210', 'a trunk 0 goes');
+  assert.equal(fullNumber('0044 20 7946 0958', '+1'), '+442079460958');
+  assert.equal(fullNumber('123', '+1'), undefined);
+});

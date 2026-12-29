@@ -61,7 +61,13 @@
         }
       ],
       "expo-image",
-      "@livekit/react-native-expo-plugin"
+      "@livekit/react-native-expo-plugin",
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Huddle checks which of your contacts are on Huddle, so you can add them. Your contacts are never saved."
+        }
+      ]
     ]
   }
 }

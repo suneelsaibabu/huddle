@@ -24,14 +24,24 @@ export function SignIn() {
   const [name, setName] = useState('');
   const digits = phone.replace(/\D/g, '');
 
-  /** Stands in for a text-message service, which needs a server. */
-  const sendCode = () => {
-    setSentCode(String(Math.floor(Math.random() * 1_000_000)).padStart(6, '0'));
-    setCode('');
-    setWrong(false);
-    setStep(2);
+  const [problem, setProblem] = useState<string>();
+  const [isBusy, setBusy] = useState(false);
+  const fullPhone = `${country.phone}${digits}`;
+  /** Huddle's server texts the code (Twilio). Testing without Twilio keys, it answers a test code to show here. */
+  const sendCode = async () => {
+    setCode(''); setWrong(false); setProblem(undefined);
+    if (!app.aiServer) { setSentCode(String(Math.floor(Math.random() * 1_000_000)).padStart(6, '0')); setStep(2); return; }
+    setBusy(true);
+    try { const sent = await app.aiServer.sendPhoneCode(fullPhone); setSentCode(sent.testCode ?? ''); setStep(2); }
+    catch (error) { setProblem((error as { code?: string }).code === 'too-many' ? 'Too many codes for now. Try again in an hour.' : 'Couldn’t send the code. Check the number and try again.'); }
+    finally { setBusy(false); }
   };
-  const verify = () => (code === sentCode ? setStep(3) : setWrong(true));
+  const verify = async () => {
+    if (!app.aiServer) { if (code === sentCode) setStep(3); else setWrong(true); return; }
+    setBusy(true);
+    try { const checked = await app.aiServer.checkPhoneCode(fullPhone, code); app.setFriends(checked.friends); setStep(3); }
+    catch { setWrong(true); } finally { setBusy(false); }
+  };
   const finish = () => app.signIn(name.trim(), `${country.phone} ${digits}`, country.id);
 
   return (
@@ -68,23 +78,29 @@ export function SignIn() {
       )}
 
       {step === 1 && (
-        <Step title="What's your number?" detail="Pick your country, then we'll confirm it's you with a code." action="Send code" isReady={isNumber(country, digits)} onDone={sendCode}>
+        <Step title="What's your number?" detail="Pick your country, then we'll confirm it's you with a code." action={isBusy ? 'Sending…' : 'Send code'} isReady={isNumber(country, digits) && !isBusy} onDone={() => void sendCode()}>
           <HomeCountry chosen={country} onChoose={setCountry} />
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <View style={[styles.field, styles.center, { width: 72 }]}><T bold size={16}>{country.phone}</T></View>
             <Field label="Phone number" placeholder={country.id === 'US' ? '(512) 555-0147' : country.id === 'IN' ? '98765 43210' : 'Phone number'} value={phone} onChangeText={setPhone}
               keyboardType="phone-pad" autoComplete="tel-national" style={{ flex: 1, minWidth: 0 }} />
           </View>
+          {!!problem && <T size={14} tone={color.dangerText}>{t(problem)}</T>}
           <T size={13} tone={color.muted}>{t('Huddle shows prices for your country. You can change it later in Settings.')}</T>
         </Step>
       )}
 
       {step === 2 && (
-        <Step title="Enter the code" detail={`${country.phone} ${digits}`} action="Verify" isReady={code.length === 6} onDone={verify}>
+        <Step title="Enter the code" detail={`${country.phone} ${digits}`} action={isBusy ? 'Checking…' : 'Verify'} isReady={code.length === 6 && !isBusy} onDone={() => void verify()}>
           <Field label="6-digit code" value={code} onChangeText={(text) => { setCode(text.replace(/\D/g, '')); setWrong(false); }}
             keyboardType="number-pad" autoComplete="one-time-code" maxLength={6} autoFocus />
           {isWrong && <T size={14} tone={color.dangerText}>{t("That code doesn't match. Check it and try again.")}</T>}
-          <T size={14} tone={color.soft}>{t('Test version: no text was sent. Your code is {code}.', { code: sentCode })}</T>
+          {sentCode
+            ? <T size={14} tone={color.soft}>{t('Test version: no text was sent. Your code is {code}.', { code: sentCode })}</T>
+            : <T size={14} tone={color.soft}>{t('We texted a 6-digit code to this number.')}</T>}
+          <Pressable role="button" onPress={() => void sendCode()} disabled={isBusy} style={{ alignSelf: 'flex-start', paddingVertical: 8 }}>
+            <T bold size={14} tone={color.soft}>{t('Send a new code')}</T>
+          </Pressable>
         </Step>
       )}
 

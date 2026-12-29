@@ -82,8 +82,8 @@ function Page() {
 const tabs: { id: Tab; label: string; icon: IconName; Screen: () => React.ReactNode }[] = [
   { id: 'status', label: 'Status', icon: 'status', Screen: Status },
   { id: 'chats', label: 'Chats', icon: 'chats', Screen: Chats },
-  { id: 'live', label: 'Live', icon: 'live', Screen: Live },
   { id: 'calls', label: 'Calls', icon: 'phone', Screen: Calls },
+  { id: 'live', label: 'Live', icon: 'live', Screen: Live },
   { id: 'ai', label: 'AI', icon: 'sparkle', Screen: AskAI },
   { id: 'you', label: 'You', icon: 'person', Screen: You },
 ];

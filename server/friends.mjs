@@ -1,7 +1,7 @@
 // Friends: everyone picks a Huddle username, such as @sam_k. You add someone by their username or their invite link;
 // they Accept or Decline. Only friends can start a chat or a call with you (people in a group you share can write to
 // you from that group). Phones only ever see usernames and names, never anyone's pass or id.
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 
 export const usernameRule = /^[a-z0-9_.]{3,20}$/;
@@ -12,8 +12,19 @@ const tidyName = (value) => clean(value, 20).toLowerCase().replace(/^@/, '');
 // Names nobody can take, so no one can pass as Huddle or as staff.
 const kept = /^(huddle|admin|support|help|staff|official|team|moderator|security)/;
 
-export function makeFriends({ file, now = Date.now } = {}) {
+/** "+1 555 010 0199" → "+15550100199". */
+export const phoneOf = (text) => { const digits = typeof text === 'string' ? text.replace(/[^\d+]/g, '') : ''; return /^\+\d{8,15}$/.test(digits) ? digits : undefined; };
+
+/**
+ * `allowsTestPhones` lets numbers checked with a test code (no Twilio keys) be found by contacts: only while testing
+ * on the Mac. Contacts come as SHA-256 of each number; the server keys them again with its own secret, compares them
+ * with checked numbers, and keeps none of them.
+ */
+export function makeFriends({ file, now = Date.now, allowsTestPhones = false } = {}) {
   const saved = file && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { people: {}, names: {} };
+  saved.secret ??= randomBytes(24).toString('hex');
+  saved.phones ??= {};
+  const keyOf = (numberHash) => createHmac('sha256', saved.secret).update(numberHash).digest('hex');
   let timer;
   const changed = () => {
     if (!file || timer) return;
@@ -35,6 +46,7 @@ export function makeFriends({ file, now = Date.now } = {}) {
       const me = person(id);
       return {
         ...(me.username && { username: me.username }), name: me.name ?? '', link: me.link,
+        hasPhone: !!me.phone && (!me.phone.isTest || allowsTestPhones), isFindable: !me.isHidden,
         friends: me.friends.map(card).sort((a, b) => a.name.localeCompare(b.name)),
         incoming: me.incoming.map(card), outgoing: me.outgoing.map(card),
       };
@@ -112,6 +124,34 @@ export function makeFriends({ file, now = Date.now } = {}) {
       if (!me.blocks.includes(who)) me.blocks.push(who);
       changed();
       return this.list(id);
+    },
+    /** After the code is right: this person's number is theirs. A number moves to whoever checked it last. */
+    setPhone(id, numberHash, isTest) {
+      const key = keyOf(numberHash);
+      const before = saved.phones[key];
+      if (before && before !== id && saved.people[before]) delete saved.people[before].phone;
+      const me = person(id);
+      if (me.phone && me.phone.key !== key) delete saved.phones[me.phone.key];
+      me.phone = { key, ...(isTest && { isTest: true }) };
+      saved.phones[key] = id;
+      changed();
+      return this.list(id);
+    },
+    /** Whether contacts who have your number can find you. On unless you turn it off. */
+    setFindable(id, body) { person(id).isHidden = body?.findable === false; changed(); return this.list(id); },
+    /** Which of your contacts are on Huddle: their number hash, username and name. Nothing is kept. */
+    contacts(id, body) {
+      const hashes = Array.isArray(body?.hashes) ? body.hashes.filter((one) => typeof one === 'string' && /^[a-f0-9]{64}$/.test(one)).slice(0, 3000) : [];
+      const me = person(id);
+      const found = [];
+      for (const numberHash of new Set(hashes)) {
+        const who = saved.phones[keyOf(numberHash)];
+        const them = who && saved.people[who];
+        if (!them || who === id || !them.username || them.isHidden || (them.phone?.isTest && !allowsTestPhones)) continue;
+        if (them.blocks.includes(id) || me.blocks.includes(who)) continue;
+        found.push({ hash: numberHash, ...card(who) });
+      }
+      return { people: found };
     },
     ownerReport() {
       const all = Object.values(saved.people);

@@ -2,10 +2,11 @@
 // private group. Add a friend opens a search by username or invite code; they get a request to Accept or Decline.
 // Each page swipes right to go back one page.
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, Share, TextInput, View } from 'react-native';
+import { Linking, Platform, Pressable, Share, TextInput, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { app, useApp, type GroupPage } from '../appModel.ts';
-import { findFriend, friendInvite, friendProblems, tidyUsername, usernameProblem, type Friend } from '../core/friends.ts';
+import { findFriend, friendInvite, friendProblems, smsInvite, tidyUsername, usernameProblem, type Friend } from '../core/friends.ts';
+import { readContacts, type PhoneContact } from '../contacts.ts';
 import { groupProblems } from '../core/groups.ts';
 import { t } from '../core/language.ts';
 import { pickAdPhoto } from '../pictureFiles.ts';
@@ -235,6 +236,9 @@ export function AddFriend() {
         </View>
       ) : !isCode && <T tone={color.muted}>{t('No one on Huddle has that username.')}</T>)}
 
+      {/* Friends from your contacts: once your number is checked by a texted code. */}
+      {friends.hasPhone ? <FromContacts query={isCode ? '' : query} stateOf={stateOf} add={add} busy={busy} /> : <ConfirmPhone />}
+
       {isChanging ? <PickUsername done={() => setChanging(false)} /> : (
       <View style={[styles.box, { gap: 10, padding: 16, marginTop: 8 }]}>
         <View style={[styles.row, { justifyContent: 'space-between' }]}>
@@ -276,6 +280,113 @@ export function NameGroup({ usernames, swap }: { usernames: string[]; swap: (pag
       {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
       <Button label={isMaking ? 'Making the group…' : 'Create group'} disabled={!name.trim() || isMaking} onPress={() => void make()} />
       <T size={12} tone={color.muted}>{t('Only the friends you picked are in it. It never shows in search, and you can share its code later.')}</T>
+    </>
+  );
+}
+
+/** Checks your number with a texted code, once, so contacts who have it can find you and you can find them. */
+function ConfirmPhone() {
+  const saved = app.profile?.phone ?? '';
+  const [phone, setPhone] = useState(saved.replace(/\s+/g, ''));
+  const [code, setCode] = useState('');
+  const [testCode, setTestCode] = useState<string>();
+  const [isSent, setSent] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const [isBusy, setBusy] = useState(false);
+  const full = phone.trim().startsWith('+') ? `+${phone.replace(/\D/g, '')}` : '';
+  const send = async () => {
+    setBusy(true); setProblem(undefined);
+    try { const sent = await app.aiServer!.sendPhoneCode(full); setTestCode(sent.testCode); setSent(true); }
+    catch (error) { setProblem((error as { code?: string }).code === 'too-many' ? 'Too many codes for now. Try again in an hour.' : 'Couldn’t send the code. Check the number and try again.'); }
+    finally { setBusy(false); }
+  };
+  const check = async () => {
+    setBusy(true); setProblem(undefined);
+    try { app.setFriends((await app.aiServer!.checkPhoneCode(full, code)).friends); }
+    catch { setProblem('That code doesn’t match. Check it and try again.'); } finally { setBusy(false); }
+  };
+  return (
+    <View style={[styles.box, { gap: 10, padding: 16 }]}>
+      <T bold size={16}>{t('Confirm your number')}</T>
+      <T size={14} tone={color.muted}>{t('We text you a code once. Then friends who have your number can find you, and you can find them.')}</T>
+      {!isSent ? (
+        <>
+          <Field label="Phone number with country code" placeholder="+1 512 555 0147" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" />
+          <Button label={isBusy ? 'Sending…' : 'Send code'} disabled={isBusy || full.length < 9} onPress={() => void send()} />
+        </>
+      ) : (
+        <>
+          <Field label="6-digit code" value={code} onChangeText={(text) => setCode(text.replace(/\D/g, ''))} keyboardType="number-pad" autoComplete="one-time-code" maxLength={6} autoFocus />
+          {!!testCode && <T size={13} tone={color.soft}>{t('Test version: no text was sent. Your code is {code}.', { code: testCode })}</T>}
+          <Button label={isBusy ? 'Checking…' : 'Confirm'} disabled={isBusy || code.length !== 6} onPress={() => void check()} />
+        </>
+      )}
+      {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
+    </View>
+  );
+}
+
+/** Your contacts on Huddle, to add, and the rest, to invite by text. */
+function FromContacts({ query, stateOf, add, busy }: { query: string; stateOf: (person: Friend) => string; add: (to: { username: string }, key: string) => void; busy?: string }) {
+  const [contacts, setContacts] = useState<PhoneContact[]>();
+  const [onHuddle, setOnHuddle] = useState<Map<string, Friend>>(new Map());
+  const [problem, setProblem] = useState<string>();
+  const [isLoading, setLoading] = useState(false);
+  const [shows, setShows] = useState(30);
+  const myCode = /^\+\d+/.exec(app.profile?.phone ?? '')?.[0] ?? '+1';
+  const look = async () => {
+    setLoading(true); setProblem(undefined);
+    try {
+      const read = await readContacts(myCode);
+      if (read === 'denied') { setProblem('Huddle can’t see your contacts. Turn on Contacts for Huddle in the iPhone’s Settings, then try again.'); return; }
+      const found = await app.aiServer!.contactsOnHuddle(read.map((one) => one.hash));
+      setOnHuddle(new Map(found.map((one) => [one.hash, { username: one.username, name: one.name }])));
+      setContacts(read);
+    } catch { setProblem('Couldn’t check your contacts. Try again.'); } finally { setLoading(false); }
+  };
+  if (!contacts) {
+    return (
+      <View style={[styles.box, { gap: 10, padding: 16 }]}>
+        <T bold size={16}>{t('From your contacts')}</T>
+        <T size={14} tone={color.muted}>{t('See which of your contacts are on Huddle. Numbers are scrambled on your phone first, and your contacts are never saved.')}</T>
+        {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
+        <Button label={isLoading ? 'Checking your contacts…' : 'Find friends in my contacts'} icon="person" disabled={isLoading} onPress={() => void look()} />
+      </View>
+    );
+  }
+  const words = query.trim().toLowerCase();
+  const matches = (one: PhoneContact) => !words || one.name.toLowerCase().includes(words) || one.phone.includes(words);
+  const on = contacts.filter((one) => onHuddle.has(one.hash) && matches(one));
+  const off = contacts.filter((one) => !onHuddle.has(one.hash) && matches(one));
+  const invite = (one: PhoneContact) => {
+    const body = encodeURIComponent(t(smsInvite(app.friends ?? { link: '' })));
+    void Linking.openURL(`sms:${one.phone}${Platform.OS === 'ios' ? '&' : '?'}body=${body}`).catch(() => void Share.share({ message: t(smsInvite(app.friends ?? { link: '' })) }));
+  };
+  return (
+    <>
+      <T bold size={15}>{t('On Huddle')}</T>
+      {!on.length ? <T tone={color.muted}>{t('None of your contacts are on Huddle yet. Invite them below.')}</T> : (
+        <View>
+          {on.map((one) => {
+            const person = onHuddle.get(one.hash)!;
+            const state = stateOf(person);
+            return (
+              <PersonRow key={one.hash} friend={{ ...person, name: one.name }} detail={`${person.name} · @${person.username}`} right={
+                state === 'friend' ? <T size={13} tone={color.muted}>{t('Friends')}</T>
+                  : state === 'sent' ? <T size={13} tone={color.muted}>{t('Requested')}</T>
+                  : <Button small label={state === 'asked' ? 'Accept' : 'Add'} disabled={!!busy} onPress={() => add({ username: person.username }, person.username)} />
+              } />
+            );
+          })}
+        </View>
+      )}
+      <T bold size={15}>{t('Invite to Huddle')}</T>
+      <View>
+        {off.slice(0, shows).map((one) => (
+          <PersonRow key={one.hash} friend={{ username: '', name: one.name }} detail={one.phone} right={<Button small label="Invite" finish="graphite" onPress={() => invite(one)} />} />
+        ))}
+      </View>
+      {off.length > shows && <Button small label="Show more" finish="graphite" onPress={() => setShows(shows + 50)} />}
     </>
   );
 }
