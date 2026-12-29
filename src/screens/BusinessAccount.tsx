@@ -665,6 +665,7 @@ function Team() {
   const [invites, setInvites] = useState<{ code: string; until: number; days: number }[]>([]);
   const [days, setDays] = useState<1 | 30 | 180>(30);
   const [copied, setCopied] = useState<string>();
+  const [showsCode, setShowsCode] = useState(false);
   const [myName, setMyName] = useState('');
   const [problem, setProblem] = useState<string>();
   const isLive = page?.status === 'live';
@@ -689,30 +690,43 @@ function Team() {
   return (
     <Section title={t('Team')}>
       <T size={14} tone={color.soft}>{t('Staff answer customer chats from their own Huddle. Each new customer goes to whoever is free, and waits in line when everyone is busy.')}</T>
-      {/* One code for everyone joining: big teams keep it for months. Each person still needs your Allow. */}
-      <T size={13} tone={color.muted}>{t('The code works for')}</T>
-      <View style={[styles.row, { gap: 6 }]}>
-        {([[1, '1 day'], [30, '1 month'], [180, '6 months']] as const).map(([value, label]) => (
-          <Pressable key={value} role="button" aria-selected={days === value} onPress={() => setDays(value)}
-            style={[styles.chip, { flex: 1, minHeight: 40, justifyContent: 'center' }, days === value && { backgroundColor: color.white }]}>
-            <T bold size={13} tone={days === value ? color.ink : color.white} style={{ textAlign: 'center' }}>{t(label)}</T>
-          </Pressable>
-        ))}
-      </View>
-      <Button label={invites.length ? 'Make a new code' : 'Invite staff'} icon="plus" finish={invites.length ? 'graphite' : undefined} onPress={() => void makeCode()} />
-      {!!invites.length && <T size={12} tone={color.faint}>{t('A new code stops this one. People already on your team stay.')}</T>}
-      {invites.map((invite) => (
-        <View key={invite.code} style={[styles.box, { padding: 14, gap: 4, borderWidth: 1, borderColor: color.line }]}>
-          <Text selectable style={{ fontSize: 26, fontWeight: '700', letterSpacing: 4, color: color.white }}>{invite.code}</Text>
-          <T size={13} tone={color.muted}>{t('Works until {date}. Anyone you give it to can ask to join; you allow each one.', { date: new Date(invite.until).toLocaleDateString(localeOf(app.language), { month: 'short', day: 'numeric', year: 'numeric' }) })}</T>
-          <T size={12} tone={color.faint}>{t('They enter it in Huddle → You → Work for a business.')}</T>
-          <View style={styles.row}>
-            <Button small label={copied === invite.code ? 'Copied' : 'Copy'} icon={copied === invite.code ? 'check' : undefined} onPress={() => { void setStringAsync(invite.code); setCopied(invite.code); }} style={{ flex: 1 }} />
-            <Button small label="Share" finish="graphite" onPress={() => void Share.share({ message: t('Join {business} on Huddle to answer customers: open Huddle → You → Work for a business, and enter {code}.', { business: page.name, code: invite.code }) })} style={{ flex: 1 }} />
-          </View>
-          <Button small label="Stop this code" finish="graphite" onPress={() => void app.aiServer!.stopInvite(app.pageKey, invite.code).then(setInvites).catch(() => {})} />
+      {/* The code folds away under one row; open it to see, copy, share or change it. */}
+      <Pressable role="button" aria-expanded={showsCode} onPress={() => setShowsCode(!showsCode)} style={[styles.row, { gap: 10, minHeight: 48 }]}>
+        <Icon name="plus" size={18} />
+        <View style={{ flex: 1 }}>
+          <T bold size={15}>{t('Invite staff')}</T>
+          <T size={12} tone={color.muted}>{invites[0] ? t('Code {code} · works until {date}', { code: invites[0].code, date: new Date(invites[0].until).toLocaleDateString(localeOf(app.language), { month: 'short', day: 'numeric' }) }) : t('No code yet')}</T>
         </View>
-      ))}
+        <Icon name={showsCode ? 'up' : 'down'} size={16} color={color.faint} />
+      </Pressable>
+      {showsCode && (
+        <>
+        {invites.map((invite) => (
+          <View key={invite.code} style={[styles.box, { padding: 14, gap: 4, borderWidth: 1, borderColor: color.line }]}>
+            <Text selectable style={{ fontSize: 26, fontWeight: '700', letterSpacing: 4, color: color.white }}>{invite.code}</Text>
+            <T size={13} tone={color.muted}>{t('Works until {date}. Anyone you give it to can ask to join; you allow each one.', { date: new Date(invite.until).toLocaleDateString(localeOf(app.language), { month: 'short', day: 'numeric', year: 'numeric' }) })}</T>
+            <T size={12} tone={color.faint}>{t('They enter it in Huddle → You → Work for a business.')}</T>
+            <View style={styles.row}>
+              <Button small label={copied === invite.code ? 'Copied' : 'Copy'} icon={copied === invite.code ? 'check' : undefined} onPress={() => { void setStringAsync(invite.code); setCopied(invite.code); }} style={{ flex: 1 }} />
+              <Button small label="Share" finish="graphite" onPress={() => void Share.share({ message: t('Join {business} on Huddle to answer customers: open Huddle → You → Work for a business, and enter {code}.', { business: page.name, code: invite.code }) })} style={{ flex: 1 }} />
+            </View>
+            <Button small label="Stop this code" finish="graphite" onPress={() => void app.aiServer!.stopInvite(app.pageKey, invite.code).then(setInvites).catch(() => {})} />
+          </View>
+        ))}
+        {/* One code for everyone joining: big teams keep it for months. Each person still needs your Allow. */}
+        <T size={13} tone={color.muted}>{t('The code works for')}</T>
+        <View style={[styles.row, { gap: 6 }]}>
+          {([[1, '1 day'], [30, '1 month'], [180, '6 months']] as const).map(([value, label]) => (
+            <Pressable key={value} role="button" aria-selected={days === value} onPress={() => setDays(value)}
+              style={[styles.chip, { flex: 1, minHeight: 40, justifyContent: 'center' }, days === value && { backgroundColor: color.white }]}>
+              <T bold size={13} tone={days === value ? color.ink : color.white} style={{ textAlign: 'center' }}>{t(label)}</T>
+            </Pressable>
+          ))}
+        </View>
+        <Button label={invites.length ? 'Make a new code' : 'Invite staff'} icon="plus" finish={invites.length ? 'graphite' : undefined} onPress={() => void makeCode()} />
+        {!!invites.length && <T size={12} tone={color.faint}>{t('A new code stops this one. People already on your team stay.')}</T>}
+        </>
+      )}
       {waiting.map((one) => (
         <View key={one.code} style={[styles.box, { padding: 12, gap: 8, borderWidth: 1, borderColor: '#FF9F0A' }]}>
           <T bold size={15}>{t('{name} wants to join', { name: one.name })}</T>
