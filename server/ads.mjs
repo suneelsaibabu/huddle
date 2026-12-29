@@ -81,6 +81,12 @@ export function makeAds({ file, now = Date.now, allowsTestPurchases = false, fet
   /** The days kept: older ones go, and yesterday's people become plain counts. */
   const tidy = () => {
     const today = dayOf(now());
+    // Cards turned down only because the check didn't run, from before that was fixed; and an owner's older turned-down cards.
+    const newestTurnedDown = {};
+    for (const ad of Object.values(saved.ads).filter((one) => one.status === 'rejected').sort((a, b) => b.createdAt - a.createdAt)) {
+      if (/couldn.t check this ad/i.test(ad.reason ?? '') || newestTurnedDown[ad.owner]) delete saved.ads[ad.id];
+      else newestTurnedDown[ad.owner] = true;
+    }
     for (const [date, cells] of Object.entries(saved.areas)) {
       if (date < dayOf(now() - keepDays * day)) { delete saved.areas[date]; continue; }
       if (date === today) continue;
@@ -159,6 +165,8 @@ export function makeAds({ file, now = Date.now, allowsTestPurchases = false, fet
       const picture = typeof body.picture === 'string' && body.picture.length <= 200_000 && /^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(body.picture) ? body.picture : undefined;
       if (body.picture !== undefined && !picture) return { problem: 'request' };
       const checked = check ? await check({ name, title, text, label }, picture) : { ok: true };
+      // When AI couldn't look at it, nothing is kept: the business just tries again.
+      if (checked.unavailable) return { problem: 'ad-checking' };
       const isReal = await verify(name, website);
       const ad = {
         id: `ad-${randomBytes(8).toString('hex')}`, owner: id, business: createHash('sha256').update(`${saved.secret}|${id}|${name.toLowerCase()}`).digest('hex').slice(0, 12),
@@ -168,6 +176,8 @@ export function makeAds({ file, now = Date.now, allowsTestPurchases = false, fet
         status: !checked.ok ? 'rejected' : 'live', ...(!checked.ok && { reason: clean(checked.reason, 200) }),
         verified: isReal ? 'website' : 'test', stats: { views: 0, days: {}, places: {} },
       };
+      // Only the latest turned-down card is kept, so a business fixing one doesn't see a pile of them.
+      for (const [key, old] of Object.entries(saved.ads)) if (old.owner === id && old.status === 'rejected') delete saved.ads[key];
       saved.ads[ad.id] = ad;
       save();
       return { ad: report(ad) };
@@ -177,6 +187,7 @@ export function makeAds({ file, now = Date.now, allowsTestPurchases = false, fet
     remove(id, adID) {
       const ad = saved.ads[adID];
       if (!ad || ad.owner !== id) return { problem: 'request' };
+      if (ad.status === 'rejected') { delete saved.ads[adID]; save(); return { ok: true }; }
       ad.status = 'stopped';
       save();
       return { ok: true };

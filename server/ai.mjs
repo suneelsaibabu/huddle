@@ -199,7 +199,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
         : `<ad>${JSON.stringify(ad).replace(/[<>]/g, ' ')}</ad>` }],
     }, costs);
     return JSON.parse(message.content.filter((block) => block.type === 'text').pop().text);
-  }).catch(() => ({ ok: false, reason: 'We couldn’t check this ad right now. Try again in a few minutes.' }));
+  }).catch(() => ({ ok: false, unavailable: true }));
   /** A business's own website, read to check the business is real. */
   const fetchPage = async (url) => {
     const response = await get(url, { signal: AbortSignal.timeout(6000), headers: { accept: 'text/html', 'user-agent': 'Mozilla/5.0 (compatible; HuddleNews/1.0)' } });
@@ -288,7 +288,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
       return { rows: reading.rows.slice(0, 40), printedSeats: Math.max(0, Math.min(5000, reading.printedSeats | 0)), unsure: reading.unsure.slice(0, 8).map((one) => text(one, 120)) };
     });
   };
-  const adsAnswer = (result) => { if (result.problem) throw new Problem(result.problem === 'payment' ? 402 : 400, result.problem); return result; };
+  const adsAnswer = (result) => { if (result.problem) throw new Problem(result.problem === 'payment' ? 402 : result.problem === 'ad-checking' ? 503 : 400, result.problem); return result; };
 
   /** When Claude last said the account is out of credit, for the owner's page. */
   let outOfCreditAt;

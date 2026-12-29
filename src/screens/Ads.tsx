@@ -575,6 +575,7 @@ export function AdResults() {
               </>
             )}
             {ad.status === 'live' && <Button small label="Stop this ad" finish="graphite" onPress={() => void app.stopAd(ad.id)} />}
+            {ad.status === 'rejected' && <Button small label="Remove" finish="graphite" onPress={() => void app.stopAd(ad.id)} />}
           </View>
         );
       })}

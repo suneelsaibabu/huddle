@@ -982,7 +982,7 @@ class AppModel {
   }
   async stopAd(id: string) {
     await this.aiServer?.stopAd(id);
-    this.serverAds = this.serverAds.map((ad) => (ad.id === id ? { ...ad, status: 'stopped' } : ad));
+    this.serverAds = this.serverAds.flatMap((ad) => (ad.id !== id ? [ad] : ad.status === 'rejected' ? [] : [{ ...ad, status: 'stopped' as const }]));
     this.realAds = this.realAds.filter((ad) => ad.id !== id);
     this.changed();
   }

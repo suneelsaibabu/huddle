@@ -48,6 +48,7 @@ const problems: Record<string, string> = {
   off: "Huddle AI isn't set up on the server yet.",
   'web-limit': "You've used your web searches for now. Get 20 or 50 more, or plain answers still work without searching.",
   payment: 'Paying for ads isn’t set up yet. Try again on Huddle’s test server.',
+  'ad-checking': 'Huddle’s AI couldn’t check your card just now. Nothing was posted or charged. Try again in a few minutes.',
   checking: 'Huddle’s AI couldn’t check your page just now. Nothing was published. Try again in a few minutes.',
   gone: 'This business page isn’t on Huddle any more.',
   code: 'That code didn’t work. Check it with the business owner.',

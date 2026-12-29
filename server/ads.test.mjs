@@ -116,3 +116,17 @@ test('one person is one view for good; seeing it again is only Huddle’s own co
   assert.equal(report.stats.repeats, undefined, 'repeats never go to the business');
   assert.equal(ads.near('ana', { country: 'US' }).ads[0].seenBy, 20, 'rounded down to tens');
 });
+
+test('a card AI couldn’t check is not kept, and only the latest turned-down card stays', async () => {
+  let answer = { ok: false, unavailable: true };
+  const ads = makeAds({ check: async () => answer, verify: async () => false, allowsTestPurchases: true });
+  const card = { title: 'New', name: 'Shop', interest: 'Food', area: { country: 'US' }, views: 1000, action: { kind: 'call', value: '5551234', label: 'Call' }, testPurchase: true };
+  assert.deepEqual(await ads.create('o', card), { problem: 'ad-checking' });
+  assert.equal(ads.mine('o').ads.length, 0);
+  answer = { ok: false, reason: 'Photo doesn’t match.' };
+  await ads.create('o', card);
+  const { ad } = await ads.create('o', card);
+  assert.deepEqual(ads.mine('o').ads.map((one) => one.id), [ad.id]);
+  ads.remove('o', ad.id);
+  assert.equal(ads.mine('o').ads.length, 0, 'removing a turned-down card deletes it');
+});
