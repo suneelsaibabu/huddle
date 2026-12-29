@@ -197,7 +197,7 @@ function AccountPage({ top }: { top: () => void }) {
         {locations > 0 && <T size={13} tone={color.muted}>{t('{count} locations listed', { count: number(locations) })}</T>}
         <Button small label={listing?.bookingForm ? 'Edit bookings and locations' : 'Set up booking form'} finish={listing?.bookingForm ? 'graphite' : 'silver'} onPress={() => app.set({ connectsBusinessData: true })} />
       </Section>
-      <Section title={t('Business cards')}>
+      <Section title={t('Business cards')} isOptional summary={app.serverAds.length ? t('{count} cards', { count: app.serverAds.length }) : t('Post to your followers for free, or pay to reach more people')}>
         <T size={14} tone={color.soft}>{t('Post to your followers for free, or pay to reach people who like what you offer.')}</T>
         <Button small label="Post a business card" onPress={() => app.set({ createsAd: true })} />
         <AdResults />
@@ -556,7 +556,8 @@ export const Section = (props: FoldProps) => (props.summary === undefined
   : <Fold {...props} />);
 
 function Fold({ title, children, summary, isDone, isOptional }: FoldProps) {
-  const [isOpen, setOpen] = useState(!isDone);
+  // Only what's still to do starts open; done and optional sections start folded.
+  const [isOpen, setOpen] = useState(!isDone && !isOptional);
   const [isChanged, setChanged] = useState(false);
   const [asks, setAsks] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
@@ -637,7 +638,7 @@ function PublishPage() {
       : page.isClosed ? t('Closed for now: customers don’t find you.')
         : t(page.checked ? 'Live: customers find you in the Businesses tab. Checked by your website.' : 'Live: customers find you in the Businesses tab, marked New on Huddle.');
   return (
-    <Section title={t('Your page on Huddle')}>
+    <Section title={t('Your page on Huddle')} isDone={page?.status === 'live' && !page.isClosed} summary={status}>
       <View style={[styles.row, { gap: 8 }]}>
         <Icon name={page?.status === 'live' && !page.isClosed ? 'check' : 'next'} size={16} color={page?.status === 'live' && !page.isClosed ? '#30D158' : color.faint} />
         <T size={14} tone={page?.status === 'rejected' ? color.dangerText : color.soft} style={{ flex: 1 }}>{status}</T>
