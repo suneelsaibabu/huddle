@@ -1,6 +1,7 @@
 import type { TeamMember } from '../core/pages.ts';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Keyboard, Pressable, ScrollView, Share, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { setStringAsync } from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, mostBusinesses } from '../appModel.ts';
 import { AdResults } from './Ads.tsx';
@@ -660,13 +661,16 @@ function PublishPage() {
 function Team() {
   const page = app.serverPage;
   const [team, setTeam] = useState<TeamMember[]>();
-  const [invite, setInvite] = useState<{ code: string; until: number }>();
+  const [invites, setInvites] = useState<{ code: string; until: number; days: number }[]>([]);
+  const [days, setDays] = useState<1 | 30 | 180>(30);
+  const [copied, setCopied] = useState<string>();
   const [myName, setMyName] = useState('');
   const [problem, setProblem] = useState<string>();
   const isLive = page?.status === 'live';
   useEffect(() => {
     if (!isLive) return;
     void app.aiServer?.inbox(app.ownerWho).then((found) => { setTeam(found.team); setMyName(found.team.find((one) => one.isMe)?.name ?? ''); }).catch(() => {});
+    void app.aiServer?.invites(app.pageKey).then(setInvites).catch(() => {});
   }, [isLive]);
   if (!isLive || !app.aiServer) return null;
   const run = async (work: () => Promise<{ team: TeamMember[] }>) => {
@@ -675,9 +679,8 @@ function Team() {
   };
   const makeCode = async () => {
     try {
-      const made = await app.aiServer!.invite(app.pageKey);
-      setInvite(made);
-      void Share.share({ message: t('Join {business} on Huddle to answer customers: open Huddle → You → Work for a business, and enter {code}. It works once, for a day.', { business: page.name, code: made.code }) });
+      const made = await app.aiServer!.invite(app.pageKey, days);
+      setInvites(made.invites);
     } catch (error) { setProblem(error instanceof Error ? error.message : 'Try again.'); }
   };
   const waiting = team?.filter((one) => one.isWaiting) ?? [];
@@ -685,14 +688,29 @@ function Team() {
   return (
     <Section title={t('Team')}>
       <T size={14} tone={color.soft}>{t('Staff answer customer chats from their own Huddle. Each new customer goes to whoever is free, and waits in line when everyone is busy.')}</T>
+      {/* One code for everyone joining: big teams keep it for months. Each person still needs your Allow. */}
+      <T size={13} tone={color.muted}>{t('The code works for')}</T>
+      <View style={[styles.row, { gap: 6 }]}>
+        {([[1, '1 day'], [30, '1 month'], [180, '6 months']] as const).map(([value, label]) => (
+          <Pressable key={value} role="button" aria-selected={days === value} onPress={() => setDays(value)}
+            style={[styles.chip, { flex: 1, minHeight: 40, justifyContent: 'center' }, days === value && { backgroundColor: color.white }]}>
+            <T bold size={13} tone={days === value ? color.ink : color.white} style={{ textAlign: 'center' }}>{t(label)}</T>
+          </Pressable>
+        ))}
+      </View>
       <Button label="Invite staff" icon="plus" onPress={() => void makeCode()} />
-      {invite && (
-        <View style={[styles.box, { padding: 14, gap: 4, borderWidth: 1, borderColor: color.line }]}>
-          <T size={13} tone={color.muted}>{t('Give them this code. It works once, for a day.')}</T>
-          <T bold size={28} style={{ letterSpacing: 6 }}>{invite.code}</T>
-          <T size={12} tone={color.faint}>{t('They enter it in Huddle → You → Work for a business. Then you allow them here.')}</T>
+      {invites.map((invite) => (
+        <View key={invite.code} style={[styles.box, { padding: 14, gap: 4, borderWidth: 1, borderColor: color.line }]}>
+          <Text selectable style={{ fontSize: 26, fontWeight: '700', letterSpacing: 4, color: color.white }}>{invite.code}</Text>
+          <T size={13} tone={color.muted}>{t('Works until {date}. Anyone you give it to can ask to join; you allow each one.', { date: new Date(invite.until).toLocaleDateString(localeOf(app.language), { month: 'short', day: 'numeric', year: 'numeric' }) })}</T>
+          <T size={12} tone={color.faint}>{t('They enter it in Huddle → You → Work for a business.')}</T>
+          <View style={styles.row}>
+            <Button small label={copied === invite.code ? 'Copied' : 'Copy'} icon={copied === invite.code ? 'check' : undefined} onPress={() => { void setStringAsync(invite.code); setCopied(invite.code); }} style={{ flex: 1 }} />
+            <Button small label="Share" finish="graphite" onPress={() => void Share.share({ message: t('Join {business} on Huddle to answer customers: open Huddle → You → Work for a business, and enter {code}.', { business: page.name, code: invite.code }) })} style={{ flex: 1 }} />
+          </View>
+          <Button small label="Stop this code" finish="graphite" onPress={() => void app.aiServer!.stopInvite(app.pageKey, invite.code).then(setInvites).catch(() => {})} />
         </View>
-      )}
+      ))}
       {waiting.map((one) => (
         <View key={one.code} style={[styles.box, { padding: 12, gap: 8, borderWidth: 1, borderColor: '#FF9F0A' }]}>
           <T bold size={15}>{t('{name} wants to join', { name: one.name })}</T>

@@ -1,4 +1,5 @@
 import type { CustomerChat, Inbox, MyPageChat, PageMessage, PublicPage, TeamStatus, Who, WorkPlace } from './pages.ts';
+type Invite = { code: string; until: number; days: number };
 type Thread = { name: string; messages: PageMessage[]; agent?: string; isMine?: boolean; isClosed?: boolean };
 import type { ReviewItem } from './reviews.ts';
 import type { WebItem } from './reviews.ts';
@@ -48,7 +49,7 @@ const problems: Record<string, string> = {
   payment: 'Paying for ads isn’t set up yet. Try again on Huddle’s test server.',
   checking: 'Huddle’s AI couldn’t check your page just now. Nothing was published. Try again in a few minutes.',
   gone: 'This business page isn’t on Huddle any more.',
-  code: 'That code didn’t work. Check it with the business owner: codes work once, for a day.',
+  code: 'That code didn’t work. Check it with the business owner.',
   'too-many': 'Too many wrong codes today. Try again tomorrow.',
   paused: 'Huddle AI is paused for a while. Chats, calls and saved items still work. Try again later.',
   'doc-size': 'This doc is too long for AI to change. Edit it by hand, or ask about a shorter one.',
@@ -157,10 +158,12 @@ export class AIServer {
   async transfer(who: Who, chat: string, to: string): Promise<Inbox> { return this.call('pages/transfer', 'POST', { ...who, chat, to }, true); }
   async closeChat(who: Who, chat: string): Promise<Inbox> { return this.call('pages/close', 'POST', { ...who, chat }, true); }
   /** The team: the owner invites and allows; everyone sets whether they take chats. */
-  async invite(key: string): Promise<{ code: string; until: number }> { return this.call('pages/invite', 'POST', { key }, true); }
+  async invite(key: string, days: 1 | 30 | 180): Promise<{ code: string; until: number; invites: Invite[] }> { return this.call('pages/invite', 'POST', { key, days }, true); }
+  async stopInvite(key: string, code: string): Promise<Invite[]> { return (await this.call('pages/invite', 'POST', { key, stop: code }, true) as { invites: Invite[] }).invites; }
+  async invites(key: string): Promise<Invite[]> { return (await this.call('pages/invites', 'POST', { key }, true) as { invites: Invite[] }).invites; }
   async member(key: string, code: string, change: { allow?: boolean; role?: 'manager' | 'agent'; remove?: boolean }): Promise<Inbox> { return this.call('pages/member', 'POST', { key, code, ...change }, true); }
   async setStatus(who: Who, change: { status?: TeamStatus; most?: number; name?: string }): Promise<Inbox> { return this.call('pages/status', 'POST', { ...who, ...change }, true); }
-  async join(code: string, name: string): Promise<{ business: string; page: string; isWaiting: boolean }> { return this.call('pages/join', 'POST', { code, name }, true); }
+  async join(code: string, name: string): Promise<{ business: string; page: string; isWaiting: boolean; isOwner?: boolean }> { return this.call('pages/join', 'POST', { code, name }, true); }
   async work(): Promise<WorkPlace[]> { return (await this.call('pages/work', 'POST', {}, true) as { places: WorkPlace[] }).places; }
   /** Pages people can find, and a customer's chat with one. */
   async searchPages(body: { query: string; lat?: number; lon?: number }): Promise<PublicPage[]> { return (await this.call('pages/search', 'POST', body, true) as { pages: PublicPage[] }).pages; }

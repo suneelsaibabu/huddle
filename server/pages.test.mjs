@@ -111,11 +111,16 @@ test('a team: staff join with a code the owner allows, chats go to whoever is fr
   const owner = { key: 'bussy' };
   // Wrong codes run out; a right one waits for the owner.
   assert.deepEqual(pages.join('priya', { code: '000000', name: 'Priya' }), { problem: 'code' });
-  const { code } = pages.invite('owner', owner);
+  const { code, days } = pages.invite('owner', { ...owner, days: 180 });
+  assert.equal(days, 180);
   assert.equal(pages.join('priya', { code, name: 'Priya' }).isWaiting, true);
-  assert.deepEqual(pages.join('sam', { code, name: 'Sam' }), { problem: 'code' }, 'a code works once');
+  assert.equal(pages.join('sam', { code, name: 'Sam' }).isWaiting, true, 'many can use one code; each waits for the owner');
+  assert.equal(pages.join('owner', { code, name: 'Me' }).isOwner, true, 'the owner’s own code opens their chats');
+  pages.invite('owner', { ...owner, stop: code });
+  assert.deepEqual(pages.join('lee', { code, name: 'Lee' }), { problem: 'code' }, 'a stopped code no longer works');
   assert.deepEqual(pages.inbox('priya', { page: page.id }).chats, [], 'no chats before the owner allows');
   const priya = pages.inbox('owner', owner).team.find((one) => one.name === 'Priya');
+  pages.member('owner', { ...owner, code: pages.inbox('owner', owner).team.find((one) => one.name === 'Sam').code, remove: true });
   pages.member('owner', { ...owner, code: priya.code, allow: true });
   assert.equal(pages.work('priya').places[0].business, 'Bussy Salon');
   // The owner is busy: customers go to Priya, up to her limit, then wait in line.

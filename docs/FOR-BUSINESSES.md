@@ -68,7 +68,9 @@ You answer in **Customer chats**, in your business account or from your business
 Staff answer customers from their own Huddle on their own phone.
 
 **Adding someone**
-1. In your business account → **Team** → **Invite staff**. You get a 6-digit code that works **once, for one day**.
+1. In your business account → **Team**, choose how long the code works (**1 day, 1 month or 6 months**) and tap
+   **Invite staff**. One code can be shared with your whole team; each person still needs your yes. **Stop this code**
+   turns it off at any time.
 2. Your staff member opens Huddle → **You** → **Work for a business**, enters the code and the name customers should
    see, like "Priya".
 3. You see **"Priya wants to join"**. Tap **Allow**. Nobody gets in without your yes.

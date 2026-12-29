@@ -465,6 +465,8 @@ export function Work() {
     try {
       const joined = await app.aiServer!.join(code.trim(), name.trim());
       setCode('');
+      // The owner's own code: they're on the team already, so their chats open.
+      if (joined.isOwner) { app.set({ showsWork: false, showsInbox: true, inboxWho: undefined }); return; }
       setNote(t('Asked to join {business}. You can start once its owner allows you.', { business: joined.business }));
       void app.loadWork();
     } catch (error) { setProblem(error instanceof Error ? error.message : 'Try again.'); }
@@ -489,13 +491,13 @@ export function Work() {
         ))}
         <View style={[styles.box, { padding: 14, gap: 10 }]}>
           <T bold size={16}>{t('Join a business')}</T>
-          <T size={13} tone={color.muted}>{t('Ask the owner for a code. They make it in Huddle for Business → Team. It works once, for a day.')}</T>
-          <TextInput value={code} onChangeText={(text) => setCode(text.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" placeholder={t('6-digit code')} placeholderTextColor={color.faint}
-            accessibilityLabel={t('6-digit code')} keyboardAppearance="dark" style={styles.field} />
+          <T size={13} tone={color.muted}>{t('Ask the owner for a code. They make it in Huddle for Business → Team.')}</T>
+          <TextInput value={code} onChangeText={(text) => setCode(text.replace(/\D/g, '').slice(0, 8))} keyboardType="number-pad" placeholder={t('Code from the owner')} placeholderTextColor={color.faint}
+            accessibilityLabel={t('Code from the owner')} keyboardAppearance="dark" style={styles.field} />
           <TextInput value={name} onChangeText={setName} maxLength={30} placeholder={t('Your name for customers, like Priya')} placeholderTextColor={color.faint}
             accessibilityLabel={t('Your name for customers')} keyboardAppearance="dark" style={styles.field} />
           <T size={12} tone={color.faint}>{t('Customers see only this name. The business sees it too, and nothing else about your account.')}</T>
-          <Button label="Ask to join" disabled={code.length !== 6 || !name.trim()} onPress={() => void join()} />
+          <Button label="Ask to join" disabled={code.length < 6 || !name.trim()} onPress={() => void join()} />
           {!!note && <T size={13} tone="#30D158">{note}</T>}
           {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
         </View>

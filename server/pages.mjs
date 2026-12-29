@@ -27,7 +27,8 @@ const mostMessages = 300;
 const mostText = 1000;
 const roles = ['owner', 'manager', 'agent'];
 const statuses = ['available', 'busy', 'away'];
-const inviteDays = 1;
+/** How long an invite code works: a day, a month or six months. Many people can use one; each still needs the owner's yes. */
+const inviteDays = [1, 30, 180];
 const mostTries = 5;
 const stuckMs = 10 * 60_000;
 const clean = (value, length) => (typeof value === 'string' ? value.replace(/[\u0000-\u0009\u000b-\u001f<>]/g, ' ').replace(/[ \t]+/g, ' ').trim().slice(0, length) : '');
@@ -338,16 +339,21 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
       return this.inbox(id, body);
     },
 
-    /** The owner makes a one-time code for someone to join the team. It works for a day. */
+    /** The owner makes a code for staff to join, for a day, a month or six months, or stops one. */
     invite(id, body) {
       const page = ownedBy(id, body);
       if (!page) return { problem: 'request' };
       teamOf(page);
-      const code = String(100_000 + (randomBytes(4).readUInt32BE() % 900_000));
-      page.invites = [...(page.invites ?? []).filter((one) => one.until > now()), { code, until: now() + inviteDays * day }].slice(-10);
+      const live = (page.invites ?? []).filter((one) => one.until > now());
+      if (body?.stop) { page.invites = live.filter((one) => one.code !== clean(body.stop, 10)); save(); return { invites: page.invites }; }
+      const days = inviteDays.includes(body?.days) ? body.days : 1;
+      // Eight digits: a code that works for months must be hard to guess.
+      const code = String(10_000_000 + (randomBytes(4).readUInt32BE() % 90_000_000));
+      page.invites = [...live, { code, until: now() + days * day, days }].slice(-10);
       save();
-      return { code, until: now() + inviteDays * day };
+      return { code, until: now() + days * day, days, invites: page.invites };
     },
+    invites(id, body) { const page = ownedBy(id, body); return { invites: (page?.invites ?? []).filter((one) => one.until > now()) }; },
     /** Someone asks to join with a code. They wait until the owner allows them. Few wrong tries are allowed. */
     join(id, body) {
       const today = new Date(now()).toISOString().slice(0, 10);
@@ -357,8 +363,8 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
       const name = clean(body?.name, 30);
       const page = Object.values(saved.pages).find((one) => (one.invites ?? []).some((invite) => invite.code === code && invite.until > now()));
       if (!page || !name) { tries.count += 1; save(); return { problem: 'code' }; }
-      if (page.owner === id) return { problem: 'request' };
-      page.invites = page.invites.filter((invite) => invite.code !== code);
+      // The owner is on the team already: their own code just opens their customer chats.
+      if (page.owner === id) return { business: page.page.name, page: page.id, isOwner: true, isWaiting: false };
       const team = teamOf(page);
       const mine = memberCode(page, id);
       if (!team.some((one) => one.code === mine)) team.push({ code: mine, name, role: 'agent', status: 'away', most: 3, at: now(), isWaiting: true });

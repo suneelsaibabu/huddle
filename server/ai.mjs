@@ -1292,7 +1292,7 @@ Also give up to 4 similar products people might like instead, each with its bran
         'POST pages/remove': () => pages.remove(id, body), 'POST pages/search': () => pages.search(id, body), 'POST pages/get': () => pagesAnswer(pages.get(id, body)),
         'POST pages/follow': () => pagesAnswer(pages.follow(id, body)), 'POST pages/send': () => pagesAnswer(pages.send(id, body)), 'POST pages/chat': () => pages.chat(id, body), 'POST pages/chats': () => pages.myChats(id),
         'POST pages/transfer': () => pagesAnswer(pages.transfer(id, body)), 'POST pages/close': () => pagesAnswer(pages.close(id, body)),
-        'POST pages/invite': () => pagesAnswer(pages.invite(id, body)), 'POST pages/join': () => pagesAnswer(pages.join(id, body)), 'POST pages/work': () => pages.work(id),
+        'POST pages/invite': () => pagesAnswer(pages.invite(id, body)), 'POST pages/invites': () => pages.invites(id, body), 'POST pages/join': () => pagesAnswer(pages.join(id, body)), 'POST pages/work': () => pages.work(id),
         'POST pages/member': () => pagesAnswer(pages.member(id, body)), 'POST pages/status': () => pagesAnswer(pages.status(id, body)),
         'POST pages/inbox': () => pages.inbox(id, body), 'POST pages/thread': () => pagesAnswer(pages.thread(id, body)), 'POST pages/reply': () => pagesAnswer(pages.reply(id, body)),
         'POST business/ask': () => askPage(id, body), 'POST ads': async () => adsAnswer(await ads.create(id, body)), 'GET ads/mine': () => ads.mine(id), 'POST ads/near': () => ads.near(id, body), 'POST ads/reach': () => ads.reach(body),
