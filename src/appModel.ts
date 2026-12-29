@@ -9,6 +9,7 @@ import { referralProblem, tidyCode, type Referral } from './core/referral.ts';
 import { hearsOverSpeech, listen } from './voice';
 import { mouthFor } from './speak.ts';
 import { lineOf, recallIn, taggedIn } from './core/recall.ts';
+import { missedSince } from './core/calls.ts';
 import type { ChatLink } from './core/aiChat.ts';
 import { readable, spokenAnswer, spokenBody } from './core/spoken.ts';
 import { Talk, type EarEvents } from './core/talk.ts';
@@ -179,7 +180,13 @@ class AppModel {
   get speechTranscribe() { return this.aiServer ? (audio: string, format: string) => this.aiServer!.hear(audio, format, this.speechLanguage ?? this.language) : undefined; }
   setMyMessagesLeft(isLeft: boolean) { this.myMessagesLeft = isLeft; save('myMessagesLeft.v2', isLeft); this.changed(); }
   /** A call with a friend, or with a business, which has only a name. */
-  call?: { session?: ChatSession; name: string; isVideo: boolean };
+  call?: { session?: ChatSession; name: string; isVideo: boolean; /** A real call with a friend, through Huddle's server. */ friend?: { callID: string; isOutgoing: boolean; username?: string } };
+  /** A friend's call ringing on this phone now. */
+  incomingCall?: import('./core/calls.ts').CallRecord;
+  /** Real calls with friends, newest first, kept on the phone too. */
+  callHistory: import('./core/calls.ts').CallRecord[] = [];
+  /** Calls removed from the list on this phone, people starred, and when Calls was last opened. */
+  callChoices: { hidden: string[]; starred: string[]; seenAt: number } = { hidden: [], starred: [], seenAt: 0 };
   /** The business that's open, and whether its page is over the chat. */
   businessID?: string;
   showsBusinessPage = false;
@@ -366,7 +373,15 @@ class AppModel {
     this.myGroups = myGroups ?? [];
     void this.loadGroups();
     void this.loadFriends();
+    void this.loadCalls();
+    this.listenForCalls();
     this.savedPlaces = savedPlaces ?? {};
+    // Saved call list and choices, read on their own so the long list above stays as it is.
+    void Promise.all([load<import('./core/calls.ts').CallRecord[]>('callHistory'), load<Partial<AppModel['callChoices']>>('callChoices')]).then(([history, choices]) => {
+      if (history && !this.callHistory.length) this.callHistory = history;
+      if (choices) this.callChoices = { hidden: [], starred: [], seenAt: 0, ...choices };
+      this.changed();
+    });
     void load<Record<string, string>>('storePicks').then((picks) => { if (picks) this.storePicks = picks; });
     void load<{ day: string; counts: Record<string, number> }>('adShows').then((shows) => { if (shows?.day === new Date().toDateString()) this.adShows = shows; });
     this.myAds = (myAds ?? []).filter((ad) => !ad.video || wasKept(ad.video));
@@ -441,6 +456,8 @@ class AppModel {
     this.newsPlace = undefined;
     this.myGroups = [];
     this.friends = undefined;
+    this.callHistory = [];
+    this.incomingCall = undefined;
     this.groupPages = [];
     this.groupStart = undefined;
     this.showsReviews = false;
@@ -453,7 +470,7 @@ class AppModel {
     this.topics = defaultTopics;
     this.tab = 'chats';
     this.ai = { privateIdeas: true };
-    ['profile', 'liveRoom', 'ai', 'posts', 'topics', 'chatChoices', 'hidesPreviews', 'businessAccount', 'otherBusinesses', 'myGroups', 'myAds', 'follows', 'adChoices', 'savedPlaces', 'myBookings', 'bookingInbox', 'referral', 'savedDates', 'pendingWishes', 'newsPlace'].forEach((key) => save(key, undefined));
+    ['profile', 'liveRoom', 'ai', 'posts', 'topics', 'chatChoices', 'hidesPreviews', 'businessAccount', 'otherBusinesses', 'myGroups', 'myAds', 'follows', 'adChoices', 'savedPlaces', 'callHistory', 'callChoices', 'myBookings', 'bookingInbox', 'referral', 'savedDates', 'pendingWishes', 'newsPlace'].forEach((key) => save(key, undefined));
     this.changed();
   }
 
@@ -612,6 +629,55 @@ class AppModel {
   async loadGroups() {
     if (!this.aiServer || !this.profile) return;
     try { this.myGroups = await this.aiServer.myGroups(); save('myGroups', this.myGroups); this.changed(); } catch { /* the saved list stays */ }
+  }
+  async loadCalls() {
+    if (!this.aiServer || !this.profile) return;
+    try { this.callHistory = await this.aiServer.callHistory(); save('callHistory', this.callHistory); this.changed(); } catch { /* the saved list stays */ }
+  }
+  get shownCalls() { return this.callHistory.filter((call) => !this.callChoices.hidden.includes(call.id)); }
+  get missedCalls() { return missedSince(this.shownCalls, this.callChoices.seenAt); }
+  setCallChoices(next: Partial<AppModel['callChoices']>) { this.callChoices = { ...this.callChoices, ...next }; save('callChoices', this.callChoices); this.changed(); }
+  /** Checks for a friend's call every few seconds while Huddle is open. (Ringing when Huddle is closed needs push notifications, which come with the release build.) */
+  private ringTimer?: ReturnType<typeof setInterval>;
+  listenForCalls() {
+    if (this.ringTimer) return;
+    this.ringTimer = setInterval(() => {
+      if (!this.aiServer || !this.friends?.friends.length || this.call) return;
+      void this.aiServer.ringingCalls().then((calls) => {
+        const ringing = calls[0];
+        if (ringing?.id !== this.incomingCall?.id) {
+          if (!ringing && this.incomingCall) void this.loadCalls();
+          this.incomingCall = ringing; this.changed();
+        }
+      }).catch(() => {});
+    }, 3000);
+  }
+  /** Rings a friend, by username or from your chat with them. */
+  async callFriend(to: { username?: string; chat?: string }, name: string, isVideo: boolean): Promise<string | undefined> {
+    if (!this.aiServer) return 'Calls need Huddle’s server.';
+    try {
+      const call = await this.aiServer.startCall(to, isVideo);
+      this.set({ call: { name, isVideo, friend: { callID: call.id, isOutgoing: true, username: to.username } } });
+      return undefined;
+    } catch (error) {
+      return (error as { code?: string }).code === 'not-friends' ? 'You can call only your friends.' : 'Couldn’t start the call. Try again.';
+    }
+  }
+  async answerIncoming() {
+    const ringing = this.incomingCall;
+    if (!ringing || !this.aiServer) return;
+    this.incomingCall = undefined;
+    try {
+      await this.aiServer.answerCall(ringing.id);
+      this.set({ call: { name: ringing.with.name, isVideo: ringing.isVideo, friend: { callID: ringing.id, isOutgoing: false, username: ringing.with.username } } });
+    } catch { this.changed(); void this.loadCalls(); }
+  }
+  async declineIncoming() {
+    const ringing = this.incomingCall;
+    this.incomingCall = undefined;
+    this.changed();
+    if (ringing) await this.aiServer?.declineCall(ringing.id).catch(() => {});
+    void this.loadCalls();
   }
   async loadFriends() {
     if (!this.aiServer || !this.profile) return;

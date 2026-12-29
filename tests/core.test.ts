@@ -808,3 +808,27 @@ test('editing with AI: no request fixes the words, a request changes them as ask
   assert.equal(session.sendProblem, 'No connection');
   session.stop();
 });
+
+test('call history: missed calls, favorites, filters and days', async () => {
+  const { byDay, callWords, favoritesOf, filterCalls, lengthText, missedSince } = await import('../src/core/calls.ts');
+  const day = 86_400_000;
+  const now = new Date(2027, 0, 10, 12).getTime();
+  const ben = { username: 'ben', name: 'Ben' };
+  const cal = { username: 'cal', name: 'Cal' };
+  const calls = [
+    { id: '1', isVideo: false, at: now - 1000, isOutgoing: false, with: ben, state: 'missed' as const },
+    { id: '2', isVideo: true, at: now - day, isOutgoing: true, with: ben, state: 'answered' as const, seconds: 200 },
+    { id: '3', isVideo: false, at: now - 3 * day, isOutgoing: true, with: cal, state: 'missed' as const },
+  ];
+  assert.equal(callWords(calls[0]!), 'Missed');
+  assert.equal(callWords(calls[2]!), 'No answer', 'a call you made that nobody picked up is not "missed"');
+  assert.equal(missedSince(calls, now - 5000), 1);
+  assert.equal(missedSince(calls, now), 0);
+  assert.deepEqual(filterCalls(calls, 'Missed').map((call) => call.id), ['1']);
+  assert.deepEqual(filterCalls(calls, 'Video').map((call) => call.id), ['2']);
+  assert.deepEqual(filterCalls(calls, 'All', 'ca').map((call) => call.id), ['3']);
+  assert.deepEqual(favoritesOf(calls, ['cal'], [ben, cal]).map((one) => one.username), ['cal', 'ben'], 'starred first, then called often');
+  assert.deepEqual(byDay(calls, now, () => 'Thursday').map((group) => group.title), ['Today', 'Yesterday', 'Thursday']);
+  assert.equal(lengthText(200), '3 min');
+  assert.equal(lengthText(3900), '1 hr 5 min');
+});

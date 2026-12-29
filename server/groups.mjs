@@ -303,6 +303,11 @@ export function makeGroups({ file, now = Date.now, judge = async () => undefined
       }
       return { group: inside(chat, id), messages: welcome(chat, id) };
     },
+    /** The other person in a private chat of yours, for calling them. */
+    otherInDirect(id, groupID) {
+      const group = groupOf(groupID);
+      return group?.isDirect && memberOf(group, id) ? Object.keys(group.members).find((one) => one !== id) : undefined;
+    },
     /** A private chat between two friends. The server checks they are friends before calling this. */
     friendChat(id, other, names) {
       const key = createHash('sha256').update(`${saved.secret}|friend|${[id, other].sort().join('|')}`).digest('hex').slice(0, 12);

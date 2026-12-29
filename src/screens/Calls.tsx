@@ -1,33 +1,234 @@
 import { useEffect, useState } from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { Animated, PanResponder, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { app } from '../appModel.ts';
+import * as Haptics from 'expo-haptics';
+import { app, useApp } from '../appModel.ts';
+import { byDay, callFilters, callWords, favoritesOf, filterCalls, isMissed, lengthText, type CallFilter, type CallRecord } from '../core/calls.ts';
+import { localeOf, t } from '../core/language.ts';
+import { Sheet } from './Sheet.tsx';
 import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Avatar, Metal, NeonFrame, Page, RoundButton, T, Title, styles } from '../ui/kit.tsx';
+import { Avatar, Button, Metal, NeonFrame, Page, RoundButton, T, Title, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
+/** Real calls with friends: favorites, recent calls by day, missed calls, and a call back on each row. */
 export function Calls() {
+  useApp();
+  const [filter, setFilter] = useState<CallFilter>('All');
+  const [query, setQuery] = useState('');
+  const [picksFriend, setPicksFriend] = useState(false);
+  const [person, setPerson] = useState<{ username: string; name: string }>();
+  const [isClearing, setClearing] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const [openedAt] = useState(Date.now);
+  // Opening Calls marks missed calls as seen, and gets the newest list.
+  useEffect(() => {
+    void app.loadCalls(); void app.loadFriends();
+    return () => app.setCallChoices({ seenAt: Date.now() });
+  }, []);
+  const friends = app.friends?.friends ?? [];
+  const calls = app.shownCalls;
+  const shown = filterCalls(calls, filter, query);
+  const favorites = favoritesOf(calls, app.callChoices.starred, friends);
+  const ring = (to: { username: string; name: string }, isVideo: boolean) => {
+    setProblem(undefined);
+    void app.callFriend({ username: to.username }, to.name, isVideo).then((wrong) => wrong && setProblem(wrong));
+  };
+  const isStarred = (username: string) => app.callChoices.starred.includes(username);
+  const dayName = (at: number) => new Date(at).toLocaleDateString(localeOf(app.language), { weekday: 'long', month: 'short', day: 'numeric' });
+
   return (
     <Page title="Calls">
-      <T size={13} tone={color.muted}>Call screens are a preview. They don't connect audio or video yet.</T>
-      {app.sessions.filter((session) => session.friend).map((session) => (
-        <View key={session.id} style={[styles.row, styles.divider, { gap: 12, paddingVertical: 10 }]}>
-          <Avatar name={session.friendName} />
-          <T bold size={16} style={{ flex: 1 }}>{session.friendName}</T>
-          <RoundButton icon="phone" label={`Voice call ${session.friendName}`} onPress={() => app.set({ call: { session, name: session.friendName, isVideo: false } })} />
-          <RoundButton icon="video" label={`Video call ${session.friendName}`} onPress={() => app.set({ call: { session, name: session.friendName, isVideo: true } })} />
+      <View style={[styles.row, { gap: 8 }]}>
+        <TextInput accessibilityLabel={t('Search calls')} placeholder={t('Search calls')} placeholderTextColor={color.faint} value={query} onChangeText={setQuery}
+          autoCapitalize="none" autoCorrect={false} keyboardAppearance="dark"
+          style={{ flex: 1, minHeight: 44, borderRadius: 22, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.panel, paddingHorizontal: 16, fontSize: 16, color: color.white }} />
+        <RoundButton icon="plus" label="New call" finish="silver" onPress={() => setPicksFriend(true)} />
+      </View>
+      {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
+
+      {favorites.length > 0 && !query && (
+        <>
+          <T bold size={15}>{t('Favorites')}</T>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 16, paddingRight: 8 }}>
+            {favorites.map((one) => (
+              <Pressable key={one.username} role="button" accessibilityLabel={t('Call {name}', { name: one.name })} onPress={() => ring(one, false)} onLongPress={() => setPerson(one)}
+                style={({ pressed }) => [{ alignItems: 'center', gap: 6, width: 64, opacity: pressed ? 0.7 : 1 }]}>
+                <Avatar name={one.name} size={56} />
+                <T size={12} numberOfLines={1}>{one.name.split(' ')[0]}</T>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </>
+      )}
+
+      <View style={[styles.row, { gap: 8 }]}>
+        {callFilters.map((name) => (
+          <Pressable key={name} role="button" aria-selected={filter === name} onPress={() => setFilter(name)} style={[styles.chip, filter === name && { borderColor: color.silverLine }]}>
+            {filter === name && <Metal finish="silver" />}
+            <T bold size={13} tone={filter === name ? color.ink : color.soft}>{t(name)}{name === 'Missed' && app.missedCalls ? ` · ${app.missedCalls}` : ''}</T>
+          </Pressable>
+        ))}
+      </View>
+
+      {!calls.length ? (
+        <View style={[styles.box, { gap: 8, padding: 16 }]}>
+          <T bold size={16}>{t('No calls yet')}</T>
+          <T size={14} tone={color.muted}>{t(friends.length ? 'Tap + to call a friend, or call from your chat with them.' : 'Add friends first, then call them from here or from your chat.')}</T>
+          {!friends.length && <Button small label="Add a friend" icon="plus" onPress={() => app.openGroupPage({ name: 'add-friend' })} />}
         </View>
-      ))}
+      ) : !shown.length ? <T tone={color.muted}>{t(filter === 'Missed' ? 'No missed calls' : 'No calls here')}</T> : (
+        byDay(shown, openedAt, dayName).map((day) => (
+          <View key={day.title} style={{ gap: 2 }}>
+            <T bold size={15} style={{ marginTop: 6 }}>{t(day.title)}</T>
+            {day.calls.map((call) => (
+              <CallRow key={call.id} call={call} open={() => setPerson(call.with)} callBack={() => ring(call.with, call.isVideo)}
+                remove={() => app.setCallChoices({ hidden: [...app.callChoices.hidden, call.id] })} />
+            ))}
+          </View>
+        ))
+      )}
+      {calls.length > 0 && (isClearing ? (
+        <View style={[styles.box, { gap: 10, padding: 14 }]}>
+          <T size={14}>{t('Clear your call history on this phone?')}</T>
+          <View style={[styles.row, { gap: 8 }]}>
+            <Button small label="Cancel" finish="graphite" onPress={() => setClearing(false)} style={{ flex: 1 }} />
+            <Button small label="Clear all" onPress={() => { app.setCallChoices({ hidden: [...app.callChoices.hidden, ...calls.map((call) => call.id)] }); setClearing(false); }} style={{ flex: 1 }} />
+          </View>
+        </View>
+      ) : <Pressable role="button" onPress={() => setClearing(true)} style={{ alignSelf: 'center', padding: 12 }}><T size={14} tone={color.muted}>{t('Clear call history')}</T></Pressable>)}
+      <T size={12} tone={color.faint}>{t('Calls ring while Huddle is open. Sound and video are coming next.')}</T>
+
+      {picksFriend && (
+        <Sheet title="New call" close={() => setPicksFriend(false)}>
+          {!friends.length ? (
+            <>
+              <T size={14} tone={color.muted}>{t('Add friends first, then call them from here or from your chat.')}</T>
+              <Button label="Add a friend" icon="plus" onPress={() => { setPicksFriend(false); app.openGroupPage({ name: 'add-friend' }); }} />
+            </>
+          ) : friends.map((one) => (
+            <View key={one.username} style={[styles.row, { gap: 12, minHeight: 60, borderBottomWidth: 1, borderColor: color.line }]}>
+              <Avatar name={one.name} size={42} />
+              <View style={{ flex: 1, minWidth: 0 }}><T bold size={16} numberOfLines={1}>{one.name}</T><T size={13} tone={color.muted}>@{one.username}</T></View>
+              <RoundButton icon="phone" label={t('Voice call {name}', { name: one.name })} onPress={() => { setPicksFriend(false); ring(one, false); }} />
+              <RoundButton icon="video" label={t('Video call {name}', { name: one.name })} onPress={() => { setPicksFriend(false); ring(one, true); }} />
+            </View>
+          ))}
+        </Sheet>
+      )}
+      {person && (
+        <Sheet title={person.name} close={() => setPerson(undefined)}>
+          <T size={14} tone={color.muted}>@{person.username}</T>
+          <View style={[styles.row, { gap: 8 }]}>
+            <Button small label="Voice" icon="phone" onPress={() => { const one = person; setPerson(undefined); ring(one, false); }} style={{ flex: 1 }} />
+            <Button small label="Video" icon="video" onPress={() => { const one = person; setPerson(undefined); ring(one, true); }} style={{ flex: 1 }} />
+            <Button small label="Message" icon="chats" finish="graphite" style={{ flex: 1 }} onPress={() => {
+              const one = person; setPerson(undefined);
+              void app.aiServer?.friendChat(one.username).then((chat) => { void app.loadGroups(); app.openGroupPage({ name: 'chat', id: chat.group.id }); }).catch(() => setProblem('You can message only your friends.'));
+            }} />
+          </View>
+          <Button small label={isStarred(person.username) ? 'Remove from favorites' : 'Add to favorites'} icon="star" finish="graphite"
+            onPress={() => app.setCallChoices({ starred: isStarred(person.username) ? app.callChoices.starred.filter((one) => one !== person.username) : [...app.callChoices.starred, person.username] })} />
+          <T bold size={15}>{t('Calls with {name}', { name: person.name })}</T>
+          {calls.filter((call) => call.with.username === person.username).slice(0, 30).map((call) => (
+            <View key={call.id} style={[styles.row, { gap: 10, minHeight: 40 }]}>
+              <Icon name={call.isVideo ? 'video' : 'phone'} size={15} color={isMissed(call) ? color.dangerText : color.soft} />
+              <T size={14} tone={isMissed(call) ? color.dangerText : color.white} style={{ flex: 1 }}>{t(callWords(call))}{call.seconds ? ` · ${lengthText(call.seconds)}` : ''}</T>
+              <T size={13} tone={color.muted}>{dayName(call.at)}, {timeOfCall(call.at)}</T>
+            </View>
+          ))}
+        </Sheet>
+      )}
     </Page>
   );
 }
 
-/** The controls change on screen only; no audio or video is sent. */
-export function Call({ session, name, isVideo }: { session?: ChatSession; name: string; isVideo: boolean }) {
+const timeOfCall = (at: number) => new Date(at).toLocaleTimeString(localeOf(app.language), { hour: 'numeric', minute: '2-digit' });
+
+/** One call: swipe it left to delete it from the list, tap it for that person, or call back. */
+function CallRow({ call, open, callBack, remove }: { call: CallRecord; open: () => void; callBack: () => void; remove: () => void }) {
+  const [shift] = useState(() => new Animated.Value(0));
+  const [pan] = useState(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gesture) => gesture.dx < -12 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 2,
+    onPanResponderMove: (_, gesture) => shift.setValue(Math.max(-96, Math.min(0, gesture.dx))),
+    onPanResponderRelease: (_, gesture) => Animated.spring(shift, { toValue: gesture.dx < -48 ? -88 : 0, useNativeDriver: true }).start(),
+    onPanResponderTerminate: () => Animated.spring(shift, { toValue: 0, useNativeDriver: true }).start(),
+  }));
+  const missed = isMissed(call);
+  return (
+    <View style={{ overflow: 'hidden', borderBottomWidth: 1, borderColor: color.line }}>
+      <Pressable role="button" accessibilityLabel={t('Delete from history')} onPress={remove} style={[styles.center, { position: 'absolute', right: 0, top: 0, bottom: 0, width: 88, backgroundColor: color.danger }]}>
+        <Icon name="trash" size={18} color={color.white} />
+      </Pressable>
+      <Animated.View {...pan.panHandlers} style={{ transform: [{ translateX: shift }], backgroundColor: color.black }}>
+        <Pressable role="button" accessibilityLabel={`${call.with.name}, ${t(callWords(call))}`} onPress={open} style={({ pressed }) => [styles.row, { gap: 12, minHeight: 66, opacity: pressed ? 0.7 : 1 }]}>
+          <Avatar name={call.with.name} size={44} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <T bold size={16} tone={missed ? color.dangerText : color.white} numberOfLines={1}>{call.with.name}</T>
+            <View style={[styles.row, { gap: 5 }]}>
+              <Icon name={call.isVideo ? 'video' : 'phone'} size={13} color={missed ? color.dangerText : color.muted} />
+              <T size={13} tone={missed ? color.dangerText : color.muted} numberOfLines={1}>{t(callWords(call))}{call.seconds ? ` · ${lengthText(call.seconds)}` : ''}</T>
+            </View>
+          </View>
+          <T size={13} tone={color.muted}>{timeOfCall(call.at)}</T>
+          <RoundButton icon={call.isVideo ? 'video' : 'phone'} label={t('Call {name}', { name: call.with.name })} onPress={callBack} />
+        </Pressable>
+      </Animated.View>
+    </View>
+  );
+}
+
+/** A friend calling: Accept or Decline, over everything. */
+export function IncomingCall({ call }: { call: CallRecord }) {
+  const insets = useSafeAreaInsets();
+  useEffect(() => { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); }, [call.id]);
+  return (
+    <View style={{ flex: 1, backgroundColor: color.black, paddingTop: insets.top + 60, paddingBottom: insets.bottom + 40, paddingHorizontal: 32, justifyContent: 'space-between' }}>
+      <View style={{ alignItems: 'center', gap: 14 }}>
+        <Avatar name={call.with.name} size={120} />
+        <Title>{call.with.name}</Title>
+        <T tone={color.muted}>{t(call.isVideo ? 'Huddle video call' : 'Huddle voice call')}</T>
+      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
+        <View style={{ alignItems: 'center', gap: 8 }}>
+          <RoundButton size={72} icon="hangUp" label="Decline" danger onPress={() => void app.declineIncoming()} />
+          <T size={13}>{t('Decline')}</T>
+        </View>
+        <View style={{ alignItems: 'center', gap: 8 }}>
+          <RoundButton size={72} icon={call.isVideo ? 'video' : 'phone'} label="Accept" finish="silver" onPress={() => void app.answerIncoming()} />
+          <T size={13}>{t('Accept')}</T>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+
+/** A call screen. With a friend it is a real call through Huddle's server: it rings, then shows when they answer,
+ *  decline or don't pick up. Sound and video come next (LiveKit); the controls change on screen only for now. */
+export function Call({ session, name, isVideo, friend }: { session?: ChatSession; name: string; isVideo: boolean; friend?: { callID: string; isOutgoing: boolean } }) {
   const insets = useSafeAreaInsets();
   const [startedAt] = useState(Date.now);
   const [now, setNow] = useState(startedAt);
+  const [state, setState] = useState<CallRecord['state']>(friend ? (friend.isOutgoing ? 'ringing' : 'live') : 'live');
+  const [answeredAt, setAnsweredAt] = useState<number | undefined>(friend?.isOutgoing ? undefined : startedAt);
+  useEffect(() => {
+    if (!friend) return;
+    let isDone = false;
+    const check = () => void app.aiServer?.callState(friend.callID).then((call) => {
+      if (isDone) return;
+      setState(call.state);
+      if (call.state === 'live') setAnsweredAt((at) => at ?? Date.now());
+      // Declined, missed or hung up by the other person: show it a moment, then close.
+      if (['answered', 'missed', 'declined'].includes(call.state)) { isDone = true; setTimeout(() => { app.set({ call: undefined }); void app.loadCalls(); }, 1600); }
+    }).catch(() => {});
+    const timer = setInterval(check, 1500);
+    return () => { isDone = true; clearInterval(timer); };
+  }, [friend]);
+  const hangUp = () => {
+    if (friend) void app.aiServer?.endCall(friend.callID).catch(() => {}).finally(() => void app.loadCalls());
+    app.set({ call: undefined });
+  };
   const [isMuted, setMuted] = useState(false);
   const [isSpeakerOn, setSpeaker] = useState(true);
   const [isCameraOff, setCameraOff] = useState(false);
@@ -35,7 +236,7 @@ export function Call({ session, name, isVideo }: { session?: ChatSession; name: 
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  const seconds = Math.max(0, Math.floor((now - startedAt) / 1000));
+  const seconds = Math.max(0, Math.floor((now - (answeredAt ?? startedAt)) / 1000));
   const clock = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
   const { height } = useWindowDimensions();
   const isShort = height < 720;
@@ -45,7 +246,7 @@ export function Call({ session, name, isVideo }: { session?: ChatSession; name: 
     <View style={{ flex: 1, backgroundColor: isVideo ? '#0B0D14' : color.black, paddingHorizontal: 20, paddingTop: insets.top + 20, paddingBottom: insets.bottom + 24, gap: isShort ? 12 : 20 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', minHeight: isVideo && !isShort ? face : 0, zIndex: 1 }}>
         <NeonFrame radius={16} style={{ backgroundColor: color.panel, paddingHorizontal: 12, paddingVertical: 6 }}>
-          <T bold size={12} tone={color.soft}>Preview · not connected</T>
+          <T bold size={12} tone={color.soft}>{t(friend ? 'Sound and video are coming next' : 'Preview · not connected')}</T>
         </NeonFrame>
         {isVideo && (
           <View accessibilityLabel={isCameraOff ? 'Your camera is off' : 'You'} style={[styles.center, { width: face * 0.72, height: face, position: isShort ? 'absolute' : 'relative', right: 0, borderRadius: 18, borderWidth: 2, borderColor: '#FFFFFF55', overflow: 'hidden' }]}>
@@ -62,16 +263,19 @@ export function Call({ session, name, isVideo }: { session?: ChatSession; name: 
           <Avatar name={name} size={face} />
         </View>
         <Title>{name}</Title>
-        <T tone={color.muted} style={{ fontVariant: ['tabular-nums'] }}>{isVideo ? 'Video' : 'Voice'} call · {clock}</T>
-        {isMuted && <T bold size={13} style={{ backgroundColor: color.line, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 14, overflow: 'hidden' }}>You're muted</T>}
+        <T tone={state === 'declined' || state === 'missed' ? color.dangerText : color.muted} style={{ fontVariant: ['tabular-nums'] }}>
+          {state === 'ringing' ? t('Ringing…') : state === 'declined' ? t('Declined') : state === 'missed' ? t(friend?.isOutgoing ? 'No answer' : 'Call ended') : state === 'answered' ? t('Call ended')
+            : `${t(isVideo ? 'Video call' : 'Voice call')} · ${clock}`}
+        </T>
+        {isMuted && <T bold size={13} style={{ backgroundColor: color.line, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 14, overflow: 'hidden' }}>{t('You’re muted')}</T>}
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <RoundButton size={60} icon={isMuted ? 'micOff' : 'mic'} label={isMuted ? 'Unmute' : 'Mute'} finish={isMuted ? 'silver' : 'graphite'} onPress={() => setMuted(!isMuted)} />
         {isVideo
           ? <RoundButton size={60} icon={isCameraOff ? 'videoOff' : 'video'} label={isCameraOff ? 'Turn camera on' : 'Turn camera off'} finish={isCameraOff ? 'silver' : 'graphite'} onPress={() => setCameraOff(!isCameraOff)} />
           : <RoundButton size={60} icon="speaker" label={isSpeakerOn ? 'Turn speaker off' : 'Turn speaker on'} finish={isSpeakerOn ? 'silver' : 'graphite'} onPress={() => setSpeaker(!isSpeakerOn)} />}
-        {session && <RoundButton size={60} icon={isVideo ? 'phone' : 'video'} label={isVideo ? 'Switch to voice' : 'Switch to video'} onPress={() => app.set({ call: { session, name, isVideo: !isVideo } })} />}
-        <RoundButton size={60} icon="hangUp" label="End call" danger onPress={() => app.set({ call: undefined })} />
+        {session && !friend && <RoundButton size={60} icon={isVideo ? 'phone' : 'video'} label={isVideo ? 'Switch to voice' : 'Switch to video'} onPress={() => app.set({ call: { session, name, isVideo: !isVideo } })} />}
+        <RoundButton size={60} icon="hangUp" label="End call" danger onPress={hangUp} />
       </View>
     </View>
   );

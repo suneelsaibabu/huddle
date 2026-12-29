@@ -73,3 +73,10 @@ Ticketmaster (events), OpenAI (speech to text in Expo Go only), TMDB (movie fact
 - Push notifications for friend requests and friend messages (the app checks every few seconds while open).
 - Friend counts on the owner dashboard (the server already counts usernames and friendships).
 
+## Calls
+
+- Sound and video in friend calls, through LiveKit (needs a Huddle test build; Expo Go can't do live audio).
+- Ringing when Huddle is closed: push notifications plus Apple's call screen (CallKit), with the release build.
+- Call links to share, and group calls.
+- Call counts on the owner dashboard (the server already counts today's calls, answered and missed).
+

@@ -191,6 +191,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       pagesFile: fileURLToPath(new URL('./data/pages.json', import.meta.url)),
       groupsFile: fileURLToPath(new URL('./data/groups.json', import.meta.url)),
       friendsFile: fileURLToPath(new URL('./data/friends.json', import.meta.url)),
+      callsFile: fileURLToPath(new URL('./data/calls.json', import.meta.url)),
       filesFolder: fileURLToPath(new URL('./data/files', import.meta.url)),
     });
   }

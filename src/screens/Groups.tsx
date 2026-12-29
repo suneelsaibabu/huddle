@@ -352,6 +352,13 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
           </View>
         </Pressable>
         {isMember && !!group && isTravel(group.kind) && !group.isDirect && <Button small label="Trips" icon="car" finish="graphite" onPress={() => go({ name: 'trips', id })} />}
+        {/* A chat between two friends can call: friends only, the server checks. */}
+        {!!group?.isDirect && (
+          <>
+            <PlainButton icon="video" label="Video call" onPress={() => void app.callFriend({ chat: id }, group.name, true).then((wrong) => wrong && setNote(t(wrong)))} style={{ minWidth: 40 }} />
+            <PlainButton icon="phone" label="Voice call" onPress={() => void app.callFriend({ chat: id }, group.name, false).then((wrong) => wrong && setNote(t(wrong)))} style={{ minWidth: 40 }} />
+          </>
+        )}
       </View>
       <ScrollView ref={scroll} style={{ flex: 1 }} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })} keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: 12, gap: 6, flexGrow: 1, justifyContent: 'flex-end' }}>

@@ -28,6 +28,7 @@ export function makeFriends({ file, now = Date.now } = {}) {
   return {
     idOf,
     areFriends: (id, other) => !!saved.people[id]?.friends.includes(other),
+    usernameOf: (id) => saved.people[id]?.username ?? '',
     nameOf: (id) => saved.people[id]?.name || saved.people[id]?.username || 'Friend',
     /** Your username, name, invite link code, friends and requests. */
     list(id) {

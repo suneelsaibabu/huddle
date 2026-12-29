@@ -21,7 +21,7 @@ import { BusinessData } from './screens/BusinessData.tsx';
 import { Groups } from './screens/Groups.tsx';
 import { Reviews } from './screens/Reviews.tsx';
 import { FindBusinesses } from './screens/FindBusinesses.tsx';
-import { Call, Calls } from './screens/Calls.tsx';
+import { Call, Calls, IncomingCall } from './screens/Calls.tsx';
 import { Chat } from './screens/Chat.tsx';
 import { Chats } from './screens/Chats.tsx';
 import { Settings } from './screens/Settings.tsx';
@@ -173,6 +173,7 @@ function Screens() {
   useLiveInbox();
   if (!app.profile) return <SignIn />;
   if (app.call) return <Call {...app.call} />;
+  if (app.incomingCall) return <IncomingCall call={app.incomingCall} />;
   const page = openPage();
   const { Screen } = tabs.find((tab) => tab.id === app.tab)!;
   // As in other chat apps, lists scroll on under a see-through bar. The AI tab keeps its message box above the bar instead.
@@ -195,6 +196,12 @@ function Screens() {
                 style={[styles.center, { flex: 1, minHeight: 52, gap: 2, borderRadius: 30 }, isActive && { backgroundColor: 'rgba(10, 132, 255, 0.16)' }]}>
                 <View>
                   <Icon name={tab.icon} color={tone} />
+                  {/* Missed calls since Calls was last opened. */}
+                  {tab.id === 'calls' && app.tab !== 'calls' && app.missedCalls > 0 && (
+                    <View style={[styles.center, { position: 'absolute', top: -4, right: -10, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, backgroundColor: color.danger }]}>
+                      <T bold size={11}>{app.missedCalls}</T>
+                    </View>
+                  )}
                   {/* New chat requests in Live. */}
                   {tab.id === 'live' && !!app.liveInbox?.incoming.length && (
                     <View style={[styles.center, { position: 'absolute', top: -4, right: -10, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, backgroundColor: color.accent }]}>

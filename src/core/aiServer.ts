@@ -1,4 +1,5 @@
 import type { Friend, Friends } from './friends.ts';
+import type { CallRecord, CallState } from './calls.ts';
 import type { Group, GroupKind, GroupMember, GroupMessage, GroupTrip, TripTag } from './groups.ts';
 export type GroupChat = { group: Group; messages: GroupMessage[] };
 import type { Referral } from './referral.ts';
@@ -237,6 +238,14 @@ export class AIServer {
   async blockPerson(username: string): Promise<Friends> { return this.call('friends/block', 'POST', { username }, true); }
   async friendChat(username: string): Promise<GroupChat> { return this.call('friends/chat', 'POST', { username }, true); }
   async friendGroup(name: string, usernames: string[], picture?: string): Promise<Group> { return (await this.call('friends/group', 'POST', { name, usernames, ...(picture && { picture }) }, true) as { group: Group }).group; }
+  /** Calls between friends: ring by username, or the other person in a chat between two. */
+  async startCall(to: { username?: string; chat?: string }, isVideo: boolean): Promise<{ id: string; state: CallState; isBusy?: boolean }> { return (await this.call('calls/start', 'POST', { ...to, isVideo }, true) as { call: { id: string; state: CallState; isBusy?: boolean } }).call; }
+  async ringingCalls(): Promise<CallRecord[]> { return (await this.call('calls/ringing', 'GET', undefined, true) as { calls: CallRecord[] }).calls; }
+  async callState(id: string): Promise<CallRecord> { return (await this.call('calls/state', 'POST', { call: id }, true) as { call: CallRecord }).call; }
+  async answerCall(id: string): Promise<CallRecord> { return (await this.call('calls/answer', 'POST', { call: id }, true) as { call: CallRecord }).call; }
+  async declineCall(id: string): Promise<CallRecord> { return (await this.call('calls/decline', 'POST', { call: id }, true) as { call: CallRecord }).call; }
+  async endCall(id: string): Promise<CallRecord> { return (await this.call('calls/end', 'POST', { call: id }, true) as { call: CallRecord }).call; }
+  async callHistory(): Promise<CallRecord[]> { return (await this.call('calls', 'GET', undefined, true) as { calls: CallRecord[] }).calls; }
   async directChat(id: string, member: string): Promise<GroupChat> { return this.call('groups/direct', 'POST', { id, member }, true); }
   async referral(): Promise<Referral> { return (await this.call('referral', 'GET', undefined, true) as { referral: Referral }).referral; }
   async useReferral(code: string): Promise<{ referral: Referral } | { problem: string }> {

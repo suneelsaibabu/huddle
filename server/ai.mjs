@@ -3,6 +3,7 @@
 import { makeGroups } from './groups.mjs';
 import { makeFiles } from './files.mjs';
 import { makeFriends } from './friends.mjs';
+import { makeCalls } from './calls.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -109,7 +110,7 @@ export function releaseDateIn(text) {
   return `${year}-${String(monthNames.indexOf(month.toLowerCase()) + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, noLimits = false, dealStats, usage, referrals, groupsFile, filesFolder, friendsFile, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
+export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, noLimits = false, dealStats, usage, referrals, groupsFile, filesFolder, friendsFile, callsFile, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
   if (!(dailyDollars >= 0)) throw new Error('The daily spending limit must be a number of dollars.');
   const saved = { spent: { day: '', dollars: 0 }, phones: {}, news: {} };
   try { if (file) Object.assign(saved, JSON.parse(readFileSync(file, 'utf8'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -233,6 +234,16 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
   const friendsAnswer = (result) => {
     if (result.problem) throw new Problem({ gone: 404, 'name-taken': 409, full: 409, 'no-username': 409, 'too-many': 429 }[result.problem] ?? 400, result.problem);
     return result;
+  };
+  const calls = makeCalls({ file: callsFile, now });
+  /** In call lists, each person is their username and name; never an id. */
+  const personOf = (who) => ({ username: friends.usernameOf(who), name: friends.nameOf(who) });
+  const callsAnswer = (result) => { if (result.problem) throw new Problem(result.problem === 'gone' ? 404 : result.problem === 'too-many' ? 429 : 400, result.problem); return result; };
+  /** Who a call goes to: a friend by username, or the other person in a chat between two friends. */
+  const callee = (id, body) => {
+    const other = body?.chat ? groups.otherInDirect(id, body.chat) : friends.idOf(body?.username);
+    if (!other || !friends.areFriends(id, other)) throw new Problem(400, 'not-friends');
+    return other;
   };
   /** Only friends: a chat between two, or a private group of several. */
   const friendIDs = (id, usernames) => {
@@ -1421,6 +1432,10 @@ Also give up to 4 similar products people might like instead, each with its bran
         'POST friends/block': () => friendsAnswer(friends.block(id, body)),
         'POST friends/chat': () => { const [other] = friendIDs(id, [body?.username]); return groupsAnswer(groups.friendChat(id, other, { mine: friends.nameOf(id), theirs: friends.nameOf(other) })); },
         'POST friends/group': () => groupsAnswer(groups.withFriends(id, body, friends.nameOf(id), friendIDs(id, body?.usernames).map((one) => ({ id: one, name: friends.nameOf(one) })))),
+        'POST calls/start': () => callsAnswer(calls.start(id, callee(id, body), body?.isVideo)), 'GET calls/ringing': () => calls.ringing(id, personOf),
+        'POST calls/state': () => callsAnswer(calls.state(id, body, personOf)), 'POST calls/answer': () => callsAnswer(calls.answer(id, body, personOf)),
+        'POST calls/decline': () => callsAnswer(calls.decline(id, body, personOf)), 'POST calls/end': () => callsAnswer(calls.end(id, body, personOf)),
+        'GET calls': () => calls.history(id, personOf),
         'POST files/put': () => filesAnswer(files.put(id, body)), 'POST files/get': () => filesAnswer(files.get(id, body)), 'POST groups/file': () => groupsAnswer(groups.file(id, body)), 'POST groups/direct': () => groupsAnswer(groups.direct(id, body)),
         'GET referral': () => ({ referral: referrals?.mine(id) }), 'POST referral/use': () => referralAnswer(referrals?.use(id, body.code) ?? { problem: 'off' }), 'GET ads/mine': () => ads.mine(id), 'POST ads/near': () => ads.near(id, body), 'POST ads/reach': () => ads.reach(body),
         'POST ads/events': () => ads.record(id, body.events), 'POST ads/remove': () => adsAnswer(ads.remove(id, body.id)) }[`${method} ${path}`];
@@ -1442,6 +1457,7 @@ Also give up to 4 similar products people might like instead, each with its bran
   answer.pages = pages;
   answer.groups = groups;
   answer.friends = friends;
+  answer.calls = calls;
   answer.adsReport = () => ads.ownerReport();
   answer.ads = ads;
   /** For the owner's page only: today's dollars, how much went to news, the cap, and when the account last ran out of credit. */
