@@ -99,7 +99,7 @@ export function Reviews() {
   return (
     <View style={{ flex: 1, backgroundColor: color.black }}>
       {/* The list stays underneath an open item, so going back lands on the same category, brand and spot. */}
-      <ScrollView disableScrollViewPanResponder keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={page}
+      <ScrollView keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={page}
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => void refresh()} tintColor={tintOf[category]} title={t('Finding the newest…')} titleColor={ui.second} />}
         contentOffset={{ x: 0, y: recall(`reviews:${category}`) }} scrollEventThrottle={64} onScroll={(event) => remember(`reviews:${category}`, event.nativeEvent.contentOffset.y)}
         importantForAccessibility={item ? 'no-hide-descendants' : 'auto'} accessibilityElementsHidden={!!item}>
@@ -111,7 +111,7 @@ export function Reviews() {
           : <List key={category} category={category} setCategory={(next) => open(next)} />}
       </ScrollView>
       {!!item && (
-        <ScrollView disableScrollViewPanResponder key={item.id} keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" style={[StyleSheet.absoluteFill, { backgroundColor: color.black }]} contentContainerStyle={page}>
+        <ScrollView key={item.id} keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" style={[StyleSheet.absoluteFill, { backgroundColor: color.black }]} contentContainerStyle={page}>
           {back('Reviews')}
           <ItemView item={item} />
         </ScrollView>
@@ -124,7 +124,7 @@ export function Reviews() {
 function CategoryTabs({ category, pick }: { category?: ReviewCategory; pick: (category: ReviewCategory) => void }) {
   const isForYou = app.showsForYou;
   return (
-    <ScrollView disableScrollViewPanResponder horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} decelerationRate="fast" style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
       <Pressable role="tab" aria-selected={isForYou} onPress={() => app.setShowsForYou(true)}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: isForYou ? '#FF375F' : ui.card }}>
         <Icon name="heart" size={15} color={isForYou ? ui.label : ui.second} />
@@ -457,7 +457,7 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
     <View style={{ gap: 16 }} {...swipe.panHandlers}>
       <CategoryTabs category={category} pick={setCategory} />
       {brands.length > 0 && (
-        <ScrollView disableScrollViewPanResponder horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} decelerationRate="fast" style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6 }}>
           {category === 'Movies' && (
             <Pressable role="button" accessibilityLabel={t('Choose your movie languages')} onPress={() => setPickingLanguages(true)}
               style={[styles.row, { gap: 4, height: 30, paddingHorizontal: 12, borderRadius: 15, borderWidth: 1, borderColor: ui.line }]}>
@@ -486,7 +486,7 @@ function List({ category, setCategory }: { category: ReviewCategory; setCategory
       {category === 'Movies' && !!brand && (talkLanguages as readonly string[]).includes(brand) && <JoinRoom language={brand} />}
       <Section title={category === 'Movies' ? 'Now in theaters' : isNewest ? 'Latest releases' : 'Trending now'} />
       {trending.length ? (
-        <ScrollView disableScrollViewPanResponder horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginHorizontal: -16 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 16 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} decelerationRate="fast" snapToInterval={168 + 12} snapToAlignment="start" style={{ flexGrow: 0, marginHorizontal: -16 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 16 }}>
           {trending.map((item) => <BigCard key={item.id} item={item} isHot={hot.has(item.id)} />)}
         </ScrollView>
       ) : !isLoading && (app.reviewsArePaused ? (
@@ -980,7 +980,7 @@ function RepliesSheet({ reviewId, close }: { reviewId: string; close: () => void
       <Stars value={review.stars} size={15} />
       <T size={14}>{review.text}</T>
       <T size={12} tone={color.muted}>{review.userName}</T>
-      <ScrollView disableScrollViewPanResponder style={{ maxHeight: 280 }} contentContainerStyle={{ gap: 10, paddingVertical: 6 }}>
+      <ScrollView style={{ maxHeight: 280 }} contentContainerStyle={{ gap: 10, paddingVertical: 6 }}>
         {!all.length && <T size={13} tone={color.muted}>{t('No replies yet.')}</T>}
         {all.map((reply) => (
           <View key={reply.id} style={{ paddingLeft: 10, borderLeftWidth: 2, borderColor: color.lineStrong, gap: 2 }}>
