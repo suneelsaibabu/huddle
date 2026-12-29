@@ -17,7 +17,7 @@ import type { IconName } from '../ui/icons.tsx';
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { mediaURI, pickMedia, type Media } from '../postMedia.ts';
 import { localeOf, t } from '../core/language.ts';
-import { AdVideo, HuddleVideos } from './HuddleVideos.tsx';
+import { AdVideo } from './HuddleVideos.tsx';
 import type { ShownAd } from '../core/ads.ts';
 import { StatusViewer, type StoryPerson } from './StatusViewer.tsx';
 import { NewStatus } from './NewStatus.tsx';
@@ -144,7 +144,9 @@ function People({ shown, show, addMedia }: { shown?: string; show: (id?: string)
   const mine: StoryPerson = { id: me, name: app.profile?.name ?? '', isMe: true, items: [...app.posts].reverse().map((item) => ({
     id: item.id, kind: item.media?.kind ?? 'text', text: item.text, uri: item.media && mediaURI(item.media), edit: item.media?.edit, time: timeLabel(item.at), url: item.url, source: item.source, card: item.card, font: item.font, background: item.background,
   })) };
-  const stories: StoryPerson[] = [mine, ...friends.map((friend) => ({ id: friend.name, name: friend.name, items: [{ id: friend.name, kind: 'text' as const, text: friend.text, time: friend.time }] }))]
+  // Huddle's own status: short tips about the app, full screen like everyone else's. Business videos are in Business cards.
+  const huddleStory: StoryPerson = { id: huddle, name: 'Huddle', items: huddleTips.map((tip, i) => ({ id: `huddle-${i}`, kind: 'text' as const, text: t(tip.text), background: tip.background, time: t('Huddle') })) };
+  const stories: StoryPerson[] = [mine, huddleStory, ...friends.map((friend) => ({ id: friend.name, name: friend.name, items: [{ id: friend.name, kind: 'text' as const, text: friend.text, time: friend.time }] }))]
     .filter((person) => person.items.length);
   const people = [{ id: me, name: app.profile?.name ?? '', label: 'You' }, { id: huddle, name: 'Huddle', label: 'Huddle' }, ...friends.map(({ name }) => ({ id: name, name, label: name })), ...businesses];
   const open = (id: string) => {
@@ -171,13 +173,20 @@ function People({ shown, show, addMedia }: { shown?: string; show: (id?: string)
           </Pressable>
         ))}
       </ScrollView>
-      {shown === huddle && <HuddleVideos />}
       {business && <View style={[styles.box, { gap: 8, paddingHorizontal: 14 }]}><BusinessPosts ads={business.ads} /></View>}
       {viewing !== undefined && <StatusViewer people={stories} start={viewing} close={() => setViewing(undefined)} remove={(id) => app.deletePost(id)} />}
     </View>
   );
 }
 
+
+/** What Huddle's own status shows: one tip a screen. */
+const huddleTips = [
+  { text: 'Welcome to Huddle. Chat, call and share your day with the people you care about.', background: 'navy' },
+  { text: 'Find businesses near you in Chats → Businesses. Chat, book and follow them.', background: 'forest' },
+  { text: 'Run a business? Make its page in You → Have a business?, and answer customers with your team.', background: 'plum' },
+  { text: 'Ask Huddle AI anything: places, plans, movies and more. Tap AI at the bottom.', background: 'charcoal' },
+];
 
 /** Huddle's own status wears a rainbow ring, so it stands apart from friends and businesses. */
 const rainbow = ['#FF5E7E', '#FFB547', '#FFE45C', '#5CF08A', '#5CCFFF', '#8B7CFF', '#E36BFF'];
