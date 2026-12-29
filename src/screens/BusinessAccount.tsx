@@ -437,10 +437,6 @@ function PageDetails({ page, isBrand, keep }: { page: Listing; isBrand: boolean;
     <Section title={t(isBrand ? 'Your brand page' : 'Your page')} isDone={!!page.about.trim()}
       summary={[t(page.kind), page.logo ? t('Logo') : '', t('{count} links', { count: Object.keys(page.links ?? {}).length + (page.website ? 1 : 0) })].filter(Boolean).join(' · ')}>
       <FoldWatch changed={changed} />
-      <AIField label={isBrand ? 'What your brand is about' : 'What you do'} value={about} onChangeText={(value) => { setAbout(value); setSaved(false); }} maxLength={160} multiline
-        write={{ kind: 'about', business: { name: page.name, kind: page.kind } }} />
-      {isBrand && <AIField label="Your story, such as how it started" value={history} onChangeText={(value) => { setHistory(value); setSaved(false); }} maxLength={600} multiline
-        write={{ kind: 'history', business: { name: page.name, kind: page.kind } }} />}
       <View style={[styles.row, { gap: 12 }]}>
         {page.logo ? <Picture picture={page.logo} size={56} label={t('{business} logo', { business: page.name })} />
           : <View style={{ width: 56, height: 56, borderRadius: 16, borderWidth: 1, borderStyle: 'dashed', borderColor: color.line }} />}
@@ -449,6 +445,10 @@ function PageDetails({ page, isBrand, keep }: { page: Listing; isBrand: boolean;
             onPress={() => void pickPicture().then((picked) => { if (picked && 'uri' in picked) keep({ ...page, logo: { uri: picked.uri } }); })} />
           {page.logo && <PlainButton label="Remove logo" onPress={() => keep({ ...page, logo: undefined })} />}
         </View>
+      <AIField label={isBrand ? 'What your brand is about' : 'What you do'} value={about} onChangeText={(value) => { setAbout(value); setSaved(false); }} maxLength={160} multiline
+        write={{ kind: 'about', business: { name: page.name, kind: page.kind } }} />
+      {isBrand && <AIField label="Your story, such as how it started" value={history} onChangeText={(value) => { setHistory(value); setSaved(false); }} maxLength={600} multiline
+        write={{ kind: 'history', business: { name: page.name, kind: page.kind } }} />}
       </View>
       <Field label="Website (optional)" value={website} onChangeText={(value) => { setWebsite(value); setSaved(false); }} autoCapitalize="none" keyboardType="url" maxLength={120} />
       {!isSite && <T size={13} tone={color.dangerText}>{t('Use your website’s https link.')}</T>}
