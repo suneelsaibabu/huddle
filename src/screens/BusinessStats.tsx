@@ -40,11 +40,13 @@ export function BusinessStats({ who = app.ownerWho }: { who?: Who }) {
   const [days, setDays] = useState<7 | 30>(7);
   const [stats, setStats] = useState<Stats>();
   const [problem, setProblem] = useState<string>();
+  // `who` is a new object each time, so the effect follows what it says, not the object.
+  const whoKey = JSON.stringify(who);
   useEffect(() => {
     let isOn = true;
-    void app.aiServer?.pageStats(who, days).then((found) => { if (isOn) { setStats(found); setProblem(undefined); } }, () => { if (isOn) setProblem('Couldn’t load your numbers. Try again in a moment.'); });
+    void app.aiServer?.pageStats(JSON.parse(whoKey) as Who, days).then((found) => { if (isOn) { setStats(found); setProblem(undefined); } }, () => { if (isOn) setProblem('Couldn’t load your numbers. Try again in a moment.'); });
     return () => { isOn = false; };
-  }, [who, days]);
+  }, [whoKey, days]);
   return (
     <View style={[styles.box, { padding: 14, gap: 12 }]}>
       <T bold size={15}>{t('How your business is doing')}</T>

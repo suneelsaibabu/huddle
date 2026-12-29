@@ -321,6 +321,8 @@ class AppModel {
     this.usageSince = (await load<string>('usageSince')) ?? '';
     if (!this.usageSince) { this.usageSince = usageDay(); this.usageIsNew = true; save('usageSince', this.usageSince); }
     setUsageCounter((feature) => this.countFeature(feature));
+    // Opening Huddle counts as using it today, even before anything is tapped.
+    if (this.aiServer && this.helpsHuddle) this.usageTimer ??= setTimeout(() => this.sendUsage(), 5_000);
     this.posts = posts ?? [];
     this.dropOldPosts();
     this.topics = topics ?? defaultTopics;
