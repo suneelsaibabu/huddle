@@ -88,6 +88,9 @@ Staff answer customers from their own Huddle on their own phone.
 - Going **Away** hands your open chats to the rest of the team.
 - In a chat you can **Pass to a teammate** or **Close chat**. A closed chat opens again if the customer writes.
 
+**Who's working today**: you and your managers see each person's status, their open chats, how many customers they
+answered today, and how long customers waited for a first answer. It starts again each day.
+
 Customers see only the name each person chose. **Remove** takes someone off at once, and their chats go back to the
 team.
 

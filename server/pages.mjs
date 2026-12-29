@@ -147,9 +147,20 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
   const lineOf = (page, chat) => (chat.agent || chat.isClosed ? undefined
     : 1 + openChatsOf(page).filter(([, one]) => !one.agent && (one.waitingSince ?? one.at) < (chat.waitingSince ?? chat.at)).length);
   const canSee = (member, chat) => member.role !== 'agent' || chat.agent === member.code;
-  const teamView = (page, member) => teamOf(page).filter((one) => member.role !== 'agent' || one.code === member.code).map((one) => ({
-    code: one.code, name: one.name, role: one.role, status: one.status, most: one.most, open: loadOf(page, one.code), ...(one.isWaiting && { isWaiting: true }), ...(one.code === member.code && { isMe: true }),
-  }));
+  /** Today's work for one person: kept on the server for their own business only, reset each day. */
+  const todayOf = (one) => {
+    const today = new Date(now()).toISOString().slice(0, 10);
+    if (one.today?.day !== today) one.today = { day: today, chats: [], replies: 0, waitTotal: 0, waitCount: 0 };
+    return one.today;
+  };
+  const teamView = (page, member) => teamOf(page).filter((one) => member.role !== 'agent' || one.code === member.code).map((one) => {
+    const today = todayOf(one);
+    return {
+      code: one.code, name: one.name, role: one.role, status: one.status, most: one.most, open: loadOf(page, one.code), ...(one.isWaiting && { isWaiting: true }), ...(one.code === member.code && { isMe: true }),
+      // How many customers they answered today, their replies, and how long customers waited for their first answer.
+      today: { chats: today.chats.length, replies: today.replies, ...(today.waitCount && { waitMs: Math.round(today.waitTotal / today.waitCount) }) },
+    };
+  });
 
   return {
     /** Publishes or updates the phone's own page. It shows once AI finds nothing wrong with it. */
@@ -300,11 +311,16 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
     /** Answering takes a waiting chat; the customer sees the name of whoever answered. */
     reply(id, body) {
       const actor = actorOf(id, body);
-      const chat = saved.chats[clean(body?.chat, 40)];
+      const key = clean(body?.chat, 40);
+      const chat = saved.chats[key];
       const text = clean(body?.text, mostText);
       if (!actor || !chat || chat.page !== actor.page.id || !canSee(actor.member, chat) || !text) return { problem: 'request' };
       const { member } = actor;
       if (!chat.agent) { chat.agent = member.code; member.lastGiven = now(); }
+      const today = todayOf(member);
+      if (!today.chats.includes(key)) today.chats.push(key);
+      today.replies += 1;
+      if (chat.waitingSince) { today.waitTotal += now() - chat.waitingSince; today.waitCount += 1; }
       chat.messages = [...chat.messages, { id: randomBytes(5).toString('hex'), from: 'business', text, at: now(), by: member.name, ...(body.kind === 'confirmed' && { kind: 'confirmed' }) }].slice(-mostMessages);
       chat.at = now();
       chat.unread = 0;

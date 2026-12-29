@@ -1,3 +1,4 @@
+import { TeamNow } from './RealBusiness.tsx';
 import type { TeamMember } from '../core/pages.ts';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Keyboard, Pressable, ScrollView, Share, Text, View } from 'react-native';
@@ -721,6 +722,7 @@ function Team() {
           </View>
         </View>
       ))}
+      {members.length > 0 && <TeamNow team={members} />}
       {members.map((one) => (
         <View key={one.code} style={[styles.row, { gap: 10, minHeight: 48 }]}>
           <Avatar name={one.name} size={36} />

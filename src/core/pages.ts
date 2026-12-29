@@ -23,7 +23,8 @@ export type MyPageChat = { id: string; name: string; checked?: boolean; kind: Bu
 export type InboxChat = { id: string; name: string; last: string; at: number; unread: number; agent?: string; isMine?: boolean; isClosed?: boolean; line?: number; waitingMs?: number };
 export type TeamRole = 'owner' | 'manager' | 'agent';
 export type TeamStatus = 'available' | 'busy' | 'away';
-export type TeamMember = { code: string; name: string; role: TeamRole; status: TeamStatus; most: number; open: number; isWaiting?: boolean; isMe?: boolean };
+/** `today`: customers answered, replies, and the average wait for a first answer. */
+export type TeamMember = { code: string; name: string; role: TeamRole; status: TeamStatus; most: number; open: number; isWaiting?: boolean; isMe?: boolean; today?: { chats: number; replies: number; waitMs?: number } };
 export type Inbox = { chats: InboxChat[]; team: TeamMember[]; business: string; role: TeamRole };
 /** How a phone speaks for a business: its owner by the business's key, or staff by its page. */
 export type Who = { key: string } | { page: string };

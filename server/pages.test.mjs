@@ -136,6 +136,7 @@ test('a team: staff join with a code the owner allows, chats go to whoever is fr
   const [anaChat] = pages.inbox('priya', { page: page.id }).chats;
   pages.reply('priya', { page: page.id, chat: anaChat.id, text: 'Hi Ana!' });
   assert.equal(pages.chat('ana', { id: page.id }).messages.at(-1).by, 'Priya');
+  assert.deepEqual(pages.inbox('owner', owner).team.find((one) => one.name === 'Priya').today, { chats: 1, replies: 1, waitMs: 0 }, 'the owner sees who answered how many');
   pages.close('priya', { page: page.id, chat: anaChat.id });
   assert.equal(pages.chat('bo', { id: page.id }).agent, 'Priya');
   // Going away hands her chats to someone free.

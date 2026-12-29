@@ -373,18 +373,7 @@ export function Inbox() {
               </View>
             </View>
           )}
-          {isLead && inbox.team.filter((one) => !one.isWaiting).length > 1 && (
-            <View style={[styles.box, { padding: 14, gap: 8 }]}>
-              <T bold size={15}>{t('Team now')}</T>
-              {inbox.team.filter((one) => !one.isWaiting).map((one) => (
-                <View key={one.code} style={[styles.row, { gap: 8 }]}>
-                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: one.status === 'available' ? '#30D158' : one.status === 'busy' ? '#FF9F0A' : color.faint }} />
-                  <T size={14} style={{ flex: 1 }}>{one.isMe ? t('{name} (you)', { name: one.name }) : one.name}</T>
-                  <T size={13} tone={color.muted}>{t(statusWords[one.status])} · {t('{count} open', { count: one.open })}</T>
-                </View>
-              ))}
-            </View>
-          )}
+          {isLead && <TeamNow team={inbox.team} />}
           {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
           {!inbox.chats.length ? <T tone={color.muted}>{t('No chats yet. Customers write to you from your page.')}</T> : (
             <View style={[styles.box, { paddingVertical: 4 }]}>
@@ -503,5 +492,32 @@ export function Work() {
         </View>
       </ScrollView>
     </KeyboardScreen>
+  );
+}
+
+const waitText = (ms: number) => (ms < 60_000 ? t('under a minute') : t('{count} min', { count: Math.round(ms / 60_000) }));
+
+/** For the owner and managers: who is working now, and how many customers each answered today. */
+export function TeamNow({ team }: { team: TeamMember[] }) {
+  const members = team.filter((one) => !one.isWaiting);
+  const order = { available: 0, busy: 1, away: 2 } as const;
+  return (
+    <View style={[styles.box, { padding: 14, gap: 10 }]}>
+      <T bold size={15}>{t('Who’s working today')}</T>
+      {[...members].sort((a, b) => order[a.status] - order[b.status]).map((one) => (
+        <View key={one.code} style={[styles.row, { gap: 10, alignItems: 'flex-start' }]}>
+          <View style={{ width: 9, height: 9, borderRadius: 5, marginTop: 6, backgroundColor: one.status === 'available' ? '#30D158' : one.status === 'busy' ? '#FF9F0A' : color.faint }} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <T bold size={14}>{one.isMe ? t('{name} (you)', { name: one.name }) : one.name}</T>
+            <T size={12} tone={color.muted}>{[t(statusWords[one.status]), t('{count} open now', { count: one.open })].join(' · ')}</T>
+          </View>
+          <View style={{ alignItems: 'flex-end', gap: 2 }}>
+            <T bold size={14}>{t('{count} customers', { count: one.today?.chats ?? 0 })}</T>
+            <T size={12} tone={color.muted}>{one.today?.waitMs !== undefined ? t('Answers in {time}', { time: waitText(one.today.waitMs) }) : t('{count} replies', { count: one.today?.replies ?? 0 })}</T>
+          </View>
+        </View>
+      ))}
+      <T size={12} tone={color.faint}>{t('Customers answered today, and how long they waited for a first answer. Only you and your managers see this.')}</T>
+    </View>
   );
 }
