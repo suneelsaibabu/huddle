@@ -150,11 +150,14 @@ export class ChatSession {
   get openDoc() { return this.openDocID ? findDoc(this.room, this.openDocID) : undefined; }
 
   /** Sends a doc or sheet into the chat. Returns whether it went. */
-  async shareDoc(doc: DocContent, fileName?: string) {
+  /** `openAfter` waits before opening the doc, so a sheet that is closing is gone first: iPhone can't show one
+   *  full-screen view while another is still closing, and the screen would stop taking taps. */
+  async shareDoc(doc: DocContent, fileName?: string, openAfter = 0) {
     countUse('docs');
     const docID = makeID();
     const isSent = await this.perform({ type: 'shareDoc', docID, doc, fileName });
-    if (isSent) this.showDoc(docID);
+    if (isSent && openAfter) setTimeout(() => this.showDoc(docID), openAfter);
+    else if (isSent) this.showDoc(docID);
     return isSent;
   }
 

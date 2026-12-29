@@ -11,6 +11,8 @@ import { Button, T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { Sheet } from './Sheet.tsx';
 
+/** How long this sheet takes to close, before the new doc opens over the chat. */
+const sheetGone = 450;
 const bytesOf = (base64: string) => Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0));
 
 /** Uploads one document, or starts a new doc or sheet, in the chat. */
@@ -29,7 +31,7 @@ export function SendDoc({ session, close }: { session: ChatSession; close: () =>
     const isEditable = /\.(docx|xlsx|csv|txt|md)$/i.test(picked.name);
     let isSent = false;
     try {
-      if (isEditable) isSent = await session.shareDoc(contentFromFile(picked.name, bytesOf(picked.data)), picked.name);
+      if (isEditable) isSent = await session.shareDoc(contentFromFile(picked.name, bytesOf(picked.data)), picked.name, sheetGone);
       else if (app.aiServer) isSent = await session.sendFile(await app.aiServer.putFile(picked.name, picked.data));
       else { setBusy(false); setProblem('Documents need Huddle’s server.'); return; }
     } catch { isSent = false; }
@@ -38,7 +40,7 @@ export function SendDoc({ session, close }: { session: ChatSession; close: () =>
     else setProblem(session.sendProblem ?? 'Couldn’t send it. Try again.');
   };
   const create = async (kind: 'doc' | 'sheet') => {
-    if (await session.shareDoc(blankDoc(kind, ''))) close();
+    if (await session.shareDoc(blankDoc(kind, ''), undefined, sheetGone)) close();
     else setProblem(session.sendProblem ?? 'Couldn’t send it. Try again.');
   };
 
