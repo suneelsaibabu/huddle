@@ -1,3 +1,4 @@
+import { openGroupFile, sizeText } from '../groupFiles.ts';
 import { StickerArt, GifView } from './StickerPicker.tsx';
 import { stickerOf } from '../core/stickers.ts';
 import { DictateButton } from './Dictate.tsx';
@@ -224,6 +225,7 @@ function Bubble({ session, message, isMine, scrollTo }: { session: ChatSession; 
       {body.kind === 'location' && <LocationBubble session={session} message={message} isMine={isMine} />}
       {body.kind === 'place' && <PlaceDetails place={body.place} />}
       {body.kind === 'doc' && <DocDetails session={session} docID={body.docID} />}
+      {body.kind === 'file' && <FileBubble fileID={body.fileID} name={body.name} size={body.size} />}
       {body.kind === 'event' && <EventDetails event={body.event} />}
       {!isText && <T size={11} tone={isMine ? color.soft : color.faint} style={{ alignSelf: 'flex-end', paddingRight: body.kind === 'photo' ? 6 : 0 }}>{timeLabel(message.sentAt)}{ticks}</T>}
     </View>
@@ -250,7 +252,7 @@ function Quote({ session, id }: { session: ChatSession; id: string }) {
   const quoted = session.room.messages.find((message) => message.id === id);
   if (!quoted) return null;
   const body = quoted.body;
-  const words = body.kind === 'text' || body.kind === 'sharedAnswer' ? body.text : body.kind === 'voice' ? `🎤 ${t('Voice message')}` : body.kind === 'photo' ? `📷 ${t('Photo')}` : body.kind === 'location' ? `📍 ${t('Location')}` : body.kind === 'sticker' ? `${stickerOf(body.sticker)?.emoji ?? ''} ${t('Sticker')}` : body.kind === 'gif' ? t('GIF') : t('Message');
+  const words = body.kind === 'text' || body.kind === 'sharedAnswer' ? body.text : body.kind === 'voice' ? `🎤 ${t('Voice message')}` : body.kind === 'photo' ? `📷 ${t('Photo')}` : body.kind === 'location' ? `📍 ${t('Location')}` : body.kind === 'sticker' ? `${stickerOf(body.sticker)?.emoji ?? ''} ${t('Sticker')}` : body.kind === 'gif' ? t('GIF') : body.kind === 'file' ? `📄 ${body.name}` : t('Message');
   return (
     <Pressable role="button" accessibilityLabel={t('Go to the message this answers')} onPress={() => session.jumpTo(id)}
       style={{ marginTop: 2, marginBottom: 4, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, borderLeftWidth: 3, borderLeftColor: '#AEAEB2', backgroundColor: '#FFFFFF12' }}>
@@ -597,5 +599,27 @@ function AIPanel({ session }: { session: ChatSession }) {
         )}
       </PrivateBox>
     </View>
+  );
+}
+
+/** A document someone sent: its name and size. Tapping it opens it on the phone, to view, save or send on. */
+function FileBubble({ fileID, name, size }: { fileID: string; name: string; size: number }) {
+  const [problem, setProblem] = useState<string>();
+  const [isOpening, setOpening] = useState(false);
+  const open = async () => {
+    if (!app.aiServer) { setProblem('Documents need Huddle’s server.'); return; }
+    setOpening(true); setProblem(undefined);
+    try { const file = await app.aiServer.getFile(fileID); setProblem(await openGroupFile(file.name, file.data)); }
+    catch { setProblem('This document isn’t available anymore. Documents are kept for 60 days.'); } finally { setOpening(false); }
+  };
+  return (
+    <Pressable role="button" accessibilityLabel={t('Open {name}', { name })} onPress={() => void open()}
+      style={({ pressed }) => [styles.row, { gap: 10, padding: 10, borderRadius: 12, backgroundColor: '#00000044', opacity: pressed || isOpening ? 0.7 : 1, minWidth: 210 }]}>
+      <View style={[styles.center, { width: 38, height: 44, borderRadius: 8, backgroundColor: color.raised }]}><Icon name="doc" size={20} color={color.white} /></View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <T bold size={14} numberOfLines={2}>{name}</T>
+        <T size={12} tone={problem ? color.dangerText : color.soft}>{problem ? t(problem) : `${sizeText(size)} · ${t(isOpening ? 'Opening…' : 'Tap to open')}`}</T>
+      </View>
+    </Pressable>
   );
 }

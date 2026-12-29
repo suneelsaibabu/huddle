@@ -10,6 +10,7 @@ import type { GroupChat } from '../core/aiServer.ts';
 import { groupKinds, groupProblems, iconOf, inviteMessage, isTravel, kindNames, tidyInvite, tripTags, type Group, type GroupKind, type GroupMember, type GroupMessage, type GroupTrip, type TripTag } from '../core/groups.ts';
 import { localeOf, t } from '../core/language.ts';
 import { pickAdPhoto } from '../pictureFiles.ts';
+import { openGroupFile, pickGroupFile, sizeText } from '../groupFiles.ts';
 import { tidyGroupName } from '../core/groupName.ts';
 import { Icon } from '../ui/icons.tsx';
 import { AIWave } from '../ui/AIWave.tsx';
@@ -314,9 +315,9 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
     }
   }, [id], isMember ? 3000 : 60_000);
   const group = chat?.group ?? preview;
-  const send = async (text: string, picture?: string) => {
+  const send = async (text: string, picture?: string, file?: { name: string; data: string }) => {
     try {
-      setChat(await app.aiServer!.sendToGroup({ id, text, ...(picture && { picture }), ...(replyTo && { replyTo: replyTo.id }) }));
+      setChat(await app.aiServer!.sendToGroup({ id, text, ...(picture && { picture }), ...(file && { file }), ...(replyTo && { replyTo: replyTo.id }) }));
       setReplyTo(undefined); setProblem(undefined);
     } catch (error) { setProblem(problemOf(error)); throw error; }
   };
@@ -374,7 +375,8 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
               return (
                 <View key={message.id} style={{ gap: 6 }}>
                   {isNewDay && <T size={12} tone={color.faint} style={{ alignSelf: 'center', paddingVertical: 6 }}>{dayOf(message.at)}</T>}
-                  <Bubble message={message} showsName={!group.isDirect && !isSameSender} onLongPress={() => { void Haptics.selectionAsync(); setPicked(message); }} />
+                  <Bubble message={message} showsName={!group.isDirect && !isSameSender} onLongPress={() => { void Haptics.selectionAsync(); setPicked(message); }}
+                    openFile={async () => { try { const file = await app.aiServer!.groupFile(id, message.id); const failed = await openGroupFile(file.name, file.data); if (failed) setNote(t(failed)); } catch (error) { setNote(t(problemOf(error))); } }} />
                 </View>
               );
             })}
@@ -388,7 +390,7 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
             <View style={[styles.row, { marginHorizontal: 12, padding: 10, gap: 10, borderRadius: 12, backgroundColor: color.panel, borderLeftWidth: 3, borderLeftColor: colorOf(replyTo.from) }]}>
               <View style={{ flex: 1 }}>
                 <T bold size={12} tone={colorOf(replyTo.from)}>{replyTo.isMine ? t('You') : replyTo.name}</T>
-                <T size={13} tone={color.soft} numberOfLines={1}>{replyTo.text || t('Photo')}</T>
+                <T size={13} tone={color.soft} numberOfLines={1}>{replyTo.text || replyTo.file?.name || t('Photo')}</T>
               </View>
               <Pressable role="button" accessibilityLabel={t('Cancel reply')} hitSlop={10} onPress={() => setReplyTo(undefined)}><Icon name="close" size={14} color={color.muted} /></Pressable>
             </View>
@@ -399,7 +401,7 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
       )}
       {picked && (
         <Sheet title={picked.isMine ? 'Your message' : picked.name} close={() => setPicked(undefined)}>
-          <T size={14} tone={color.soft} numberOfLines={3}>{picked.text || t('Photo')}</T>
+          <T size={14} tone={color.soft} numberOfLines={3}>{picked.text || picked.file?.name || t('Photo')}</T>
           <Button label="Reply" icon="reply" finish="graphite" onPress={() => { setReplyTo(picked); setPicked(undefined); }} />
           {!picked.isMine && <Button label="Report" icon="flag" finish="graphite" onPress={() => void report(picked)} />}
           {chat?.group.role === 'admin' && !group?.isDirect && <Button label="Delete for everyone" icon="trash" finish="graphite" onPress={() => void remove(picked)} />}
@@ -409,7 +411,7 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
   );
 }
 
-function Bubble({ message, showsName, onLongPress }: { message: GroupMessage; showsName: boolean; onLongPress: () => void }) {
+function Bubble({ message, showsName, onLongPress, openFile }: { message: GroupMessage; showsName: boolean; onLongPress: () => void; openFile: () => Promise<void> }) {
   const isMine = message.isMine;
   return (
     <Pressable onLongPress={onLongPress} delayLongPress={350} accessibilityHint={t('Long-press to reply or report')}
@@ -434,6 +436,16 @@ function Bubble({ message, showsName, onLongPress }: { message: GroupMessage; sh
           </View>
         )}
         {message.picture && <Image source={{ uri: `data:image/jpeg;base64,${message.picture}` }} accessibilityLabel={t('Photo from {name}', { name: message.name })} style={{ width: 220, height: 220, borderRadius: 10 }} />}
+        {message.file && (
+          <Pressable role="button" accessibilityLabel={t('Open {name}', { name: message.file.name })} onPress={() => void openFile()} onLongPress={onLongPress}
+            style={({ pressed }) => [styles.row, { gap: 10, padding: 10, borderRadius: 12, backgroundColor: '#00000044', opacity: pressed ? 0.7 : 1, minWidth: 200 }]}>
+            <View style={[styles.center, { width: 38, height: 44, borderRadius: 8, backgroundColor: color.raised }]}><Icon name="doc" size={20} color={color.white} /></View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <T bold size={14} numberOfLines={2}>{message.file.name}</T>
+              <T size={12} tone={color.soft}>{sizeText(message.file.size)} · {t('Tap to open')}</T>
+            </View>
+          </Pressable>
+        )}
         {!!message.text && <T size={16}>{message.text}</T>}
         <T size={11} tone={isMine ? color.soft : color.faint} style={{ alignSelf: 'flex-end' }}>{timeOf(message.at)}</T>
       </View>
@@ -441,27 +453,59 @@ function Bubble({ message, showsName, onLongPress }: { message: GroupMessage; sh
   );
 }
 
-function Composer({ send, placeholder }: { send: (text: string, picture?: string) => Promise<void>; placeholder: string }) {
+/** Like the main chat's: + opens Photo and Document, then the box and Send. */
+function Composer({ send, placeholder }: { send: (text: string, picture?: string, file?: { name: string; data: string }) => Promise<void>; placeholder: string }) {
   const [text, setText] = useState('');
   const [isSending, setSending] = useState(false);
-  const go = async (picture?: string) => {
-    if ((!text.trim() && !picture) || isSending) return;
-    setSending(true);
-    try { await send(text.trim(), picture); setText(''); } catch { /* shown above */ } finally { setSending(false); }
+  const [showsAdd, setShowsAdd] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const go = async (picture?: string, file?: { name: string; data: string }) => {
+    if ((!text.trim() && !picture && !file) || isSending) return;
+    setSending(true); setProblem(undefined);
+    try { await send(text.trim(), picture, file); setText(''); } catch { /* shown above */ } finally { setSending(false); }
   };
   const photo = async () => {
+    setShowsAdd(false);
     const picked = await pickAdPhoto();
-    if (picked && !('problem' in picked)) void go(picked.image);
+    if (!picked) return;
+    if ('problem' in picked) setProblem(picked.problem); else void go(picked.image);
+  };
+  const document = async () => {
+    setShowsAdd(false);
+    const picked = await pickGroupFile();
+    if (!picked) return;
+    if ('problem' in picked) setProblem(picked.problem); else void go(undefined, picked);
   };
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12 }}>
-      <RoundButton icon="image" label="Send a photo" onPress={() => void photo()} disabled={isSending} />
-      <TextInput accessibilityLabel={t('Message')} placeholder={placeholder} placeholderTextColor={color.faint} value={text} onChangeText={setText} multiline maxLength={2000}
-        keyboardAppearance="dark" style={{ flex: 1, minWidth: 0, minHeight: 44, maxHeight: 120, borderRadius: 22, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.panel, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10, fontSize: 15, color: color.white }} />
-      <RoundButton icon="send" label="Send" finish="silver" disabled={!text.trim() || isSending} onPress={() => void go()} />
+    <View style={{ gap: 8, paddingHorizontal: 12 }}>
+      {showsAdd && (
+        <View style={{ borderRadius: 24, borderWidth: 1, borderColor: '#FFFFFF1F', backgroundColor: '#0A0A0B', overflow: 'hidden' }}>
+          <AddRow first icon="image" label="Photo" onPress={() => void photo()} />
+          <AddRow icon="doc" label="Document" onPress={() => void document()} />
+        </View>
+      )}
+      {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
+      {isSending && <View style={[styles.row, { gap: 8 }]}><AIWave size={4} /><T size={12} tone={color.muted}>{t('Sending…')}</T></View>}
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+        <RoundButton icon={showsAdd ? 'close' : 'plus'} label={showsAdd ? 'Close' : 'Add a photo or document'} selected={showsAdd} onPress={() => setShowsAdd(!showsAdd)} disabled={isSending} />
+        <TextInput accessibilityLabel={t('Message')} placeholder={placeholder} placeholderTextColor={color.faint} value={text} onChangeText={setText} onFocus={() => setShowsAdd(false)} multiline maxLength={2000}
+          keyboardAppearance="dark" style={{ flex: 1, minWidth: 0, minHeight: 44, maxHeight: 120, borderRadius: 22, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.panel, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10, fontSize: 16, color: color.white }} />
+        <RoundButton icon="send" label="Send" finish="silver" disabled={!text.trim() || isSending} onPress={() => void go()} />
+      </View>
     </View>
   );
 }
+
+const AddRow = ({ icon, label, detail, onPress, first }: { icon: 'image' | 'doc'; label: string; detail?: string; onPress: () => void; first?: boolean }) => (
+  <Pressable role="button" accessibilityLabel={t(label)} onPress={onPress}
+    style={({ pressed }) => [styles.row, { gap: 14, minHeight: 56, paddingHorizontal: 16, paddingVertical: 8, borderTopWidth: first ? 0 : 1, borderColor: '#FFFFFF12', backgroundColor: pressed ? '#1C1C1E' : undefined }]}>
+    <View style={[styles.center, { width: 34, height: 34, borderRadius: 11, backgroundColor: '#151517', borderWidth: 1, borderColor: '#FFFFFF17' }]}><Icon name={icon} size={17} color={color.white} /></View>
+    <View style={{ flex: 1 }}>
+      <T bold size={16}>{t(label)}</T>
+      {!!detail && <T size={12} tone={color.muted}>{t(detail)}</T>}
+    </View>
+  </Pressable>
+);
 
 /** About the group, its members, the invite code, mute, and leaving. Admins can edit it and manage members. */
 function GroupInfo({ id, go }: { id: string; go: (page: GroupPage) => void }) {

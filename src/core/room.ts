@@ -16,6 +16,7 @@ export type RoomEvent =
   | { type: 'voiceNote'; audio: string; seconds: number; bars: number[] }
   /** A photo to the friend, as base64 jpeg in the event, for the test server. */
   | { type: 'photo'; image: string; width: number; height: number }
+  | { type: 'file'; fileID: string; name: string; size: number }
   /** One of Huddle's own stickers, or a GIF from GIPHY, as in WhatsApp. */
   | { type: 'sticker'; sticker: string }
   | { type: 'gif'; url: string; width: number; height: number; title?: string }
@@ -51,6 +52,8 @@ export type MessageBody =
   | { kind: 'place'; place: Place }
   | { kind: 'event'; event: LiveEvent }
   | { kind: 'doc'; docID: string }
+  /** Any document, kept on Huddle's server: the message carries its name, size and id. */
+  | { kind: 'file'; fileID: string; name: string; size: number }
   /** A doc was changed. Edits one after another by the same person show as one line. */
   | { kind: 'docUpdate'; docID: string; edits: number; summary?: string; byAI?: boolean };
 export type ChatMessage = { id: string; sender: string; sentAt: number; body: MessageBody; /** When the sender last changed its words. */ editedAt?: number;
@@ -200,6 +203,10 @@ export function applyEvent(room: Room, { id, sender, sentAt, event }: Envelope):
       if (photo) post({ kind: 'photo', ...photo });
       break;
     }
+    case 'file':
+      if (typeof event.fileID === 'string' && /^[a-f0-9]{24}$/.test(event.fileID) && typeof event.name === 'string' && event.name.trim() && Number.isFinite(event.size) && event.size > 0)
+        post({ kind: 'file', fileID: event.fileID, name: event.name.trim().slice(0, 120), size: Math.round(event.size) });
+      break;
     case 'sticker':
       if (stickerOf(event.sticker)) post({ kind: 'sticker', sticker: event.sticker });
       break;

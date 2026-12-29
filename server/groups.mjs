@@ -24,6 +24,11 @@ const mostGroupsMade = 5; // a day, by one person
 const mostMessagesAMinute = 20;
 const clean = (value, length) => (typeof value === 'string' ? value.replace(/[\u0000-\u0009\u000b-\u001f<>]/g, ' ').replace(/[ \t]+/g, ' ').trim().slice(0, length) : '');
 const isPicture = (value) => typeof value === 'string' && value.length <= mostPicture && /^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(value);
+/** A shared document of any kind, but not apps or scripts, at most about 3 MB. Kept for the last 200 files of a group. */
+const mostFile = 4_200_000; // base64 of about 3 MB
+const notAllowed = /\.(exe|msi|bat|cmd|com|scr|ps1|sh|apk|ipa|app|dmg|pkg|jar|vbs|js)$/i;
+const fileOf = (file) => (file && typeof file.name === 'string' && file.name.trim() && !notAllowed.test(file.name.trim()) && typeof file.data === 'string' && file.data.length <= mostFile && /^[A-Za-z0-9+/]+={0,2}$/.test(file.data)
+  ? { name: clean(file.name, 120), size: Math.floor(file.data.length * 0.75) } : undefined);
 const isDay = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 const newID = () => randomBytes(6).toString('hex');
 
@@ -73,14 +78,14 @@ export function makeGroups({ file, now = Date.now, judge = async () => undefined
       ...outside(group), members: count(group), role: me.role, isMember: true, ...(me.isMuted && { isMuted: true }),
       ...(group.isDirect && { name: other ? nameOf(group, other) : group.name, about: group.about }),
       ...((me.role === 'admin' || group.isPublic) && !group.isDirect && { invite: group.invite }),
-      ...(last && { last: { text: last.picture && !last.text ? '📷' : last.text.slice(0, 120), name: last.from === id ? '' : nameOf(group, last.from), at: last.at } }),
+      ...(last && { last: { text: last.text ? last.text.slice(0, 120) : last.file ? `📄 ${last.file.name}` : '📷', name: last.from === id ? '' : nameOf(group, last.from), at: last.at } }),
       unread: shown.filter((one) => (one.seq ?? 0) > (me.seen ?? 0) && one.from !== id).length, at: last?.at ?? group.createdAt,
     };
   };
   const messageView = (group, one, id) => ({
     id: one.id, from: codeOf(group, one.from), name: nameOf(group, one.from), isMine: one.from === id, at: one.at,
-    ...(one.text && { text: one.text }), ...(one.picture && { picture: one.picture }), ...(isAdmin(group, one.from) && !group.isDirect && { isAdmin: true }),
-    ...(one.replyTo && (() => { const to = group.messages.find((message) => message.id === one.replyTo); return to && !to.isHidden ? { reply: { id: to.id, name: nameOf(group, to.from), text: (to.text || '📷').slice(0, 100) } } : {}; })()),
+    ...(one.text && { text: one.text }), ...(one.picture && { picture: one.picture }), ...(one.file && { file: one.file }), ...(isAdmin(group, one.from) && !group.isDirect && { isAdmin: true }),
+    ...(one.replyTo && (() => { const to = group.messages.find((message) => message.id === one.replyTo); return to && !to.isHidden ? { reply: { id: to.id, name: nameOf(group, to.from), text: (to.text || (to.file ? `📄 ${to.file.name}` : '📷')).slice(0, 100) } } : {}; })()),
   });
   const welcome = (group, id) => {
     const me = memberOf(group, id);
@@ -175,15 +180,29 @@ export function makeGroups({ file, now = Date.now, judge = async () => undefined
       const me = group && memberOf(group, id);
       const text = clean(body?.text, mostText);
       const picture = body?.picture;
-      if (!me || (!text && !picture) || (picture !== undefined && !isPicture(picture))) return { problem: 'request' };
+      const file = body?.file === undefined ? undefined : fileOf(body.file);
+      if (!me || (!text && !picture && !file) || (picture !== undefined && !isPicture(picture)) || (body?.file !== undefined && !file)) return { problem: 'request' };
       const recent = group.messages.filter((one) => one.from === id && one.at > now() - 60_000).length;
       if (recent >= mostMessagesAMinute) return { problem: 'too-fast' };
       const replyTo = group.messages.some((one) => one.id === body.replyTo) ? body.replyTo : undefined;
       group.seq = (group.seq ?? 0) + 1;
-      group.messages = [...group.messages, { id: newID(), seq: group.seq, from: id, text, ...(picture && { picture }), ...(replyTo && { replyTo }), at: now() }].slice(-mostMessages);
+      const message = { id: newID(), seq: group.seq, from: id, text, ...(picture && { picture }), ...(file && { file }), ...(replyTo && { replyTo }), at: now() };
+      group.messages = [...group.messages, message].slice(-mostMessages);
+      if (file) {
+        group.files = { ...group.files, [message.id]: body.file.data };
+        const kept = Object.keys(group.files);
+        for (const old of kept.slice(0, Math.max(0, kept.length - 200))) delete group.files[old];
+      }
       me.seen = group.seq ?? 0;
       changed();
       return { group: inside(group, id), messages: welcome(group, id) };
+    },
+    /** A shared document's contents, for a member to open. */
+    file(id, body) {
+      const group = groupOf(body?.id);
+      const message = group && memberOf(group, id) && group.messages.find((one) => one.id === body.message && one.file && !one.isHidden);
+      const data = message && group.files?.[message.id];
+      return data ? { name: message.file.name, data } : { problem: 'gone' };
     },
     /** Everyone in the group, admins first, by their display names. */
     members(id, body) {

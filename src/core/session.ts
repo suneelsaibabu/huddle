@@ -415,6 +415,11 @@ export class ChatSession {
   sendGif(gif: { url: string; width: number; height: number; title?: string }) {
     return this.perform({ type: 'gif', ...gif });
   }
+  /** A document already kept on Huddle's server: the message carries its name, size and id. */
+  sendFile(file: { fileID: string; name: string; size: number }) {
+    countUse('docs');
+    return this.perform({ type: 'file', ...file });
+  }
   sendPhoto(photo: { image: string; width: number; height: number }) {
     return this.perform({ type: 'photo', ...photo });
   }

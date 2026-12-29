@@ -34,6 +34,7 @@ export type Group = {
 };
 export type GroupMessage = {
   id: string; from: string; name: string; isMine: boolean; at: number; text?: string; picture?: string; isAdmin?: boolean;
+  /** A shared document: its name and size. Opening it loads it. */ file?: { name: string; size: number };
   reply?: { id: string; name: string; text: string };
 };
 export type GroupMember = { code: string; name: string; role: 'admin' | 'member'; isMe?: boolean; isBlocked?: boolean };

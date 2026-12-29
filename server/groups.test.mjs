@@ -84,3 +84,18 @@ test('travel groups: trips by day, and a private chat between two members', () =
   time += 15 * 86_400_000;
   assert.equal(groups.trips('ana', { id: group.id }).trips.length, 0, 'past trips go');
 });
+
+test('documents: members share a PDF, the list shows its name, and only members can open it', () => {
+  const groups = made();
+  const { group } = groups.create('ana', { name: 'Trip to Dallas', kind: 'Travel companions', myName: 'Ana' });
+  groups.join('ben', { id: group.id, myName: 'Ben' });
+  const data = Buffer.from('%PDF-1.4 flight details').toString('base64');
+  const sent = groups.send('ana', { id: group.id, text: '', file: { name: 'EK527 ticket.pdf', data } }).messages.at(-1);
+  assert.equal(sent.file.name, 'EK527 ticket.pdf');
+  assert.equal(JSON.stringify(sent).includes(data), false, 'the list carries the name, not the file');
+  assert.equal(groups.mine('ben').groups[0].last.text, '📄 EK527 ticket.pdf');
+  assert.equal(groups.file('ben', { id: group.id, message: sent.id }).data, data);
+  assert.deepEqual(groups.file('cal', { id: group.id, message: sent.id }), { problem: 'gone' });
+  assert.deepEqual(groups.send('ana', { id: group.id, file: { name: 'run.exe', data } }), { problem: 'request' }, 'no apps or scripts');
+  assert.equal(groups.send('ana', { id: group.id, file: { name: 'notes.pages', data } }).messages.at(-1).file.name, 'notes.pages', 'any document');
+});

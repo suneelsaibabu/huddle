@@ -226,6 +226,7 @@ function preview(session: ChatSession): string {
   if (body.kind === 'voice') return `${t('Voice message')} · ${clockOf(body.seconds)}`;
   if (body.kind === 'location') return `📍 ${t(body.liveUntil ? 'Live location' : 'Location')}`;
   if (body.kind === 'photo') return t('Photo');
+  if (body.kind === 'file') return `📄 ${body.name}`;
   if (body.kind === 'sticker') return `${stickerOf(body.sticker)?.emoji ?? ''} ${t('Sticker')}`;
   if (body.kind === 'gif') return t('GIF');
   if (body.kind === 'poll') return `${t('Poll')}: ${session.room.polls?.find((poll) => poll.id === body.pollID)?.question ?? ''}`;

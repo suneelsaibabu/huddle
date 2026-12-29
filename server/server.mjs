@@ -16,7 +16,7 @@ import { confirm, hold, isPerson, isSeatKey, isSeatName, maxSeatsAtOnce, newBook
 // Room for a shared doc or sheet of a few hundred rows.
 const MAX_BODY = 512 * 1024;
 /** A floor plan sent as a PDF can be bigger; only that one path takes it. */
-const bigBodies = { '/ai/seats/read': 6 * 1024 * 1024, '/ai/schedule/read': 6 * 1024 * 1024 };
+const bigBodies = { '/ai/seats/read': 6 * 1024 * 1024, '/ai/schedule/read': 6 * 1024 * 1024, '/ai/groups/send': 5 * 1024 * 1024, '/ai/files/put': 5 * 1024 * 1024 };
 const MAX_EVENTS = 10_000;
 const MAX_ROOMS = 200;
 const MAX_SEAT_BOOKS = 5_000;
@@ -190,6 +190,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       adsFile: fileURLToPath(new URL('./data/ads.json', import.meta.url)),
       pagesFile: fileURLToPath(new URL('./data/pages.json', import.meta.url)),
       groupsFile: fileURLToPath(new URL('./data/groups.json', import.meta.url)),
+      filesFolder: fileURLToPath(new URL('./data/files', import.meta.url)),
     });
   }
   // How long movie talk keeps messages, and reported ones, can be changed in server/.env.

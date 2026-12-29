@@ -214,7 +214,11 @@ export class AIServer {
   async joinGroup(body: { id?: string; invite?: string; myName: string }): Promise<GroupChat> { return this.call('groups/join', 'POST', body, true); }
   async leaveGroup(id: string) { await this.call('groups/leave', 'POST', { id }, true); }
   async groupMessages(id: string, myName: string): Promise<GroupChat> { return this.call('groups/messages', 'POST', { id, myName }, true); }
-  async sendToGroup(body: { id: string; text: string; picture?: string; replyTo?: string }): Promise<GroupChat> { return this.call('groups/send', 'POST', body, true); }
+  async sendToGroup(body: { id: string; text: string; picture?: string; file?: { name: string; data: string }; replyTo?: string }): Promise<GroupChat> { return this.call('groups/send', 'POST', body, true); }
+  /** Documents in private chats, kept on Huddle's server. */
+  async putFile(name: string, data: string): Promise<{ fileID: string; name: string; size: number }> { return (await this.call('files/put', 'POST', { name, data }, true) as { file: { fileID: string; name: string; size: number } }).file; }
+  async getFile(fileID: string): Promise<{ name: string; data: string }> { return this.call('files/get', 'POST', { fileID }, true); }
+  async groupFile(id: string, message: string): Promise<{ name: string; data: string }> { return this.call('groups/file', 'POST', { id, message }, true); }
   async groupMembers(id: string): Promise<GroupMember[]> { return (await this.call('groups/members', 'POST', { id }, true) as { members: GroupMember[] }).members; }
   async editGroup(body: { id: string; name?: string; about?: string; city?: string; isPublic?: boolean; picture?: string | null }): Promise<Group> { return (await this.call('groups/edit', 'POST', body, true) as { group: Group }).group; }
   async groupAdmin(body: { id: string; action: 'remove' | 'admin' | 'unadmin' | 'delete'; member?: string; message?: string }): Promise<GroupChat> { return this.call('groups/admin', 'POST', body, true); }

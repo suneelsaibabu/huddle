@@ -1,6 +1,7 @@
 // Huddle AI on the server: asks Claude and finds places with Huddle's own keys, which never reach a phone.
 // It keeps how many answers each phone used and the shared news, never what was asked. One small file is enough for testing; use a database before launch.
 import { makeGroups } from './groups.mjs';
+import { makeFiles } from './files.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -107,7 +108,7 @@ export function releaseDateIn(text) {
   return `${year}-${String(monthNames.indexOf(month.toLowerCase()) + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, noLimits = false, dealStats, usage, referrals, groupsFile, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
+export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, noLimits = false, dealStats, usage, referrals, groupsFile, filesFolder, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
   if (!(dailyDollars >= 0)) throw new Error('The daily spending limit must be a number of dollars.');
   const saved = { spent: { day: '', dollars: 0 }, phones: {}, news: {} };
   try { if (file) Object.assign(saved, JSON.parse(readFileSync(file, 'utf8'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -226,6 +227,8 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
   // Reported group messages are checked the same way as CineChat's.
   const groups = makeGroups({ file: groupsFile, now, judge: (text) => answer.judgeTalk?.(text) });
   const groupsAnswer = (result) => { if (result.problem) throw new Problem(result.problem === 'gone' ? 404 : ['too-many', 'too-fast'].includes(result.problem) ? 429 : ['full', 'removed', 'name-taken'].includes(result.problem) ? 409 : 400, result.problem); return result; };
+  const files = makeFiles({ folder: filesFolder, now });
+  const filesAnswer = (result) => { if (result.problem) throw new Problem(result.problem === 'gone' ? 404 : result.problem === 'too-big' ? 413 : result.problem === 'too-many' ? 429 : 400, result.problem); return result; };
   const pages = makePages({ file: pagesFile, now, fetchPage, check: checkPage, checkPost: checkAd });
   const pagesAnswer = (result) => { if (result.problem) throw new Problem(result.problem === 'gone' ? 404 : result.problem === 'checking' ? 503 : result.problem === 'too-many' ? 429 : result.problem === 'seats-gone' ? 409 : result.problem === 'post-checking' ? 503 : ['post-day', 'post-week'].includes(result.problem) ? 429 : 400, result.problem); return result; };
   /** A business's own pages, read as text and kept for 6 hours, so prices come from the business and stay current. */
@@ -1400,7 +1403,7 @@ Also give up to 4 similar products people might like instead, each with its bran
         'POST groups/messages': () => groupsAnswer(groups.messages(id, body)), 'POST groups/send': () => groupsAnswer(groups.send(id, body)), 'POST groups/members': () => groupsAnswer(groups.members(id, body)),
         'POST groups/edit': () => groupsAnswer(groups.edit(id, body)), 'POST groups/admin': () => groupsAnswer(groups.admin(id, body)), 'POST groups/choose': () => groupsAnswer(groups.choose(id, body)),
         'POST groups/report': async () => groupsAnswer(await groups.report(id, body)), 'POST groups/trips': () => groupsAnswer(groups.trips(id, body)), 'POST groups/trip': () => groupsAnswer(groups.postTrip(id, body)),
-        'POST groups/untrip': () => groupsAnswer(groups.removeTrip(id, body)), 'POST groups/direct': () => groupsAnswer(groups.direct(id, body)),
+        'POST groups/untrip': () => groupsAnswer(groups.removeTrip(id, body)), 'POST files/put': () => filesAnswer(files.put(id, body)), 'POST files/get': () => filesAnswer(files.get(id, body)), 'POST groups/file': () => groupsAnswer(groups.file(id, body)), 'POST groups/direct': () => groupsAnswer(groups.direct(id, body)),
         'GET referral': () => ({ referral: referrals?.mine(id) }), 'POST referral/use': () => referralAnswer(referrals?.use(id, body.code) ?? { problem: 'off' }), 'GET ads/mine': () => ads.mine(id), 'POST ads/near': () => ads.near(id, body), 'POST ads/reach': () => ads.reach(body),
         'POST ads/events': () => ads.record(id, body.events), 'POST ads/remove': () => adsAnswer(ads.remove(id, body.id)) }[`${method} ${path}`];
       const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];
