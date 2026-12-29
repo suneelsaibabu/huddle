@@ -1,3 +1,5 @@
+import type { Group, GroupKind, GroupMember, GroupMessage, GroupTrip, TripTag } from './groups.ts';
+export type GroupChat = { group: Group; messages: GroupMessage[] };
 import type { Referral } from './referral.ts';
 import { countUse, type Feature } from './usage.ts';
 import type { PlanKind, PlanReading } from './seatPlans.ts';
@@ -37,6 +39,8 @@ type Settings = {
 
 /** What the person is told for each of the server's codes. */
 const problems: Record<string, string> = {
+  full: 'This group is full: it has 1,000 members.', removed: 'An admin removed you from this group.',
+  'name-taken': 'A public group with this name is already on Huddle. Join it, or pick another name.', 'too-fast': 'You’re sending a lot. Wait a minute, then send again.',
   limit: "You've used your AI answers for now.",
   budget: 'Huddle AI has reached today’s limit. Upgrade to Huddle Plus for more, or try again tomorrow. Chats, calls and saved deals still work.',
   purchases: "Plans aren't on sale yet.",
@@ -202,6 +206,24 @@ export class AIServer {
   /** Posts from businesses this phone follows. */
   async updates(): Promise<Update[]> { return (await this.call('pages/updates', 'GET', undefined, true) as { updates: Update[] }).updates; }
   async chatWith(id: string): Promise<CustomerChat> { return this.call('pages/chat', 'POST', { id }, true); }
+  // Community groups: see server/groups.mjs.
+  async myGroups(): Promise<Group[]> { return (await this.call('groups/mine', 'GET', undefined, true) as { groups: Group[] }).groups; }
+  async findGroups(query: string, kind?: GroupKind): Promise<Group[]> { return (await this.call('groups/find', 'POST', { query, kind }, true) as { groups: Group[] }).groups; }
+  async createGroup(body: { name: string; kind: GroupKind; about: string; city?: string; isPublic: boolean; picture?: string; myName: string }): Promise<Group> { return (await this.call('groups/create', 'POST', body, true) as { group: Group }).group; }
+  async getGroup(body: { id?: string; invite?: string }): Promise<Group> { return (await this.call('groups/get', 'POST', body, true) as { group: Group }).group; }
+  async joinGroup(body: { id?: string; invite?: string; myName: string }): Promise<GroupChat> { return this.call('groups/join', 'POST', body, true); }
+  async leaveGroup(id: string) { await this.call('groups/leave', 'POST', { id }, true); }
+  async groupMessages(id: string, myName: string): Promise<GroupChat> { return this.call('groups/messages', 'POST', { id, myName }, true); }
+  async sendToGroup(body: { id: string; text: string; picture?: string; replyTo?: string }): Promise<GroupChat> { return this.call('groups/send', 'POST', body, true); }
+  async groupMembers(id: string): Promise<GroupMember[]> { return (await this.call('groups/members', 'POST', { id }, true) as { members: GroupMember[] }).members; }
+  async editGroup(body: { id: string; name?: string; about?: string; city?: string; isPublic?: boolean; picture?: string | null }): Promise<Group> { return (await this.call('groups/edit', 'POST', body, true) as { group: Group }).group; }
+  async groupAdmin(body: { id: string; action: 'remove' | 'admin' | 'unadmin' | 'delete'; member?: string; message?: string }): Promise<GroupChat> { return this.call('groups/admin', 'POST', body, true); }
+  async groupChoose(body: { id: string; isMuted?: boolean; block?: string; unblock?: string }): Promise<GroupChat> { return this.call('groups/choose', 'POST', body, true); }
+  async reportGroupMessage(id: string, message: string): Promise<{ isHidden: boolean }> { return this.call('groups/report', 'POST', { id, message }, true); }
+  async groupTrips(id: string): Promise<GroupTrip[]> { return (await this.call('groups/trips', 'POST', { id }, true) as { trips: GroupTrip[] }).trips; }
+  async postGroupTrip(body: { id: string; day: string; from: string; to: string; flight?: string; text: string; tag: TripTag }): Promise<GroupTrip[]> { return (await this.call('groups/trip', 'POST', body, true) as { trips: GroupTrip[] }).trips; }
+  async removeGroupTrip(id: string, trip: string): Promise<GroupTrip[]> { return (await this.call('groups/untrip', 'POST', { id, trip }, true) as { trips: GroupTrip[] }).trips; }
+  async directChat(id: string, member: string): Promise<GroupChat> { return this.call('groups/direct', 'POST', { id, member }, true); }
   async referral(): Promise<Referral> { return (await this.call('referral', 'GET', undefined, true) as { referral: Referral }).referral; }
   async useReferral(code: string): Promise<{ referral: Referral } | { problem: string }> {
     try { return await this.call('referral/use', 'POST', { code }, true) as { referral: Referral }; }

@@ -103,7 +103,7 @@ function goBack(): boolean {
   else if (app.showsBookings) app.set({ showsBookings: false });
   else if (app.showsBusinessPage) app.set({ showsBusinessPage: false });
   else if (app.businessID) app.set({ businessID: undefined });
-  else if (app.showsGroups) app.set({ showsGroups: false, groupStart: undefined });
+  else if (app.showsGroups) app.groupBack();
   else if (app.showsReviews) app.closeReviews();
   else if (app.findsBusinesses) app.set({ findsBusinesses: false });
   else if (app.livePage && app.tab === 'live') app.set(app.livePage === 'call' ? { livePage: app.liveCall?.kind === 'watch' ? 'stars' : app.liveCall?.kind === 'host' && app.liveCall.mode === 'group' ? undefined : 'connect', liveCall: undefined }
@@ -130,7 +130,8 @@ function openPage(): { key: string; view: ReactNode } | undefined {
   if (app.showsBookings) return { key: 'bookings', view: <MyBookings /> };
   if (app.openBusiness) return app.showsBusinessPage ? { key: `page-${app.businessID}`, view: <BusinessPage chat={app.openBusiness} /> }
     : { key: `business-${app.businessID}`, view: <BusinessChat key={app.businessID} chat={app.openBusiness} /> };
-  if (app.showsGroups) return { key: 'groups', view: <Groups /> };
+  // Each page in Groups is its own, so a swipe right slides away just that page and shows the one before.
+  if (app.showsGroups) return { key: `groups-${app.groupPages.length}-${JSON.stringify(app.groupPages.at(-1) ?? {})}`, view: <Groups /> };
   if (app.showsReviews) return { key: 'reviews', view: <Reviews /> };
   if (app.findsBusinesses) return { key: 'find', view: <FindBusinesses /> };
   if (app.livePage && app.tab === 'live') return { key: `live-${app.livePage}`, view: app.livePage === 'connect' ? <LiveConnect /> : app.livePage === 'stars' ? <StarLive /> : app.livePage === 'star' ? <StarProfile /> : app.livePage === 'following' ? <FollowingList /> : app.livePage === 'me' ? <MyProfilePage />
@@ -209,7 +210,7 @@ function Screens() {
       </View>
       </Frozen>
       {/* A page opened over a tab, such as a chat or Settings, lies over the tab, which stays drawn underneath: swiping the page away from the left edge shows it, as in WhatsApp. */}
-      {page && <View style={StyleSheet.absoluteFill}><SwipeBack key={page.key} close={goBack} edgeOnly={/^(data|reviews|business-|page-)/.test(page.key)}>{page.view}</SwipeBack></View>}
+      {page && <View style={StyleSheet.absoluteFill}><SwipeBack key={page.key} close={goBack} edgeOnly={/^(data|reviews|business-|page-|groups-)/.test(page.key)}>{page.view}</SwipeBack></View>}
       {/* Someone with the bell on went live: a banner over any screen. */}
       <LiveAlertBanner />
     </View>

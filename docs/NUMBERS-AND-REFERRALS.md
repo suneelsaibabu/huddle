@@ -20,6 +20,7 @@ Decided on Dec 28–29, 2026.
 - **Money:** paid for each product (Live coins, Live Plus, promotions, and later business plans and invite credit), and the AI cost against the daily cap.
 - **Live:** lives started, Star lives, Live opened, lives watched, gifts, Live Connect calls, charity gifts, coins bought.
 - **Businesses:** pages (live, checked by website), followers, people on teams, customer chats and messages, booking requests and confirmed, follower posts, promotions (live, scheduled, turned down) and their views.
+- **Groups:** groups (and how many are public), members in groups, private trip chats, group messages, and groups by kind.
 - **Features used:** times and people-days for chats, messages, groups, calls, Ask AI, Status, Reviews, deals, Live, businesses, bookings, seat and ticket requests, pages published, promotions, follower posts, docs, location.
 - **Downloads** aren't counted by Huddle: see App Store Connect (Analytics) and Google Play Console (Statistics) once Huddle is in the stores.
 

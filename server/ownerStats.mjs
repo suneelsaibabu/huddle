@@ -36,7 +36,7 @@ const same = (a, b) => { const left = createHash('sha256').update(a).digest(); c
  * phone through the tunnel, after the browser asks for it. Without one it opens only on this computer. After 10 wrong
  * tries in 15 minutes, every try is refused until the 15 minutes are up.
  */
-export function makeOwnerStats({ isBehindProxy, usage, referrals, pages, ads, spending, password, now = Date.now }) {
+export function makeOwnerStats({ isBehindProxy, usage, referrals, groups, pages, ads, spending, password, now = Date.now }) {
   const hasPassword = typeof password === 'string' && password.length >= 12;
   let wrong = [];
   return async (req, res, url, { reply }) => {
@@ -90,6 +90,10 @@ ${allMoney.map((one) => tile(productNames[one.kind] ?? one.kind, money(one.cents
 ${tile('Promotions (all time)', money(promoCents), `${number(promos?.bought ?? 0)} bought · sample prices`)}</div>
 ${spent ? `<p class="note">Huddle AI cost today: <b>${money(Math.round(spent.dollars * 100))}</b> of a ${money(Math.round(spent.cap * 100))} daily cap${spent.noLimits ? ' (not applied while testing)' : ''}.</p>` : ''}
 <p class="note">Live coins and Plus are in US dollars only; purchases in other currencies aren't added here yet. Once Apple, Google or Stripe payments are on, their own reports are the true totals.</p>
+
+<h2>Groups</h2>
+${(() => { const one = groups?.ownerReport(); return one ? `<div class="tiles">${tile('Groups', number(one.groups), `${number(one.public)} public`)}${tile('Members in groups', number(one.members))}${tile('Private trip chats', number(one.directChats))}${tile('Group messages', number(one.messages), 'kept 90 days')}</div>
+${Object.keys(one.kinds).length ? `<p class="note">By kind: ${Object.entries(one.kinds).map(([kind, n]) => `${escape(kind)} ${number(n)}`).join(' · ')}</p>` : ''}` : '<p class="note">Off: the AI server isn\'t running.</p>'; })()}
 
 <h2>Invite rewards</h2>
 ${(() => { const one = referrals?.report(); return one ? `<div class="tiles">${tile('Invite codes used', number(one.used))}${tile('Friends who bought', number(one.rewarded), 'both got credit')}${tile('Credit given', money(one.given))}${tile('Credit spent', money(one.spent))}${tile('Credit not spent yet', money(one.credit))}</div>

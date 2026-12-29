@@ -14,8 +14,8 @@ import { answersLeft, count, countryPrices, countsFor, freePlan, placesLeft, plu
 import { AirlineChat, airlineAskIn, isFlightAsk } from '../src/core/airline.ts';
 import { businesses, businessFor, businessPages, businessPlans, locationPlan, planOf, planPrice } from '../src/core/directory.ts';
 import { ShopChat, shops } from '../src/core/shops.ts';
-import { groupRequestIn, groupSearchIn, isSameGroupName, tidyGroupName } from '../src/core/groupName.ts';
-import { findGroups, isRoute, routeCodes, sameGroup, sampleGroups } from '../src/core/groups.ts';
+import { groupRequestIn, groupSearchIn, tidyGroupName } from '../src/core/groupName.ts';
+import { findIn, tidyInvite, kindNames } from '../src/core/groups.ts';
 import { type Audience, adsFor, endOf, sampleVideoAds, videoAdsFor, interestsIn, interestsOf, sampleAds, usualAdChoices, type Ad } from '../src/core/ads.ts';
 import { languageRequestIn } from '../src/core/languageRequest.ts';
 import { moreLanguages } from '../src/core/moreLanguages.ts';
@@ -526,13 +526,6 @@ test('a person can keep their spelling, still in the group style', () => {
   assert.equal(tidyGroupName('delhi to chicho', false), 'Delhi → Chicho');
 });
 
-test('every sample group already follows the naming rule', () => {
-  for (const { name, kind } of sampleGroups) {
-    assert.equal(tidyGroupName(name), name);
-    assert.equal(isRoute(name), kind === 'Travel routes');
-  }
-});
-
 test('a tidy name does not change when tidied again', () => {
   for (const typed of ['delhi to chicho', 'hyd to dallas dec 2026', 'college freinds', 'delhi to dubai to newyork']) {
     const name = tidyGroupName(typed);
@@ -540,16 +533,15 @@ test('a tidy name does not change when tidied again', () => {
   }
 });
 
-test('groups are found however the route is typed, and repeats are noticed', () => {
-  const mine = { id: 'm', kind: 'Travel routes', name: 'Delhi → Chicago', members: 1, isPublic: true } as const;
-  const groups = [...sampleGroups, mine];
-  for (const typed of ['delhi to chicago', 'delhi to chcago', 'delhi']) assert.deepEqual(findGroups(groups, typed), [mine], typed);
-  assert.deepEqual(findGroups(groups, 'chicgo').map((group) => group.name), ['Hyderabad → Chicago', 'Delhi → Chicago']);
-  assert.equal(sameGroup(groups, 'hyd to chicgo')?.id, 'hyd-ord');
-  assert.equal(sameGroup(groups, 'chicago to delhi'), undefined);
-  assert.ok(isSameGroupName('Delhi to Chicago', 'dehli -> chicgo'));
-  assert.equal(routeCodes('Delhi → Chicago'), 'DEL → ORD');
-  assert.equal(routeCodes('Delhi → Chicho'), 'Delhi → Chicho');
+test('the person’s groups are found by name, kind or city; invite codes are tidied', () => {
+  const run = { id: 'a', name: 'Morning runners', kind: 'Sports and fitness', about: '', city: 'Irving', isPublic: true, members: 3 } as const;
+  const trip = { id: 'b', name: 'Hyderabad → Dallas', kind: 'Travel companions', about: 'Help elders on the way', isPublic: true, members: 40 } as const;
+  assert.deepEqual(findIn([run, trip], 'irving'), [run]);
+  assert.deepEqual(findIn([run, trip], 'travel'), [trip]);
+  assert.deepEqual(findIn([run, trip], 'elders'), [trip]);
+  assert.equal(findIn([run, trip], '').length, 2);
+  assert.equal(tidyInvite(' g1a2b 3c4d '), 'G1A2B3C4D');
+  assert.ok(kindNames.length >= 15 && kindNames.includes('Seniors'));
 });
 
 test('AI understands asks to make or find a group', () => {

@@ -8,7 +8,7 @@ import { app } from '../appModel.ts';
 import { t } from '../core/language.ts';
 import { languageRequestIn } from '../core/languageRequest.ts';
 import { commandIn } from '../core/understand.ts';
-import { findGroups } from '../core/groups.ts';
+import { findIn } from '../core/groups.ts';
 import { timeLabel } from '../core/catalog.ts';
 import { clockOf } from '../core/room.ts';
 import type { ChatSession } from '../core/session.ts';
@@ -17,7 +17,7 @@ import { MyBusinessRow, PageChatRows } from './RealBusiness.tsx';
 import type { Update } from '../core/pages.ts';
 import { BusinessRow } from './Business.tsx';
 import { newsFeed } from '../core/listing.ts';
-import { memberText } from './Groups.tsx';
+import { GroupRow } from './Groups.tsx';
 import { isBusinessMatch } from './FindBusinesses.tsx';
 import { AINote, ChatOptions } from './ChatOptions.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
@@ -58,7 +58,7 @@ export function Chats() {
     : app.showsArchived ? archived : app.sessions.filter((session) => !app.isArchived(session.id)).filter(filter === 'Businesses' || filter === 'Groups' || filter === 'Updates' ? filters.All : filters[filter]);
   const showsBox = !app.showsArchived && !query && (filter === 'Businesses' || filter === 'Groups' || filter === 'Updates');
   const findBusinesses = <LinkRow icon="search" title={t('Find businesses')} detail={t('Airlines, hotels, restaurants, stores')} onPress={() => app.set({ findsBusinesses: true })} />;
-  const communityGroups = <LinkRow icon="together" title={t('Community groups')} detail={t('Travel routes, students, neighbors, jobs')} onPress={() => app.set({ showsGroups: true, groupStart: undefined })} />;
+  const communityGroups = <LinkRow icon="together" title={t('Find groups')} detail={t('Travel, students, neighbors, jobs, hobbies and more')} onPress={() => app.openGroupPage({ name: 'find' })} />;
   const askAI = () => { if (app.runChatCommand(search)) setSearch(''); };
 
   return (
@@ -124,7 +124,7 @@ export function Chats() {
             <T bold size={13} tone={color.muted} style={{ alignSelf: 'flex-start', backgroundColor: color.wallpaper, paddingHorizontal: 6 }}>{t('Businesses and groups')}</T>
             <View style={[box, { marginTop: -6, marginBottom: 16, paddingVertical: 0 }]}>
               {app.businesses.filter((chat) => isBusinessMatch(chat.info, query)).map((chat) => <BusinessRow key={chat.info.id} chat={chat} />)}
-              {query.length > 1 && findGroups(app.groups, query, t).slice(0, 4).map((group) => <GroupLink key={group.id} group={group} />)}
+              {query.length > 1 && findIn(app.myGroups, query).slice(0, 4).map((group) => <GroupRow key={group.id} group={group} />)}
               {findBusinesses}
               {communityGroups}
             </View>
@@ -178,9 +178,21 @@ export function Chats() {
           </View>
         )}
         {showsBox && filter === 'Groups' && (
-          <View style={[box, tallBox]}>
-            {app.myGroups.map((group) => <GroupLink key={group.id} group={group} />)}
-            {communityGroups}
+          <View style={[box, tallBox, { gap: 4 }]}>
+            <View style={{ gap: 8, paddingTop: 10, paddingBottom: 4 }}>
+              <Button small label="Find groups" icon="search" onPress={() => app.openGroupPage({ name: 'find' })} />
+              <View style={[styles.row, { gap: 8 }]}>
+                <Button small label="Create a group" icon="plus" finish="graphite" onPress={() => app.openGroupPage({ name: 'create' })} style={{ flex: 1 }} />
+                <Button small label="Join with a code" finish="graphite" onPress={() => app.openGroupPage({ name: 'join' })} style={{ flex: 1 }} />
+              </View>
+            </View>
+            {app.myGroups.length ? app.myGroups.map((group) => <GroupRow key={group.id} group={group} />) : (
+              <View style={{ alignItems: 'center', gap: 8, paddingVertical: 28 }}>
+                <Icon name="together" size={30} color={color.soft} />
+                <T bold size={16}>{t('Find a group or start one')}</T>
+                <T size={14} tone={color.muted} style={{ textAlign: 'center' }}>{t('Chat with people who share what you care about: travel, students, neighbors, jobs, hobbies and more.')}</T>
+              </View>
+            )}
           </View>
         )}
         </SwipePages>
@@ -188,10 +200,6 @@ export function Chats() {
       {optionsFor && <ChatOptions session={optionsFor} close={() => setOptionsFor(undefined)} />}
     </View>
   );
-}
-
-function GroupLink({ group }: { group: (typeof app.groups)[number] }) {
-  return <LinkRow icon="together" title={group.name} detail={memberText(group)} onPress={() => app.set({ showsGroups: true, groupStart: { openID: group.id } })} />;
 }
 
 function LinkRow({ icon, title, detail, onPress }: { icon: IconName; title: string; detail: string; onPress: () => void }) {

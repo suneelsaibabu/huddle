@@ -25,7 +25,7 @@ import { businessChats, businessFor, type AnyBusinessChat, type BusinessAccount 
 import { answerFromListings, applyLive, asksAbout, listingText, milesBetween, sampleListings, sampleLiveSource, samplePoint, withLocation, type Listing, type ListingReply, type Point } from './core/listing.ts';
 import { adsFor, endOf, interestsOf, isInArea, isRunning, sampleAds, sampleVideoAds, usualAdChoices, videoAdsFor, type Ad, type AdAction, type AdRun, type AdArea, type AdChoices, type AdHours, type Audience, type Here, seenOnce } from './core/ads.ts';
 import { groupRequestIn, groupSearchIn, tidyGroupName } from './core/groupName.ts';
-import { sampleGroups, type Group, type GroupTrip } from './core/groups.ts';
+import type { Group } from './core/groups.ts';
 import { muteLengths, type ChatCommand, type MuteLength } from './core/chatCommands.ts';
 import { addLanguage, defaultLanguage, hasLanguage, isBuiltIn, localeOf, nameOf, nativeNameOf, showLanguage, t, translate, type Language } from './core/language.ts';
 import { languageRequestIn } from './core/languageRequest.ts';
@@ -68,6 +68,9 @@ export const isLivePost = (post: Pick<Post, 'at'>, now: number) => now - post.at
 
 /** How many businesses one person can run from one phone. */
 export const mostBusinesses = 10;
+
+/** A page in Groups. */
+export type GroupPage = { name: 'find'; kind?: import('./core/groups.ts').GroupKind; search?: string } | { name: 'create'; name_?: string } | { name: 'join' } | { name: 'chat'; id: string } | { name: 'info'; id: string } | { name: 'trips'; id: string } | { name: 'trip'; id: string };
 
 class AppModel {
   isLoaded = false;
@@ -243,13 +246,12 @@ class AppModel {
   private reviewSource: ReviewSource = new LocalReviewSource(this.reviews);
   /** Where Community groups opens: a new group with this name, a search, or one group. */
   groupStart?: { create?: string; search?: string; openID?: string };
+  /** The person's groups and private trip chats, from Huddle's server, newest message first. */
   myGroups: Group[] = [];
+  /** The pages open in Groups, last on top, so swiping back goes one page back. */
+  groupPages: GroupPage[] = [];
   /** Where people this person books for live, kept only on this phone. */
   savedPlaces: Record<string, SavedPlace> = {};
-  /** Trips this person posted, by group. */
-  myTrips: Record<string, GroupTrip[]> = {};
-  /** Connect requests, by the traveler's trip. */
-  tripLinks: Record<string, 'sent' | 'chat' | 'blocked'> = {};
   /** The person's own business on Huddle. */
   businessAccount?: BusinessAccount;
   /** The person's other businesses, when they run more than one. The open one is `businessAccount`. */
@@ -300,7 +302,7 @@ class AppModel {
     for (const [key, feature] of opened) if (values[key] && values[key] !== (this as unknown as Record<string, unknown>)[key]) countUse(feature);
   }
 
-  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'adPosted' | 'openPageID' | 'pageChatID' | 'showsWork' | 'inboxWho' | 'showsInbox' | 'call' | 'showsArchived' | 'note' | 'talkInBar' | 'showsBookings' | 'bookingCode' | 'livePage' | 'liveCall' | 'liveStar' | 'aiPaused'>>) {
+  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'groupPages' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'adPosted' | 'openPageID' | 'pageChatID' | 'showsWork' | 'inboxWho' | 'showsInbox' | 'call' | 'showsArchived' | 'note' | 'talkInBar' | 'showsBookings' | 'bookingCode' | 'livePage' | 'liveCall' | 'liveStar' | 'aiPaused'>>) {
     this.countOpened(values);
     Object.assign(this, values);
     this.changed();
@@ -360,6 +362,7 @@ class AppModel {
     this.businessAccount = businessAccount;
     this.otherBusinesses = (await load<BusinessAccount[]>('otherBusinesses')) ?? [];
     this.myGroups = myGroups ?? [];
+    void this.loadGroups();
     this.savedPlaces = savedPlaces ?? {};
     void load<Record<string, string>>('storePicks').then((picks) => { if (picks) this.storePicks = picks; });
     void load<{ day: string; counts: Record<string, number> }>('adShows').then((shows) => { if (shows?.day === new Date().toDateString()) this.adShows = shows; });
@@ -434,8 +437,7 @@ class AppModel {
     this.adChoices = usualAdChoices;
     this.newsPlace = undefined;
     this.myGroups = [];
-    this.myTrips = {};
-    this.tripLinks = {};
+    this.groupPages = [];
     this.groupStart = undefined;
     this.showsReviews = false;
     this.reviewItemID = undefined;
@@ -570,7 +572,7 @@ class AppModel {
     }
     const newGroup = groupRequestIn(text);
     if (newGroup !== undefined || isGroupAsk(text)) {
-      this.set({ ...chats, showsGroups: true, groupStart: newGroup === undefined ? { search: groupSearchIn(text) } : { create: newGroup } });
+      this.set({ ...chats, groupPages: [newGroup === undefined ? { name: 'find', search: groupSearchIn(text) } : { name: 'create', name_: newGroup }], showsGroups: true });
       return undefined;
     }
     // "What did Alex say about the hotel?" is about the chat, not for a hotel.
@@ -602,29 +604,21 @@ class AppModel {
     this.changed();
   }
 
-  get groups() { return [...sampleGroups, ...this.myGroups]; }
-
-  /** Makes a group under the name AI gave it, so every group looks alike and is easy to find. */
-  createGroup(group: Pick<Group, 'name' | 'kind' | 'isPublic'>): Group {
-    const made: Group = { ...group, id: `mine-${makeID()}`, name: tidyGroupName(group.name, false), members: 1, isMine: true };
-    this.myGroups = [...this.myGroups, made];
-    save('myGroups', this.myGroups);
-    this.changed();
-    return made;
+  /** The person's groups, from Huddle's server. Kept on the phone too, so the list shows at once next time. */
+  async loadGroups() {
+    if (!this.aiServer || !this.profile) return;
+    try { this.myGroups = await this.aiServer.myGroups(); save('myGroups', this.myGroups); this.changed(); } catch { /* the saved list stays */ }
   }
-
-  postTrip(groupID: string, trip: Omit<GroupTrip, 'id' | 'name' | 'isVerified' | 'isMine'>) {
-    const mine: GroupTrip = { ...trip, id: makeID(), name: this.profile?.name ?? '', isVerified: true, isMine: true };
-    this.myTrips = { ...this.myTrips, [groupID]: [mine, ...(this.myTrips[groupID] ?? [])] };
+  get groupUnread() { return this.myGroups.filter((group) => !group.isMuted).reduce((sum, group) => sum + (group.unread ?? 0), 0); }
+  /** Opens Groups at a page, on top of what's open. */
+  openGroupPage(page: GroupPage) { this.groupPages = [...this.groupPages, page]; this.showsGroups = true; this.changed(); }
+  /** One page back in Groups; past the first it closes Groups. */
+  groupBack() {
+    this.groupPages = this.groupPages.slice(0, -1);
+    if (!this.groupPages.length) { this.showsGroups = false; this.groupStart = undefined; void this.loadGroups(); }
     this.changed();
   }
-
-  linkTrip(id: string, link?: 'sent' | 'chat' | 'blocked') {
-    this.tripLinks = { ...this.tripLinks };
-    if (link) this.tripLinks[id] = link;
-    else delete this.tripLinks[id];
-    this.changed();
-  }
+  closeGroups() { this.groupPages = []; this.showsGroups = false; this.groupStart = undefined; void this.loadGroups(); this.changed(); }
 
   get openBusiness() { return this.businesses.find((chat) => chat.info.id === this.businessID); }
 

@@ -1,0 +1,296 @@
+// Community groups: real group chats on Huddle's server, for any topic. Anyone can find and join a public group; a
+// private one is joined only with its invite code. Members see each other's display names, never phone numbers. The
+// person who makes a group is its admin, and can make others admins. Reported messages are checked by AI. Travel
+// groups also have Trips, where members post when and where they travel, such as to help an elder on the same flight,
+// and can message each other privately. Kept in a file across restarts. People are known by the AI server's id.
+import { createHash, randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+export const groupKinds = [
+  'Travel companions', 'Students', 'Neighbors', 'Jobs and referrals', 'Parents and family', 'Seniors', 'Sports and fitness', 'Hobbies',
+  'Faith and culture', 'Language exchange', 'Food and cooking', 'Pets', 'Health and support', 'Local events', 'Other',
+];
+export const tripTags = ['Looking for a companion', 'Happy to help an elder', 'First trip'];
+export const mostMembers = 1000;
+/** Members show to people outside a group only from this many; smaller groups are "new". */
+export const fewestShown = 20;
+const day = 86_400_000;
+const keepDays = 90;
+const mostMessages = 3000;
+const mostText = 2000;
+const mostPicture = 200_000;
+const mostGroupsMade = 5; // a day, by one person
+const mostMessagesAMinute = 20;
+const clean = (value, length) => (typeof value === 'string' ? value.replace(/[\u0000-\u0009\u000b-\u001f<>]/g, ' ').replace(/[ \t]+/g, ' ').trim().slice(0, length) : '');
+const isPicture = (value) => typeof value === 'string' && value.length <= mostPicture && /^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(value);
+const isDay = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+const newID = () => randomBytes(6).toString('hex');
+
+export function makeGroups({ file, now = Date.now, judge = async () => undefined } = {}) {
+  let saved = { secret: randomBytes(24).toString('hex'), groups: {}, invites: {}, made: {} };
+  if (file && existsSync(file)) { try { saved = { ...saved, ...JSON.parse(readFileSync(file, 'utf8')) }; } catch { /* starts again */ } }
+  let isDirty = false;
+  const save = () => {
+    if (!file || !isDirty) return;
+    isDirty = false;
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(`${file}.new`, JSON.stringify(saved));
+    renameSync(`${file}.new`, file);
+  };
+  const timer = file ? setInterval(save, 10_000) : undefined;
+  timer?.unref?.();
+  const changed = () => { isDirty = true; };
+
+  /** What others see of a person in a group: a code made for that group only, so no one can follow them between groups. */
+  const codeOf = (group, id) => createHash('sha256').update(`${saved.secret}|${group.id}|${id}`).digest('base64url').slice(0, 10);
+  const memberOf = (group, id) => group.members[id];
+  const nameOf = (group, id) => group.members[id]?.name || 'Member';
+  const byCode = (group, code) => Object.keys(group.members).find((id) => codeOf(group, id) === code);
+  const isAdmin = (group, id) => memberOf(group, id)?.role === 'admin';
+  const count = (group) => Object.keys(group.members).length;
+
+  /** Messages older than 90 days go; so does a group with no members. */
+  const tidy = (group) => {
+    const oldest = now() - keepDays * day;
+    if (group.messages.length && group.messages[0].at < oldest) group.messages = group.messages.filter((one) => one.at >= oldest);
+    group.trips = (group.trips ?? []).filter((one) => one.day >= new Date(now() - day).toISOString().slice(0, 10));
+  };
+  const groupOf = (id) => { const group = saved.groups[clean(id, 40)]; if (group) tidy(group); return group; };
+
+  /** A group as someone outside it sees it in search. */
+  const outside = (group) => ({
+    id: group.id, name: group.name, kind: group.kind, about: group.about, ...(group.city && { city: group.city }), ...(group.picture && { picture: group.picture }),
+    isPublic: group.isPublic, members: count(group) >= fewestShown ? count(group) : 'new', ...(group.isDirect && { isDirect: true }),
+  });
+  /** As a member sees it: exact members, their role, the invite code for admins, and what's new. */
+  const inside = (group, id) => {
+    const me = memberOf(group, id);
+    const shown = group.messages.filter((one) => !one.isHidden && !me.blocks?.includes(one.from));
+    const last = shown.at(-1);
+    const other = group.isDirect ? Object.keys(group.members).find((one) => one !== id) : undefined;
+    return {
+      ...outside(group), members: count(group), role: me.role, isMember: true, ...(me.isMuted && { isMuted: true }),
+      ...(group.isDirect && { name: other ? nameOf(group, other) : group.name, about: group.about }),
+      ...((me.role === 'admin' || group.isPublic) && !group.isDirect && { invite: group.invite }),
+      ...(last && { last: { text: last.picture && !last.text ? '📷' : last.text.slice(0, 120), name: last.from === id ? '' : nameOf(group, last.from), at: last.at } }),
+      unread: shown.filter((one) => (one.seq ?? 0) > (me.seen ?? 0) && one.from !== id).length, at: last?.at ?? group.createdAt,
+    };
+  };
+  const messageView = (group, one, id) => ({
+    id: one.id, from: codeOf(group, one.from), name: nameOf(group, one.from), isMine: one.from === id, at: one.at,
+    ...(one.text && { text: one.text }), ...(one.picture && { picture: one.picture }), ...(isAdmin(group, one.from) && !group.isDirect && { isAdmin: true }),
+    ...(one.replyTo && (() => { const to = group.messages.find((message) => message.id === one.replyTo); return to && !to.isHidden ? { reply: { id: to.id, name: nameOf(group, to.from), text: (to.text || '📷').slice(0, 100) } } : {}; })()),
+  });
+  const welcome = (group, id) => {
+    const me = memberOf(group, id);
+    return group.messages.filter((one) => !one.isHidden && !me.blocks?.includes(one.from)).slice(-200).map((one) => messageView(group, one, id));
+  };
+  const newGroup = (fields) => {
+    const group = { id: `group-${newID()}`, invite: `G${randomBytes(4).toString('hex').toUpperCase()}`, createdAt: now(), members: {}, messages: [], trips: [], ...fields };
+    saved.groups[group.id] = group;
+    saved.invites[group.invite] = group.id;
+    return group;
+  };
+  const words = (text) => clean(text, 80).toLowerCase().split(/\s+/).filter(Boolean);
+
+  return {
+    /** Makes a group, with the person who made it as its admin. */
+    create(id, body) {
+      const name = clean(body?.name, 60);
+      const kind = groupKinds.includes(body?.kind) ? body.kind : undefined;
+      if (!name || !kind || (body.picture !== undefined && !isPicture(body.picture))) return { problem: 'request' };
+      const today = new Date(now()).toISOString().slice(0, 10);
+      const made = (saved.made[id] = saved.made[id]?.day === today ? saved.made[id] : { day: today, count: 0 });
+      if (made.count >= mostGroupsMade) return { problem: 'too-many' };
+      const taken = Object.values(saved.groups).find((one) => one.isPublic && !one.isDirect && one.name.toLowerCase() === name.toLowerCase() && one.kind === kind);
+      if (taken && body.isPublic !== false) return { problem: 'name-taken', group: outside(taken) };
+      made.count += 1;
+      const group = newGroup({ name, kind, about: clean(body.about, 300), city: clean(body.city, 60), isPublic: body.isPublic !== false, ...(body.picture && { picture: body.picture }) });
+      group.members[id] = { name: clean(body.myName, 40) || 'Member', role: 'admin', joinedAt: now(), seen: 0 };
+      changed();
+      return { group: inside(group, id) };
+    },
+    /** Public groups whose words match, biggest first. Private groups never show. */
+    find(id, body) {
+      const asked = words(body?.query);
+      const kind = groupKinds.includes(body?.kind) ? body.kind : undefined;
+      const found = Object.values(saved.groups).filter((group) => group.isPublic && !group.isDirect && count(group) && (!kind || group.kind === kind)).filter((group) => {
+        const text = `${group.name} ${group.kind} ${group.about} ${group.city ?? ''}`.toLowerCase();
+        return asked.every((word) => text.includes(word));
+      }).sort((a, b) => count(b) - count(a)).slice(0, 50);
+      return { groups: found.map((group) => (memberOf(group, id) ? inside(group, id) : outside(group))) };
+    },
+    /** The person's groups and private trip chats, newest message first. */
+    mine(id) {
+      const groups = Object.values(saved.groups).filter((group) => memberOf(group, id)).map((group) => { tidy(group); return inside(group, id); });
+      return { groups: groups.sort((a, b) => b.at - a.at) };
+    },
+    get(id, body) {
+      const group = groupOf(body?.id) ?? saved.groups[saved.invites[clean(body?.invite, 12).toUpperCase()]];
+      if (!group || (group.isDirect && !memberOf(group, id))) return { problem: 'gone' };
+      if (!group.isPublic && !memberOf(group, id) && clean(body?.invite, 12).toUpperCase() !== group.invite) return { problem: 'gone' };
+      return { group: memberOf(group, id) ? inside(group, id) : outside(group) };
+    },
+    /** Joins a public group, or a private one with its invite code. */
+    join(id, body) {
+      const invite = clean(body?.invite, 12).toUpperCase();
+      const group = invite ? saved.groups[saved.invites[invite]] : groupOf(body?.id);
+      if (!group || group.isDirect || (!group.isPublic && invite !== group.invite)) return { problem: 'gone' };
+      if (group.removed?.includes(codeOf(group, id))) return { problem: 'removed' };
+      if (!memberOf(group, id)) {
+        if (count(group) >= mostMembers) return { problem: 'full' };
+        group.members[id] = { name: clean(body.myName, 40) || 'Member', role: 'member', joinedAt: now(), seen: 0 };
+        changed();
+      }
+      return { group: inside(group, id), messages: welcome(group, id) };
+    },
+    leave(id, body) {
+      const group = groupOf(body?.id);
+      if (!group || !memberOf(group, id)) return { ok: true };
+      const wasAdmin = isAdmin(group, id);
+      delete group.members[id];
+      // The longest member takes over when the last admin leaves, so a group always has one.
+      if (wasAdmin && !Object.values(group.members).some((one) => one.role === 'admin')) {
+        const next = Object.values(group.members).sort((a, b) => a.joinedAt - b.joinedAt)[0];
+        if (next) next.role = 'admin';
+      }
+      if (!count(group)) { delete saved.invites[group.invite]; delete saved.groups[group.id]; }
+      changed();
+      return { ok: true };
+    },
+    /** The chat: the last 200 messages, newest last, and the group. Marks them read. */
+    messages(id, body) {
+      const group = groupOf(body?.id);
+      if (!group || !memberOf(group, id)) return { problem: 'gone' };
+      const me = memberOf(group, id);
+      const name = clean(body.myName, 40);
+      if (name && name !== me.name) me.name = name;
+      me.seen = group.seq ?? 0;
+      changed();
+      return { group: inside(group, id), messages: welcome(group, id) };
+    },
+    send(id, body) {
+      const group = groupOf(body?.id);
+      const me = group && memberOf(group, id);
+      const text = clean(body?.text, mostText);
+      const picture = body?.picture;
+      if (!me || (!text && !picture) || (picture !== undefined && !isPicture(picture))) return { problem: 'request' };
+      const recent = group.messages.filter((one) => one.from === id && one.at > now() - 60_000).length;
+      if (recent >= mostMessagesAMinute) return { problem: 'too-fast' };
+      const replyTo = group.messages.some((one) => one.id === body.replyTo) ? body.replyTo : undefined;
+      group.seq = (group.seq ?? 0) + 1;
+      group.messages = [...group.messages, { id: newID(), seq: group.seq, from: id, text, ...(picture && { picture }), ...(replyTo && { replyTo }), at: now() }].slice(-mostMessages);
+      me.seen = group.seq ?? 0;
+      changed();
+      return { group: inside(group, id), messages: welcome(group, id) };
+    },
+    /** Everyone in the group, admins first, by their display names. */
+    members(id, body) {
+      const group = groupOf(body?.id);
+      if (!group || !memberOf(group, id)) return { problem: 'gone' };
+      const list = Object.entries(group.members).map(([who, one]) => ({ code: codeOf(group, who), name: one.name, role: one.role, ...(who === id && { isMe: true }), ...(memberOf(group, id).blocks?.includes(who) && { isBlocked: true }) }));
+      return { members: list.sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name) : a.role === 'admin' ? -1 : 1)) };
+    },
+    /** For admins: change the name, about, city, picture or who can find it. */
+    edit(id, body) {
+      const group = groupOf(body?.id);
+      if (!group || !isAdmin(group, id) || group.isDirect) return { problem: 'request' };
+      const name = body.name === undefined ? group.name : clean(body.name, 60);
+      if (!name || (body.picture !== undefined && body.picture !== null && !isPicture(body.picture))) return { problem: 'request' };
+      Object.assign(group, { name, ...(body.about !== undefined && { about: clean(body.about, 300) }), ...(body.city !== undefined && { city: clean(body.city, 60) }), ...(typeof body.isPublic === 'boolean' && { isPublic: body.isPublic }) });
+      if (body.picture === null) delete group.picture; else if (body.picture) group.picture = body.picture;
+      changed();
+      return { group: inside(group, id) };
+    },
+    /** For admins: remove a member, make one an admin, or delete a message. */
+    admin(id, body) {
+      const group = groupOf(body?.id);
+      if (!group || !isAdmin(group, id) || group.isDirect) return { problem: 'request' };
+      if (body.action === 'delete') {
+        const message = group.messages.find((one) => one.id === body.message);
+        if (!message) return { problem: 'request' };
+        message.isHidden = true;
+      } else {
+        const who = byCode(group, clean(body.member, 12));
+        if (!who || who === id) return { problem: 'request' };
+        if (body.action === 'remove') { delete group.members[who]; group.removed = [...(group.removed ?? []), codeOf(group, who)].slice(-500); }
+        else if (body.action === 'admin') group.members[who].role = 'admin';
+        else if (body.action === 'unadmin') group.members[who].role = 'member';
+        else return { problem: 'request' };
+      }
+      changed();
+      return { group: inside(group, id), messages: welcome(group, id) };
+    },
+    /** Mute this group's notifications, or block a member so their messages don't show for you. */
+    choose(id, body) {
+      const group = groupOf(body?.id);
+      const me = group && memberOf(group, id);
+      if (!me) return { problem: 'request' };
+      if (typeof body.isMuted === 'boolean') me.isMuted = body.isMuted;
+      const who = body.block ? byCode(group, clean(body.block, 12)) : body.unblock ? byCode(group, clean(body.unblock, 12)) : undefined;
+      if (who && who !== id) me.blocks = body.block ? [...new Set([...(me.blocks ?? []), who])] : (me.blocks ?? []).filter((one) => one !== who);
+      changed();
+      return { group: inside(group, id), messages: welcome(group, id) };
+    },
+    /** Anyone can report a message. AI checks it: one that breaks the rules is hidden for everyone. */
+    async report(id, body) {
+      const group = groupOf(body?.id);
+      const message = group && memberOf(group, id) && group.messages.find((one) => one.id === body.message && !one.isHidden);
+      if (!message) return { problem: 'request' };
+      message.reports = [...new Set([...(message.reports ?? []), id])];
+      const verdict = message.text ? await judge(message.text) : undefined;
+      // Three reports hide a photo, or a message AI couldn't check.
+      if (verdict === 'breaks' || (verdict === undefined && message.reports.length >= 3)) message.isHidden = true;
+      changed();
+      return { isHidden: !!message.isHidden, verdict: verdict ?? 'unsure' };
+    },
+    /** Travel groups: who's traveling when, from the coming days on. */
+    trips(id, body) {
+      const group = groupOf(body?.id);
+      if (!group || !memberOf(group, id) || group.kind !== 'Travel companions') return { problem: 'request' };
+      return { trips: group.trips.sort((a, b) => a.day.localeCompare(b.day)).map((one) => ({ id: one.id, day: one.day, from: one.from, to: one.to, ...(one.flight && { flight: one.flight }), text: one.text, tag: one.tag, name: nameOf(group, one.by), member: codeOf(group, one.by), ...(one.by === id && { isMine: true }) })) };
+    },
+    postTrip(id, body) {
+      const group = groupOf(body?.id);
+      const from = clean(body?.from, 40); const to = clean(body?.to, 40);
+      const today = new Date(now()).toISOString().slice(0, 10);
+      if (!group || !memberOf(group, id) || group.kind !== 'Travel companions' || !isDay(body?.day) || body.day < today || body.day > new Date(now() + 365 * day).toISOString().slice(0, 10)
+        || !from || !to || !tripTags.includes(body.tag)) return { problem: 'request' };
+      if (group.trips.filter((one) => one.by === id).length >= 5) return { problem: 'too-many' };
+      group.trips.push({ id: newID(), by: id, day: body.day, from, to, flight: clean(body.flight, 10).toUpperCase().replace(/[^A-Z0-9 ]/g, ''), text: clean(body.text, 300), tag: body.tag });
+      changed();
+      return this.trips(id, body);
+    },
+    removeTrip(id, body) {
+      const group = groupOf(body?.id);
+      if (!group) return { problem: 'request' };
+      group.trips = group.trips.filter((one) => !(one.id === body.trip && (one.by === id || isAdmin(group, id))));
+      changed();
+      return this.trips(id, body);
+    },
+    /** A private chat between two members of a group, such as about a trip. The same two always get the same chat. */
+    direct(id, body) {
+      const group = groupOf(body?.id);
+      const who = group && memberOf(group, id) ? byCode(group, clean(body.member, 12)) : undefined;
+      if (!who || who === id || memberOf(group, who)?.blocks?.includes(id)) return { problem: 'request' };
+      const key = createHash('sha256').update(`${saved.secret}|direct|${[id, who].sort().join('|')}`).digest('hex').slice(0, 12);
+      let chat = Object.values(saved.groups).find((one) => one.isDirect && one.directKey === key);
+      if (!chat) {
+        chat = newGroup({ name: 'Private chat', kind: group.kind, about: `From ${group.name}`, isPublic: false, isDirect: true, directKey: key });
+        chat.members[id] = { name: memberOf(group, id).name, role: 'member', joinedAt: now(), seen: 0 };
+        chat.members[who] = { name: memberOf(group, who).name, role: 'member', joinedAt: now(), seen: 0 };
+        changed();
+      }
+      return { group: inside(chat, id), messages: welcome(chat, id) };
+    },
+    /** For the owner's dashboard. */
+    ownerReport() {
+      const all = Object.values(saved.groups);
+      const real = all.filter((one) => !one.isDirect);
+      return { groups: real.length, public: real.filter((one) => one.isPublic).length, members: real.reduce((sum, one) => sum + count(one), 0), directChats: all.length - real.length,
+        messages: all.reduce((sum, one) => sum + one.messages.length, 0), kinds: Object.fromEntries(groupKinds.map((kind) => [kind, real.filter((one) => one.kind === kind).length]).filter(([, n]) => n)) };
+    },
+    save,
+  };
+}

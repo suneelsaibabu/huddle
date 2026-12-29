@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeGroups, mostMembers } from './groups.mjs';
+
+const made = (over = {}) => makeGroups({ judge: async (text) => (text.includes('scam') ? 'breaks' : 'fine'), ...over });
+
+test('a public group is found and joined; members chat, see names only, and the creator is admin', () => {
+  const groups = made();
+  const { group } = groups.create('ana', { name: 'Dallas runners', kind: 'Sports and fitness', about: 'Easy runs on weekends', city: 'Dallas', myName: 'Ana' });
+  assert.equal(group.role, 'admin');
+  assert.equal(groups.find('ben', { query: 'runners' }).groups[0].members, 'new', 'small groups show as new, not a count');
+  assert.equal(groups.find('ben', { kind: 'Pets' }).groups.length, 0);
+  const joined = groups.join('ben', { id: group.id, myName: 'Ben' });
+  assert.equal(joined.group.role, 'member');
+  groups.send('ben', { id: group.id, text: 'Hi all!' });
+  const { messages } = groups.messages('ana', { id: group.id });
+  assert.equal(messages[0].name, 'Ben');
+  assert.equal(messages[0].isMine, false);
+  assert.equal(JSON.stringify(messages).includes('ben'), false, 'never the phone’s id');
+  assert.equal(groups.mine('ana').groups[0].unread, 0, 'read once opened');
+  groups.send('ben', { id: group.id, text: 'Sunday 7am?', replyTo: messages[0].id });
+  assert.equal(groups.mine('ana').groups[0].unread, 1);
+  assert.equal(groups.messages('ana', { id: group.id }).messages[1].reply.name, 'Ben');
+  assert.deepEqual(groups.send('cal', { id: group.id, text: 'not a member' }), { problem: 'request' });
+});
+
+test('a private group is joined only with its invite, and never shows in search', () => {
+  const groups = made();
+  const { group } = groups.create('ana', { name: 'Our street', kind: 'Neighbors', isPublic: false, myName: 'Ana' });
+  assert.equal(groups.find('ben', { query: 'street' }).groups.length, 0);
+  assert.deepEqual(groups.join('ben', { id: group.id }), { problem: 'gone' });
+  assert.equal(groups.join('ben', { invite: group.invite.toLowerCase(), myName: 'Ben' }).group.isMember, true);
+});
+
+test('admins remove members, delete messages and pass on admin; a group always keeps an admin', () => {
+  const groups = made();
+  const { group } = groups.create('ana', { name: 'Book club', kind: 'Hobbies', myName: 'Ana' });
+  groups.join('ben', { id: group.id, myName: 'Ben' });
+  groups.join('cal', { id: group.id, myName: 'Cal' });
+  const members = groups.members('ana', { id: group.id }).members;
+  const ben = members.find((one) => one.name === 'Ben').code;
+  assert.deepEqual(groups.admin('cal', { id: group.id, action: 'remove', member: ben }), { problem: 'request' }, 'only admins');
+  groups.admin('ana', { id: group.id, action: 'remove', member: ben });
+  assert.deepEqual(groups.join('ben', { id: group.id }), { problem: 'removed' }, 'a removed member can’t just join again');
+  const sent = groups.send('cal', { id: group.id, text: 'hello' }).messages[0];
+  groups.admin('ana', { id: group.id, action: 'delete', message: sent.id });
+  assert.equal(groups.messages('cal', { id: group.id }).messages.length, 0);
+  groups.leave('ana', { id: group.id });
+  assert.equal(groups.messages('cal', { id: group.id }).group.role, 'admin', 'the next member takes over');
+  groups.leave('cal', { id: group.id });
+  assert.deepEqual(groups.get('cal', { id: group.id }), { problem: 'gone' }, 'an empty group goes');
+});
+
+test('reports: AI hides what breaks the rules; blocking hides someone for you only; limits hold', async () => {
+  const groups = made();
+  const { group } = groups.create('ana', { name: 'Jobs DFW', kind: 'Jobs and referrals', myName: 'Ana' });
+  groups.join('ben', { id: group.id, myName: 'Ben' });
+  const scam = groups.send('ben', { id: group.id, text: 'Send $50 for a job, it’s a scam' }).messages.at(-1);
+  assert.equal((await groups.report('ana', { id: group.id, message: scam.id })).isHidden, true);
+  groups.send('ben', { id: group.id, text: 'Real job at my company' });
+  const ben = groups.members('ana', { id: group.id }).members.find((one) => one.name === 'Ben').code;
+  groups.choose('ana', { id: group.id, block: ben });
+  assert.equal(groups.messages('ana', { id: group.id }).messages.length, 0);
+  assert.equal(groups.messages('ben', { id: group.id }).messages.length, 1, 'others still see it');
+  for (let i = 0; i < 19; i += 1) groups.send('ben', { id: group.id, text: `m${i}` });
+  assert.deepEqual(groups.send('ben', { id: group.id, text: 'too much' }), { problem: 'too-fast' });
+  assert.ok(mostMembers === 1000);
+});
+
+test('travel groups: trips by day, and a private chat between two members', () => {
+  let time = Date.UTC(2027, 0, 10, 12);
+  const groups = made({ now: () => time });
+  const { group } = groups.create('ana', { name: 'Hyderabad → Dallas', kind: 'Travel companions', myName: 'Ana' });
+  groups.join('ben', { id: group.id, myName: 'Ben' });
+  assert.deepEqual(groups.postTrip('ben', { id: group.id, day: '2027-01-01', from: 'HYD', to: 'DFW', tag: 'First trip' }), { problem: 'request' }, 'not in the past');
+  const { trips } = groups.postTrip('ben', { id: group.id, day: '2027-01-20', from: 'Hyderabad', to: 'Dallas', flight: 'ek 527', text: 'Happy to sit with an elder', tag: 'Happy to help an elder' });
+  assert.equal(trips[0].flight, 'EK 527');
+  const direct = groups.direct('ana', { id: group.id, member: trips[0].member });
+  assert.equal(direct.group.name, 'Ben', 'named for the other person');
+  assert.equal(groups.direct('ana', { id: group.id, member: trips[0].member }).group.id, direct.group.id, 'the same chat each time');
+  groups.send('ana', { id: direct.group.id, text: 'My mother is on that flight!' });
+  assert.equal(groups.mine('ben').groups.find((one) => one.isDirect).unread, 1);
+  assert.equal(groups.find('cal', { query: 'private' }).groups.length, 0, 'private chats never show');
+  time += 15 * 86_400_000;
+  assert.equal(groups.trips('ana', { id: group.id }).trips.length, 0, 'past trips go');
+});

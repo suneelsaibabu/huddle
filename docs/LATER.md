@@ -60,3 +60,10 @@ Ticketmaster (events), OpenAI (speech to text in Expo Go only), TMDB (movie fact
 - **Downloads** come from App Store Connect and Google Play Console once Huddle is in the stores.
 - **Money** shows test purchases for now. Once Apple, Google or Stripe payments are on, their own reports are the true totals. Live coins in currencies other than US dollars aren't added up yet.
 - **Business numbers** for managers are only in the owner's Business account for now. Later, managers could see them in their Work screen too.
+
+## Groups
+
+- **@AI in group chats**, so a member can ask AI something everyone sees. Left out for now, because it costs AI spend.
+- Push notifications for new group messages (the app checks every few seconds while a group is open).
+- Group photos are kept as small pictures in the server's file. Real hosting should keep them in file storage instead.
+
