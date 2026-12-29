@@ -349,7 +349,8 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
       const days = inviteDays.includes(body?.days) ? body.days : 1;
       // Eight digits: a code that works for months must be hard to guess.
       const code = String(10_000_000 + (randomBytes(4).readUInt32BE() % 90_000_000));
-      page.invites = [...live, { code, until: now() + days * day, days }].slice(-10);
+      // One code at a time: a new one stops the old, so there's never doubt which to give out.
+      page.invites = [{ code, until: now() + days * day, days }];
       save();
       return { code, until: now() + days * day, days, invites: page.invites };
     },

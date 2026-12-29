@@ -698,7 +698,8 @@ function Team() {
           </Pressable>
         ))}
       </View>
-      <Button label="Invite staff" icon="plus" onPress={() => void makeCode()} />
+      <Button label={invites.length ? 'Make a new code' : 'Invite staff'} icon="plus" finish={invites.length ? 'graphite' : undefined} onPress={() => void makeCode()} />
+      {!!invites.length && <T size={12} tone={color.faint}>{t('A new code stops this one. People already on your team stay.')}</T>}
       {invites.map((invite) => (
         <View key={invite.code} style={[styles.box, { padding: 14, gap: 4, borderWidth: 1, borderColor: color.line }]}>
           <Text selectable style={{ fontSize: 26, fontWeight: '700', letterSpacing: 4, color: color.white }}>{invite.code}</Text>
