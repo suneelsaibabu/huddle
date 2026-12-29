@@ -1,6 +1,6 @@
 import { TeamNow } from './RealBusiness.tsx';
 import type { TeamMember } from '../core/pages.ts';
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Keyboard, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { setStringAsync } from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,7 +11,7 @@ import { businessKinds, type BusinessKind } from '../core/business.ts';
 import { linkKinds, linkWords, mainLinkOf, planGuide, tidyLink, type GuideAnswer, type PageLinks } from '../core/pageLinks.ts';
 import { brandTotal, businessPlans, fitsPlan, locationPlan, minutePack, minutePackPrice, planFor, planOf, planPrice, type BusinessAccount as Account, type BusinessPlan } from '../core/directory.ts';
 import {
-  claimed, ended, hoursIn, invitedBy, itemsAt, longestNews, newsKinds, postNews, sampleInviteCode, withLocation, wordsFor, type BrandLocation, type Listing, type NewsKind, type SyncMode, mostOfferPercent, tidyOffer } from '../core/listing.ts';
+  claimed, ended, hoursIn, invitedBy, itemsAt,  sampleInviteCode, withLocation, type BrandLocation, type Listing, type SyncMode, mostOfferPercent, tidyOffer } from '../core/listing.ts';
 import { localeOf, t } from '../core/language.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, Button, Choice, Field, KeyboardScreen, Metal, PlainButton, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
@@ -190,9 +190,20 @@ function AccountPage({ top }: { top: () => void }) {
       <PageDetails page={page} isBrand={plan.id === 'brand'} keep={keep} />
       <PublishPage />
       <Team />
-      <FollowerNews page={page} keep={keep} />
+      <Section title={t('Bookings and locations')} summary={[listing?.bookingForm ? t('Booking form on') : t('No booking form yet'), t('{count} locations', { count: number(locations) }), listing?.seatPlans?.length ? t('{count} seat maps', { count: number(listing.seatPlans.length) }) : ''].filter(Boolean).join(' · ')} isDone={!!listing?.bookingForm || !!listing?.seatPlans?.length}>
+        <T size={14} tone={color.soft}>{listing?.bookingForm
+          ? t('Booking form ready: {count} questions. Requests come to your chat, and you confirm them there.', { count: listing.bookingForm.fields.length })
+          : t('Set up what customers fill in to book. Requests come to your chat, and you confirm them there.')}</T>
+        {locations > 0 && <T size={13} tone={color.muted}>{t('{count} locations listed', { count: number(locations) })}</T>}
+        <Button small label={listing?.bookingForm ? 'Edit bookings and locations' : 'Set up booking form'} finish={listing?.bookingForm ? 'graphite' : 'silver'} onPress={() => app.set({ connectsBusinessData: true })} />
+      </Section>
+      <Section title={t('Business cards')}>
+        <T size={14} tone={color.soft}>{t('Post to your followers for free, or pay to reach people who like what you offer.')}</T>
+        <Button small label="Post a business card" onPress={() => app.set({ createsAd: true })} />
+        <AdResults />
+      </Section>
       <OfferForHuddle page={page} keep={keep} />
-      <Section title={t('{plan} test plan', { plan: t(plan.name) })}>
+      <Section title={t('{plan} test plan', { plan: t(plan.name) })} summary={[priceText(plan, account.period), page.isClosed ? t('Closed for now') : ''].filter(Boolean).join(' · ')} isDone>
         <T size={14} tone={color.soft}>{priceText(plan, account.period)}</T>
         <T size={13} tone={color.muted}>{includesText(plan)}</T>
         {plan.id === 'brand' ? (
@@ -208,24 +219,6 @@ function AccountPage({ top }: { top: () => void }) {
             <Button small label="Cancel" finish="graphite" onPress={() => setEnding(false)} />
           </View>
         ) : <Button small label="End test plan" finish="graphite" onPress={() => setEnding(true)} />}
-      </Section>
-      <Section title={t('Business cards')}>
-        <T size={14} tone={color.soft}>{t('Post to your followers for free, or pay to reach people who like what you offer.')}</T>
-        <Button small label="Post a business card" onPress={() => app.set({ createsAd: true })} />
-        <AdResults />
-      </Section>
-      <Section title={t('Bookings and locations')}>
-        <T size={14} tone={color.soft}>{listing?.bookingForm
-          ? t('Booking form ready: {count} questions. Requests come to your chat, and you confirm them there.', { count: listing.bookingForm.fields.length })
-          : t('Set up what customers fill in to book. Requests come to your chat, and you confirm them there.')}</T>
-        {locations > 0 && <T size={13} tone={color.muted}>{t('{count} locations listed', { count: number(locations) })}</T>}
-        <Button small label={listing?.bookingForm ? 'Edit bookings and locations' : 'Set up booking form'} finish={listing?.bookingForm ? 'graphite' : 'silver'} onPress={() => app.set({ connectsBusinessData: true })} />
-      </Section>
-      <Section title={t('Before customers can find you')}>
-        <Todo text={t('Huddle checks that the business is yours')} />
-        <Todo text={t('Add the people who answer chats and calls')} />
-        <T size={13} tone={color.muted}>{t('These steps aren’t built yet, so this page is only on your phone. The sample businesses show how it will look.')}</T>
-        <Button small label="See sample businesses" finish="graphite" onPress={() => app.set({ showsBusinessAccount: false, findsBusinesses: true })} />
       </Section>
     </>
   );
@@ -438,9 +431,12 @@ function PageDetails({ page, isBrand, keep }: { page: Listing; isBrand: boolean;
   const kinds = [mainLinkOf[page.kind], ...linkKinds.filter((one) => one !== mainLinkOf[page.kind])];
   const [showsAll, setShowsAll] = useState(false);
   const areLinksOK = kinds.every((one) => !links[one]?.trim() || !!tidyLink(links[one]!));
+  const fold = useFold();
   const changed = about !== page.about || history !== (page.history ?? '') || website !== (page.website ?? '') || kinds.some((one) => (links[one] ?? '') !== (page.links?.[one] ?? ''));
   return (
-    <Section title={t(isBrand ? 'Your brand page' : 'Your page')}>
+    <Section title={t(isBrand ? 'Your brand page' : 'Your page')} isDone={!!page.about.trim()}
+      summary={[t(page.kind), page.logo ? t('Logo') : '', t('{count} links', { count: Object.keys(page.links ?? {}).length + (page.website ? 1 : 0) })].filter(Boolean).join(' · ')}>
+      <FoldWatch changed={changed} />
       <AIField label={isBrand ? 'What your brand is about' : 'What you do'} value={about} onChangeText={(value) => { setAbout(value); setSaved(false); }} maxLength={160} multiline
         write={{ kind: 'about', business: { name: page.name, kind: page.kind } }} />
       {isBrand && <AIField label="Your story, such as how it started" value={history} onChangeText={(value) => { setHistory(value); setSaved(false); }} maxLength={600} multiline
@@ -468,6 +464,7 @@ function PageDetails({ page, isBrand, keep }: { page: Listing; isBrand: boolean;
         const kept = Object.fromEntries(kinds.map((one) => [one, tidyLink(links[one] ?? '')]).filter(([, value]) => value));
         keep({ ...page, about: about.trim(), history: history.trim() || undefined, website: tidyLink(website), links: Object.keys(kept).length ? kept : undefined });
         setSaved(true);
+        fold?.done();
       }} />
       <T size={12} tone={color.muted}>{t('Keep it about your business. No phone numbers or home addresses of your people, and nothing customers could mistake for another brand.')}</T>
     </Section>
@@ -480,8 +477,11 @@ function OfferForHuddle({ page, keep }: { page: Listing; keep: (next: Listing) =
   const [note, setNote] = useState(page.huddleOffer?.note ?? '');
   const [saved, setSaved] = useState(false);
   const offer = tidyOffer(Number(percent), note);
+  const fold = useFold();
   return (
-    <Section title={t('Discount for Huddle users')}>
+    <Section title={t('Discount for Huddle users')} isDone={!!page.huddleOffer} isOptional
+      summary={page.huddleOffer ? [t('{percent}% off', { percent: page.huddleOffer.percent }), page.huddleOffer.note].filter(Boolean).join(' · ') : t('No discount')}>
+      <FoldWatch changed={percent !== (page.huddleOffer ? String(page.huddleOffer.percent) : '') || note !== (page.huddleOffer?.note ?? '')} />
       <T size={13} tone={color.muted}>{t('Bring in Huddle customers with your own discount. You pay for it; Huddle takes nothing from it.')}</T>
       <View style={styles.row}>
         <Field label="Percent off" placeholder="10" keyboardType="number-pad" maxLength={2} value={percent} onChangeText={(value) => { setPercent(value.replace(/\D/g, '')); setSaved(false); }} style={{ width: 110 }} />
@@ -490,44 +490,13 @@ function OfferForHuddle({ page, keep }: { page: Listing; keep: (next: Listing) =
       </View>
       {!!percent && !offer && <T size={13} tone={color.dangerText}>{t('Pick from 1% to {most}%.', { most: mostOfferPercent })}</T>}
       <View style={styles.row}>
-        <Button small label={saved ? 'Saved' : 'Save'} disabled={!offer} style={{ flex: 1 }} onPress={() => { Keyboard.dismiss(); keep({ ...page, huddleOffer: offer }); setSaved(true); }} />
+        <Button small label={saved ? 'Saved' : 'Save'} disabled={!offer} style={{ flex: 1 }} onPress={() => { Keyboard.dismiss(); keep({ ...page, huddleOffer: offer }); setSaved(true); fold?.done(); }} />
         {page.huddleOffer && <Button small label="Stop the discount" finish="graphite" onPress={() => { keep({ ...page, huddleOffer: undefined }); setPercent(''); setNote(''); }} />}
       </View>
     </Section>
   );
 }
 
-/** A message to everyone following the business: something new, an offer, or news. It arrives in their chat with the business. */
-function FollowerNews({ page, keep }: { page: Listing; keep: (next: Listing) => void }) {
-  const [kind, setKind] = useState<NewsKind>('New item');
-  const [text, setText] = useState('');
-  const [sent, setSent] = useState(false);
-  const words = wordsFor(page.kind);
-  const send = () => {
-    const next = postNews(page, kind, text, Date.now());
-    if (!next) return;
-    Keyboard.dismiss();
-    keep(next);
-    setText('');
-    setSent(true);
-  };
-  return (
-    <Section title={t('Message your followers')}>
-      <T size={13} tone={color.muted}>{t('People who follow you get it in their chat with you. Tell them about a new {item}, an offer, or news.', { item: t(words.item) })}</T>
-      <Chips options={newsKinds} chosen={kind} onChoose={(value) => { setKind(value); setSent(false); }} />
-      <AIField label={kind === 'Offer' ? 'Such as 20% off all shakes this weekend' : kind === 'New item' ? 'Such as Try our new spicy burger' : 'Such as We’re open late on Friday'}
-        value={text} onChangeText={(value) => { setText(value); setSent(false); }} maxLength={longestNews} multiline write={{ kind: 'news', business: { name: page.name, kind: page.kind } }} />
-      <Button small label="Send to followers" disabled={!text.trim()} onPress={send} />
-      {sent && <T size={13} tone={color.soft} aria-live="polite">{t('Sent. Followers see it in their chat with you.')}</T>}
-      {/* To reach people who don't follow yet: the same news as a paid card on Status, in the area the business picks. */}
-      <Button small label="Boost on Status to reach more people" icon="sparkle" finish="graphite" onPress={() => app.set({ createsAd: true })} />
-      {page.news?.slice(0, 3).map((news) => (
-        <T key={news.id} size={13} tone={color.muted}>{`${t(news.kind)} · ${new Date(news.at).toLocaleDateString(localeOf(app.language), { month: 'short', day: 'numeric' })} · ${news.text}`}</T>
-      ))}
-      <T size={12} tone={color.faint}>{t('Only followers get it, and they can stop following any time. At most a few messages a week, so people keep following.')}</T>
-    </Section>
-  );
-}
 
 /** Chats are free and unlimited. Call minutes come with the plan, and more are sold at what calls cost Huddle. */
 function ExtraMinutes({ included }: { included: number }) {
@@ -571,12 +540,59 @@ function LocalItems({ location, keep }: { location: BrandLocation; keep: (next: 
   );
 }
 
-export const Section = ({ title, children }: { title: string; children: ReactNode }) => (
-  <View style={[styles.box, { padding: 14, gap: 10 }]}><T bold size={16}>{title}</T>{children}</View>
-);
-const Todo = ({ text }: { text: string }) => (
-  <View style={styles.row}><Icon name="lock" size={16} color={color.muted} /><T size={14} tone={color.soft} style={{ flex: 1 }}>{text}</T></View>
-);
+type FoldProps = {
+  title: string; children: ReactNode;
+  /** Given, the section folds to this one line once it's done, with Edit to open it again. */
+  summary?: string;
+  /** Set up already: starts folded with a ✓. Not done starts open with To do, or Optional when it's `isOptional`. */
+  isDone?: boolean; isOptional?: boolean;
+};
+const FoldContext = createContext<{ done: () => void; changed: (isChanged: boolean) => void } | undefined>(undefined);
+/** Inside a folding section: `done` folds it after a save, and `changed` says there are changes not saved yet. */
+export const useFold = () => useContext(FoldContext);
+
+export const Section = (props: FoldProps) => (props.summary === undefined
+  ? <View style={[styles.box, { padding: 14, gap: 10 }]}><T bold size={16}>{props.title}</T>{props.children}</View>
+  : <Fold {...props} />);
+
+function Fold({ title, children, summary, isDone, isOptional }: FoldProps) {
+  const [isOpen, setOpen] = useState(!isDone);
+  const [isChanged, setChanged] = useState(false);
+  const [asks, setAsks] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
+  const [fold] = useState(() => ({ done: () => { setChanged(false); setAsks(false); setJustSaved(true); setOpen(false); }, changed: setChanged }));
+  const toggle = () => {
+    if (isOpen && isChanged) { setAsks(true); return; }
+    setJustSaved(false); setAsks(false); setOpen(!isOpen);
+  };
+  const tag = justSaved ? { text: t('Saved'), tone: '#30D158' } : isDone ? { text: '✓', tone: '#30D158' } : isOptional ? { text: t('Optional'), tone: color.muted } : { text: t('To do'), tone: '#FF9F0A' };
+  return (
+    <View style={[styles.box, { padding: 14, gap: 10 }]}>
+      <Pressable role="button" aria-expanded={isOpen} onPress={toggle} style={[styles.row, { gap: 10, minHeight: 44 }]}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <View style={[styles.row, { gap: 8 }]}>
+            <T bold size={16}>{title}</T>
+            <T bold size={12} tone={tag.tone}>{tag.text}</T>
+          </View>
+          {!isOpen && !!summary && <T size={13} tone={color.muted} numberOfLines={2}>{summary}</T>}
+        </View>
+        {isOpen ? <Icon name="up" size={16} color={color.faint} /> : <T bold size={14} tone={color.accent}>{t('Edit')}</T>}
+      </Pressable>
+      {asks && (
+        <View role="alert" style={{ padding: 12, borderRadius: 12, borderWidth: 1, borderColor: '#5A4012', backgroundColor: '#1E170A', gap: 8 }}>
+          <T bold size={14}>{t('Save changes?')}</T>
+          <T size={13} tone={color.soft}>{t('You changed this section and didn’t save it yet.')}</T>
+          <View style={styles.row}>
+            <Button small label="Keep editing" onPress={() => setAsks(false)} style={{ flex: 1 }} />
+            <Button small label="Don’t save" finish="graphite" onPress={() => { setChanged(false); setAsks(false); setOpen(false); }} style={{ flex: 1 }} />
+          </View>
+        </View>
+      )}
+      {isOpen && <FoldContext.Provider value={fold}>{children}</FoldContext.Provider>}
+    </View>
+  );
+}
+
 
 export function Chips<Option extends string>({ options, chosen, onChoose }: { options: readonly Option[]; chosen?: Option; onChoose: (option: Option) => void }) {
   return (
@@ -688,7 +704,7 @@ function Team() {
   const waiting = team?.filter((one) => one.isWaiting) ?? [];
   const members = team?.filter((one) => !one.isWaiting) ?? [];
   return (
-    <Section title={t('Team')}>
+    <Section title={t('Team')} isDone summary={team ? [t('{count} people', { count: members.length }), waiting.length ? t('{count} waiting for your yes', { count: waiting.length }) : ''].filter(Boolean).join(' · ') : ''}>
       <T size={14} tone={color.soft}>{t('Staff answer customer chats from their own Huddle. Each new customer goes to whoever is free, and waits in line when everyone is busy.')}</T>
       {/* The code folds away under one row; open it to see, copy, share or change it. */}
       <Pressable role="button" aria-expanded={showsCode} onPress={() => setShowsCode(!showsCode)} style={[styles.row, { gap: 10, minHeight: 48 }]}>
@@ -759,4 +775,11 @@ function Team() {
       {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
     </Section>
   );
+}
+
+/** Tells the folding section around it whether there are changes not saved. */
+function FoldWatch({ changed }: { changed: boolean }) {
+  const fold = useFold();
+  useEffect(() => { fold?.changed(changed); }, [fold, changed]);
+  return null;
 }

@@ -52,7 +52,7 @@ export function BusinessData() {
       </View>
       <T size={14} tone={color.muted}>{t('What customers fill in to book, your rules for changes, and where your stores are. Your prices and menu come from your own links.')}</T>
 
-      <Section title={t('Locations')}>
+      <Section title={t('Locations')} isDone={listing.locations.length > 0} isOptional summary={listing.locations.length ? listing.locations.map((location) => location.name).join(', ') : t('No locations yet')}>
         <T size={13} tone={color.muted}>{isBrand ? t('Each location’s owner adds it to your page and pays {price} a month for it. Customers see it once they join.', { price: ownerPrice })
           : t('{count} of {total} locations on your plan', { count: listing.locations.length, total: plan.locations })}</T>
         {listing.locations.map((location) => (
@@ -135,7 +135,7 @@ const ruleChoices: { key: keyof BookingRules; title: string; options: number[]; 
 /** How customers may change or cancel bookings. Customers see these sentences before every change, with the fee worked out. */
 function BookingRulesEditor({ rules, keep }: { rules: BookingRules; keep: (rules: BookingRules) => void }) {
   return (
-    <Section title={t('Changes and cancelling')}>
+    <Section title={t('Changes and cancelling')} isDone summary={rulesText(rules).map((line) => say(line)).join(' · ')}>
       <T size={13} tone={color.muted}>{t('Customers change seats or food, or cancel, in My bookings. They see these rules and any fee before they confirm.')}</T>
       {ruleChoices.map(({ key, title, options, label }) => (
         <View key={key} style={{ gap: 6 }}>
@@ -219,7 +219,7 @@ function BookingFormSection({ form, kind, businessName, keep }: { form?: Booking
   const [isEditing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
   return (
-    <Section title={t('Booking form')}>
+    <Section title={t('Booking form')} isDone={!!form} summary={form ? t('{count} questions', { count: form.fields.length }) : t('Not set up')}>
       <T size={13} tone={color.muted}>{form
         ? t('{people}, then {count} questions. {site}', { people: form.people.label, count: form.fields.length, site: form.siteOnly ? t('Customers book on your site.') : form.siteLink ? t('Your site is offered too.') : '' })
         : t('Ask how many people, then anything you need, such as a time, seating, food to add or travel insurance. Or send customers to your own booking page.')}</T>
@@ -236,7 +236,7 @@ function SeatMaps({ plans, keep }: { plans: SeatPlan[]; keep: (plans: SeatPlan[]
   const [saved, setSaved] = useState<string>();
   const [notes, setNotes] = useState<string[]>();
   return (
-    <Section title={t('Seat maps')}>
+    <Section title={t('Seat maps')} isDone={plans.length > 0} summary={plans.length ? plans.map((plan) => `${plan.name} (${seatsOf(plan).length})`).join(', ') : t('No seat maps yet')}>
       <T size={13} tone={color.muted}>{t('Draw each theater screen, bus or hall once, with its real seats and prices. Customers pick their seats on it.')}</T>
       {plans.map((plan) => (
         <View key={plan.id} style={styles.row}>
@@ -317,7 +317,7 @@ function Showings({ kind, plans, showings, keep }: { kind: PlanKind; plans: Seat
     save={(show) => { keep(showings.some((one) => one.id === show.id) ? showings.map((one) => (one.id === show.id ? show : one)) : [...showings, show]); setEditing(undefined); }}
     remove={() => { keep(showings.filter((one) => one.id !== editing.id)); setEditing(undefined); }} />;
   return (
-    <Section title={t(words.section)}>
+    <Section title={t(words.section)} isDone={showings.length > 0} summary={showings.length ? showings.map((show) => show.title).join(', ') : t('Nothing added yet')}>
       <T size={13} tone={color.muted}>{t(plans.length ? words.empty : 'Make a seat map first, above. Then add what customers book on it.')}</T>
       {!!plans.length && <FromSchedule kind={kind} plans={plans} showings={showings} keep={keep} />}
       {showings.map((show) => (
