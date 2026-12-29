@@ -12,7 +12,7 @@ import { Avatar, Button, KeyboardScreen, Metal, PlainButton, RoundButton, T, Tit
 import { color } from '../ui/theme.ts';
 import { AIWave } from '../ui/AIWave.tsx';
 import { BookingFormSheet } from './BookingFormSheet.tsx';
-import { PageLinkButtons, RequestForm, requestKinds, type RequestKind } from './Business.tsx';
+import { Line, PageLinkButtons, RequestForm, Section, requestKinds, type RequestKind } from './Business.tsx';
 
 const refreshMs = 4000;
 /** The Chats list checks for business replies less often than an open chat. */
@@ -121,38 +121,65 @@ export function FoundBusinesses({ search }: { search: string }) {
   );
 }
 
-/** The business's details, at the top of its chat: what customers would look for before writing. */
-function PageIntro({ page, follow, book }: { page: PublicPage; follow: () => void; book?: () => void }) {
+/**
+ * A real business's page, laid out like other business pages: tapping it in the Businesses cards opens this, and
+ * Chat opens its chat. Its own owner sees it as customers do.
+ */
+export function RealPage() {
+  const insets = useSafeAreaInsets();
+  const id = app.openPageID!;
+  const [page, setPage] = useState<PublicPage | undefined>(() => app.foundPages.find((one) => one.id === id) ?? (app.serverPage?.id === id ? app.serverPage : undefined));
+  const [problem, setProblem] = useState<string>();
+  useEffect(() => { void app.aiServer?.page(id).then(setPage).catch((error: Error) => setProblem(error.message)); }, [id]);
+  const follow = () => { if (page) void app.aiServer!.followPage(page.id, !page.isFollowing).then(setPage).catch(() => {}); };
   return (
-    <View style={[styles.box, { padding: 16, gap: 12 }]}>
-      <View style={[styles.center, { gap: 6 }]}>
-        <Logo page={page} size={72} />
-        <Title size={22}>{page.name}</Title>
-        <T size={14} tone={color.muted} style={{ textAlign: 'center' }}>{[t(page.kind), page.about].filter(Boolean).join(' · ')}</T>
-        <Badge page={page} />
-        {!!page.followers && <T size={12} tone={color.muted}>{typeof page.followers === 'number' ? t('{count} followers', { count: page.followers }) : t('Under 10 followers')}</T>}
-      </View>
-      {!page.isMine && (
-        <View style={styles.row}>
-          <Button small label={page.isFollowing ? 'Following' : 'Follow'} icon={page.isFollowing ? 'check' : undefined} finish="graphite" onPress={follow} style={{ flex: 1 }} />
-          {book && <Button small label="Book" icon="ticket" onPress={book} style={{ flex: 1 }} />}
-        </View>
+    <ScrollView keyboardDismissMode={dismissMode} contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 14 }}>
+      <RoundButton icon="back" label="Back" onPress={() => app.set({ openPageID: undefined })} />
+      {!page ? (problem ? <T tone={color.dangerText}>{t(problem)}</T> : <AIWave size={6} />) : (
+        <>
+          <View style={[styles.center, { gap: 10 }]}>
+            <Logo page={page} size={84} />
+            <RealName name={page.name} checked={!!page.checked} size={20} />
+            <T size={14} tone={color.muted} style={{ textAlign: 'center' }}>{[t(page.kind), page.about].filter(Boolean).join(' · ')}</T>
+          </View>
+          <View style={[styles.row, { gap: 10 }]}>
+            <Button label="Chat" icon="chats" onPress={() => app.set({ pageChatID: page.id })} style={{ flex: 1 }} />
+            {page.bookingForm && <Button label="Book" icon="ticket" finish="graphite" onPress={() => app.set({ pageChatID: page.id })} style={{ flex: 1 }} />}
+          </View>
+          <PageLinkButtons links={page.links} />
+          {!!page.offer && (
+            <View style={[styles.box, styles.row, { gap: 8, padding: 14 }]}>
+              <Icon name="sparkle" size={16} color={color.bright} />
+              <T bold size={14} style={{ flex: 1 }}>{t('{percent}% off for Huddle users', { percent: page.offer.percent })}{page.offer.note ? ` · ${page.offer.note}` : ''}</T>
+            </View>
+          )}
+          {page.isMine ? (
+            <Button label="Customer chats" icon="chats" finish="graphite" onPress={() => app.set({ openPageID: undefined, showsInbox: true })} />
+          ) : (
+            <>
+              <View style={styles.row}><Button label={page.isFollowing ? 'Following' : 'Follow'} icon={page.isFollowing ? 'check' : undefined} finish="graphite" onPress={follow} style={{ flex: 1 }} /></View>
+              <T size={13} tone={color.muted}>{t('Follow to see their posts on your Status.')}</T>
+            </>
+          )}
+          {!!page.locations.length && (
+            <Section title={t(page.locations.length === 1 ? 'Location' : 'Locations')}>
+              {page.locations.map((place) => (
+                <View key={place.id} style={{ gap: 4 }}>
+                  <View style={[styles.row, { gap: 8 }]}><Icon name="pin" size={16} color={color.soft} /><T bold size={15} style={{ flex: 1 }}>{place.name}</T></View>
+                  <T size={13} tone={color.muted}>{[t(place.hours), place.address].filter(Boolean).join(' · ')}</T>
+                </View>
+              ))}
+            </Section>
+          )}
+          {!!page.history && <Section title={t('About')}><T size={14} tone={color.soft}>{page.history}</T></Section>}
+          <Section title={t('Customer care')}>
+            <Line icon="person" text={t('Its people answer in the chat, usually during opening hours.')} />
+            <Line icon="status" text={t(page.checked ? 'Checked: its website names this business.' : 'New on Huddle: not checked by a website yet.')} />
+          </Section>
+          {page.isMine && <T size={12} tone={color.faint}>{t('This is your business, as customers see it.')}</T>}
+        </>
       )}
-      <PageLinkButtons links={page.links} />
-      {!!page.offer && (
-        <View style={[styles.row, { gap: 8 }]}>
-          <Icon name="sparkle" size={15} color={color.bright} />
-          <T bold size={14} style={{ flex: 1 }}>{t('{percent}% off for Huddle users', { percent: page.offer.percent })}{page.offer.note ? ` · ${page.offer.note}` : ''}</T>
-        </View>
-      )}
-      {!!page.history && <T size={14} tone={color.soft}>{page.history}</T>}
-      {page.locations.map((place) => (
-        <View key={place.id} style={{ gap: 2 }}>
-          <T bold size={14}>{place.name}</T>
-          <T size={13} tone={color.muted}>{[place.address, t(place.hours)].filter(Boolean).join(' · ')}</T>
-        </View>
-      ))}
-    </View>
+    </ScrollView>
   );
 }
 
@@ -255,18 +282,16 @@ export function RealChat() {
     return undefined;
   };
   const name = page?.name ?? '';
-  const [showsInfo, setShowsInfo] = useState(false);
   const pill = { alignSelf: 'center', textAlign: 'center', borderWidth: 1, borderColor: color.line, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 } as const;
   return (
     <KeyboardScreen style={{ backgroundColor: color.black }}>
       <ChatTop page={page} name={name} line={t(isMine ? 'Your business · try it as a customer' : 'Its people answer here')}
-        onBack={() => { app.set({ pageChatID: undefined }); void app.loadPageChats(); }} onInfo={() => setShowsInfo(!showsInfo)} />
+        onBack={() => { app.set({ pageChatID: undefined }); void app.loadPageChats(); }} onInfo={() => app.set(app.openPageID === id ? { pageChatID: undefined } : { openPageID: id, pageChatID: undefined })} />
       <ScrollView ref={scroll} style={{ flex: 1 }} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })} keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1, justifyContent: 'flex-end' }}>
         {!page ? (problem ? <T tone={color.dangerText}>{t(problem)}</T> : <AIWave size={6} />) : (
           <>
             {/* Tapping the name shows what the business published, as in other business chats. */}
-            {showsInfo && <PageIntro page={page} follow={follow} book={page.bookingForm ? () => setBooking(true) : undefined} />}
             <T size={11} tone={color.faint} style={pill}>{t(page.checked ? 'On Huddle · checked by its website' : 'New on Huddle · not checked by a website yet')}</T>
             {!messages.length && <T size={14} tone={color.muted} style={{ textAlign: 'center', paddingVertical: 12 }}>{isMine
               ? t('Write here to try it. Your message arrives in Customer chats, marked as a test, where you answer as the owner.')

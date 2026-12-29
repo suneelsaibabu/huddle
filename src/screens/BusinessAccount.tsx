@@ -644,7 +644,7 @@ function PublishPage() {
       {page?.status === 'live' && (
         <View style={styles.row}>
           <Button small label={unread ? t('Customer chats ({count} new)', { count: unread }) : t('Customer chats')} icon="chats" onPress={() => app.set({ showsInbox: true })} style={{ flex: 1 }} />
-          <Button small label="See as customers" finish="graphite" onPress={() => app.set({ pageChatID: page.id })} style={{ flex: 1 }} />
+          <Button small label="See as customers" finish="graphite" onPress={() => app.set({ openPageID: page.id })} style={{ flex: 1 }} />
         </View>
       )}
     </Section>

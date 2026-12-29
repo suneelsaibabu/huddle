@@ -1,4 +1,4 @@
-import { Inbox, RealChat } from './screens/RealBusiness.tsx';
+import { Inbox, RealChat, RealPage } from './screens/RealBusiness.tsx';
 import { MyBookings } from './screens/MyBookings.tsx';
 import { t } from './core/language.ts';
 import { SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk/700Bold';
@@ -95,6 +95,7 @@ function goBack(): boolean {
   else if (app.createsAd) app.set({ createsAd: false });
   else if (app.connectsBusinessData) app.set({ connectsBusinessData: false });
   else if (app.pageChatID) app.set({ pageChatID: undefined });
+  else if (app.openPageID) app.set({ openPageID: undefined });
   else if (app.showsInbox) app.set({ showsInbox: false });
   else if (app.showsBusinessAccount) app.set({ showsBusinessAccount: false });
   else if (app.bookingCode) app.set({ bookingCode: undefined });
@@ -121,6 +122,7 @@ function openPage(): { key: string; view: ReactNode } | undefined {
   if (app.connectsBusinessData && app.businessAccount) return { key: 'data', view: <BusinessData /> };
   // Opened from the business account, a found business or a business card: over whichever opened it.
   if (app.pageChatID) return { key: `real-chat-${app.pageChatID}`, view: <RealChat /> };
+  if (app.openPageID) return { key: `real-${app.openPageID}`, view: <RealPage /> };
   if (app.showsInbox && app.businessAccount) return { key: 'inbox', view: <Inbox /> };
   if (app.showsBusinessAccount) return { key: 'account', view: <BusinessAccount /> };
   if (app.showsBookings) return { key: 'bookings', view: <MyBookings /> };

@@ -233,10 +233,10 @@ function Locations({ chat }: { chat: AnyBusinessChat }) {
   );
 }
 
-const Section = ({ title, children }: { title: string; children: ReactNode }) => (
+export const Section = ({ title, children }: { title: string; children: ReactNode }) => (
   <View style={[styles.box, { gap: 10, padding: 14 }]}><T bold size={15}>{t(title)}</T>{children}</View>
 );
-const Line = ({ icon, text }: { icon: IconName; text: string }) => (
+export const Line = ({ icon, text }: { icon: IconName; text: string }) => (
   <View style={styles.row}><Icon name={icon} size={16} color={color.soft} /><T size={14} tone={color.soft} style={{ flex: 1 }}>{text}</T></View>
 );
 
