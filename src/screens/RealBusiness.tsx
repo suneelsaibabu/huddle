@@ -159,8 +159,9 @@ export function RealPage() {
               <T bold size={14} style={{ flex: 1 }}>{t('{percent}% off for Huddle users', { percent: page.offer.percent })}{page.offer.note ? ` · ${page.offer.note}` : ''}</T>
             </View>
           )}
+          {/* Your own page looks just as customers see it: the Follow button is there, but you can't follow yourself. */}
           {page.isMine ? (
-            <Button label="Customer chats" icon="chats" finish="graphite" onPress={() => app.set({ openPageID: undefined, showsInbox: true })} />
+            <Button label="Follow" finish="graphite" disabled onPress={() => {}} />
           ) : (
             <>
               <View style={styles.row}><Button label={page.isFollowing ? 'Following' : 'Follow'} icon={page.isFollowing ? 'check' : undefined} finish="graphite" onPress={follow} style={{ flex: 1 }} /></View>
@@ -321,7 +322,7 @@ export function RealChat() {
             <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, paddingHorizontal: 12 }}>
               {(page.bookingForm || !!page.showings?.length) && <Chip text={t('Book')} onPress={() => setBooking(true)} />}
               {requestKinds.map((kind) => <Chip key={kind} text={t(kind)} onPress={() => setRequest(kind)} />)}
-              {isMine ? <Chip text={t('Customer chats')} onPress={() => app.set({ pageChatID: undefined, showsInbox: true })} /> : <Chip text={t(page.isFollowing ? 'Following' : 'Follow')} onPress={follow} />}
+              {isMine ? null : <Chip text={t(page.isFollowing ? 'Following' : 'Follow')} onPress={follow} />}
             </ScrollView>
             <Composer send={(text) => send(text)} placeholder={t('Ask {who}', { who: name })} />
           </>
