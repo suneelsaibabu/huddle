@@ -35,25 +35,28 @@ function useFriends() {
 const search = { minHeight: 46, borderRadius: 23, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.panel, paddingHorizontal: 16, fontSize: 16, color: color.white } as const;
 
 /** Your username: friends find you by it. Asked once, before adding anyone. */
-function PickUsername() {
-  const [username, setUsername] = useState('');
-  const [name, setName] = useState(app.profile?.name ?? '');
+function PickUsername({ done }: { done?: () => void } = {}) {
+  const [username, setUsername] = useState(app.friends?.username ?? '');
+  const [name, setName] = useState(app.friends?.name || app.profile?.name || '');
   const [problem, setProblem] = useState<string>();
   const [isSaving, setSaving] = useState(false);
   const save = async () => {
     const wrong = usernameProblem(username);
     if (wrong) { setProblem(wrong); return; }
     setSaving(true); setProblem(undefined);
-    try { app.setFriends(await app.aiServer!.setUsername(tidyUsername(username), name.trim() || app.profile?.name || '')); } catch (error) { setProblem(problemOf(error)); } finally { setSaving(false); }
+    try { app.setFriends(await app.aiServer!.setUsername(tidyUsername(username), name.trim() || app.profile?.name || '')); done?.(); } catch (error) { setProblem(problemOf(error)); } finally { setSaving(false); }
   };
   return (
     <View style={[styles.box, { gap: 10, padding: 16 }]}>
-      <T bold size={17}>{t('Pick your username')}</T>
-      <T size={14} tone={color.muted}>{t('Friends add you by it, such as @sam_k. Your phone number stays private.')}</T>
+      <T bold size={17}>{t(done ? 'Change your username' : 'Pick your username')}</T>
+      <T size={14} tone={color.muted}>{t(done ? 'Your friends stay your friends. Your old username is freed for others.' : 'Friends add you by it, such as @sam_k. Your phone number stays private.')}</T>
       <Field label="Username" placeholder="sam_k" value={username} onChangeText={(next) => { setUsername(next); setProblem(undefined); }} autoCapitalize="none" autoCorrect={false} maxLength={21} />
       <Field label="Your name" value={name} onChangeText={setName} maxLength={40} />
       {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
-      <Button label={isSaving ? 'Saving…' : 'Save'} disabled={isSaving || !username.trim()} onPress={() => void save()} />
+      <View style={[styles.row, { gap: 8 }]}>
+        {done && <Button label="Cancel" finish="graphite" onPress={done} style={{ flex: 1 }} />}
+        <Button label={isSaving ? 'Saving…' : 'Save'} disabled={isSaving || !username.trim()} onPress={() => void save()} style={{ flex: 1 }} />
+      </View>
     </View>
   );
 }
@@ -185,6 +188,7 @@ export function AddFriend() {
   const [found, setFound] = useState<Friend[]>();
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState<string>();
+  const [isChanging, setChanging] = useState(false);
   const asked = useRef(0);
   useEffect(() => {
     const words = tidyUsername(query);
@@ -231,12 +235,18 @@ export function AddFriend() {
         </View>
       ) : !isCode && <T tone={color.muted}>{t('No one on Huddle has that username.')}</T>)}
 
+      {isChanging ? <PickUsername done={() => setChanging(false)} /> : (
       <View style={[styles.box, { gap: 10, padding: 16, marginTop: 8 }]}>
-        <T bold size={15}>{t('Your username')}</T>
+        <View style={[styles.row, { justifyContent: 'space-between' }]}>
+          <T bold size={15}>{t('Your username')}</T>
+          <Button small label="Change" finish="graphite" onPress={() => setChanging(true)} />
+        </View>
         <T bold size={22}>@{friends.username}</T>
+        <T size={13} tone={color.muted}>{t('Friends find and add you by it.')}</T>
         <T size={14} tone={color.muted}>{t('Your invite code: {code}', { code: friends.link })}</T>
         <Button label="Share my invite" icon="share" finish="graphite" onPress={() => void Share.share({ message: t(friendInvite(friends)) })} />
       </View>
+      )}
     </>
   );
 }
