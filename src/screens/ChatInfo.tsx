@@ -138,9 +138,9 @@ export function ChatInfo({ session, close }: { session: ChatSession; close: () =
           ) : <Empty text="No links shared yet." />)}
         </View>
 
-        <View style={[card, { paddingVertical: 4 }]}>
+        <View style={[card, { paddingHorizontal: 16 }]}>
           <Choice label={t('Mute this chat')} value={app.isMuted(session.id)} onChange={(isOn) => app.mute(session.id, isOn ? 'always' : undefined)} />
-          <Choice label={t('My messages on the left')} value={app.myMessagesLeft} onChange={(isOn) => app.setMyMessagesLeft(isOn)} />
+          <Choice isLast label={t('My messages on the left')} value={app.myMessagesLeft} onChange={(isOn) => app.setMyMessagesLeft(isOn)} />
         </View>
       </ScrollView>
       {!!photo && (

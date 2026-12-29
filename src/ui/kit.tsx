@@ -395,9 +395,9 @@ export function Page({ title, children }: { title: string; children: ReactNode }
 /** The web draws the switched-on thumb with its own setting. */
 const webThumb = Platform.OS === 'web' ? { activeThumbColor: color.ink } : {};
 
-export function Choice({ label, name = label, value, onChange }: { label: string; name?: string; value: boolean; onChange: (value: boolean) => void }) {
+export function Choice({ label, name = label, value, onChange, isLast }: { label: string; name?: string; value: boolean; onChange: (value: boolean) => void; isLast?: boolean }) {
   return (
-    <View style={[styles.row, { minHeight: 48, borderBottomWidth: 1, borderColor: color.line }]}>
+    <View style={[styles.row, { minHeight: 52, gap: 12, borderBottomWidth: isLast ? 0 : StyleSheet.hairlineWidth, borderColor: color.line }]}>
       <T size={14} style={{ flex: 1 }}>{label}</T>
       <Switch {...webThumb} accessibilityLabel={name} value={value} onValueChange={onChange} trackColor={{ true: color.soft, false: '#3A3C42' }} thumbColor={value ? color.ink : color.soft} />
     </View>
