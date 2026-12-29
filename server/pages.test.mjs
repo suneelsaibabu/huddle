@@ -253,3 +253,34 @@ test('a business posts to its followers: checked, at most one a day and three a 
   assert.equal(sent.find((one) => one.text === 'Sunday matinee').isScheduled, true);
   assert.equal(sent.find((one) => one.text === 'Free popcorn tonight').seen, 'under 20');
 });
+
+test('how the business is doing: views once a day each, chats, bookings and replies, for the owner only', async () => {
+  let time = Date.UTC(2026, 11, 20, 15);
+  const pages = made({ now: () => time });
+  const { page } = await pages.publish('owner', salon());
+  for (let i = 0; i < 12; i += 1) pages.get(`viewer-${i}`, { id: page.id });
+  pages.get('viewer-0', { id: page.id });
+  pages.get('owner', { id: page.id });
+  pages.follow('ana', { id: page.id });
+  pages.send('ana', { id: page.id, name: 'Ana', text: 'Haircut Friday?', kind: 'booking' });
+  pages.send('ana', { id: page.id, name: 'Ana', text: 'At 5?' });
+  pages.send('owner', { id: page.id, text: 'test from me' });
+  time += 120_000;
+  const anas = pages.inbox('owner').chats.find((chat) => chat.name === 'Ana');
+  pages.reply('owner', { chat: anas.id, text: 'Confirmed.', kind: 'confirmed' });
+  const stats = pages.stats('owner', { days: 7 });
+  assert.equal(stats.total.views, 12, 'each person once a day, not the owner');
+  assert.equal(stats.total.follows, 'under 10');
+  assert.equal(stats.total.chats, 1, 'the owner’s own test chat isn’t counted');
+  assert.equal(stats.total.bookings, 1);
+  assert.equal(stats.total.confirmed, 1);
+  assert.equal(stats.team[0].replies, 1);
+  assert.equal(stats.team[0].waitMs, 120_000);
+  assert.equal(JSON.stringify(stats).includes('Ana'), false, 'no customer names');
+  time += 86_400_000;
+  pages.get('viewer-0', { id: page.id });
+  const later = pages.stats('owner', { days: 7 });
+  assert.equal(later.total.views, 13, 'yesterday kept as a count');
+  assert.equal(later.team[0].replies, 1, 'yesterday’s replies kept');
+  assert.deepEqual(pages.stats('ana', { days: 7 }), { problem: 'request' }, 'customers can’t see it');
+});

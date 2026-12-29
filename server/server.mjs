@@ -6,6 +6,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { makeTalk } from './talk.mjs';
 import { makeReview } from './review.mjs';
 import { makeDealStats } from './dealStats.mjs';
+import { makeUsage } from './usage.mjs';
+import { makeOwnerStats } from './ownerStats.mjs';
 import { makeGifs } from './gifs.mjs';
 import { makeCharities, webhookSecret } from './charities.mjs';
 import { confirm, hold, isPerson, isSeatKey, isSeatName, maxSeatsAtOnce, newBook, release, viewFor } from '../src/core/seatHolds.ts';
@@ -18,13 +20,14 @@ const MAX_EVENTS = 10_000;
 const MAX_ROOMS = 200;
 const MAX_SEAT_BOOKS = 5_000;
 
-export function makeServer({ waitMs = 25_000, ai, isBehindProxy = false, now = Date.now, talkHours, talkReportDays, giphyKey, gifFetcher, livekit, moviesKey, spotlightFetcher, charities, liveTestPurchases = process.env.HUDDLE_TEST_PURCHASES === '1' } = {}) {
+export function makeServer({ waitMs = 25_000, ai, usage, isBehindProxy = false, now = Date.now, talkHours, talkReportDays, giphyKey, gifFetcher, livekit, moviesKey, spotlightFetcher, charities, liveTestPurchases = process.env.HUDDLE_TEST_PURCHASES === '1' } = {}) {
   const epoch = randomUUID(); // tells phones when a restart has wiped the rooms
   const rooms = new Map();
   // CineChat rooms and private chats: see talk.mjs. Only phones with a pass from Huddle's server may join; messages last
   // `talkHours`, reported ones `talkReportDays`. AI checks reported messages; the owner decides the rest on /review.
   const knows = (pass) => !!ai?.knowsPhone?.(pass);
-  const talk = makeTalk({ now, waitMs, knows, keepHours: talkHours, reportDays: talkReportDays, judge: (words) => ai?.judgeTalk?.(words), livekit, autoApprove: process.env.HUDDLE_AUTO_APPROVE === '1', allowsTestPurchases: liveTestPurchases, moviesKey, spotlightFetcher, charities });
+  const talk = makeTalk({ usage, now, waitMs, knows, keepHours: talkHours, reportDays: talkReportDays, judge: (words) => ai?.judgeTalk?.(words), livekit, autoApprove: process.env.HUDDLE_AUTO_APPROVE === '1', allowsTestPurchases: liveTestPurchases, moviesKey, spotlightFetcher, charities });
+  const ownerStats = makeOwnerStats({ isBehindProxy, usage, pages: ai?.pages, ads: ai?.adsReport, spending: ai?.spending });
   const review = makeReview({ talk, isBehindProxy, dealStats: ai?.dealStats, spending: ai?.spending });
   const gifs = makeGifs({ key: giphyKey, knows, now, ...(gifFetcher && { fetcher: gifFetcher }) });
   // Who has which seat, by show or trip. Test version: kept in memory, so a restart frees every seat.
@@ -119,6 +122,7 @@ export function makeServer({ waitMs = 25_000, ai, isBehindProxy = false, now = D
         return reply(res, 200, { ok: true, result: talk.confirmCharityGift?.(body.json) ?? 'ignored' });
       }
       if (url.pathname.startsWith('/talk/') && await talk(req, res, url, { bodyOf, reply })) return;
+      if (url.pathname === '/stats' && await ownerStats(req, res, url, { reply })) return;
       if (url.pathname.startsWith('/review') && await review(req, res, url, { bodyOf, reply })) return;
       if (url.pathname === '/gifs' && await gifs(req, res, url, { reply })) return;
       const code = url.pathname.match(/^\/rooms\/([a-z0-9-]{4,40})\/events$/)?.[1];
@@ -172,19 +176,21 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const host = process.env.HOST ?? '127.0.0.1'; // HOST=0.0.0.0 lets phones on your Wi-Fi connect
   const { ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_PLACES_KEY, TICKETMASTER_KEY, TMDB_API_KEY, GOOGLE_SEARCH_KEY, GOOGLE_SEARCH_ID, HUDDLE_AI_DAILY_USD, HUDDLE_TEST_PURCHASES, HUDDLE_BEHIND_PROXY, HUDDLE_AI_FILE, HUDDLE_NO_LIMITS } = process.env;
   let ai;
+  const usage = makeUsage({ file: fileURLToPath(new URL('./data/usage.json', import.meta.url)) });
   if (ANTHROPIC_API_KEY) {
     const { businesses } = await (await import('./pretend-businesses.mjs')).startPretendBusinesses();
     const [{ default: Anthropic }, { makeAI }, { makeEar }] = await Promise.all([import('@anthropic-ai/sdk'), import('./ai.mjs'), import('./hear.mjs')]);
     ai = makeAI({
       claude: new Anthropic({ timeout: 60_000, maxRetries: 1 }), hear: OPENAI_API_KEY ? makeEar({ key: OPENAI_API_KEY }) : undefined, placesKey: GOOGLE_PLACES_KEY, eventsKey: TICKETMASTER_KEY, moviesKey: TMDB_API_KEY, imageSearch: GOOGLE_SEARCH_KEY && GOOGLE_SEARCH_ID ? { key: GOOGLE_SEARCH_KEY, id: GOOGLE_SEARCH_ID } : undefined, businesses, dailyDollars: Number(HUDDLE_AI_DAILY_USD || 2),
       allowsTestPurchases: HUDDLE_TEST_PURCHASES === '1', noLimits: HUDDLE_NO_LIMITS === '1', file: HUDDLE_AI_FILE || fileURLToPath(new URL('./data/ai.json', import.meta.url)),
+      usage,
       dealStats: makeDealStats({ file: fileURLToPath(new URL('./data/deal-stats.json', import.meta.url)) }),
       adsFile: fileURLToPath(new URL('./data/ads.json', import.meta.url)),
       pagesFile: fileURLToPath(new URL('./data/pages.json', import.meta.url)),
     });
   }
   // How long movie talk keeps messages, and reported ones, can be changed in server/.env.
-  makeServer({ ai, isBehindProxy: HUDDLE_BEHIND_PROXY === '1', talkHours: process.env.HUDDLE_TALK_HOURS, talkReportDays: process.env.HUDDLE_TALK_REPORT_DAYS, giphyKey: process.env.GIPHY_API_KEY, moviesKey: process.env.TMDB_API_KEY,
+  makeServer({ ai, usage, isBehindProxy: HUDDLE_BEHIND_PROXY === '1', talkHours: process.env.HUDDLE_TALK_HOURS, talkReportDays: process.env.HUDDLE_TALK_REPORT_DAYS, giphyKey: process.env.GIPHY_API_KEY, moviesKey: process.env.TMDB_API_KEY,
     livekit: { url: process.env.LIVEKIT_URL, key: process.env.LIVEKIT_API_KEY, secret: process.env.LIVEKIT_API_SECRET },
     charities: makeCharities({ key: process.env.EVERY_ORG_KEY, webhookToken: process.env.EVERY_ORG_WEBHOOK_TOKEN, isStaging: process.env.EVERY_ORG_STAGING === '1',
       secret: webhookSecret(fileURLToPath(new URL('./data/charity-webhook-secret', import.meta.url))) }) }).listen(port, host, () => {

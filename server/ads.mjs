@@ -191,6 +191,18 @@ export function makeAds({ file, now = Date.now, allowsTestPurchases = false, fet
       save();
       return { ad: report(ad) };
     },
+    /** For Huddle's owner: promotions by state, their views and taps, and what was paid (sample prices, test purchases). */
+    ownerReport() {
+      tidy();
+      const all = Object.values(saved.ads);
+      const dollars = (ad) => Number(String(ad.price ?? '').replace(/[^\d.]/g, '')) || 0;
+      const paid = all.filter((ad) => ad.status !== 'rejected');
+      return {
+        live: all.filter(isLive).length, scheduled: all.filter((ad) => ad.status === 'live' && (ad.startsAt ?? 0) > now()).length,
+        turnedDown: all.filter((ad) => ad.status === 'rejected').length, bought: paid.length, dollars: Math.round(paid.reduce((sum, ad) => sum + dollars(ad), 0) * 100) / 100,
+        views: paid.reduce((sum, ad) => sum + ad.stats.views, 0), businesses: new Set(paid.map((ad) => ad.owner)).size,
+      };
+    },
     /** A business's own ads, with their totals. */
     mine(id) { tidy(); return { ads: Object.values(saved.ads).filter((ad) => ad.owner === id).sort((a, b) => b.createdAt - a.createdAt).map(report) }; },
     remove(id, adID) {

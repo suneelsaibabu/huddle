@@ -195,9 +195,27 @@ export function makePages({ file, now = Date.now, check, fetchPage, checkPost } 
   /** Today's work for one person: kept on the server for their own business only, reset each day. */
   const todayOf = (one) => {
     const today = new Date(now()).toISOString().slice(0, 10);
-    if (one.today?.day !== today) one.today = { day: today, chats: [], replies: 0, waitTotal: 0, waitCount: 0 };
+    if (one.today?.day !== today) {
+      // Past days are kept as counts for 30 days, for the owner's "How your business is doing".
+      if (one.today?.day) one.history = [...(one.history ?? []), { day: one.today.day, chats: one.today.chats.length, replies: one.today.replies, waitTotal: one.today.waitTotal, waitCount: one.today.waitCount }].slice(-31);
+      one.today = { day: today, chats: [], replies: 0, waitTotal: 0, waitCount: 0 };
+    }
     return one.today;
   };
+  /** The page's counts for today: views (each person once a day), follows, chats, bookings, seats and tickets. */
+  const statsDay = (page) => {
+    const today = new Date(now()).toISOString().slice(0, 10);
+    page.days ??= {};
+    if (!page.days[today]) {
+      for (const [date, one] of Object.entries(page.days)) {
+        if (date < new Date(now() - 90 * day).toISOString().slice(0, 10)) delete page.days[date];
+        else if (Array.isArray(one.views)) one.views = one.views.length;
+      }
+      page.days[today] = { views: [], follows: 0, unfollows: 0, chats: 0, bookings: 0, confirmed: 0, seats: 0, tickets: 0 };
+    }
+    return page.days[today];
+  };
+  const bump = (page, kind, count = 1) => { statsDay(page)[kind] += count; };
   const teamView = (page, member) => teamOf(page).filter((one) => member.role !== 'agent' || one.code === member.code).map((one) => {
     const today = todayOf(one);
     return {
@@ -269,18 +287,68 @@ export function makePages({ file, now = Date.now, check, fetchPage, checkPost } 
     get(id, body) {
       const page = saved.pages[clean(body?.id, 40)];
       if (!page || (!isShown(page) && page.owner !== id)) return { problem: 'gone' };
+      if (page.owner !== id && isShown(page)) { const views = statsDay(page).views; const code = codeOf('view', page.id, id).slice(0, 10); if (Array.isArray(views) && !views.includes(code) && views.length < 100_000) { views.push(code); save(); } }
       return { page: page.owner === id ? ownerOf(page) : publicOf(page, id) };
     },
     follow(id, body) {
       const page = saved.pages[clean(body?.id, 40)];
       if (!page || page.owner === id) return { problem: 'request' };
       const code = codeOf('follow', page.id, id);
+      const wasFollowing = page.followers.includes(code);
       page.followers = page.followers.filter((one) => one !== code);
       if (body.on !== false) page.followers.push(code);
+      if (body.on !== false && !wasFollowing) bump(page, 'follows');
+      if (body.on === false && wasFollowing) bump(page, 'unfollows');
       save();
       return { page: publicOf(page, id) };
     },
 
+    /**
+     * How the business is doing, for its owner and managers: the last 7 or 30 days of page views, follows, chats,
+     * bookings, seats and tickets, each teammate's replies and wait times, and posts. Views and follows under 10 show as
+     * "under 10". No customer names.
+     */
+    stats(id, body) {
+      const actor = actorOf(id, body);
+      if (!actor || actor.member.role === 'agent') return { problem: 'request' };
+      const { page } = actor;
+      statsDay(page);
+      const days = body?.days === 7 ? 7 : 30;
+      const dates = Array.from({ length: days }, (_, i) => new Date(now() - (days - 1 - i) * day).toISOString().slice(0, 10));
+      const zero = { views: 0, follows: 0, unfollows: 0, chats: 0, bookings: 0, confirmed: 0, seats: 0, tickets: 0 };
+      const daily = dates.map((date) => { const one = { ...zero, ...page.days?.[date] }; return { date, ...one, views: Array.isArray(one.views) ? one.views.length : one.views }; });
+      const total = Object.fromEntries(Object.keys(zero).map((key) => [key, daily.reduce((sum, one) => sum + one[key], 0)]));
+      const team = teamOf(page).map((one) => {
+        const today = todayOf(one);
+        const kept = [...(one.history ?? []).filter((past) => past.day >= dates[0]), { day: today.day, chats: today.chats.length, replies: today.replies, waitTotal: today.waitTotal, waitCount: today.waitCount }];
+        const waits = kept.reduce((sum, past) => sum + past.waitCount, 0);
+        return { name: one.name, role: one.role, chats: kept.reduce((sum, past) => sum + past.chats, 0), replies: kept.reduce((sum, past) => sum + past.replies, 0),
+          ...(waits && { waitMs: Math.round(kept.reduce((sum, past) => sum + past.waitTotal, 0) / waits) }) };
+      });
+      const busiest = [...daily].sort((a, b) => b.chats + b.bookings - (a.chats + a.bookings))[0];
+      const posts = (page.posts ?? []).filter((one) => one.at >= now() - days * day && one.at <= now()).map((one) => ({ text: one.text.slice(0, 80), at: one.at, seen: one.seen.length >= 20 ? Math.floor(one.seen.length / 10) * 10 : 'under 20' }));
+      return {
+        days, followers: under(page.followers.length),
+        total: { ...total, views: under(total.views), follows: under(total.follows), unfollows: under(total.unfollows) },
+        daily: daily.map((one) => ({ date: one.date, views: under(one.views), chats: one.chats, bookings: one.bookings })),
+        team, posts, ...(busiest && busiest.chats + busiest.bookings > 0 && { busiest: busiest.date }),
+      };
+    },
+
+    /** For Huddle's owner: business pages, followers, chats, bookings and posts, as totals. */
+    ownerReport() {
+      const all = Object.values(saved.pages);
+      const kinds = {};
+      for (const page of all.filter(isShown)) kinds[page.page.kind] = (kinds[page.page.kind] ?? 0) + 1;
+      const chats = Object.values(saved.chats);
+      const messages = chats.flatMap((chat) => chat.messages);
+      return {
+        pages: all.length, live: all.filter(isShown).length, checked: all.filter((page) => page.checked).length, kinds,
+        followers: all.reduce((sum, page) => sum + page.followers.length, 0), team: all.reduce((sum, page) => sum + teamOf(page).length, 0),
+        chats: chats.length, messages: messages.length, bookings: messages.filter((one) => one.kind === 'booking').length, confirmed: messages.filter((one) => one.kind === 'confirmed').length,
+        posts: all.reduce((sum, page) => sum + (page.posts?.length ?? 0), 0),
+      };
+    },
     /**
      * The owner or a manager posts to followers: now, or at a day and time up to 4 weeks ahead. AI checks it first, as
      * with business cards. At most one a day and three a week, counted by when they go out.
@@ -342,6 +410,8 @@ export function makePages({ file, now = Date.now, check, fetchPage, checkPost } 
       const text = clean(body?.text, mostText);
       if (!page || !isShown(page) || !text) return { problem: 'request' };
       const key = chatKey(page.id, id);
+      if (!saved.chats[key] && page.owner !== id) bump(page, 'chats');
+      if (body.kind === 'booking' && page.owner !== id) bump(page, 'bookings');
       const chat = (saved.chats[key] ??= { page: page.id, customer: id, name: '', messages: [], at: now(), unread: 0 });
       // The owner can write to their own business to try it, as a customer would; it's marked as a test in their inbox.
       chat.name = page.owner === id ? 'You (test)' : clean(body.name, 40) || chat.name || 'Customer';
@@ -423,6 +493,7 @@ export function makePages({ file, now = Date.now, check, fetchPage, checkPost } 
       today.replies += 1;
       if (chat.waitingSince) { today.waitTotal += now() - chat.waitingSince; today.waitCount += 1; }
       chat.messages = [...chat.messages, { id: randomBytes(5).toString('hex'), from: 'business', text, at: now(), by: member.name, ...(body.kind === 'confirmed' && { kind: 'confirmed' }) }].slice(-mostMessages);
+      if (body.kind === 'confirmed' && chat.customer !== actor.page.owner) bump(actor.page, 'confirmed');
       // Confirming books the seats this customer asked for.
       if (body.kind === 'confirmed') for (const book of Object.values(saved.seats)) for (const one of Object.values(book)) if (one.chat === key && one.status === 'held' && one.until > now()) { one.status = 'booked'; delete one.until; }
       chat.at = now();
@@ -483,6 +554,7 @@ export function makePages({ file, now = Date.now, check, fetchPage, checkPost } 
         const mine = chatKey(page.id, id);
         const book = seatBookOf(page.id, found.time.id);
         book[`tickets:${mine}`] = { chat: mine, status: 'held', until: now() + seatHoldMs, tickets };
+        if (page.owner !== id) bump(page, 'tickets', tickets);
         const lines = [found.show.title, found.show.from && found.show.to ? `${found.show.from} → ${found.show.to}` : '', clean(body.when, 60), `${tickets} ${tickets === 1 ? 'ticket' : 'tickets'}`].filter(Boolean);
         return { ...this.send(id, { id: page.id, name: body.name, text: lines.join('\n'), kind: 'booking' }), tickets };
       }
@@ -497,6 +569,7 @@ export function makePages({ file, now = Date.now, check, fetchPage, checkPost } 
       // A new ask replaces what this customer was holding for the same time.
       for (const [seat, one] of Object.entries(book)) if (one.chat === mine && one.status === 'held') delete book[seat];
       for (const seat of wanted) if (!book[seat]) book[seat] = { chat: mine, status: 'held', until: now() + seatHoldMs };
+      if (page.owner !== id) bump(page, 'seats', wanted.length);
       const total = totalOf(found.plan, wanted);
       const lines = [found.show.title, found.show.from && found.show.to ? `${found.show.from} → ${found.show.to}` : '', clean(body.when, 60), found.plan.name,
         `${wanted.length === 1 ? 'Seat' : 'Seats'}: ${wanted.join(', ')}`, total ? `Total: $${(total / 100).toFixed(2)}` : ''].filter(Boolean);

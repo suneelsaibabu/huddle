@@ -35,6 +35,14 @@ export type TeamMember = { code: string; name: string; role: TeamRole; status: T
 export type Inbox = { chats: InboxChat[]; team: TeamMember[]; business: string; role: TeamRole; hasSeats?: boolean };
 /** How a phone speaks for a business: its owner by the business's key, or staff by its page. */
 export type Who = { key: string } | { page: string };
+/** "How your business is doing", for the owner and managers. Views and follows under 10 come as "under 10". */
+export type BusinessStats = {
+  days: number; followers: number | string; busiest?: string;
+  total: { views: number | string; follows: number | string; unfollows: number | string; chats: number; bookings: number; confirmed: number; seats: number; tickets: number };
+  daily: { date: string; views: number | string; chats: number; bookings: number }[];
+  team: { name: string; role: string; chats: number; replies: number; waitMs?: number }[];
+  posts: { text: string; at: number; seen: number | string }[];
+};
 /** A business this person works for, or asked to. */
 export type WorkPlace = { page: string; business: string; logo?: string; role: TeamRole; status: TeamStatus; name: string; isWaiting?: boolean };
 /** Seats for one time of a showing, for the business: who holds or booked each, and their chat. */

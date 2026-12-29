@@ -65,6 +65,12 @@ export function Settings() {
           <T size={12} tone={color.muted}>{t('Counts which deals and products are shown, opened, tapped to buy and shared, with no name or number, so stores can be asked to show more. Only totals are ever shared with companies, never anything about you.')}</T>
         </View>
 
+        <Heading text="Privacy" />
+        <View style={[styles.box, { gap: 4, paddingVertical: 4, paddingBottom: 12 }]}>
+          <Choice label={t('Help improve Huddle')} value={app.helpsHuddle} onChange={(helpsHuddle) => app.choose({ helpsHuddle })} />
+          <T size={12} tone={color.muted}>{t('Counts how often parts of Huddle are used, like chats, Live and Reviews, with no name, number, messages or places. Only totals are kept, so Huddle knows what to improve.')}</T>
+        </View>
+
         <Heading text="Ads on Status" />
         <AdChoicesBox />
 

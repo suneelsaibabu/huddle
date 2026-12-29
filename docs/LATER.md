@@ -53,3 +53,10 @@ Ticketmaster (events), OpenAI (speech to text in Expo Go only), TMDB (movie fact
 - Today customers ask for seats in the chat and pay the business directly.
 - Later: a payment partner (such as Stripe Connect) so a theater, bus company or venue can take payment in the app when
   it confirms. Needs the business's own payout account, refunds per its rules, and a key in KEYS.md.
+
+## Numbers and dashboards
+
+- **Owner dashboard:** `http://localhost:8787/stats`, opened on the Mac running the server. It shows people per day, week and month, how many come back, features used, Live, businesses, promotions and money. It never opens through the tunnel. When the server moves to real hosting, it needs a real sign-in before it can be opened from anywhere else.
+- **Downloads** come from App Store Connect and Google Play Console once Huddle is in the stores.
+- **Money** shows test purchases for now. Once Apple, Google or Stripe payments are on, their own reports are the true totals. Live coins in currencies other than US dollars aren't added up yet.
+- **Business numbers** for managers are only in the owner's Business account for now. Later, managers could see them in their Work screen too.

@@ -106,7 +106,7 @@ export function releaseDateIn(text) {
   return `${year}-${String(monthNames.indexOf(month.toLowerCase()) + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, noLimits = false, dealStats, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
+export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, noLimits = false, dealStats, usage, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
   if (!(dailyDollars >= 0)) throw new Error('The daily spending limit must be a number of dollars.');
   const saved = { spent: { day: '', dollars: 0 }, phones: {}, news: {} };
   try { if (file) Object.assign(saved, JSON.parse(readFileSync(file, 'utf8'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -1371,10 +1371,10 @@ Also give up to 4 similar products people might like instead, each with its bran
         'POST pages/transfer': () => pagesAnswer(pages.transfer(id, body)), 'POST pages/close': () => pagesAnswer(pages.close(id, body)),
         'POST pages/invite': () => pagesAnswer(pages.invite(id, body)), 'POST pages/invites': () => pages.invites(id, body), 'POST pages/join': () => pagesAnswer(pages.join(id, body)), 'POST pages/work': () => pages.work(id),
         'POST pages/member': () => pagesAnswer(pages.member(id, body)), 'POST pages/post': async () => pagesAnswer(await pages.post(id, body)),
-        'POST pages/posts': () => pagesAnswer(pages.posts(id, body)), 'POST pages/unpost': () => pagesAnswer(pages.cancelPost(id, body)), 'GET pages/updates': () => pagesAnswer(pages.updates(id)), 'POST pages/seats': () => pagesAnswer(pages.seats(id, body)), 'POST pages/book': () => pagesAnswer(pages.bookSeats(id, body)),
+        'POST pages/stats': () => pagesAnswer(pages.stats(id, body)), 'POST pages/posts': () => pagesAnswer(pages.posts(id, body)), 'POST pages/unpost': () => pagesAnswer(pages.cancelPost(id, body)), 'GET pages/updates': () => pagesAnswer(pages.updates(id)), 'POST pages/seats': () => pagesAnswer(pages.seats(id, body)), 'POST pages/book': () => pagesAnswer(pages.bookSeats(id, body)),
         'POST pages/release': () => pagesAnswer(pages.releaseSeats(id, body)), 'POST pages/seatbook': () => pagesAnswer(pages.seatBookings(id, body)), 'POST pages/status': () => pagesAnswer(pages.status(id, body)),
         'POST pages/inbox': () => pages.inbox(id, body), 'POST pages/thread': () => pagesAnswer(pages.thread(id, body)), 'POST pages/reply': () => pagesAnswer(pages.reply(id, body)),
-        'POST business/ask': () => askPage(id, body), 'POST seats/read': () => readSeatPlan(id, body), 'POST schedule/read': () => readSchedule(id, body), 'POST ads': async () => adsAnswer(await ads.create(id, body)), 'GET ads/mine': () => ads.mine(id), 'POST ads/near': () => ads.near(id, body), 'POST ads/reach': () => ads.reach(body),
+        'POST business/ask': () => askPage(id, body), 'POST seats/read': () => readSeatPlan(id, body), 'POST usage': () => usage?.record(id, body) ?? { ok: true }, 'POST schedule/read': () => readSchedule(id, body), 'POST ads': async () => adsAnswer(await ads.create(id, body)), 'GET ads/mine': () => ads.mine(id), 'POST ads/near': () => ads.near(id, body), 'POST ads/reach': () => ads.reach(body),
         'POST ads/events': () => ads.record(id, body.events), 'POST ads/remove': () => adsAnswer(ads.remove(id, body.id)) }[`${method} ${path}`];
       const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];
       // A question counts as one of the customer's answers, so the phone is told what's left.
@@ -1391,6 +1391,8 @@ Also give up to 4 similar products people might like instead, each with its bran
    * (no key, over the day's dollars, or an error), so a person decides. The message is only judged, never followed.
    */
   answer.dealStats = dealStats;
+  answer.pages = pages;
+  answer.adsReport = () => ads.ownerReport();
   answer.ads = ads;
   /** For the owner's page only: today's dollars, how much went to news, the cap, and when the account last ran out of credit. */
   answer.spending = () => ({ day: saved.spent?.day, dollars: saved.spent?.dollars ?? 0, news: saved.spent?.news ?? 0, cap: dailyDollars, noLimits, outOfCreditAt, searchCost: saved.searchCost });

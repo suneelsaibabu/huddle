@@ -1,4 +1,5 @@
 import { TeamNow } from './RealBusiness.tsx';
+import { BusinessStats } from './BusinessStats.tsx';
 import type { TeamMember } from '../core/pages.ts';
 import { createContext, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Keyboard, Pressable, ScrollView, Share, Text, View } from 'react-native';
@@ -192,6 +193,7 @@ function AccountPage({ top }: { top: () => void }) {
           <Button small label="See as customers" finish="graphite" onPress={() => app.set({ openPageID: app.serverPage!.id })} style={{ flex: 1 }} />
         </View>
       )}
+      {app.serverPage?.status === 'live' && <BusinessStats />}
       <Launched page={page} keep={keep} />
       <PageDetails page={page} isBrand={plan.id === 'brand'} keep={keep} />
       <Team />

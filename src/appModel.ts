@@ -1,3 +1,4 @@
+import { addUse, countUse, setUsageCounter, usageDay, type Feature } from './core/usage.ts';
 import type { TalkInbox } from './core/movieTalk.ts';
 import type { LiveMovies } from './core/liveMovies.ts';
 import { buyLinkOf, cleanUpEveryMs, missingPictures, withoutUncheckedPictures, withoutUnreleasedBuys, likedChipsIn, noLikes, type ReviewLikes, needsSummary, refreshSlot, reviewCategories, summaryAsk, summaryFrom, type ReviewCategory, type ReviewData, type ReviewItem } from './core/reviews.ts';
@@ -55,7 +56,7 @@ export type PostCard = { itemId: string; title: string; category: string; image?
 export type Post = { id: string; text: string; at: number; source?: string; /** A photo or video, kept in the app's folder. */ media?: Media; /** The article a posted story came from. */ url?: string; card?: PostCard; /** A text status's font, from statusFonts. */ font?: string; /** A text status's background, from statusBackgrounds. */ background?: string };
 /** Kept on this phone. The friend isn't told. `mutedUntil: null` means always. */
 type ChatChoices = { mutedUntil?: number | null; isArchived?: boolean };
-type AIChoices = { /** Missing until the person chooses. */ readsChats?: boolean; privateIdeas: boolean; /** Counts, with no name, what's shown, opened and bought in Reviews. On unless turned off. */ helpsReviews?: boolean };
+type AIChoices = { /** Missing until the person chooses. */ readsChats?: boolean; privateIdeas: boolean; /** Counts, with no name, what's shown, opened and bought in Reviews. On unless turned off. */ helpsReviews?: boolean; /** Counts, with no name, which parts of Huddle are used. On unless turned off. */ helpsHuddle?: boolean };
 
 const isGroupAsk = (text: string) => /\b(groups?|grupos?|grupp[oi]|community|communities|comunidad|comunità)\b/i.test(text) || /గ్రూప్|ग्रुप|समूह/.test(text);
 
@@ -294,7 +295,16 @@ class AppModel {
   private changed = () => { this.version++; this.listeners.forEach((listener) => listener()); };
 
   /** Changes what's on screen: `app.set({ tab: 'you' })`. */
+  /** Which screens opening counts as using a feature. */
+  private countOpened(values: Record<string, unknown>) {
+    const tabs: Partial<Record<Tab, Feature>> = { live: 'live', status: 'status', calls: 'calls', ai: 'askAI' };
+    if (values.tab && values.tab !== this.tab && tabs[values.tab as Tab]) countUse(tabs[values.tab as Tab]!);
+    const opened: [string, Feature][] = [['openChatID', 'chats'], ['findsBusinesses', 'businesses'], ['pageChatID', 'businessChat'], ['showsGroups', 'groups'], ['livePage', 'liveWatch'], ['liveCall', 'liveConnect'], ['liveStar', 'starLive']];
+    for (const [key, feature] of opened) if (values[key] && values[key] !== (this as unknown as Record<string, unknown>)[key]) countUse(feature);
+  }
+
   set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'adPosted' | 'openPageID' | 'pageChatID' | 'showsWork' | 'inboxWho' | 'showsInbox' | 'call' | 'showsArchived' | 'note' | 'talkInBar' | 'showsBookings' | 'bookingCode' | 'livePage' | 'liveCall' | 'liveStar' | 'aiPaused'>>) {
+    this.countOpened(values);
     Object.assign(this, values);
     this.changed();
   }
@@ -308,6 +318,9 @@ class AppModel {
     this.newsPlace = newsPlace;
     this.bookings.restore(myBookings ?? [], bookingInbox ?? []);
     this.ai = { ...this.ai, ...ai };
+    this.usageSince = (await load<string>('usageSince')) ?? '';
+    if (!this.usageSince) { this.usageSince = usageDay(); this.usageIsNew = true; save('usageSince', this.usageSince); }
+    setUsageCounter((feature) => this.countFeature(feature));
     this.posts = posts ?? [];
     this.dropOldPosts();
     this.topics = topics ?? defaultTopics;
@@ -546,6 +559,7 @@ class AppModel {
 
   /** A question from the AI tab, or from the bar on top of any page. Returns what to tell the person if it can't be asked here. */
   askAnywhere(text: string): string | undefined {
+    countUse('askAI');
     if (this.runLanguageRequest(text)) return undefined;
     if (!this.profile) return 'I can change the language now. Sign in to ask me more.';
     if (this.call) return "You're on a call. I can change the language now. Ask me the rest after the call.";
@@ -975,6 +989,7 @@ class AppModel {
   async placeAd(ad: { title: string; text: string; interest: string; picture?: string; area: AdArea; hours?: AdHours; action?: AdAction; website?: string; language?: string; run: AdRun['id']; startsAt?: number; price: string }): Promise<Ad> {
     if (!this.aiServer || !this.businessAccount) throw new Error('Placing ads needs Huddle’s server.');
     const placed = await this.aiServer.createAd({ ...ad, name: this.businessAccount.name, testPurchase: true, ...(this.serverPage?.status === 'live' && { pageID: this.serverPage.id }) });
+    countUse('promotion');
     this.serverAds = [placed, ...this.serverAds];
     void this.loadAds(true);
     this.changed();
@@ -1496,11 +1511,32 @@ class AppModel {
   private dealSeen = new Set<string>();
   private dealTimer?: ReturnType<typeof setTimeout>;
   get helpsReviews() { return this.ai.helpsReviews !== false; }
+  get helpsHuddle() { return this.ai.helpsHuddle !== false; }
+  private usageSince = '';
+  private usageIsNew = false;
+  private usageWaiting: Partial<Record<Feature, number>> = {};
+  private usageTimer?: ReturnType<typeof setTimeout>;
+  /** One more use of a feature. Sent with others once a minute: just counts, with no name, text or place. */
+  countFeature(feature: Feature) {
+    if (!this.aiServer || !this.helpsHuddle || !this.profile) return;
+    addUse(this.usageWaiting, feature);
+    this.usageTimer ??= setTimeout(() => this.sendUsage(), 60_000);
+  }
+  private sendUsage() {
+    clearTimeout(this.usageTimer);
+    this.usageTimer = undefined;
+    const events = this.usageWaiting;
+    this.usageWaiting = {};
+    if (!this.aiServer || !this.helpsHuddle) return;
+    const isNew = this.usageIsNew && this.usageSince === usageDay();
+    void this.aiServer.usage({ events: events as Record<string, number>, since: this.usageSince, ...(isNew && { isNew }) }).then(() => { if (isNew) this.usageIsNew = false; }, () => {});
+  }
   /**
    * Counts what the person did with a deal or product: shown (once a day on this phone), opened, tapped to buy or
    * shared. Sent together every 15 seconds, with no name or number. Nothing when Help improve Reviews is off.
    */
   countDeal(item: ReviewItem, kind: NonNullable<DealEvent['kind']>) {
+    if (kind === 'opened') countUse('dealOpen');
     if (!this.aiServer || !this.helpsReviews || item.isSample) return;
     if (kind === 'seen') {
       const key = `${new Date().toDateString()}|${item.id}`;
@@ -1530,7 +1566,7 @@ class AppModel {
     this.changed();
   }
 
-  openReviews(itemID?: string, category?: ReviewCategory) { this.showsReviews = true; this.reviewItemID = itemID; this.reviewCategory = category ?? 'Movies'; this.changed(); void this.findMissingPictures(); }
+  openReviews(itemID?: string, category?: ReviewCategory) { if (!this.showsReviews) countUse('reviews'); this.showsReviews = true; this.reviewItemID = itemID; this.reviewCategory = category ?? 'Movies'; this.changed(); void this.findMissingPictures(); }
   closeReviews() { if (this.reviewItemID) this.reviewItemID = undefined; else this.showsReviews = false; this.changed(); }
   /** Whether the person booked or bought it through Huddle. */
   bookedThroughHuddle(item: ReviewItem) {

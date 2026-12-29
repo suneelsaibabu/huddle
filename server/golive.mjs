@@ -45,7 +45,7 @@ export function liveKitToken({ key, secret, room, identity, name, canPublish, no
  * The going-live part of the talk server. It needs, from talk.mjs: each person's sign-up, whether one blocked the
  * other, the block list to add to, and the strike rule (24 hours, then a week) for someone reported and found at fault.
  */
-export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlocked, livekit = {}, allowsTestPurchases = false, charities = makeCharities({ now }) }) {
+export function makeGoLive({ now = Date.now, usage, applicationOf, blocks, block, isBlocked, livekit = {}, allowsTestPurchases = false, charities = makeCharities({ now }) }) {
   /** Each person's trial, plan, coins and purchases, by id. */
   const wallets = new Map();
   const recordOf = (id) => { let one = wallets.get(id); if (!one) { one = { coins: 0, skips: [], history: [] }; wallets.set(id, one); } return one; };
@@ -168,6 +168,7 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
         totals.lives += 1;
         charityTotals.set(me, totals);
       }
+      if (!place.get(me)) usage?.record(me, { quiet: true, events: { liveStart: 1, ...(kind === 'star' && { starLive: 1 }) } });
       lastNames.set(me, approved?.name ?? name);
       place.set(me, { id: me, name: approved?.name ?? name, kind, isVerified: !!approved, topic, gender: approved?.gender, country: approved?.country, mode, title: title || before?.title || '',
         startedAt: before?.startedAt ?? now(), seenAt: now(), viewers: before?.viewers ?? new Map(), chat: before?.chat ?? newChat(), gifters: before?.gifters ?? new Map(), earned: before?.earned ?? 0, charity });
@@ -303,6 +304,8 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
       if (isPlanItem(item)) record.plan = { until: now() + planDays[item] * 86_400_000, country: country ?? 'US', item };
       else record.coins += pack.coins + pack.bonus;
       record.history.unshift({ id: randomUUID(), item, amount, currency, coins: pack ? pack.coins + pack.bonus : undefined, at: now() });
+      // For the owner's totals: dollars only, so currencies aren't mixed; other currencies are counted as purchases.
+      usage?.record(me, { quiet: true, events: {}, money: currency === 'USD' ? [{ kind: pack ? 'coins' : 'plus', cents: Math.round(amount * 100), isTest: true }] : [] });
       record.history = record.history.slice(0, 200);
       reply(res, 200, { wallet: walletOf(record, now(), country) });
       return true;
@@ -397,6 +400,7 @@ export function makeGoLive({ now = Date.now, applicationOf, blocks, block, isBlo
       const country = countryOf(body.json?.country);
       if (record.coins < gift.coins) { reply(res, 402, { error: 'no-coins', wallet: walletOf(record, now(), country) }); return true; }
       record.coins -= gift.coins;
+      usage?.record(me, { quiet: true, events: { liveGift: 1 } });
       const earns = hostEarns(gift.coins);
       const receiver = recordOf(to);
       receiver.earned = (receiver.earned ?? 0) + earns;

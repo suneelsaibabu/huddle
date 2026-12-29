@@ -1,3 +1,4 @@
+import { countUse } from './usage.ts';
 import type { LiveEvent } from './events.ts';
 import { searchLink, type Place } from './places.ts';
 import type { ChatCommand } from './chatCommands.ts';
@@ -150,6 +151,7 @@ export class ChatSession {
 
   /** Sends a doc or sheet into the chat. Returns whether it went. */
   async shareDoc(doc: DocContent, fileName?: string) {
+    countUse('docs');
     const docID = makeID();
     const isSent = await this.perform({ type: 'shareDoc', docID, doc, fileName });
     if (isSent) this.showDoc(docID);
@@ -245,6 +247,7 @@ export class ChatSession {
   }
 
   async sendDraft() {
+    countUse('messages');
     const text = this.draft.trim();
     if (!text) return;
     this.draft = '';
@@ -274,6 +277,7 @@ export class ChatSession {
   private liveTimer?: ReturnType<typeof setTimeout>;
   /** Sends where the person is, once or live for some minutes. A live one follows them while Huddle is open. */
   async shareLocation(liveMinutes?: number) {
+    countUse('location');
     const spot = await this.settings.locate?.();
     if (!spot) { this.locationProblem = 'Allow location for Huddle in Settings to share where you are.'; this.changed(); return; }
     this.isSharingLocation = false;

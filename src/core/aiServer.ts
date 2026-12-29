@@ -1,6 +1,7 @@
+import { countUse, type Feature } from './usage.ts';
 import type { PlanKind, PlanReading } from './seatPlans.ts';
 import type { ScheduleReading } from './showings.ts';
-import type { ChatSeat, CustomerChat, FollowerPost, Update, Inbox, MyPageChat, PageMessage, PublicPage, SeatBookingTime, TeamStatus, Who, WorkPlace } from './pages.ts';
+import type { ChatSeat, CustomerChat, FollowerPost, Update, Inbox, MyPageChat, PageMessage, PublicPage, SeatBookingTime, TeamStatus, BusinessStats, Who, WorkPlace } from './pages.ts';
 type Invite = { code: string; until: number; days: number };
 type Thread = { name: string; messages: PageMessage[]; agent?: string; isMine?: boolean; isClosed?: boolean; seats?: ChatSeat[] };
 import type { ReviewItem } from './reviews.ts';
@@ -112,6 +113,9 @@ export class AIServer {
 
   /** `quiet` is for loading in the background: running out never pops up the plans there. */
   private async call(path: string, method: string, body?: unknown, quiet = false) {
+    const used: Record<string, Feature> = { 'pages/book': 'seatBooking', 'pages/post': 'followerPost', 'pages': 'businessPage' };
+    if (used[path]) countUse(used[path]);
+    else if (path === 'pages/send') countUse((body as { kind?: string })?.kind === 'booking' ? 'booking' : 'businessChat');
     let answer = await this.send(path, method, body, await this.pass());
     // The server no longer knows this phone, so it starts again.
     if (answer.status === 401) answer = await this.send(path, method, body, await this.pass(true));
@@ -188,6 +192,7 @@ export class AIServer {
   /** Asks for seats; they're held while the business confirms in the chat. */
   async bookSeats(body: { id: string; time: string; seats?: string[]; tickets?: number; name: string; when: string }): Promise<CustomerChat & { held?: string[]; tickets?: number }> { return this.call('pages/book', 'POST', body, true); }
   async releaseSeats(who: Who, chat: string): Promise<Thread> { return this.call('pages/release', 'POST', { ...who, chat }, true); }
+  async pageStats(who: Who, days: 7 | 30): Promise<BusinessStats> { return this.call('pages/stats', 'POST', { ...who, days }, true); }
   async seatBookings(who: Who): Promise<SeatBookingTime[]> { return (await this.call('pages/seatbook', 'POST', who, true) as { times: SeatBookingTime[] }).times; }
   /** Posts to followers: now, or at a time ahead. AI checks each first. */
   async postToFollowers(who: Who, post: { text: string; picture?: string; at?: number }): Promise<FollowerPost[]> { return (await this.call('pages/post', 'POST', { ...who, ...post }, true) as { posts: FollowerPost[] }).posts; }
@@ -201,6 +206,8 @@ export class AIServer {
   async adReach(body: { area: AdArea; interest?: string; language?: string }): Promise<{ people?: number; few?: boolean }> { return this.call('ads/reach', 'POST', body, true); }
   async adEvents(events: { ad: string; kind: 'view' | 'tap' | 'follow' | 'hide'; city?: string }[]) { await this.call('ads/events', 'POST', { events }, true); }
   async stopAd(id: string) { await this.call('ads/remove', 'POST', { id }, true); }
+  /** Anonymous feature counts for Huddle's owner: see core/usage.ts. */
+  async usage(body: { events: Record<string, number>; since: string; isNew?: boolean }) { await this.call('usage', 'POST', body, true); }
   async dealStats(events: DealEvent[], country: string): Promise<Record<string, number>> {
     const found = await this.call('reviews/stats', 'POST', { events, country }, true) as { looking?: Record<string, number> };
     return found.looking && typeof found.looking === 'object' ? found.looking : {};

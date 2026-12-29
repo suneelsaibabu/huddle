@@ -160,3 +160,17 @@ team.
 - Words and an optional photo, now or scheduled. Followers see it in Chats → Updates and in their chat with you.
 - At most one post a day and three a week. AI checks each post; if it can't check, nothing is sent.
 - You see how many followers saw each post, from 20 up.
+
+## How your business is doing
+
+Once your page is live, the top of **Business account** shows your numbers for the last 7 or 30 days:
+
+- **Page views:** each person counts once a day. Your own visits don't count.
+- **Followers**, and how many new ones you got.
+- **New customer chats** and **booking requests**, with how many you confirmed.
+- **Seats and tickets asked for**, for cinemas, bus companies and event venues.
+- Charts of views, chats and bookings for each day, and your busiest day.
+- **Your team:** chats, replies, and how long customers waited for a first answer. Only the owner and managers see this.
+- **Posts to followers**, and how many people saw each one.
+
+Small numbers show as "under 10", and no customer names are ever shown. Business card results stay under **Business cards**.
