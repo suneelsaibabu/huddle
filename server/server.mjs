@@ -27,7 +27,7 @@ export function makeServer({ waitMs = 25_000, ai, usage, isBehindProxy = false, 
   // `talkHours`, reported ones `talkReportDays`. AI checks reported messages; the owner decides the rest on /review.
   const knows = (pass) => !!ai?.knowsPhone?.(pass);
   const talk = makeTalk({ usage, now, waitMs, knows, keepHours: talkHours, reportDays: talkReportDays, judge: (words) => ai?.judgeTalk?.(words), livekit, autoApprove: process.env.HUDDLE_AUTO_APPROVE === '1', allowsTestPurchases: liveTestPurchases, moviesKey, spotlightFetcher, charities });
-  const ownerStats = makeOwnerStats({ isBehindProxy, usage, pages: ai?.pages, ads: ai?.adsReport, spending: ai?.spending });
+  const ownerStats = makeOwnerStats({ isBehindProxy, password: process.env.HUDDLE_STATS_PASSWORD, usage, pages: ai?.pages, ads: ai?.adsReport, spending: ai?.spending });
   const review = makeReview({ talk, isBehindProxy, dealStats: ai?.dealStats, spending: ai?.spending });
   const gifs = makeGifs({ key: giphyKey, knows, now, ...(gifFetcher && { fetcher: gifFetcher }) });
   // Who has which seat, by show or trip. Test version: kept in memory, so a restart frees every seat.

@@ -1,6 +1,8 @@
 // The owner's dashboard: how Huddle is doing. People a day, week and month, new people and how many come back, which
 // features are used, Live, business pages and promotions, and money by product. Only totals. Like /review, it opens
 // only on this computer, by the name localhost: never through the tunnel or a hosting service.
+import { createHash, timingSafeEqual } from 'node:crypto';
+
 const isLoopback = (address) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address ?? '');
 const escape = (text) => String(text ?? '').replace(/[&<>"']/g, (letter) => `&#${letter.charCodeAt(0)};`);
 const number = (value) => (typeof value === 'number' ? value.toLocaleString('en-US') : escape(value));
@@ -26,10 +28,32 @@ function bars(days, key, colour) {
     <text x="0" y="${height + 14}" fill="#8e8e93" font-size="10">${escape(days[0]?.date)}</text><text x="${width}" y="${height + 14}" fill="#8e8e93" font-size="10" text-anchor="end">${escape(days.at(-1)?.date)}</text></svg>`;
 }
 
-export function makeOwnerStats({ isBehindProxy, usage, pages, ads, spending }) {
+/** True when the two texts match, taking the same time whatever they are. */
+const same = (a, b) => { const left = createHash('sha256').update(a).digest(); const right = createHash('sha256').update(b).digest(); return timingSafeEqual(left, right); };
+
+/**
+ * `password` (HUDDLE_STATS_PASSWORD in server/.env, at least 12 letters) lets the page open from anywhere, such as a
+ * phone through the tunnel, after the browser asks for it. Without one it opens only on this computer. After 10 wrong
+ * tries in 15 minutes, every try is refused until the 15 minutes are up.
+ */
+export function makeOwnerStats({ isBehindProxy, usage, pages, ads, spending, password, now = Date.now }) {
+  const hasPassword = typeof password === 'string' && password.length >= 12;
+  let wrong = [];
   return async (req, res, url, { reply }) => {
     const isLocalName = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(req.headers.host ?? '');
-    if (isBehindProxy || req.headers['x-forwarded-for'] || !isLoopback(req.socket.remoteAddress) || !isLocalName) { reply(res, 404, { error: 'Not found' }); return true; }
+    const isHere = !isBehindProxy && !req.headers['x-forwarded-for'] && isLoopback(req.socket.remoteAddress) && isLocalName;
+    if (!isHere) {
+      if (!hasPassword) { reply(res, 404, { error: 'Not found' }); return true; }
+      wrong = wrong.filter((at) => at > now() - 15 * 60_000);
+      const given = /^Basic (.+)$/.exec(req.headers.authorization ?? '')?.[1];
+      const typed = given ? Buffer.from(given, 'base64').toString('utf8').split(':').slice(1).join(':') : '';
+      if (wrong.length >= 10 || !given || !same(typed, password)) {
+        if (given) wrong.push(now());
+        res.writeHead(401, { 'www-authenticate': 'Basic realm="Huddle stats", charset="UTF-8"', 'content-type': 'text/plain', 'cache-control': 'no-store' });
+        res.end(wrong.length >= 10 ? 'Too many wrong tries. Wait 15 minutes.' : 'Huddle stats: type your password.');
+        return true;
+      }
+    }
     const days = [7, 30, 90].includes(Number(url.searchParams.get('days'))) ? Number(url.searchParams.get('days')) : 30;
     const report = usage?.report(days);
     const business = pages?.ownerReport?.();
@@ -52,7 +76,7 @@ export function makeOwnerStats({ isBehindProxy, usage, pages, ads, spending }) {
 </style></head><body>
 <h1>How Huddle is doing</h1>
 <p class="note">Totals only, from phones with “Help improve Huddle” on. No names, numbers, chats or places: each phone is counted with a code that changes every day. Small numbers show as “under 10”.</p>
-<nav>${[7, 30, 90].map((one) => `<a href="/stats?days=${one}"${one === days ? ' style="font-weight:700;color:#fff"' : ''}>Last ${one} days</a>`).join('')}<a href="/review">Reports and sign-ups →</a></nav>
+<nav>${[7, 30, 90].map((one) => `<a href="/stats?days=${one}"${one === days ? ' style="font-weight:700;color:#fff"' : ''}>Last ${one} days</a>`).join('')}${isHere ? '<a href="/review">Reports and sign-ups →</a>' : ''}</nav>
 
 <h2>People</h2>
 ${report ? `<div class="tiles">${tile('Using Huddle today', number(report.today))}${tile('This week', number(report.week))}${tile('This month', number(report.month))}${tile(`New in ${days} days`, number(report.newInAll))}

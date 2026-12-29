@@ -21,3 +21,23 @@ test('usage counts people, features and money as totals, hides small numbers, an
   assert.deepEqual(report.comeBack.day1, { started: 12, back: 4, share: 33 });
   assert.equal(report.features.find((one) => one.name === 'live').count, 'under 10');
 });
+
+test('the owner dashboard opens away from this computer only with the password', async () => {
+  const { makeOwnerStats } = await import('./ownerStats.mjs');
+  const answer = async (stats, authorization) => {
+    let status; let headers;
+    const res = { writeHead: (code, head) => { status = code; headers = head; }, end: () => {} };
+    const req = { headers: { host: 'example.trycloudflare.com', 'x-forwarded-for': '1.2.3.4', ...(authorization && { authorization }) }, socket: { remoteAddress: '127.0.0.1' } };
+    await stats(req, res, new URL('http://x/stats'), { reply: (_res, code) => { status = code; } });
+    return { status, headers };
+  };
+  const basic = (password) => `Basic ${Buffer.from(`me:${password}`).toString('base64')}`;
+  assert.equal((await answer(makeOwnerStats({}), basic('anything'))).status, 404, 'no password set: not reachable');
+  const stats = makeOwnerStats({ password: 'a-long-test-password' });
+  assert.equal((await answer(stats)).status, 401, 'asks for the password');
+  assert.equal((await answer(stats, basic('wrong'))).status, 401);
+  assert.equal((await answer(stats, basic('a-long-test-password'))).status, 200);
+  for (let i = 0; i < 10; i += 1) await answer(stats, basic('wrong'));
+  assert.equal((await answer(stats, basic('a-long-test-password'))).status, 401, 'locked after 10 wrong tries');
+  assert.equal((await answer(makeOwnerStats({ password: 'short' }), basic('short'))).status, 404, 'too short a password is ignored');
+});
