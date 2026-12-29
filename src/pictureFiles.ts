@@ -32,6 +32,49 @@ export async function pickAdPhoto(): Promise<{ image: string } | { problem: stri
     return { problem: 'Couldn’t open that picture. Try another one.' };
   }
 }
+/** A photo of a seating floor plan, big enough for AI to read its seats: up to 1600 px and about 350 KB. */
+export async function pickPlanPhoto(): Promise<{ image: string } | { problem: string } | undefined> {
+  try {
+    const { assets } = await launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1, exif: false });
+    if (!assets?.length) return undefined;
+    const [{ uri, width, height }] = assets;
+    const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
+    const longest = Math.max(width, height);
+    for (const [size, compress] of [[1600, 0.7], [1600, 0.5], [1300, 0.5]] as const) {
+      const resize = longest > size ? [{ resize: width >= height ? { width: size } : { height: size } }] : [];
+      const made = await manipulateAsync(uri, resize, { compress, format: SaveFormat.JPEG, base64: true });
+      if (made.base64 && made.base64.length <= 470_000) return { image: made.base64 };
+    }
+    return { problem: 'That picture is too large. Try a screenshot of the plan.' };
+  } catch {
+    return { problem: 'Couldn’t open that picture. Try another one.' };
+  }
+}
+
+/** A floor plan as a document: a PDF up to about 4 MB, or a picture file, picked from Files. */
+export async function pickPlanFile(): Promise<{ image: string } | { problem: string } | undefined> {
+  try {
+    const DocumentPicker = await import('expo-document-picker');
+    const result = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/*'], copyToCacheDirectory: true, multiple: false });
+    if (result.canceled || !result.assets?.length) return undefined;
+    const [asset] = result.assets;
+    const isPDF = asset.mimeType === 'application/pdf' || /\.pdf$/i.test(asset.name);
+    if (!isPDF) {
+      const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
+      for (const [size, compress] of [[1600, 0.7], [1300, 0.5]] as const) {
+        const made = await manipulateAsync(asset.uri, [{ resize: { width: size } }], { compress, format: SaveFormat.JPEG, base64: true });
+        if (made.base64 && made.base64.length <= 470_000) return { image: made.base64 };
+      }
+      return { problem: 'That picture is too large. Try a screenshot of the plan.' };
+    }
+    if ((asset.size ?? 0) > 4_400_000) return { problem: 'That PDF is too big. Pick one under 4 MB, or a screenshot of the plan.' };
+    const { File } = await import('expo-file-system');
+    return { image: await new File(asset.uri).base64() };
+  } catch {
+    return { problem: 'Couldn’t open that file. Try another one.' };
+  }
+}
+
 /** A business's logo made small to publish with its page: 256 px and at most about 60 KB of base64. */
 export async function logoForUpload(uri: string): Promise<string | undefined> {
   try {

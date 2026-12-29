@@ -12,6 +12,8 @@ import { confirm, hold, isPerson, isSeatKey, isSeatName, maxSeatsAtOnce, newBook
 
 // Room for a shared doc or sheet of a few hundred rows.
 const MAX_BODY = 512 * 1024;
+/** A floor plan sent as a PDF can be bigger; only that one path takes it. */
+const bigBodies = { '/ai/seats/read': 6 * 1024 * 1024 };
 const MAX_EVENTS = 10_000;
 const MAX_ROOMS = 200;
 const MAX_SEAT_BOOKS = 5_000;
@@ -55,9 +57,10 @@ export function makeServer({ waitMs = 25_000, ai, isBehindProxy = false, now = D
   const bodyOf = async (req, res) => {
     const chunks = [];
     let size = 0;
+    const most = bigBodies[new URL(req.url ?? '/', 'http://huddle').pathname] ?? MAX_BODY;
     for await (const chunk of req) {
       size += chunk.length;
-      if (size > MAX_BODY) { reply(res, 413, { error: 'That message is too long.' }); return undefined; }
+      if (size > most) { reply(res, 413, { error: 'That message is too long.' }); return undefined; }
       chunks.push(chunk);
     }
     try { return { json: JSON.parse(Buffer.concat(chunks)) }; } catch { return { json: undefined }; }

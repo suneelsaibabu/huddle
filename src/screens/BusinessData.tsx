@@ -12,7 +12,9 @@ import { dayKey, mostRooms, roomsOn, setRooms, type RoomCounts } from '../core/h
 import { color } from '../ui/theme.ts';
 import { rulesText, sampleInbox, usualRules, type BookingRules } from '../core/bookings.ts';
 import { InboxRow } from './MyBookings.tsx';
-import { planKindNames, seatsOf, type SeatPlan } from '../core/seatPlans.ts';
+import { planFromReading, planKindNames, seatsOf, type PlanKind, type SeatPlan } from '../core/seatPlans.ts';
+import { pickPlanFile, pickPlanPhoto } from '../pictureFiles.ts';
+import { AIWave } from '../ui/AIWave.tsx';
 import { SeatPlanEditor } from './SeatPlanEditor.tsx';
 import { BookingFormEditor } from './BookingFormEditor.tsx';
 import type { BookingForm } from '../core/bookingForm.ts';
@@ -227,6 +229,7 @@ function BookingFormSection({ form, kind, businessName, keep }: { form?: Booking
 function SeatMaps({ plans, keep }: { plans: SeatPlan[]; keep: (plans: SeatPlan[]) => void }) {
   const [editing, setEditing] = useState<SeatPlan | 'new'>();
   const [saved, setSaved] = useState<string>();
+  const [notes, setNotes] = useState<string[]>();
   return (
     <Section title={t('Seat maps')}>
       <T size={13} tone={color.muted}>{t('Draw each theater screen, bus or hall once, with its real seats and prices. Customers pick their seats on it.')}</T>
@@ -234,13 +237,61 @@ function SeatMaps({ plans, keep }: { plans: SeatPlan[]; keep: (plans: SeatPlan[]
         <View key={plan.id} style={styles.row}>
           <T size={14} tone={color.soft} style={{ flex: 1 }}>{`${plan.name} · ${t(planKindNames[plan.kind])} · ${t('{count} seats', { count: seatsOf(plan).length })}`}</T>
           <Button small label="Edit" finish="graphite" onPress={() => setEditing(plan)} />
+          <Button small label="Copy" finish="graphite" hint={t('Copy {name} for another screen like it', { name: plan.name })}
+            onPress={() => keep([...plans, { ...plan, id: `plan-${Date.now().toString(36)}`, name: t('{name} copy', { name: plan.name }).slice(0, 40) }])} />
           <Button small label="Remove" finish="graphite" onPress={() => keep(plans.filter((other) => other.id !== plan.id))} />
         </View>
       ))}
       {!!saved && <T size={13} tone={color.soft} aria-live="polite">{t('Saved {name}. Tap Edit to change it any time.', { name: saved })}</T>}
       <Button small label="Add a seat map" finish="graphite" onPress={() => { setSaved(undefined); setEditing('new'); }} />
-      {editing && <SeatPlanEditor plan={editing === 'new' ? undefined : editing} close={() => setEditing(undefined)}
+      <FromFloorPlan count={plans.length} open={(plan, notes) => { setSaved(undefined); setNotes(notes); setEditing(plan); }} />
+      {editing && <SeatPlanEditor plan={editing === 'new' ? undefined : editing} notes={notes} close={() => { setEditing(undefined); setNotes(undefined); }}
         save={(plan) => { keep(plans.some((other) => other.id === plan.id) ? plans.map((other) => (other.id === plan.id ? plan : other)) : [...plans, plan]); setSaved(plan.name); }} />}
     </Section>
+  );
+}
+
+/**
+ * A seat map built by Huddle's AI from a picture or PDF of the business's floor plan. It opens in the editor with what
+ * AI wasn't sure of, so the business checks and fixes it; nothing is saved until they do.
+ */
+function FromFloorPlan({ count, open }: { count: number; open: (plan: SeatPlan, notes: string[]) => void }) {
+  const [isReading, setReading] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const kindOf = (business?: BusinessKind): PlanKind => (business === 'Bus company' ? 'bus' : business === 'Cinema' ? 'cinema' : business === 'Event venue' ? 'hall' : 'cinema');
+  const read = async (pick: () => Promise<{ image: string } | { problem: string } | undefined>) => {
+    setProblem(undefined);
+    const picked = await pick();
+    if (!picked) return;
+    if ('problem' in picked) { setProblem(picked.problem); return; }
+    if (!app.aiServer) { setProblem('Building from a plan needs Huddle’s server.'); return; }
+    setReading(true);
+    try {
+      const kind = kindOf(app.businessAccount?.kind);
+      const reading = await app.aiServer.readSeatPlan(picked.image, kind);
+      const plan = planFromReading(reading, t(kind === 'bus' ? 'Bus {count}' : kind === 'hall' ? 'Hall {count}' : 'Screen {count}', { count: count + 1 }), kind, `plan-${Date.now().toString(36)}`);
+      const seats = seatsOf(plan).length;
+      if (!seats) { setProblem(reading.unsure[0] ?? 'Huddle AI couldn’t find seats in that file. Try a clearer picture of the plan.'); return; }
+      const counted = reading.printedSeats
+        ? reading.printedSeats === seats ? t('AI found {count} seats, the same as your plan says.', { count: seats })
+          : t('AI found {found} seats, and your plan says {printed}. Check the rows before saving.', { found: seats, printed: reading.printedSeats })
+        : t('AI found {count} seats in {rows} rows.', { count: seats, rows: plan.decks[0]!.rows.length });
+      open(plan, [counted, ...reading.unsure, t('Set a price for each kind of seat, then save.')]);
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'Try again.');
+    } finally { setReading(false); }
+  };
+  return (
+    <View style={[styles.box, { padding: 14, gap: 8, borderWidth: 1, borderColor: color.line }]}>
+      <T bold size={15}>{t('Build from a floor plan')}</T>
+      <T size={13} tone={color.muted}>{t('Upload a picture or PDF of your seating plan. Huddle AI draws the seat map, and you check it before saving. Make one for each screen.')}</T>
+      {isReading ? <View style={[styles.row, { gap: 8 }]}><AIWave size={5} /><T size={13} tone={color.muted}>{t('Reading your plan…')}</T></View> : (
+        <View style={styles.row}>
+          <Button small label="Picture" icon="image" onPress={() => void read(pickPlanPhoto)} style={{ flex: 1 }} />
+          <Button small label="PDF or file" icon="doc" finish="graphite" onPress={() => void read(pickPlanFile)} style={{ flex: 1 }} />
+        </View>
+      )}
+      {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
+    </View>
   );
 }

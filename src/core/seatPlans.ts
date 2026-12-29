@@ -28,7 +28,7 @@ export const seatKindNames: Record<SeatKind, string> = { regular: 'Regular', pre
 export const frontOf: Record<PlanKind, string> = { cinema: 'SCREEN', bus: 'DRIVER', hall: 'STAGE' };
 export const planKindNames: Record<PlanKind, string> = { cinema: 'Theater screen', bus: 'Bus', hall: 'Hall or venue' };
 
-export const limits = { rows: 40, columns: 24, decks: 2, seats: 600, name: 40 };
+export const limits = { rows: 40, columns: 32, decks: 2, seats: 600, name: 40 };
 
 /** Every seat with its number. Gaps aren't seats. */
 export function seatsOf(plan: SeatPlan): PlanSeat[] {
@@ -175,4 +175,25 @@ export function tidyPlan(input: unknown): SeatPlan | undefined {
   }
   const plan: SeatPlan = { id: raw.id.slice(0, 60), name: raw.name.trim().slice(0, limits.name), kind, decks, prices };
   return seatsOf(plan).length && seatsOf(plan).length <= limits.seats ? plan : undefined;
+}
+
+/** What AI read from a photo of a floor plan: rows from the front, one letter a cell, and what it wasn't sure of. */
+export type PlanReading = { rows: { label: string; cells: string }[]; printedSeats: number; unsure: string[] };
+
+/**
+ * A seat map from AI's reading of a floor plan, for the business to check and fix before saving. Rows are lined up to
+ * the same width so aisles stay straight, and labelled A, B, C from the front when the plan had no letters.
+ */
+export function planFromReading(reading: PlanReading, name: string, kind: PlanKind, id: string): SeatPlan {
+  const rows = reading.rows.slice(0, limits.rows).map((row) => ({ label: row.label, cells: String(row.cells).toLowerCase().replace(/[^spwc.]/g, '.').slice(0, limits.columns) }))
+    .filter((row) => /[spwc]/.test(row.cells));
+  const wide = Math.max(0, ...rows.map((row) => row.cells.length));
+  const labels = rows.map((row) => String(row.label ?? '').replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase());
+  const isLabelled = labels.every(Boolean) && new Set(labels).size === labels.length;
+  const letters = (i: number) => (i < 26 ? String.fromCharCode(65 + i) : `A${String.fromCharCode(65 + i - 26)}`);
+  return {
+    id, name: name.slice(0, limits.name), kind,
+    decks: [{ name: 'Seats', prefix: '', rows: rows.map((row, i) => ({ label: isLabelled ? labels[i]! : letters(i), cells: row.cells.padEnd(wide, '.') })) }],
+    prices: {},
+  };
 }

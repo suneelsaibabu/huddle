@@ -253,6 +253,41 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
       return { answer: message.content.filter((block) => block.type === 'text').map((block) => block.text).join(' ').trim() };
     });
   };
+  const seatPlanSchema = strictObject({
+    rows: { type: 'array', items: strictObject({ label: string, cells: string }) },
+    printedSeats: { type: 'integer' }, unsure: { type: 'array', items: string },
+  });
+  /**
+   * Reads a photo of a theater, bus or hall floor plan into rows of seats, for the business to check before saving.
+   * A drawing needs the strongest model. The photo is read once and not kept.
+   */
+  const readSeatPlan = async (id, body) => {
+    // A JPEG picture, or a PDF document of the plan.
+    const isPDF = typeof body.picture === 'string' && body.picture.startsWith('JVBERi0');
+    const picture = typeof body.picture === 'string' && body.picture.length <= (isPDF ? 6_000_000 : 480_000) && (isPDF || /^\/9j\//.test(body.picture)) ? body.picture : '';
+    const kind = ['cinema', 'bus', 'hall'].includes(body.kind) ? body.kind : 'cinema';
+    if (!picture) throw new Problem(400, 'request');
+    const use = useOf(id);
+    if (!noLimits && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
+    return paid(id, price(opus, isPDF ? 20_000 : 6000, 6000), countsFor(use, now()), async (costs) => {
+      const front = { cinema: 'the screen', bus: 'the driver', hall: 'the stage' }[kind];
+      const message = await callClaude(opus, {
+        max_tokens: 6000,
+        system: `You turn a photo of a seating floor plan into a seat map. Give the rows in order from the one nearest ${front} to the farthest. `
+          + 'Each row is one string, one letter for each position across, left to right as a person facing the front sees it: s for a seat, w for a wheelchair space, '
+          + 'p for a premium seat if the plan marks one, c for a two-person couple seat, and . for an aisle, gap, step or ramp. Keep columns lined up across rows, so an '
+          + 'aisle is in the same place in every row it runs through: pad with . where a row is shorter. Use the plan\'s own row letters as labels when it shows them, '
+          + 'otherwise leave the label empty. At most 40 rows and 32 positions a row. Count only seats people sit in. printedSeats is the seat total written on the plan, '
+          + 'such as "seating 221", or 0 if none. In unsure, list each place you could not read clearly, in a few words each, such as "back right corner is blurred". '
+          + 'If the photo is not a seating plan, give no rows and say so in unsure.',
+        output_config: { format: { type: 'json_schema', schema: seatPlanSchema } },
+        metadata: { user_id: id },
+        messages: [{ role: 'user', content: [isPDF ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: picture } } : { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: picture } }, { type: 'text', text: `This is a ${kind === 'cinema' ? 'theater screen' : kind}.` }] }],
+      }, costs);
+      const reading = JSON.parse(message.content.filter((block) => block.type === 'text').pop().text);
+      return { rows: reading.rows.slice(0, 40), printedSeats: Math.max(0, Math.min(5000, reading.printedSeats | 0)), unsure: reading.unsure.slice(0, 8).map((one) => text(one, 120)) };
+    });
+  };
   const adsAnswer = (result) => { if (result.problem) throw new Problem(result.problem === 'payment' ? 402 : 400, result.problem); return result; };
 
   /** When Claude last said the account is out of credit, for the owner's page. */
@@ -1295,7 +1330,7 @@ Also give up to 4 similar products people might like instead, each with its bran
         'POST pages/invite': () => pagesAnswer(pages.invite(id, body)), 'POST pages/invites': () => pages.invites(id, body), 'POST pages/join': () => pagesAnswer(pages.join(id, body)), 'POST pages/work': () => pages.work(id),
         'POST pages/member': () => pagesAnswer(pages.member(id, body)), 'POST pages/status': () => pagesAnswer(pages.status(id, body)),
         'POST pages/inbox': () => pages.inbox(id, body), 'POST pages/thread': () => pagesAnswer(pages.thread(id, body)), 'POST pages/reply': () => pagesAnswer(pages.reply(id, body)),
-        'POST business/ask': () => askPage(id, body), 'POST ads': async () => adsAnswer(await ads.create(id, body)), 'GET ads/mine': () => ads.mine(id), 'POST ads/near': () => ads.near(id, body), 'POST ads/reach': () => ads.reach(body),
+        'POST business/ask': () => askPage(id, body), 'POST seats/read': () => readSeatPlan(id, body), 'POST ads': async () => adsAnswer(await ads.create(id, body)), 'GET ads/mine': () => ads.mine(id), 'POST ads/near': () => ads.near(id, body), 'POST ads/reach': () => ads.reach(body),
         'POST ads/events': () => ads.record(id, body.events), 'POST ads/remove': () => adsAnswer(ads.remove(id, body.id)) }[`${method} ${path}`];
       const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];
       // A question counts as one of the customer's answers, so the phone is told what's left.

@@ -509,3 +509,14 @@ test('a business publishes its page, a customer finds it, follows and writes, an
   await owner.server.reply({ key: 'bussy' }, chat.id, 'Your booking is confirmed.', 'confirmed');
   assert.deepEqual((await ana.server.chatWith(found.id)).messages.map((message) => message.kind), ['booking', 'confirmed']);
 }));
+
+test('a floor plan picture is read into rows of seats by the strongest model, and nothing else is accepted', () => withAI({}, async ({ phone, reply, asked }) => {
+  const owner = phone();
+  reply({ content: [{ type: 'text', text: JSON.stringify({ rows: [{ label: 'A', cells: 'ss.ss' }], printedSeats: 4, unsure: [] }) }] });
+  const reading = await owner.server.readSeatPlan('/9j/AAAA', 'cinema');
+  assert.deepEqual([reading.rows, reading.printedSeats, reading.unsure], [[{ label: 'A', cells: 'ss.ss' }], 4, []]);
+  const sent = asked.at(-1).body;
+  assert.equal(sent.model, 'claude-opus-5-6');
+  assert.equal(sent.messages[0].content[0].type, 'image');
+  await assert.rejects(owner.server.readSeatPlan('not a picture', 'cinema'));
+}));

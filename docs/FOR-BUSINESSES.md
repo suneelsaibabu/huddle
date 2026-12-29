@@ -46,6 +46,15 @@ It works the same in every other way.
 You can **Close for now** at any time, for example on holiday. Customers won't find you until you reopen. Ending your
 plan takes the page down.
 
+## 3b. Seat maps (theaters, buses, halls)
+
+In your business account → **Bookings and locations** → **Seat maps**:
+- **Build from a floor plan**: upload a **picture or PDF** of your seating plan. Huddle AI draws the seat map: rows,
+  aisles and wheelchair spaces. It tells you how many seats it found, compares that with the total printed on your plan,
+  and lists anything it wasn't sure of.
+- Check it in the editor, fix any seat, set prices, and save. Customers only see maps you saved.
+- Make one map for each screen. **Copy** makes a new map from one that's the same.
+
 ## 4. How customers find you
 
 - In **Chats → Businesses**, your business shows in the cards, with businesses near the customer first.

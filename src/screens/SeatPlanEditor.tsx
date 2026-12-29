@@ -22,7 +22,8 @@ const toolLook: Record<SeatKind, (typeof seatLook)[keyof typeof seatLook]> = {
   regular: seatLook.free, premium: seatLook.yours, wheelchair: { background: '#24303A', border: '#8FA3B5', ink: color.white }, couple: { background: '#3A2A33', border: '#B58FA3', ink: color.white }, sleeper: seatLook.free,
 };
 
-export function SeatPlanEditor(props: { plan?: SeatPlan; save: (plan: SeatPlan) => void; close: () => void }) {
+/** `notes`: what AI said about a map it read from a floor plan, shown until the business saves. */
+export function SeatPlanEditor(props: { plan?: SeatPlan; save: (plan: SeatPlan) => void; close: () => void; notes?: string[] }) {
   return (
     <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={props.close} statusBarTranslucent>
       <SafeAreaProvider><Editor {...props} /></SafeAreaProvider>
@@ -30,7 +31,7 @@ export function SeatPlanEditor(props: { plan?: SeatPlan; save: (plan: SeatPlan) 
   );
 }
 
-function Editor({ plan: start, save, close }: { plan?: SeatPlan; save: (plan: SeatPlan) => void; close: () => void }) {
+function Editor({ plan: start, save, close, notes }: { plan?: SeatPlan; save: (plan: SeatPlan) => void; close: () => void; notes?: string[] }) {
   const insets = useSafeAreaInsets();
   const [plan, setPlan] = useState<SeatPlan | undefined>(start);
   const [tool, setTool] = useState<Cell>('regular');
@@ -70,6 +71,12 @@ function Editor({ plan: start, save, close }: { plan?: SeatPlan; save: (plan: Se
     <KeyboardScreen style={{ backgroundColor: color.black, paddingTop: insets.top + 6 }}>
       <Header title={start ? 'Edit seat map' : 'New seat map'} close={close} save={() => { save(plan); close(); }} canSave={!problem} />
       <ScrollView keyboardDismissMode={dismissMode} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: insets.bottom + 24 }}>
+        {!!notes?.length && (
+          <View role="alert" style={[styles.box, { padding: 14, gap: 6, borderWidth: 1, borderColor: '#FF9F0A' }]}>
+            <T bold size={14}>{t('Built by Huddle AI from your plan: check it before saving')}</T>
+            {notes.map((note) => <T key={note} size={13} tone={color.soft}>• {note}</T>)}
+          </View>
+        )}
         <Field label="Name, such as Screen 1 or Bus 12" value={plan.name} onChangeText={(name) => setPlan({ ...plan, name: name.slice(0, 40) })} maxLength={40} />
         <T size={13} tone={color.muted}>{t('{kind} · {count} seats', { kind: t(planKindNames[plan.kind]), count })}</T>
 

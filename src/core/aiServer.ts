@@ -1,3 +1,4 @@
+import type { PlanKind, PlanReading } from './seatPlans.ts';
 import type { CustomerChat, Inbox, MyPageChat, PageMessage, PublicPage, TeamStatus, Who, WorkPlace } from './pages.ts';
 type Invite = { code: string; until: number; days: number };
 type Thread = { name: string; messages: PageMessage[]; agent?: string; isMine?: boolean; isClosed?: boolean };
@@ -147,6 +148,8 @@ export class AIServer {
   async askPage(link: string, name: string, question: string, language: string): Promise<string> {
     return (await this.call('business/ask', 'POST', { link, name, question, language }) as { answer: string }).answer;
   }
+  /** AI reads a photo of a floor plan into rows of seats. */
+  async readSeatPlan(picture: string, kind: PlanKind): Promise<PlanReading> { return this.call('seats/read', 'POST', { picture, kind }, true); }
   /** The business's own page on Huddle's server, published or updated; and its chats with customers. */
   async publishPage(body: Record<string, unknown>): Promise<{ page?: PublicPage; ask?: string }> { return this.call('pages', 'POST', body, true); }
   async myPage(key: string): Promise<PublicPage | undefined> { return (await this.call('pages/mine', 'POST', { key }, true) as { page?: PublicPage }).page; }
