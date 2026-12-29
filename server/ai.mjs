@@ -112,7 +112,7 @@ export function releaseDateIn(text) {
   return `${year}-${String(monthNames.indexOf(month.toLowerCase()) + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, noLimits = false, dealStats, usage, referrals, groupsFile, filesFolder, friendsFile, callsFile, twilio = {}, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
+export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, noLimits = false, testData = false, dealStats, usage, referrals, groupsFile, filesFolder, friendsFile, callsFile, twilio = {}, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
   if (!(dailyDollars >= 0)) throw new Error('The daily spending limit must be a number of dollars.');
   const saved = { spent: { day: '', dollars: 0 }, phones: {}, news: {} };
   try { if (file) Object.assign(saved, JSON.parse(readFileSync(file, 'utf8'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -233,8 +233,8 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
   const groups = makeGroups({ file: groupsFile, now, judge: (text) => answer.judgeTalk?.(text), usernameOf: (who) => friends.usernameOf(who) });
   const groupsAnswer = (result) => { if (result.problem) throw new Problem(result.problem === 'gone' ? 404 : ['too-many', 'too-fast'].includes(result.problem) ? 429 : ['full', 'removed', 'name-taken'].includes(result.problem) ? 409 : 400, result.problem); return result; };
   const files = makeFiles({ folder: filesFolder, now });
-  const friends = makeFriends({ file: friendsFile, now, allowsTestPhones: noLimits });
-  const sms = makeSMS({ ...twilio, now });
+  const friends = makeFriends({ file: friendsFile, now, allowsTestPhones: testData });
+  const sms = makeSMS({ ...twilio, allowsTestCodes: testData, now });
   /** At most 5 codes an hour to one phone and to one number, so nobody can flood a number with texts. */
   const codeTimes = new Map();
   const mayText = (key) => { const recent = (codeTimes.get(key) ?? []).filter((at) => now() - at < 3_600_000); if (recent.length >= 5) return false; codeTimes.set(key, [...recent, now()]); return true; };

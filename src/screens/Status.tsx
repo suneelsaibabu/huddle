@@ -33,6 +33,7 @@ import { color } from '../ui/theme.ts';
 import { useNow } from './useNow.ts';
 import { Image as WebImage } from 'expo-image';
 import { recall, remember } from '../ui/remember.ts';
+import { hasTestData } from '../testData.ts';
 
 const friends = [
   { name: 'Maya', time: '12 min ago', text: 'First snow of the year on my walk home' },
@@ -138,7 +139,7 @@ export function Status() {
           ]}
         </Swiper>
       )}
-      <T size={13} tone={color.faint}>Friends' updates and ads marked Sample are samples. In version one your updates stay on this phone, so friends can't see them yet.</T>
+      {hasTestData && <T size={13} tone={color.faint}>Friends' updates and ads marked Sample are samples. In version one your updates stay on this phone, so friends can't see them yet.</T>}
     </Page>
   );
 }

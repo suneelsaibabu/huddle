@@ -22,6 +22,7 @@ Status: ✅ in `server/.env` · ⬜ not yet
 | `EVERY_ORG_KEY` | Charity lives: search real US charities | staging.every.org/developer for testing, every.org/developer for real. Public API key | ⬜ |
 | `EVERY_ORG_WEBHOOK_TOKEN` | Charity lives: Every.org tells Huddle about each gift | Same developer page → Partner webhook. Use the webhook address shown on Huddle's review page | ⬜ |
 | `HUDDLE_STATS_PASSWORD` | Opens the owner dashboard (`/stats`) on your phone | A password you make up, 12 letters or more (a setting, not a key) | ⬜ |
+| `HUDDLE_TEST_DATA` | `1` on your Mac only: pretend businesses, sign-in codes shown on screen, made-up charities; needed for `HUDDLE_TEST_PURCHASES` and `HUDDLE_AUTO_APPROVE` to work. Leave it out (or `0`) on the AWS server | (a setting, not a key) | ✅ Mac |
 | `EVERY_ORG_STAGING` | `1` while testing with fake cards on staging.every.org, `0` for real money | (a setting, not a key) | ⬜ |
 
 ## Needed before release (not built yet)

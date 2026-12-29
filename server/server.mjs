@@ -21,13 +21,13 @@ const MAX_EVENTS = 10_000;
 const MAX_ROOMS = 200;
 const MAX_SEAT_BOOKS = 5_000;
 
-export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProxy = false, now = Date.now, talkHours, talkReportDays, giphyKey, gifFetcher, livekit, moviesKey, spotlightFetcher, charities, liveTestPurchases = process.env.HUDDLE_TEST_PURCHASES === '1' } = {}) {
+export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProxy = false, now = Date.now, talkHours, talkReportDays, giphyKey, gifFetcher, livekit, moviesKey, spotlightFetcher, charities, liveTestPurchases = process.env.HUDDLE_TEST_PURCHASES === '1' && process.env.HUDDLE_TEST_DATA === '1' } = {}) {
   const epoch = randomUUID(); // tells phones when a restart has wiped the rooms
   const rooms = new Map();
   // CineChat rooms and private chats: see talk.mjs. Only phones with a pass from Huddle's server may join; messages last
   // `talkHours`, reported ones `talkReportDays`. AI checks reported messages; the owner decides the rest on /review.
   const knows = (pass) => !!ai?.knowsPhone?.(pass);
-  const talk = makeTalk({ usage, referrals, now, waitMs, knows, keepHours: talkHours, reportDays: talkReportDays, judge: (words) => ai?.judgeTalk?.(words), livekit, autoApprove: process.env.HUDDLE_AUTO_APPROVE === '1', allowsTestPurchases: liveTestPurchases, moviesKey, spotlightFetcher, charities });
+  const talk = makeTalk({ usage, referrals, now, waitMs, knows, keepHours: talkHours, reportDays: talkReportDays, judge: (words) => ai?.judgeTalk?.(words), livekit, autoApprove: process.env.HUDDLE_AUTO_APPROVE === '1' && process.env.HUDDLE_TEST_DATA === '1', allowsTestPurchases: liveTestPurchases, moviesKey, spotlightFetcher, charities });
   const ownerStats = makeOwnerStats({ isBehindProxy, password: process.env.HUDDLE_STATS_PASSWORD, usage, referrals, groups: ai?.groups, pages: ai?.pages, ads: ai?.adsReport, spending: ai?.spending });
   const review = makeReview({ talk, isBehindProxy, dealStats: ai?.dealStats, spending: ai?.spending });
   const gifs = makeGifs({ key: giphyKey, knows, now, ...(gifFetcher && { fetcher: gifFetcher }) });
@@ -176,15 +176,18 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const port = Number(process.env.PORT ?? 8787);
   const host = process.env.HOST ?? '127.0.0.1'; // HOST=0.0.0.0 lets phones on your Wi-Fi connect
   const { ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_PLACES_KEY, TICKETMASTER_KEY, TMDB_API_KEY, GOOGLE_SEARCH_KEY, GOOGLE_SEARCH_ID, HUDDLE_AI_DAILY_USD, HUDDLE_TEST_PURCHASES, HUDDLE_BEHIND_PROXY, HUDDLE_AI_FILE, HUDDLE_NO_LIMITS } = process.env;
+  // HUDDLE_TEST_DATA=1 only on the Mac: pretend businesses, codes shown on screen, made-up charities, free test purchases
+  // and instant approvals. The real server leaves it out, so none of that exists there.
+  const testData = process.env.HUDDLE_TEST_DATA === '1';
   let ai;
   const usage = makeUsage({ file: fileURLToPath(new URL('./data/usage.json', import.meta.url)) });
   const referrals = makeReferrals({ file: fileURLToPath(new URL('./data/referrals.json', import.meta.url)) });
   if (ANTHROPIC_API_KEY) {
-    const { businesses } = await (await import('./pretend-businesses.mjs')).startPretendBusinesses();
+    const { businesses } = testData ? await (await import('./pretend-businesses.mjs')).startPretendBusinesses() : { businesses: {} };
     const [{ default: Anthropic }, { makeAI }, { makeEar }] = await Promise.all([import('@anthropic-ai/sdk'), import('./ai.mjs'), import('./hear.mjs')]);
     ai = makeAI({
       claude: new Anthropic({ timeout: 60_000, maxRetries: 1 }), hear: OPENAI_API_KEY ? makeEar({ key: OPENAI_API_KEY }) : undefined, placesKey: GOOGLE_PLACES_KEY, eventsKey: TICKETMASTER_KEY, moviesKey: TMDB_API_KEY, imageSearch: GOOGLE_SEARCH_KEY && GOOGLE_SEARCH_ID ? { key: GOOGLE_SEARCH_KEY, id: GOOGLE_SEARCH_ID } : undefined, businesses, dailyDollars: Number(HUDDLE_AI_DAILY_USD || 2),
-      allowsTestPurchases: HUDDLE_TEST_PURCHASES === '1', noLimits: HUDDLE_NO_LIMITS === '1', file: HUDDLE_AI_FILE || fileURLToPath(new URL('./data/ai.json', import.meta.url)),
+      allowsTestPurchases: HUDDLE_TEST_PURCHASES === '1' && testData, noLimits: HUDDLE_NO_LIMITS === '1', testData, file: HUDDLE_AI_FILE || fileURLToPath(new URL('./data/ai.json', import.meta.url)),
       usage, referrals,
       dealStats: makeDealStats({ file: fileURLToPath(new URL('./data/deal-stats.json', import.meta.url)) }),
       adsFile: fileURLToPath(new URL('./data/ads.json', import.meta.url)),
@@ -199,7 +202,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // How long movie talk keeps messages, and reported ones, can be changed in server/.env.
   makeServer({ ai, usage, referrals, isBehindProxy: HUDDLE_BEHIND_PROXY === '1', talkHours: process.env.HUDDLE_TALK_HOURS, talkReportDays: process.env.HUDDLE_TALK_REPORT_DAYS, giphyKey: process.env.GIPHY_API_KEY, moviesKey: process.env.TMDB_API_KEY,
     livekit: { url: process.env.LIVEKIT_URL, key: process.env.LIVEKIT_API_KEY, secret: process.env.LIVEKIT_API_SECRET },
-    charities: makeCharities({ key: process.env.EVERY_ORG_KEY, webhookToken: process.env.EVERY_ORG_WEBHOOK_TOKEN, isStaging: process.env.EVERY_ORG_STAGING === '1',
+    charities: makeCharities({ key: process.env.EVERY_ORG_KEY, webhookToken: process.env.EVERY_ORG_WEBHOOK_TOKEN, isStaging: process.env.EVERY_ORG_STAGING === '1', allowsTest: testData,
       secret: webhookSecret(fileURLToPath(new URL('./data/charity-webhook-secret', import.meta.url))) }) }).listen(port, host, () => {
     console.log(`Huddle test server on http://${host}:${port}`);
     console.log(`Charity lives: ${process.env.EVERY_ORG_KEY ? `Every.org${process.env.EVERY_ORG_STAGING === '1' ? ' staging (test cards, no money moves)' : ''}, gifts confirmed ${process.env.EVERY_ORG_WEBHOOK_TOKEN ? 'by webhook (address on the review page)' : 'only after EVERY_ORG_WEBHOOK_TOKEN is set'}` : 'test mode, no EVERY_ORG_KEY'}.`);

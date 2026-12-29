@@ -32,6 +32,7 @@ import { addLanguage, defaultLanguage, hasLanguage, isBuiltIn, localeOf, nameOf,
 import { languageRequestIn } from './core/languageRequest.ts';
 import { commandIn, isSameName, languageOf } from './core/understand.ts';
 import { demoFriends, demoHistory } from './core/demoFriend.ts';
+import { hasTestData } from './testData.ts';
 import { defaultTopics, placeLabel, type News, type NewsPlace, type Topic } from './core/news.ts';
 import { makeID } from './core/room.ts';
 import type { DocContent } from './core/docs.ts';
@@ -751,7 +752,7 @@ class AppModel {
   hereIsSample = true;
   private async findHere(): Promise<Point> {
     const at = await roughLocation();
-    const isNear = !!at && sampleListings().some((listing) => listing.locations.some((location) => location.at && milesBetween(at, location.at) < 50));
+    const isNear = !!at && (!hasTestData || sampleListings().some((listing) => listing.locations.some((location) => location.at && milesBetween(at, location.at) < 50)));
     this.here = isNear ? at : samplePoint;
     this.hereIsSample = !isNear;
     this.changed();
@@ -760,7 +761,7 @@ class AppModel {
   /** Looks up where the phone is, once. */
   locate() { if (!this.here) void this.findHere(); }
 
-  private sampleData = sampleListings();
+  private sampleData = hasTestData ? sampleListings() : [];
   /** Every business's listed data on this phone: the samples, and this person's own business once it has data. */
   get listings(): Listing[] {
     const account = this.businessAccount;
@@ -782,6 +783,7 @@ class AppModel {
     const account = this.businessAccount;
     const listing = account?.listing;
     if (!account || !listing?.link) return 'Add your system’s link first.';
+    if (!hasTestData) return 'Linking your own system isn’t ready yet. Add your data by hand or upload a sheet for now.';
     try {
       const update = await sampleLiveSource()(listing.link, listing);
       this.setBusinessAccount({ ...account, listing: applyLive(listing, update, Date.now()) });
@@ -1031,7 +1033,7 @@ class AppModel {
   /** Real businesses' ads first. The samples show only while no real business advertises where the person is. */
   get sponsored() {
     const real = this.realAds.filter((ad) => isInArea(ad.area, this.adPlace));
-    return adsFor([...this.runningAds, ...this.realAds, ...(real.length ? [] : sampleAds)], { ...this.adAudience, follows: this.follows });
+    return adsFor([...this.runningAds, ...this.realAds, ...(real.length || !hasTestData ? [] : sampleAds)], { ...this.adAudience, follows: this.follows });
   }
   /** Live ads from Huddle's server, for the person's country. Where they show is worked out here, on the phone. */
   realAds: Ad[] = [];
@@ -1100,9 +1102,9 @@ class AppModel {
     this.realAds = this.realAds.filter((ad) => ad.id !== id);
     this.changed();
   }
-  get videoAds() { return videoAdsFor([...this.runningAds, ...sampleVideoAds], this.adAudience); }
+  get videoAds() { return videoAdsFor([...this.runningAds, ...(hasTestData ? sampleVideoAds : [])], this.adAudience); }
   get runningAds() { return this.myAds.filter((ad) => isRunning(ad, Date.now())); }
-  adsBy(businessID: string) { return sampleAds.filter((ad) => ad.businessID === businessID); }
+  adsBy(businessID: string) { return (hasTestData ? sampleAds : []).filter((ad) => ad.businessID === businessID); }
 
   /** A free post for followers, or a paid ad after the person's yes. A real ad needs a payment, a check and a server to reach others. */
   async postAd({ days, ...ad }: Pick<Ad, 'title' | 'text' | 'interest' | 'isPaid' | 'video' | 'picture' | 'country' | 'language' | 'views'> & { days: number }) {
@@ -1270,7 +1272,7 @@ class AppModel {
   }
 
   private async findPlaces(ask: PlaceAsk, language: Language): Promise<Place[] | undefined> {
-    if (!this.aiServer) return samplePlaces(ask);
+    if (!this.aiServer) { if (hasTestData) return samplePlaces(ask); throw new Error('Finding places needs Huddle’s server. Check your connection and try again.'); }
     const at = ask.near ? undefined : await roughLocation();
     if (!ask.near && !at) throw new Error('Name the area too, such as “dentist in Irving”, or allow location in your phone settings.');
     // The city goes too, so places can be found on the web when Huddle has no Google key.
@@ -1321,7 +1323,7 @@ class AppModel {
   }
 
   private async findEvents(ask: EventAsk): Promise<LiveEvent[]> {
-    if (!this.aiServer) return sampleEvents(ask);
+    if (!this.aiServer) { if (hasTestData) return sampleEvents(ask); throw new Error('Finding events needs Huddle’s server. Check your connection and try again.'); }
     const at = ask.near ? undefined : await roughLocation();
     if (!ask.near && !at) throw new Error('Name the city too, such as “concerts in Dallas”, or allow location in your phone settings.');
     const place = ask.near ? undefined : await roughPlace();
@@ -1546,14 +1548,14 @@ class AppModel {
   private begin(profile: Profile) {
     this.profile = profile;
     showMyPhoto(profile.photo && photoURI(profile.photo));
-    this.businesses = businessChats({ language: this.language, changed: this.changed, phone: profile.phone, booked: (booking) => this.bookings.add(booking) }, this.aiServer?.deskFor);
+    this.businesses = !hasTestData ? [] : businessChats({ language: this.language, changed: this.changed, phone: profile.phone, booked: (booking) => this.bookings.add(booking) }, this.aiServer?.deskFor);
     // The sample businesses' own bookings for this customer show in My bookings too.
     const now = Date.now();
     for (const chat of this.businesses) {
       if (chat instanceof AirlineChat) chat.bookings.forEach((booking) => this.bookings.keep(flightBooking(booking, now)));
       else if (chat.shop.when) chat.orders.forEach((order) => this.bookings.keep(shopBooking(chat.shop, order, now)));
     }
-    this.sessions = demoFriends.map((friend) => new ChatSession({
+    this.sessions = (hasTestData ? demoFriends : []).map((friend) => new ChatSession({
       id: friend.chatID, me: profile.id, myName: profile.name, isDemo: true, settings: this.sessionSettings, changed: this.changed,
       transport: localTransport(demoHistory(profile.id, profile.name, Date.now(), friend)),
     }));

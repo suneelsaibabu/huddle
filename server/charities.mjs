@@ -36,8 +36,10 @@ const fromEveryOrg = (one) => {
   return { id: `eo-${slug}`, slug, name: clean(one.name, 90), about: clean(one.description, 220), ein, country: 'US', partner: 'Every.org', ...(logo && { logo }), ...(website && { website }) };
 };
 
-export function makeCharities({ key, webhookToken, isStaging = false, secret, fetcher = fetch, now = Date.now } = {}) {
+export function makeCharities({ key, webhookToken, isStaging = false, secret, allowsTest = true, fetcher = fetch, now = Date.now } = {}) {
   const isTest = !key;
+  /** No partner and no test data (the real server before Every.org is set up): charity lives are closed, with no made-up charities. */
+  const isClosed = isTest && !allowsTest;
   const site = isStaging ? 'https://staging.every.org' : 'https://www.every.org';
   // The charity list is the same public one either way; only giving uses staging while testing.
   const api = 'https://partners.every.org/v0.2';
@@ -57,10 +59,11 @@ export function makeCharities({ key, webhookToken, isStaging = false, secret, fe
     partner: isTest ? undefined : 'Every.org',
     isStaging: !isTest && isStaging,
     /** Can a host in this country raise money on a live? Test mode: anywhere. Every.org: US hosts. */
-    servesHost: (country) => isTest || country === 'US',
+    servesHost: (country) => !isClosed && (isTest || country === 'US'),
     /** Charities matching the words: the made-up ones in test mode, else Every.org's. */
     async search(words) {
       const asked = String(words ?? '').replace(/[^\p{L}\p{N} '&.-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (isClosed) return [];
       if (isTest) return testCharities.filter((one) => !asked || one.name.toLowerCase().includes(asked.toLowerCase()) || one.cause.toLowerCase().includes(asked.toLowerCase()));
       if (asked.length < 2) return [];
       const kept = searches.get(asked.toLowerCase());
@@ -73,6 +76,7 @@ export function makeCharities({ key, webhookToken, isStaging = false, secret, fe
     },
     /** One charity by its id, for a host's pick; undefined if it isn't a real one. */
     async find(id) {
+      if (isClosed) return undefined;
       if (isTest) return charityOf(id);
       if (typeof id !== 'string' || !/^eo-[\w-]{1,100}$/.test(id)) return undefined;
       const seen = known.get(id);

@@ -22,6 +22,7 @@ import { logoFor } from '../core/pictures.ts';
 import { pickPicture } from '../pictureFiles.ts';
 import { AIField } from '../ui/AIWrite.tsx';
 import { AIWave } from '../ui/AIWave.tsx';
+import { hasTestData } from '../testData.ts';
 
 /** Where a business picks a plan, and sees its account after. Nothing is ever bought without a yes here. */
 export function BusinessAccount() {
@@ -272,7 +273,7 @@ function JoinBrand({ isOpen: startsOpen = false }: { isOpen?: boolean }) {
       <T size={13} tone={color.muted}>{t('The brand pays for its page, menu and deals. You pay for your own location: {includes}.', { includes: locationIncludes() })}</T>
       <Field label="Code from the brand" value={code} onChangeText={(value) => { setCode(value); setConfirming(false); }} autoCapitalize="characters" maxLength={10} />
       <Field label="Your name" value={name} onChangeText={setName} maxLength={40} />
-      <T size={12} tone={color.faint}>{t('Test version: try code {code} for Tumbleweed Burgers, Downtown.', { code: sampleInviteCode })}</T>
+      {hasTestData && <T size={12} tone={color.faint}>{t('Test version: try code {code} for Tumbleweed Burgers, Downtown.', { code: sampleInviteCode })}</T>}
       {code.trim().length >= 6 && !found && <T size={13} tone={color.dangerText}>{t('That code doesn’t match a location waiting for its owner.')}</T>}
       {found && <T bold size={14}>{t('{brand}, {place}: {price}', { brand: found.listing.name, place: found.location.name, price })}</T>}
       {found && isConfirming ? (

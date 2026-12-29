@@ -3,7 +3,7 @@
 // and shows it on the phone; numbers checked that way are marked as test numbers.
 const twilio = 'https://verify.twilio.com/v2/Services';
 
-export function makeSMS({ accountSid, authToken, serviceSid, fetcher = fetch, now = Date.now } = {}) {
+export function makeSMS({ accountSid, authToken, serviceSid, allowsTestCodes = true, fetcher = fetch, now = Date.now } = {}) {
   const isReal = !!(accountSid && authToken && serviceSid);
   const testCodes = new Map();
   const post = async (path, fields) => {
@@ -21,6 +21,8 @@ export function makeSMS({ accountSid, authToken, serviceSid, fetcher = fetch, no
     /** Texts a code to the number. Without Twilio, answers a test code to show on screen. */
     async send(phone) {
       if (isReal) { await post('Verifications', { To: phone, Channel: 'sms' }); return {}; }
+      // The real server never shows a code on screen: without Twilio, signing in is closed.
+      if (!allowsTestCodes) throw new Error('sms-not-set-up');
       const code = String(Math.floor(Math.random() * 1_000_000)).padStart(6, '0');
       testCodes.set(phone, { code, until: now() + 10 * 60_000, tries: 0 });
       return { testCode: code };
@@ -30,6 +32,7 @@ export function makeSMS({ accountSid, authToken, serviceSid, fetcher = fetch, no
       if (isReal) {
         try { return (await post('VerificationCheck', { To: phone, Code: code })).status === 'approved'; } catch (error) { if (error.status === 404) return false; throw error; }
       }
+      if (!allowsTestCodes) return false;
       const sent = testCodes.get(phone);
       if (!sent || sent.until < now() || sent.tries >= 5) return false;
       sent.tries += 1;

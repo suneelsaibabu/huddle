@@ -23,6 +23,7 @@ import type { BookingForm } from '../core/bookingForm.ts';
 import type { BusinessKind } from '../core/business.ts';
 import { say } from './BookingParts.tsx';
 import { Chips, Section } from './BusinessAccount.tsx';
+import { hasTestData } from '../testData.ts';
 
 type Adding = 'location';
 
@@ -205,7 +206,7 @@ function Counter({ label, value, change }: { label: string; value: number; chang
 /** New bookings, changes and cancels from customers, with any fee or refund. */
 function BookingInbox({ rules }: { rules: BookingRules }) {
   const real = app.bookings.inboxFor('mine');
-  const entries = real.length ? [...real].reverse() : sampleInbox('mine', rules, Date.now());
+  const entries = real.length ? [...real].reverse() : hasTestData ? sampleInbox('mine', rules, Date.now()) : [];
   return (
     <Section title={t('Bookings inbox')}>
       {!real.length && <T size={13} tone={color.muted}>{t('Nothing from customers yet. Here’s how changes and cancels will look, worked out from your rules.')}</T>}

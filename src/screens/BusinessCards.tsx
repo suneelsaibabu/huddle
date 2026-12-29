@@ -8,6 +8,7 @@ import { Avatar, T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { Pager } from './Pager.tsx';
 import { useRefresh } from './useRefresh.ts';
+import { hasTestData } from '../testData.ts';
 
 /** Businesses to discover, four to a page. Swipe for more. Every five minutes other ones come first. */
 export function BusinessCards() {
@@ -25,7 +26,7 @@ export function BusinessCards() {
         id: String(i),
         content: <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{page.map((card) => card.view)}</View>,
       }))} />
-      <T size={12} tone={color.faint} style={{ textAlign: 'center' }}>{t(app.foundPages.length ? 'Businesses on Huddle first, then samples.' : 'Sample businesses. New ones come first every 5 minutes.')}</T>
+      {hasTestData && <T size={12} tone={color.faint} style={{ textAlign: 'center' }}>{t(app.foundPages.length ? 'Businesses on Huddle first, then samples.' : 'Sample businesses. New ones come first every 5 minutes.')}</T>}
     </View>
   );
 }
