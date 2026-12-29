@@ -80,3 +80,9 @@ Ticketmaster (events), OpenAI (speech to text in Expo Go only), TMDB (movie fact
 - Call links to share, and group calls.
 - Call counts on the owner dashboard (the server already counts today's calls, answered and missed).
 
+
+## Database and cache, when users grow
+- Today Huddle's server keeps data in JSON files in `/opt/huddle/server/data` on one Lightsail server, with nightly snapshots. Fine for the first few thousand users.
+- Around 10,000 users, or when the server feels slow: move data to a managed database (Lightsail managed PostgreSQL, from about $15 a month, with its own backups).
+- Add a cache (Redis) only when running 2+ servers behind a load balancer.
+- The sample MariaDB and Redis that came with the Lightsail Node.js image are switched off (not deleted) on 2026-12-29; they were empty and unused.
