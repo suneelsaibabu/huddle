@@ -63,10 +63,20 @@ function Viewer({ people, start, close, remove }: ViewerProps) {
   // Everyone's updates are gone, such as after deleting the last one.
   useEffect(() => { if (!person || !item) close(); }, [person, item]);
 
-  const swipe = useRef(PanResponder.create({
-    onMoveShouldSetPanResponder: (_event, { dy, dx }) => dy > 12 && Math.abs(dy) > Math.abs(dx),
-    onPanResponderRelease: (_event, { dy }) => { if (dy > 80) close(); },
-  })).current;
+  // Sideways goes to the next or previous person, as in other apps; down closes.
+  const nextPerson = () => { if (who < people.length - 1) { setWho(who + 1); setIndex(0); } else close(); };
+  const backPerson = () => { if (who > 0) { setWho(who - 1); setIndex(0); } };
+  const latest = useRef({ nextPerson, backPerson, close });
+  useEffect(() => { latest.current = { nextPerson, backPerson, close }; });
+  const [swipe] = useState(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_event, { dy, dx }) => (dy > 12 && Math.abs(dy) > Math.abs(dx)) || (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.5),
+    onPanResponderRelease: (_event, { dx, dy, vx }) => {
+      if (Math.abs(dx) > Math.abs(dy)) {
+        if (dx < -60 || vx < -0.5) latest.current.nextPerson();
+        else if (dx > 60 || vx > 0.5) latest.current.backPerson();
+      } else if (dy > 80) latest.current.close();
+    },
+  }));
 
   if (!person || !item) return null;
   const paused = isPaused || showsMenu;
