@@ -255,7 +255,7 @@ export function makeGroups({ file, now = Date.now, judge = async () => undefined
       const group = groupOf(body?.id);
       const from = clean(body?.from, 40); const to = clean(body?.to, 40);
       const today = new Date(now()).toISOString().slice(0, 10);
-      if (!group || !memberOf(group, id) || group.kind !== 'Travel companions' || !isDay(body?.day) || body.day < today || body.day > new Date(now() + 365 * day).toISOString().slice(0, 10)
+      if (!group || !memberOf(group, id) || group.kind !== 'Travel companions' || !isDay(body?.day) || body.day < today || body.day > new Date(now() + 367 * day).toISOString().slice(0, 10)
         || !from || !to || !tripTags.includes(body.tag)) return { problem: 'request' };
       if (group.trips.filter((one) => one.by === id).length >= 5) return { problem: 'too-many' };
       group.trips.push({ id: newID(), by: id, day: body.day, from, to, flight: clean(body.flight, 10).toUpperCase().replace(/[^A-Z0-9 ]/g, ''), text: clean(body.text, 300), tag: body.tag });

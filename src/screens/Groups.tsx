@@ -15,7 +15,7 @@ import { Icon } from '../ui/icons.tsx';
 import { AIWave } from '../ui/AIWave.tsx';
 import { Avatar, Button, Choice, Field, KeyboardScreen, Metal, PlainButton, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
-import { WheelDropdown } from '../ui/WheelDropdown.tsx';
+import { Calendar } from '../ui/Calendar.tsx';
 import { Sheet } from './Sheet.tsx';
 
 const myName = () => app.profile?.name ?? '';
@@ -640,12 +640,7 @@ function Trips({ id, go }: { id: string; go: (page: GroupPage) => void }) {
 
 function PostTrip({ id }: { id: string }) {
   const [opened] = useState(() => Date.now());
-  const dayOptions = Array.from({ length: 120 }, (_, i) => {
-    const date = new Date(opened + i * 86_400_000);
-    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-    return { key, label: date.toLocaleDateString(localeOf(app.language), { weekday: 'short', month: 'short', day: 'numeric' }) };
-  });
-  const [day, setDay] = useState(dayOptions[7]!.key);
+  const [day, setDay] = useState<string>();
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [flight, setFlight] = useState('');
@@ -653,12 +648,15 @@ function PostTrip({ id }: { id: string }) {
   const [tag, setTag] = useState<TripTag>('Looking for a companion');
   const [problem, setProblem] = useState<string>();
   const post = async () => {
+    if (!day) return;
     try { await app.aiServer!.postGroupTrip({ id, day, from: from.trim(), to: to.trim(), flight: flight.trim(), text: text.trim(), tag }); app.groupBack(); } catch (error) { setProblem(problemOf(error)); }
   };
   return (
     <Scroll>
       <Header title={t('Post your trip')} />
-      <WheelDropdown label={t('Day')} options={dayOptions} chosen={day} onChoose={setDay} />
+      <T bold size={15}>{t('When do you travel?')}</T>
+      <Calendar chosen={day} onChoose={setDay} locale={localeOf(app.language)} today={opened} />
+      {!!day && <T size={14} tone={color.soft}>{t('Traveling {day}', { day: tripDay(day) })}</T>}
       <View style={styles.row}>
         <View style={{ flex: 1 }}><Field label="From" placeholder={t('Such as Hyderabad')} value={from} onChangeText={setFrom} maxLength={40} /></View>
         <View style={{ flex: 1 }}><Field label="To" placeholder={t('Such as Dallas')} value={to} onChangeText={setTo} maxLength={40} /></View>
@@ -674,7 +672,8 @@ function PostTrip({ id }: { id: string }) {
         ))}
       </View>
       <Field label={`${t('A few words')} (${t('optional')})`} placeholder={t('Such as My mother flies alone, her first trip abroad')} value={text} onChangeText={setText} maxLength={300} multiline />
-      <Button label="Post trip" disabled={!from.trim() || !to.trim()} onPress={() => void post()} />
+      <Button label="Post trip" disabled={!day || !from.trim() || !to.trim()} onPress={() => void post()} />
+      {!day && !!from.trim() && !!to.trim() && <T size={13} tone={color.muted}>{t('Pick your travel day on the calendar.')}</T>}
       {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
       <T size={12} tone={color.muted}>{t('Only members of this group see your trip. Don’t add your seat number.')}</T>
     </Scroll>
