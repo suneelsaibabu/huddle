@@ -1,4 +1,3 @@
-import { pickGroupFile } from '../groupFiles.ts';
 import { app } from '../appModel.ts';
 import { answersLeft, leftText } from '../core/aiLimit.ts';
 import { t } from '../core/language.ts';
@@ -77,17 +76,6 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
     if (picked && 'problem' in picked) setNoteProblem(picked.problem);
     else if (picked) void session.sendPhoto(picked);
   };
-  // Any document goes to Huddle's server first; the chat message carries only its name, size and id.
-  const addFile = async () => {
-    setShowsAdd(false);
-    setNoteProblem(undefined);
-    if (!app.aiServer) { setNoteProblem('Documents need Huddle’s server.'); return; }
-    const picked = await pickGroupFile();
-    if (!picked) return;
-    if ('problem' in picked) { setNoteProblem(picked.problem); return; }
-    try { void session.sendFile(await app.aiServer.putFile(picked.name, picked.data)); }
-    catch { setNoteProblem('Couldn’t send that document. Try again.'); }
-  };
   const { isListening, problem, start, stop, clearProblem } = useVoice({
     begin: () => session.setAsking(true),
     heard: (text) => session.setDraft(text),
@@ -124,8 +112,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
         // Matte black, as the message menu: each choice with its icon in a small square, and a thin line between.
         <View style={{ borderRadius: 24, borderWidth: 1, borderColor: '#FFFFFF1F', backgroundColor: '#0A0A0B', overflow: 'hidden' }}>
           <AddRow first icon="image" label="Photo" onPress={() => void addPhoto()} />
-          <AddRow icon="doc" label="Document" onPress={() => void addFile()} />
-          <AddRow icon="sheet" label="Write a doc or sheet together" onPress={() => { setShowsAdd(false); setSendingDoc(true); }} />
+          <AddRow icon="doc" label="Document" onPress={() => { setShowsAdd(false); setSendingDoc(true); }} />
           <AddRow icon="poll" label="Poll" onPress={() => { setShowsAdd(false); setMakingPoll(true); }} />
           <AddRow icon="pin" label="Location" onPress={() => { setShowsAdd(false); session.showLocation(); }} />
         </View>
@@ -193,7 +180,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
   );
 }
 
-const AddRow = ({ icon, label, onPress, first }: { icon: 'image' | 'doc' | 'sheet' | 'poll' | 'pin'; label: string; onPress: () => void; first?: boolean }) => (
+const AddRow = ({ icon, label, onPress, first }: { icon: 'image' | 'doc' | 'poll' | 'pin'; label: string; onPress: () => void; first?: boolean }) => (
   <Pressable role="button" accessibilityLabel={t(label)} onPress={onPress}
     style={({ pressed }) => [styles.row, { gap: 14, minHeight: 56, paddingHorizontal: 16, borderTopWidth: first ? 0 : 1, borderColor: '#FFFFFF12', backgroundColor: pressed ? '#1C1C1E' : undefined }]}>
     <View style={[styles.center, { width: 34, height: 34, borderRadius: 11, backgroundColor: '#151517', borderWidth: 1, borderColor: '#FFFFFF17' }]}><Icon name={icon} size={17} color={color.white} /></View>
