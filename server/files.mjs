@@ -39,7 +39,7 @@ export function makeFiles({ folder, now = Date.now } = {}) {
       today.bytes += bytes;
       sent.set(id, today);
       const fileID = randomBytes(12).toString('hex');
-      const saved = JSON.stringify({ name, data });
+      const saved = JSON.stringify({ name, data, by: id });
       if (folder) writeFileSync(join(folder, fileID), saved); else memory.set(fileID, saved);
       return { file: { fileID, name, size: bytes } };
     },
@@ -47,7 +47,17 @@ export function makeFiles({ folder, now = Date.now } = {}) {
       const fileID = typeof body?.fileID === 'string' && /^[a-f0-9]{24}$/.test(body.fileID) ? body.fileID : '';
       const path = folder && fileID ? join(folder, fileID) : '';
       const saved = !fileID ? undefined : folder ? (existsSync(path) ? readFileSync(path, 'utf8') : undefined) : memory.get(fileID);
-      return saved ? JSON.parse(saved) : { problem: 'gone' };
+      if (!saved) return { problem: 'gone' };
+      const { name, data } = JSON.parse(saved);
+      return { name, data };
+    },
+    /** Deletes every file this person sent. */
+    forget(id) {
+      if (!folder) { for (const [key, one] of memory) if (JSON.parse(one).by === id) memory.delete(key); return; }
+      for (const name of readdirSync(folder)) {
+        const path = join(folder, name);
+        try { if (JSON.parse(readFileSync(path, 'utf8')).by === id) rmSync(path, { force: true }); } catch { /* not a file of ours */ }
+      }
     },
   };
 }

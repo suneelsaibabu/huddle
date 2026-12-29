@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Linking, Pressable, ScrollView, View } from 'react-native';
 import { Policy, type PolicyPage } from './Policy.tsx';
 import { ForgetCineChat } from './Live.tsx';
+import { DeleteAccount } from './DeleteAccount.tsx';
 import { HomeCountry } from './HomeCountry.tsx';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
@@ -28,6 +29,7 @@ export function Settings() {
   const insets = useSafeAreaInsets();
   const [reading, setReading] = useState<PolicyPage>();
   const [isForgetting, setForgetting] = useState(false);
+  const [isDeleting, setDeleting] = useState(false);
   return (
     <View style={{ flex: 1 }}>
       <View style={[styles.row, { gap: 12, paddingTop: insets.top + 12, paddingHorizontal: 16, paddingBottom: 8 }]}>
@@ -93,6 +95,14 @@ export function Settings() {
           <PolicyRow label="Community rules" onPress={() => setReading('rules')} />
           <PolicyRow label="Delete my CineChat data" onPress={() => setForgetting(true)} />
         </View>
+        {/* Last on the page, in red, as Apple asks: deletes the whole account. */}
+        <Pressable role="button" onPress={() => setDeleting(true)}
+          style={({ pressed }) => [styles.box, styles.row, { minHeight: 50, paddingVertical: 4, gap: 10, opacity: pressed ? 0.6 : 1, marginTop: 8 }]}>
+          <Icon name="trash" size={17} color={color.dangerText} />
+          <T bold size={15} tone={color.dangerText} style={{ flex: 1 }}>{t('Delete account')}</T>
+          <Icon name="next" size={15} color={color.muted} />
+        </Pressable>
+        {isDeleting && <DeleteAccount close={() => setDeleting(false)} />}
         {isForgetting && <ForgetCineChat close={() => setForgetting(false)} />}
         {!!reading && <Policy page={reading} close={() => setReading(undefined)} />}
       </ScrollView>

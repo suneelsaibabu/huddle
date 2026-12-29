@@ -567,6 +567,22 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
   talk.hasVideo = goLive.hasVideo;
   talk.datingPhotos = () => dating.photoList();
   talk.profilePhotos = () => people.photoList();
+  /** Deletes the account from CineChat, Live and dating: sign-ups, follows, private chats, requests, blocks and room messages. */
+  talk.forget = (pass) => {
+    const me = idOf(pass);
+    applications.delete(me); applied.delete(me); asked.delete(me); strikes.delete(me); blockedUntil.delete(me); reportsAgainst.delete(me); blocked.delete(me);
+    for (const who of blocked.values()) who.delete(me);
+    for (const id of followingOf.get(me) ?? []) followersOf.get(id)?.delete(me);
+    for (const id of followersOf.get(me) ?? []) followingOf.get(id)?.delete(me);
+    followingOf.delete(me); followersOf.delete(me);
+    for (const [id, thread] of threads) if (thread.people.includes(me)) threads.delete(id);
+    for (const [id, request] of requests) if (request.from === me || request.to === me) requests.delete(id);
+    for (const room of rooms.values()) {
+      room.messages = room.messages.filter((one) => { const isMine = one.userId === me; if (isMine) room.ids.delete(one.id); return !isMine; });
+      room.rev += 1;
+    }
+    people.forget(me); dating.forget(me); goLive.forget(me);
+  };
   talk.decideProfilePhoto = (id, decision) => people.decidePhoto(id, decision);
   talk.charityLives = () => goLive.charityLives();
   talk.charityTotals = () => goLive.charityTotals();

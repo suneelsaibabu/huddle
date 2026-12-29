@@ -497,6 +497,8 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
   const viewersOf = (host) => [...host.viewers.values()].filter((at) => now() - at < ONLINE_MS).length;
 
   return {
+    /** Deletes the account's coins, plan, purchases and live state. Apple subscriptions are cancelled in iPhone Settings. */
+    forget(id) { wallets.delete(id); connectOnline.delete(id); groupLives.delete(id); lastNames.delete(id); charityTotals.delete(id); },
     handle,
     /** Live Connect providers online now, for the counts by topic. */
     connectOnline: () => [...connectOnline.values(), ...[...groupLives.values()].filter((one) => one.kind === 'connect' && one.topic)].filter(fresh),

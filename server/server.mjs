@@ -86,6 +86,7 @@ export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProx
         });
         // Refusals are logged while testing, to see why something didn't load.
         if (process.env.HUDDLE_NO_LIMITS === '1') console.log(`AI ${req.method} ${req.url} → ${answer.status} ${answer.body?.code ?? ''}`);
+        if (url.pathname === '/ai/account/delete' && answer.status === 200) talk.forget(req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1] ?? '');
         return reply(res, answer.status, answer.body);
       }
       const seats = url.pathname.match(/^\/seats\/(.+?)(?:\/(hold|release|book))?$/);

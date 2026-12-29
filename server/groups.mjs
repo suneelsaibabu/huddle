@@ -335,11 +335,30 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
       return { group: inside(group, id) };
     },
     /** For the owner's dashboard. */
+    /**
+     * Deletes the account's part in groups: their messages and files go, direct chats with them go for both people,
+     * and they leave every group (the longest member becomes admin; an empty group goes). Counted for the dashboard.
+     */
+    forget(id) {
+      delete saved.made[id];
+      for (const group of Object.values(saved.groups)) {
+        for (const member of Object.values(group.members)) if (member.blocks?.includes(id)) member.blocks = member.blocks.filter((one) => one !== id);
+        if (!group.members[id]) continue;
+        if (group.isDirect) { delete saved.invites[group.invite]; delete saved.groups[group.id]; continue; }
+        for (const message of group.messages) if (message.from === id && group.files) delete group.files[message.id];
+        group.messages = group.messages.filter((one) => one.from !== id);
+        group.trips = (group.trips ?? []).filter((one) => one.by !== id);
+        this.leave(id, { id: group.id });
+      }
+      saved.deletedAccounts = (saved.deletedAccounts ?? 0) + 1;
+      changed();
+      save();
+    },
     ownerReport() {
       const all = Object.values(saved.groups);
       const real = all.filter((one) => !one.isDirect);
       return { groups: real.length, public: real.filter((one) => one.isPublic).length, members: real.reduce((sum, one) => sum + count(one), 0), directChats: all.length - real.length,
-        messages: all.reduce((sum, one) => sum + one.messages.length, 0), kinds: Object.fromEntries(groupKinds.map((kind) => [kind, real.filter((one) => one.kind === kind).length]).filter(([, n]) => n)) };
+        messages: all.reduce((sum, one) => sum + one.messages.length, 0), deletedAccounts: saved.deletedAccounts ?? 0, kinds: Object.fromEntries(groupKinds.map((kind) => [kind, real.filter((one) => one.kind === kind).length]).filter(([, n]) => n)) };
     },
     save,
   };

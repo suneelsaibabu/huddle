@@ -44,7 +44,7 @@ import { showDayIn } from './core/catalog.ts';
 import { sampleEvents, type EventAsk, type LiveEvent } from './core/events.ts';
 import { samplePlaces, type Place, type PlaceAsk } from './core/places.ts';
 import { AIServer, ServerProblem, type DealEvent, type NewsWhere, type ProductFound } from './core/aiServer.ts';
-import { forgetClaudeKey, load, save, serverPassStore, serverURL } from './storage.ts';
+import { forgetClaudeKey, load, save, serverPassStore, serverURL, wipeAll } from './storage.ts';
 import { deletePhoto, photoURI } from './postMedia.ts';
 import { showMyPhoto } from './ui/myPhoto.ts';
 import { deleteMedia, type Media } from './postMedia.ts';
@@ -437,6 +437,19 @@ class AppModel {
     this.followCountry(country ?? countryOf(phone)?.id);
     this.begin(profile);
     this.changed();
+  }
+
+  /**
+   * Deletes the account: first on Huddle's server (friends, groups, chats, files, calls, business pages, ads, CineChat
+   * and Live), then everything on this phone, back to sign-in. Answers what went wrong; nothing is deleted then.
+   */
+  async deleteAccount(): Promise<string | undefined> {
+    if (!this.aiServer) return 'Connect to the internet to delete your account.';
+    try { await this.aiServer.deleteAccount(); } catch { return 'Couldn’t reach Huddle’s server, so nothing was deleted. Try again.'; }
+    await this.signOut();
+    await wipeAll();
+    await forgetClaudeKey();
+    return undefined;
   }
 
   async signOut() {

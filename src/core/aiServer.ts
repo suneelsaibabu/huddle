@@ -229,6 +229,8 @@ export class AIServer {
   async groupTrips(id: string): Promise<GroupTrip[]> { return (await this.call('groups/trips', 'POST', { id }, true) as { trips: GroupTrip[] }).trips; }
   async postGroupTrip(body: { id: string; day: string; from: string; to: string; flight?: string; text: string; tag: TripTag }): Promise<GroupTrip[]> { return (await this.call('groups/trip', 'POST', body, true) as { trips: GroupTrip[] }).trips; }
   async removeGroupTrip(id: string, trip: string): Promise<GroupTrip[]> { return (await this.call('groups/untrip', 'POST', { id, trip }, true) as { trips: GroupTrip[] }).trips; }
+  /** Deletes this person's account and everything the server keeps about them. */
+  async deleteAccount(): Promise<{ ok: true }> { return this.call('account/delete', 'POST', {}, true); }
   /** Texts a sign-in code; without Twilio keys the server answers a test code to show instead. */
   async sendPhoneCode(phone: string): Promise<{ testCode?: string; isReal: boolean }> { return this.call('phone/send', 'POST', { phone }, true); }
   async checkPhoneCode(phone: string, code: string): Promise<{ ok: true; friends: Friends }> { return this.call('phone/check', 'POST', { phone, code }, true); }

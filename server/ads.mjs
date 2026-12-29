@@ -204,6 +204,8 @@ export function makeAds({ file, now = Date.now, allowsTestPurchases = false, fet
       };
     },
     /** A business's own ads, with their totals. */
+    /** Deletes the account's ads. */
+    forget(id) { for (const [key, ad] of Object.entries(saved.ads)) if (ad.owner === id) delete saved.ads[key]; save(); },
     mine(id) { tidy(); return { ads: Object.values(saved.ads).filter((ad) => ad.owner === id).sort((a, b) => b.createdAt - a.createdAt).map(report) }; },
     remove(id, adID) {
       const ad = saved.ads[adID];

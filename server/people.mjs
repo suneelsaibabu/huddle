@@ -155,6 +155,11 @@ export function makePeople({ now, blocks, block, followersOf, followingOf, cardO
   };
 
   return {
+    /** Deletes the account's profile and photos. */
+    forget(id) {
+      profiles.delete(id); removed.delete(id); newFollowers.delete(id);
+      for (const [key, one] of photos) if (one.owner === id) photos.delete(key);
+    },
     handle, allowedFollows,
     nameOf: (id) => profiles.get(id)?.name,
     photoList: () => [...photos.entries()].map(([id, one]) => ({ id, owner: one.owner, name: profiles.get(one.owner)?.name ?? '', at: one.at, hidden: one.hidden, reported: one.reported, image: one.data.toString('base64') }))

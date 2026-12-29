@@ -45,6 +45,8 @@ export function makeReferrals({ file, now = Date.now } = {}) {
     ...(one.invitedBy && { usedCode: true, isRewarded: !!one.isRewarded }), hasPaid: !!one.firstPaidAt, reward: rewardCents });
 
   return {
+    /** Deletes the account's invite code and credit. Totals stay, with no link to anyone. */
+    forget(id) { const one = saved.people[id]; if (!one) return; delete saved.codes[one.code]; delete saved.people[id]; changed(); },
     /** The person's code, credit and how their invites are doing. `id` is the AI server's id for the phone. */
     mine(id) { return view(personOf(id)); },
     /** Uses a friend's code. Works once, before the first purchase, and never your own code. */

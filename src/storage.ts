@@ -20,6 +20,9 @@ export function save(key: string, value: unknown) {
   work.catch(() => {});
 }
 
+/** Deletes everything Huddle saved on this phone, for Delete account. The server pass stays, so the daily AI count isn't reset. */
+export const wipeAll = () => AsyncStorage.clear().catch(() => {});
+
 /** Where Huddle's server is, set when the app is built. Without it, Huddle AI stays on the phone. */
 export const serverURL = isWebPreview ? undefined : process.env.EXPO_PUBLIC_HUDDLE_SERVER || undefined;
 

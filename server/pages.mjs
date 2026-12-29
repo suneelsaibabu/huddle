@@ -336,6 +336,19 @@ export function makePages({ file, now = Date.now, check, fetchPage, checkPost } 
     },
 
     /** For Huddle's owner: business pages, followers, chats, bookings and posts, as totals. */
+    /** Deletes the account's businesses (with their customer chats), their own chats with businesses, and their place on teams and followers. */
+    forget(id) {
+      for (const [key, page] of Object.entries(saved.pages)) {
+        if (page.owner === id) { delete saved.pages[key]; continue; }
+        const member = codeOf('member', page.id, id);
+        if (page.team) page.team = page.team.filter((one) => one.code !== member);
+        const follow = codeOf('follow', page.id, id);
+        if (page.followers) page.followers = page.followers.filter((one) => one !== follow);
+      }
+      for (const [key, chat] of Object.entries(saved.chats)) if (chat.customer === id || !saved.pages[chat.page]) delete saved.chats[key];
+      delete saved.tries[id];
+      save();
+    },
     ownerReport() {
       const all = Object.values(saved.pages);
       const kinds = {};

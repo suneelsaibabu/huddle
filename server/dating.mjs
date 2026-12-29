@@ -193,6 +193,11 @@ export function makeDating({ now = Date.now, blocks, block, isBlocked, passFor, 
   };
 
   return {
+    /** Deletes the account's dating profile, photos and dates. */
+    forget(id) {
+      profiles.delete(id); waiting.delete(id); dropPhotos(id);
+      for (const [key, one] of dates) if (one.people.includes(id)) dates.delete(key);
+    },
     handle,
     lookingCount,
     /** Someone's main dating photo, for their match's chat list. */

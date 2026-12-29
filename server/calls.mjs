@@ -85,6 +85,12 @@ export function makeCalls({ file, now = Date.now } = {}) {
       tidy();
       return { calls: saved.calls.filter((call) => call.from === id || call.to === id).slice(-300).reverse().map((call) => shown(call, id, nameOf)) };
     },
+    /** Deletes every call this person made or got. */
+    forget(id) {
+      saved.calls = saved.calls.filter((call) => call.from !== id && call.to !== id);
+      delete saved.made[id];
+      changed();
+    },
     ownerReport() {
       tidy();
       const today = new Date(now()).toISOString().slice(0, 10);

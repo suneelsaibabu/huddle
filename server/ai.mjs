@@ -245,6 +245,19 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     if (!mayText(id) || !mayText(phone)) throw new Problem(429, 'too-many');
     try { return { ...(await sms.send(phone)), isReal: sms.isReal }; } catch { throw new Problem(502, 'sms'); }
   };
+  /**
+   * Deletes the account everywhere this server keeps it: friends, groups and direct chats, files, calls, business
+   * pages and ads, invite credit and saved bookings. Only today's AI use stays, as an anonymous count, so deleting and
+   * signing up again doesn't reset the daily limit. Once a minute at most.
+   */
+  const deletedAt = new Map();
+  const deleteAccount = (id) => {
+    if (now() - (deletedAt.get(id) ?? 0) < 60_000) throw new Problem(429, 'too-fast');
+    deletedAt.set(id, now());
+    groups.forget(id); friends.forget(id); files.forget(id); calls.forget(id); pages.forget(id); ads.forget(id); referrals?.forget?.(id);
+    if (saved.bookings?.[id]) { delete saved.bookings[id]; keep(); }
+    return { ok: true };
+  };
   const checkCode = async (id, body) => {
     const phone = phoneOf(body?.phone);
     const code = typeof body?.code === 'string' && /^\d{6}$/.test(body.code) ? body.code : '';
@@ -1447,7 +1460,7 @@ Also give up to 4 similar products people might like instead, each with its bran
         'POST groups/messages': () => groupsAnswer(groups.messages(id, body)), 'POST groups/send': () => groupsAnswer(groups.send(id, body)), 'POST groups/members': () => groupsAnswer(groups.members(id, body)),
         'POST groups/edit': () => groupsAnswer(groups.edit(id, body)), 'POST groups/admin': () => groupsAnswer(groups.admin(id, body)), 'POST groups/choose': () => groupsAnswer(groups.choose(id, body)),
         'POST groups/report': async () => groupsAnswer(await groups.report(id, body)), 'POST groups/trips': () => groupsAnswer(groups.trips(id, body)), 'POST groups/trip': () => groupsAnswer(groups.postTrip(id, body)),
-        'POST groups/untrip': () => groupsAnswer(groups.removeTrip(id, body)), 'GET friends': () => friends.list(id), 'POST phone/send': () => sendCode(id, body), 'POST phone/check': () => checkCode(id, body),
+        'POST groups/untrip': () => groupsAnswer(groups.removeTrip(id, body)), 'GET friends': () => friends.list(id), 'POST phone/send': () => sendCode(id, body), 'POST account/delete': () => deleteAccount(id), 'POST phone/check': () => checkCode(id, body),
         'POST friends/contacts': () => friends.contacts(id, body), 'POST friends/findable': () => friends.setFindable(id, body), 'POST friends/name': () => friendsAnswer(friends.setName(id, body)),
         'POST friends/find': () => friends.find(id, body), 'POST friends/add': () => friendsAnswer(friends.add(id, body)),
         'POST friends/answer': () => friendsAnswer(friends.answer(id, body)), 'POST friends/remove': () => friendsAnswer(friends.remove(id, body)),

@@ -159,6 +159,18 @@ export function makeFriends({ file, now = Date.now, allowsTestPhones = false } =
       }
       return { people: found };
     },
+    /** Deletes the account: profile, name, hidden handle and checked number, and takes them out of everyone's lists. */
+    forget(id) {
+      const me = saved.people[id];
+      if (!me) return;
+      if (me.username) delete saved.names[me.username];
+      if (me.phone && saved.phones[me.phone.key] === id) delete saved.phones[me.phone.key];
+      for (const one of Object.values(saved.people)) {
+        one.friends = drop(one.friends, id); one.incoming = drop(one.incoming, id); one.outgoing = drop(one.outgoing, id); one.blocks = drop(one.blocks, id);
+      }
+      delete saved.people[id];
+      changed();
+    },
     ownerReport() {
       const all = Object.values(saved.people);
       return { people: all.filter((one) => one.username).length, friendships: all.reduce((sum, one) => sum + one.friends.length, 0) / 2 };
