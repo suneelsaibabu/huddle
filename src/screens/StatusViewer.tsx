@@ -6,6 +6,7 @@ import { useVideoPlayer } from 'expo-video';
 import { PlayingVideo, useTrim } from './NewStatus.tsx';
 import { StatusBackdrop, glowOn, inkOn } from '../ui/statusBackgrounds.tsx';
 import { useEffect, useRef, useState } from 'react';
+import * as Haptics from 'expo-haptics';
 import { Animated, Easing, Image, Linking, Modal, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '../core/language.ts';
@@ -64,8 +65,10 @@ function Viewer({ people, start, close, remove }: ViewerProps) {
   useEffect(() => { if (!person || !item) close(); }, [person, item]);
 
   // Sideways goes to the next or previous person, as in other apps; down closes.
-  const nextPerson = () => { if (who < people.length - 1) { setWho(who + 1); setIndex(0); } else close(); };
-  const backPerson = () => { if (who > 0) { setWho(who - 1); setIndex(0); } };
+  // A light tick on each new person, the same as Business cards' dots.
+  const tick = () => { void Haptics.selectionAsync().catch(() => {}); };
+  const nextPerson = () => { if (who < people.length - 1) { tick(); setWho(who + 1); setIndex(0); } else close(); };
+  const backPerson = () => { if (who > 0) { tick(); setWho(who - 1); setIndex(0); } };
   const latest = useRef({ nextPerson, backPerson, close });
   useEffect(() => { latest.current = { nextPerson, backPerson, close }; });
   const [swipe] = useState(() => PanResponder.create({
