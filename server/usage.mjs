@@ -18,7 +18,6 @@ const keepDays = 120;
 const day = 86_400_000;
 const dayOf = (at) => new Date(at).toISOString().slice(0, 10);
 const weekOf = (at) => { const date = new Date(at); date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7)); return dayOf(date.getTime()); };
-const under = (count) => (count > 0 && count < fewest ? 'under 10' : count);
 
 export function makeUsage({ file, now = Date.now } = {}) {
   let saved = { secret: randomBytes(24).toString('hex'), days: {}, weeks: {}, months: {} };
@@ -117,17 +116,17 @@ export function makeUsage({ file, now = Date.now } = {}) {
           started += first;
           back += Array.isArray(cohort) ? cohort.length : cohort ?? 0;
         }
-        return started >= fewest ? { started, back, share: Math.round((back / started) * 100) } : { started: under(started) };
+        return started ? { started, back, share: Math.round((back / started) * 100) } : { started };
       };
       const thisWeek = saved.weeks[weekOf(now())];
       const thisMonth = saved.months[dayOf(now()).slice(0, 7)];
       return {
-        days, daily: daily.map((one) => ({ ...one, active: under(one.active), new: under(one.new) })),
-        today: under(daily.at(-1)?.active ?? 0), week: under(activeOf(thisWeek)), month: under(activeOf(thisMonth)),
-        newInAll: under(daily.reduce((sum, one) => sum + one.new, 0)),
+        // Exact numbers: this report is only for Huddle's owner. What businesses and companies see still hides counts under 10.
+        days, daily,
+        today: daily.at(-1)?.active ?? 0, week: activeOf(thisWeek), month: activeOf(thisMonth),
+        newInAll: daily.reduce((sum, one) => sum + one.new, 0),
         comeBack: { day1: comeBack(1), day7: comeBack(7), day30: comeBack(30) },
-        // Times something was used are shown exactly: they don't point to anyone. Counts of people stay hidden under 10.
-        features: Object.entries(featureTotals).map(([name, total]) => ({ name, count: total.count, peopleDays: under(total.peopleDays) }))
+        features: Object.entries(featureTotals).map(([name, total]) => ({ name, count: total.count, peopleDays: total.peopleDays }))
           .sort((a, b) => (Number(b.count) || 0) - (Number(a.count) || 0)),
         money: Object.entries(money).map(([kind, total]) => ({ kind, cents: total.cents, count: total.count, isTest: total.isTest })).sort((a, b) => b.cents - a.cents),
       };

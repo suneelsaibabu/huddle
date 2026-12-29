@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeUsage } from './usage.mjs';
 
-test('usage counts people, features and money as totals, hides small numbers, and works out who came back', () => {
+test('usage counts people, features and money as exact totals for the owner, and works out who came back', () => {
   let time = Date.UTC(2026, 11, 1, 12);
   const usage = makeUsage({ now: () => time });
   const first = '2026-12-01';
@@ -17,10 +17,10 @@ test('usage counts people, features and money as totals, hides small numbers, an
   time += 86_400_000;
   for (let i = 0; i < 4; i += 1) usage.record(`phone-${i}`, { since: first, events: { live: 1 } });
   report = usage.report(7);
-  assert.equal(report.today, 'under 10', 'small numbers hidden');
+  assert.equal(report.today, 4, 'exact, for the owner');
   assert.deepEqual(report.comeBack.day1, { started: 12, back: 4, share: 33 });
   assert.equal(report.features.find((one) => one.name === 'live').count, 4, 'times are exact');
-  assert.equal(report.features.find((one) => one.name === 'live').peopleDays, 'under 10', 'people stay hidden');
+  assert.equal(report.features.find((one) => one.name === 'live').peopleDays, 4);
 });
 
 test('the owner dashboard opens away from this computer only with the password', async () => {
