@@ -459,7 +459,7 @@ function PageDetails({ page, isBrand, keep }: { page: Listing; isBrand: boolean;
         write={{ kind: 'history', business: { name: page.name, kind: page.kind } }} />}
       <Field label="Website (optional)" value={website} onChangeText={(value) => { setWebsite(value); setSaved(false); }} autoCapitalize="none" keyboardType="url" maxLength={120} />
       {!isSite && <T size={13} tone={color.dangerText}>{t('Use your website’s https link.')}</T>}
-      <T bold size={13} tone={color.muted}>{t('Your links')}</T>
+      <T bold size={15}>{t('Your links')}</T>
       <T size={12} tone={color.muted}>{t('Customers open these for today’s prices, and their Huddle AI reads them to answer questions. You never type your menu or prices into Huddle.')}</T>
       {(showsAll ? kinds : kinds.slice(0, 1)).map((one) => (
         <Field key={one} label={linkWords[one].field} value={links[one] ?? ''} onChangeText={(value) => { setLinks({ ...links, [one]: value }); setSaved(false); }} autoCapitalize="none" keyboardType="url" maxLength={300} />

@@ -6,7 +6,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { app } from '../appModel.ts';
 import { answerLines, type Answers } from '../core/bookingForm.ts';
 import { localeOf, t } from '../core/language.ts';
-import type { CustomerChat, Inbox as InboxData, PageMessage, PublicPage, SeatBookingTime, TeamMember, TeamRole, TeamStatus, Who } from '../core/pages.ts';
+import type { ChatSeat, CustomerChat, Inbox as InboxData, PageMessage, PublicPage, SeatBookingTime, TeamMember, TeamRole, TeamStatus, Who } from '../core/pages.ts';
 import { dollars } from '../core/bookings.ts';
 import { seatKindNames, seatsOf, totalOf, type SeatPlan } from '../core/seatPlans.ts';
 import { upcomingTimes, type ShowTime, type Showing } from '../core/showings.ts';
@@ -415,7 +415,7 @@ export function Inbox() {
 /** One customer's chat, answered by the business. Bookings are confirmed here; a chat can go to a teammate or be closed. */
 function InboxThread({ who, chat, team, business, close }: { who: Who; chat: string; team: TeamMember[]; business: string; close: () => void }) {
   const insets = useSafeAreaInsets();
-  const [thread, setThread] = useState<{ name: string; messages: PageMessage[]; agent?: string; isMine?: boolean; isClosed?: boolean; seats?: { time: string; seat: string; status: 'held' | 'booked' }[] }>({ name: '', messages: [] });
+  const [thread, setThread] = useState<{ name: string; messages: PageMessage[]; agent?: string; isMine?: boolean; isClosed?: boolean; seats?: ChatSeat[] }>({ name: '', messages: [] });
   const [isPassing, setPassing] = useState(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   useRefresh(async () => { try { setThread(await app.aiServer!.thread(who, chat)); } catch { /* tries again */ } }, [chat]);
@@ -435,8 +435,8 @@ function InboxThread({ who, chat, team, business, close }: { who: Who; chat: str
         <Bubbles messages={thread.messages} mine="business" other={thread.name} />
         {!!(held.length || booked.length) && (
           <T size={12} tone={held.length ? '#FF9F0A' : '#30D158'} style={{ alignSelf: 'center', textAlign: 'center' }}>{[
-            held.length ? t('Held for 30 minutes: {seats}. Confirm booking books them.', { seats: held.map((seat) => seat.seat).join(', ') }) : '',
-            booked.length ? t('Booked: {seats}', { seats: booked.map((seat) => seat.seat).join(', ') }) : '',
+            held.length ? t('Held for 30 minutes: {seats}. Confirm booking books them.', { seats: held.map(seatWords).join(', ') }) : '',
+            booked.length ? t('Booked: {seats}', { seats: booked.map(seatWords).join(', ') }) : '',
           ].filter(Boolean).join(' · ')}</T>
         )}
       </ScrollView>
@@ -564,11 +564,12 @@ function SeatBookingSteps({ page, close, sent }: { page: PublicPage; close: () =
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const plans = page.seatPlans ?? [];
-  const kind = plans[0]?.kind ?? 'cinema';
+  const kind = page.kind === 'Bus company' ? 'bus' : page.kind === 'Event venue' ? 'hall' : 'cinema';
   const matches = (value: string | undefined, wanted: string) => !wanted.trim() || (value ?? '').toLowerCase().includes(wanted.trim().toLowerCase());
   const shows = (page.showings ?? []).filter((show) => upcomingTimes(show, now).length && matches(show.from, from) && matches(show.to, to));
   const plan = picked && plans.find((one) => one.id === picked.show.plan);
   if (picked && plan) return <SeatStep page={page} plan={plan} show={picked.show} time={picked.time} back={() => setPicked(undefined)} sent={sent} />;
+  if (picked) return <TicketStep page={page} show={picked.show} time={picked.time} back={() => setPicked(undefined)} sent={sent} />;
   return (
     <View style={{ flex: 1, backgroundColor: color.black, paddingTop: insets.top + 6 }}>
       <View style={[styles.row, { gap: 10, paddingHorizontal: 12, paddingBottom: 10, borderBottomWidth: 1, borderColor: '#1F2024' }]}>
@@ -589,7 +590,7 @@ function SeatBookingSteps({ page, close, sent }: { page: PublicPage; close: () =
           <View key={show.id} style={[styles.box, { padding: 14, gap: 10 }]}>
             <View>
               <T bold size={17}>{show.title}</T>
-              <T size={13} tone={color.muted}>{[show.from && show.to ? `${show.from} → ${show.to}` : '', plans.find((one) => one.id === show.plan)?.name].filter(Boolean).join(' · ')}</T>
+              {!!(show.from && show.to) || !!plans.find((one) => one.id === show.plan) ? <T size={13} tone={color.muted}>{[show.from && show.to ? `${show.from} → ${show.to}` : '', plans.find((one) => one.id === show.plan)?.name].filter(Boolean).join(' · ')}</T> : null}
             </View>
             {/* Times grouped by day. */}
             {[...new Set(upcomingTimes(show, now).map((time) => showDay(time.at)))].map((dayName) => (
@@ -684,14 +685,15 @@ export function SeatBookings({ who, close, openChat }: { who: Who; close: () => 
         <View style={{ flex: 1 }}><Title size={22}>{t('Seat bookings')}</Title></View>
       </View>
       {!times ? (problem ? <T tone={color.dangerText}>{t(problem)}</T> : <AIWave size={6} />) : !times.length ? <T tone={color.muted}>{t('Nothing booked yet. Add movies, trips or events in Bookings and locations, then publish your page.')}</T> : times.map((one) => {
-        const booked = one.seats.filter((seat) => seat.status === 'booked').length;
-        const held = one.seats.length - booked;
+        const count = (seats: typeof one.seats) => seats.reduce((sum, seat) => sum + (seat.tickets ?? 1), 0);
+        const booked = count(one.seats.filter((seat) => seat.status === 'booked'));
+        const held = count(one.seats) - booked;
         const people = [...new Map(one.seats.map((seat) => [seat.chat, seat])).values()];
         return (
           <View key={one.time} style={[styles.box, { padding: 14, gap: 8 }]}>
             <T bold size={16}>{one.show}{one.from && one.to ? ` · ${one.from} → ${one.to}` : ''}</T>
             <T size={13} tone={color.muted}>{showDay(one.at)} · {showClock(one.at)}</T>
-            <T size={13} tone={color.soft}>{t('{booked} booked · {held} waiting for you · {free} free', { booked, held, free: Math.max(0, one.seatsInAll - one.seats.length) })}</T>
+            <T size={13} tone={color.soft}>{one.seatsInAll ? t('{booked} booked · {held} waiting for you · {free} free', { booked, held, free: Math.max(0, one.seatsInAll - booked - held) }) : t('{booked} tickets booked · {held} waiting for you', { booked, held })}</T>
             {people.map((person) => {
               const theirs = one.seats.filter((seat) => seat.chat === person.chat);
               const isHeld = theirs.some((seat) => seat.status === 'held');
@@ -700,7 +702,7 @@ export function SeatBookings({ who, close, openChat }: { who: Who; close: () => 
                   <Avatar name={person.name} size={34} />
                   <View style={{ flex: 1 }}>
                     <T bold size={14}>{person.name}</T>
-                    <T size={12} tone={isHeld ? '#FF9F0A' : color.muted}>{theirs.map((seat) => seat.seat).join(', ')} · {t(isHeld ? 'Waiting for you to confirm' : 'Booked')}</T>
+                    <T size={12} tone={isHeld ? '#FF9F0A' : color.muted}>{theirs.map(seatWords).join(', ')} · {t(isHeld ? 'Waiting for you to confirm' : 'Booked')}</T>
                   </View>
                   <T size={13} tone={color.accent}>{t('Open chat')}</T>
                 </Pressable>
@@ -710,5 +712,48 @@ export function SeatBookings({ who, close, openChat }: { who: Who; close: () => 
         );
       })}
     </ScrollView>
+  );
+}
+
+/** A seat like "G7", or a number of tickets when the show has no seat map. */
+const seatWords = (seat: { seat?: string; tickets?: number }) => (seat.tickets ? t(seat.tickets === 1 ? '1 ticket' : '{count} tickets', { count: seat.tickets }) : seat.seat ?? '');
+
+/** A show without a seat map: the customer asks for a number of tickets, and the business confirms in the chat. */
+function TicketStep({ page, show, time, back, sent }: { page: PublicPage; show: Showing; time: ShowTime; back: () => void; sent: () => void }) {
+  const insets = useSafeAreaInsets();
+  const [tickets, setTickets] = useState(2);
+  const [problem, setProblem] = useState<string>();
+  const [isSending, setSending] = useState(false);
+  const when = `${showDay(time.at)} · ${showClock(time.at)}`;
+  const send = async () => {
+    setSending(true);
+    try {
+      await app.aiServer!.bookSeats({ id: page.id, time: time.id, tickets, name: app.profile?.name ?? '', when });
+      sent();
+    } catch (error) { setProblem(error instanceof Error ? error.message : 'Try again.'); } finally { setSending(false); }
+  };
+  return (
+    <View style={{ flex: 1, backgroundColor: color.black, paddingTop: insets.top + 6, paddingBottom: insets.bottom + 12 }}>
+      <View style={[styles.row, { gap: 10, paddingHorizontal: 12, paddingBottom: 10, borderBottomWidth: 1, borderColor: '#1F2024' }]}>
+        <RoundButton icon="back" label="Back" onPress={back} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <T bold size={16} numberOfLines={1}>{show.title}{show.from && show.to ? ` · ${show.from} → ${show.to}` : ''}</T>
+          <T size={12} tone={color.muted} numberOfLines={1}>{when}</T>
+        </View>
+      </View>
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 18 }}>
+        <T bold size={17}>{t('How many tickets?')}</T>
+        <View style={[styles.row, { gap: 24 }]}>
+          <RoundButton icon="minus" label="Fewer tickets" disabled={tickets <= 1} onPress={() => setTickets(tickets - 1)} />
+          <T bold size={40} aria-live="polite">{tickets}</T>
+          <RoundButton icon="plus" label="More tickets" disabled={tickets >= 10} onPress={() => setTickets(tickets + 1)} />
+        </View>
+      </View>
+      <View style={{ paddingHorizontal: 14, gap: 8 }}>
+        {!!problem && <T size={13} tone={color.dangerText} style={{ textAlign: 'center' }}>{t(problem)}</T>}
+        <Button label="Send booking request" disabled={isSending} onPress={() => void send()} />
+        <T size={12} tone={color.faint} style={{ textAlign: 'center' }}>{t('{business} confirms it in your chat. You pay the business directly for now.', { business: page.name })}</T>
+      </View>
+    </View>
   );
 }

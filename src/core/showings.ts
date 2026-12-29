@@ -3,6 +3,7 @@ import type { PlanKind } from './seatPlans.ts';
 
 export type ShowTime = { id: string; at: number };
 /** `title`: the movie, bus number or event. `from` and `to` are a bus trip's. */
+/** `plan` is the seat map's id, or empty when customers just ask for a number of tickets. */
 export type Showing = { id: string; title: string; plan: string; from?: string; to?: string; times: ShowTime[] };
 
 export const showingWords: Record<PlanKind, { title: string; add: string; section: string; empty: string }> = {
@@ -41,7 +42,7 @@ export function mergeSchedule(showings: Showing[], picked: { title: string; plan
   let added = 0;
   picked.forEach((one, i) => {
     const times = [...new Set(one.times.map(localTime))].filter((at) => Number.isFinite(at) && at > now);
-    if (!times.length || !one.plan) return;
+    if (!times.length) return;
     let show = next.find((old) => sameName(old.title, one.title) && old.plan === one.plan && sameName(old.from, one.from) && sameName(old.to, one.to));
     if (!show) { show = { id: idOf(i), title: one.title, plan: one.plan, ...(one.from && { from: one.from }), ...(one.to && { to: one.to }), times: [] }; next.push(show); }
     for (const at of times) if (!show.times.some((time) => time.at === at)) { show.times.push({ id: `time-${at.toString(36)}`, at }); added += 1; }

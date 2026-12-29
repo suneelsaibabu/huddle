@@ -64,7 +64,7 @@ export function pageOf(body) {
   const showings = (Array.isArray(body.showings) ? body.showings : []).slice(0, 60).map((show) => ({
     id: clean(show?.id, 40), title: clean(show?.title, 60), plan: clean(show?.plan, 40), from: clean(show?.from, 60), to: clean(show?.to, 60),
     times: (Array.isArray(show?.times) ? show.times : []).slice(0, 80).map((time) => ({ id: clean(time?.id, 40), at: Number(time?.at) })).filter((time) => time.id && Number.isFinite(time.at)),
-  })).filter((show) => show.id && show.title && seatPlans.some((plan) => plan.id === show.plan) && show.times.length);
+  })).filter((show) => seatKind && show.id && show.title && show.times.length).map((show) => (seatPlans.some((plan) => plan.id === show.plan) ? show : { ...show, plan: '' }));
   return {
     name, kind, about: clean(body.about, 300), history: clean(body.history, 600), links, locations,
     ...(logo && { logo }), ...(offer && { offer }), ...(form && { bookingForm: form }), ...(body.isBrand === true && { isBrand: true }),
@@ -134,7 +134,8 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
   };
   /** A chat's seats, for both sides of the chat to see. */
   const seatsOfChat = (key) => Object.entries(saved.seats).flatMap(([at, book]) => Object.entries(book)
-    .filter(([, one]) => one.chat === key && (one.status === 'booked' || one.until > now())).map(([seat, one]) => ({ time: at.split('|')[1], seat, status: one.status })));
+    .filter(([, one]) => one.chat === key && (one.status === 'booked' || one.until > now()))
+    .map(([seat, one]) => ({ time: at.split('|')[1], ...(one.tickets ? { tickets: one.tickets } : { seat }), status: one.status })));
 
   /** The page's team, the owner first; made for pages published before teams. */
   const teamOf = (page) => {
@@ -398,7 +399,8 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
       if (!page || !showingOf(page, time)) return { problem: 'request' };
       const mine = chatKey(page.id, id);
       const book = seatBookOf(page.id, time);
-      return { taken: Object.keys(book).filter((seat) => book[seat].chat !== mine).sort(), mine: Object.keys(book).filter((seat) => book[seat].chat === mine).sort() };
+      const seats = Object.keys(book).filter((seat) => !book[seat].tickets);
+      return { taken: seats.filter((seat) => book[seat].chat !== mine).sort(), mine: seats.filter((seat) => book[seat].chat === mine).sort() };
     },
     /**
      * A customer asks for seats. They're held for the business to confirm in the chat, where the request goes to
@@ -407,8 +409,19 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
     bookSeats(id, body) {
       const page = saved.pages[clean(body?.id, 40)];
       const found = page && isShown(page) && showingOf(page, clean(body?.time, 40));
+      if (!found || found.time.at < now() - 15 * 60_000) return { problem: 'request' };
+      // No seat map: the customer asks for a number of tickets, held the same way until the business confirms.
+      if (!found.plan) {
+        const tickets = Number(body.tickets);
+        if (!Number.isInteger(tickets) || tickets < 1 || tickets > mostSeatsAtOnce) return { problem: 'request' };
+        const mine = chatKey(page.id, id);
+        const book = seatBookOf(page.id, found.time.id);
+        book[`tickets:${mine}`] = { chat: mine, status: 'held', until: now() + seatHoldMs, tickets };
+        const lines = [found.show.title, found.show.from && found.show.to ? `${found.show.from} → ${found.show.to}` : '', clean(body.when, 60), `${tickets} ${tickets === 1 ? 'ticket' : 'tickets'}`].filter(Boolean);
+        return { ...this.send(id, { id: page.id, name: body.name, text: lines.join('\n'), kind: 'booking' }), tickets };
+      }
       const wanted = [...new Set(Array.isArray(body?.seats) ? body.seats.map((seat) => clean(seat, 8)) : [])];
-      if (!found || !found.plan || !wanted.length || wanted.length > mostSeatsAtOnce || found.time.at < now() - 15 * 60_000) return { problem: 'request' };
+      if (!wanted.length || wanted.length > mostSeatsAtOnce) return { problem: 'request' };
       const all = new Set(seatsOf(found.plan).map((seat) => seat.id));
       if (wanted.some((seat) => !all.has(seat))) return { problem: 'request' };
       const mine = chatKey(page.id, id);
@@ -444,7 +457,7 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
           const plan = page.page.seatPlans?.find((one) => one.id === show.plan);
           return {
             show: show.title, from: show.from, to: show.to, time: time.id, at: time.at, plan: plan?.id, seatsInAll: plan ? seatsOf(plan).length : 0,
-            seats: Object.entries(book).map(([seat, one]) => ({ seat, status: one.status, chat: one.chat, name: saved.chats[one.chat]?.name ?? 'Customer' })).sort((a, b) => a.seat.localeCompare(b.seat)),
+            seats: Object.entries(book).map(([seat, one]) => ({ ...(one.tickets ? { tickets: one.tickets, seat: '' } : { seat }), status: one.status, chat: one.chat, name: saved.chats[one.chat]?.name ?? 'Customer' })).sort((a, b) => a.seat.localeCompare(b.seat)),
           };
         })).sort((a, b) => a.at - b.at),
       };

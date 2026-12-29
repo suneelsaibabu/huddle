@@ -175,7 +175,7 @@ test('a cinema publishes movies on its screens; customers ask for seats, which a
   });
   const found = pages.get('ana', { id: page.id }).page;
   assert.deepEqual(found.seatPlans.map((plan) => plan.id), ['s4'], 'only seat maps of its own kind');
-  assert.deepEqual(found.showings.map((show) => show.title), ['Dune 3'], 'a showing needs a real seat map');
+  assert.deepEqual(found.showings.map((show) => [show.title, show.plan]), [['Dune 3', 's4'], ['Nowhere', '']], 'a show on a map that isn’t there has no seats to pick');
   // Ana asks for two seats: they're held and the request reaches the business's chat.
   const asked = pages.bookSeats('ana', { id: page.id, time: 't1', seats: ['A1', 'A2'], name: 'Ana', when: 'Fri 7:30 pm' });
   assert.deepEqual(asked.held, ['A1', 'A2']);
@@ -206,4 +206,25 @@ test('a salon has no seat maps, and the business can let held seats go', async (
   assert.deepEqual(pages.thread('o2', { key: 'c', chat: chat.id }).seats, [{ time: 't', seat: 'A1', status: 'held' }]);
   pages.releaseSeats('o2', { key: 'c', chat: chat.id });
   assert.deepEqual(pages.seats('bo', { id: page.id, time: 't' }).taken, []);
+});
+
+test('a cinema with no seat map publishes its shows, and customers ask for a number of tickets', async () => {
+  let time = 1_000_000;
+  const pages = makePages({ now: () => time, check: async () => ({ ok: true }), fetchPage: async () => '' });
+  const { page } = await pages.publish('owner', {
+    isCorrect: true, key: 'k', name: 'Little Cinema', kind: 'Cinema', about: 'Movies', links: {}, locations: [],
+    showings: [{ id: 'm1', title: 'Moonlight Harbor', plan: '', times: [{ id: 't1', at: time + 86_400_000 }] }, { id: 'm2', title: 'Ghost', plan: 'gone', times: [{ id: 't2', at: time + 86_400_000 }] }],
+  });
+  assert.deepEqual(pages.get('ana', { id: page.id }).page.showings.map((show) => [show.title, show.plan]), [['Moonlight Harbor', ''], ['Ghost', '']], 'a missing map just means no seats to pick');
+  assert.deepEqual(pages.bookSeats('ana', { id: page.id, time: 't1', seats: ['A1'], name: 'Ana' }), { problem: 'request' }, 'no seats without a map');
+  const asked = pages.bookSeats('ana', { id: page.id, time: 't1', tickets: 3, name: 'Ana', when: 'Tue 7:00 pm' });
+  assert.equal(asked.tickets, 3);
+  assert.match(asked.messages.at(-1).text, /Moonlight Harbor\nTue 7:00 pm\n3 tickets/);
+  const [chat] = pages.inbox('owner', { key: 'k' }).chats;
+  assert.deepEqual(pages.thread('owner', { key: 'k', chat: chat.id }).seats, [{ time: 't1', tickets: 3, status: 'held' }]);
+  pages.reply('owner', { key: 'k', chat: chat.id, text: 'See you there', kind: 'confirmed' });
+  assert.deepEqual(pages.seatBookings('owner', { key: 'k' }).times[0].seats.map((one) => [one.tickets, one.status, one.name]), [[3, 'booked', 'Ana']]);
+  // A salon still can't add shows.
+  const { page: salon } = await pages.publish('o2', { isCorrect: true, key: 's', name: 'Hair Co', kind: 'Salon', about: 'Hair', links: {}, locations: [], showings: [{ id: 'x', title: 'Cut', plan: '', times: [{ id: 'y', at: time + 9e7 }] }] });
+  assert.equal(salon.showings, undefined);
 });

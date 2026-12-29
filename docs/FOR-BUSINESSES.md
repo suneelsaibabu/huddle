@@ -57,6 +57,10 @@ In your business account → **Bookings and locations** → **Seat maps**:
 
 ### Movies, trips and events
 
+**Step 1 · Shows and times** comes first, and **Step 2 · Seating** is optional. Without a seat map, customers pick a
+time and how many tickets (1–10); the request comes to your chat with the count, and you confirm it there. With a seat
+map, pick it on the show ("Which screen") and customers choose their own seats.
+
 Only cinemas, bus companies and event venues have seat maps, and each uses its own kind: screens, buses or halls.
 - In **Bookings and locations**, add what customers book: a **movie** with its screen and show times, a **bus trip**
   (bus number, from, to, when it leaves) with its bus, or an **event** with its hall. Then publish your page again.

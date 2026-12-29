@@ -75,9 +75,10 @@ export function BusinessData() {
 
       <BookingFormSection form={listing.bookingForm} kind={account.kind} businessName={account.name} keep={(bookingForm) => keep({ ...listing, bookingForm })} />
       {/* Only cinemas, bus companies and venues have seats; each has its own kind. */}
-      {seatKindOf(account.kind) && <SeatMaps plans={listing.seatPlans ?? []} keep={(seatPlans) => keep({ ...listing, seatPlans })} />}
+      {seatKindOf(account.kind) && <T size={13} tone={color.soft}>{t('Add your shows first. Seating is optional: without it, customers ask for a number of tickets.')}</T>}
       {seatKindOf(account.kind) && <Showings kind={seatKindOf(account.kind)!} plans={(listing.seatPlans ?? []).filter((plan) => plan.kind === seatKindOf(account.kind))}
         showings={listing.showings ?? []} keep={(showings) => keep({ ...listing, showings })} />}
+      {seatKindOf(account.kind) && <SeatMaps plans={listing.seatPlans ?? []} keep={(seatPlans) => keep({ ...listing, seatPlans })} />}
 
       <BookingRulesEditor rules={listing.bookingRules ?? usualRules} keep={(bookingRules) => keep({ ...listing, bookingRules })} />
       {account.kind === 'Hotel' && <RoomsSection rooms={listing.rooms} keep={(rooms) => keep({ ...listing, rooms })} />}
@@ -139,7 +140,7 @@ function BookingRulesEditor({ rules, keep }: { rules: BookingRules; keep: (rules
       <T size={13} tone={color.muted}>{t('Customers change seats or food, or cancel, in My bookings. They see these rules and any fee before they confirm.')}</T>
       {ruleChoices.map(({ key, title, options, label }) => (
         <View key={key} style={{ gap: 6 }}>
-          <T bold size={13} tone={color.muted}>{t(title)}</T>
+          <T bold size={15}>{t(title)}</T>
           <Chips options={options.map(label)} chosen={label(rules[key])}
             onChoose={(chosen) => { const value = options.find((option) => label(option) === chosen)!; keep({ ...rules, [key]: value, ...(key === 'freeCancelHours' && { freeChangeHours: value }) }); }} />
         </View>
@@ -174,7 +175,7 @@ function RoomsSection({ rooms, keep }: { rooms?: RoomCounts; keep: (rooms: RoomC
         const key = dayKey(day);
         return <Counter key={key} label={day.toLocaleDateString(localeOf(app.language), { weekday: 'short', month: 'short', day: 'numeric' })} value={roomsOn(rooms, key)} change={(count) => keep(setRooms(rooms, count, key))} />;
       })}
-      <T bold size={13} tone={color.muted}>{t('Requests to confirm')}</T>
+      <T bold size={15}>{t('Requests to confirm')}</T>
       {requests.length ? requests.map((booking) => (
         <View key={booking.code} style={[styles.box, { padding: 12, gap: 6 }]}>
           <T bold size={14}>{t(booking.title, booking.titleValues)}</T>
@@ -236,8 +237,8 @@ function SeatMaps({ plans, keep }: { plans: SeatPlan[]; keep: (plans: SeatPlan[]
   const [saved, setSaved] = useState<string>();
   const [notes, setNotes] = useState<string[]>();
   return (
-    <Section title={t('Seat maps')} isDone={plans.length > 0} summary={plans.length ? plans.map((plan) => `${plan.name} (${seatsOf(plan).length})`).join(', ') : t('No seat maps yet')}>
-      <T size={13} tone={color.muted}>{t('Draw each theater screen, bus or hall once, with its real seats and prices. Customers pick their seats on it.')}</T>
+    <Section title={t('Step 2 · Seating')} isOptional isDone={plans.length > 0} summary={plans.length ? plans.map((plan) => `${plan.name} (${seatsOf(plan).length})`).join(', ') : t('No seat maps yet')}>
+      <T size={13} tone={color.muted}>{t('Have a seating plan? Add it so customers pick their own seats. Upload your floor plan, or draw each screen, bus or hall once with its seats and prices. Then pick it on each show.')}</T>
       {plans.map((plan) => (
         <View key={plan.id} style={styles.row}>
           <T size={14} tone={color.soft} style={{ flex: 1 }}>{`${plan.name} · ${t(planKindNames[plan.kind])} · ${t('{count} seats', { count: seatsOf(plan).length })}`}</T>
@@ -317,19 +318,19 @@ function Showings({ kind, plans, showings, keep }: { kind: PlanKind; plans: Seat
     save={(show) => { keep(showings.some((one) => one.id === show.id) ? showings.map((one) => (one.id === show.id ? show : one)) : [...showings, show]); setEditing(undefined); }}
     remove={() => { keep(showings.filter((one) => one.id !== editing.id)); setEditing(undefined); }} />;
   return (
-    <Section title={t(words.section)} isDone={showings.length > 0} summary={showings.length ? showings.map((show) => show.title).join(', ') : t('Nothing added yet')}>
-      <T size={13} tone={color.muted}>{t(plans.length ? words.empty : 'Make a seat map first, above. Then add what customers book on it.')}</T>
-      {!!plans.length && <FromSchedule kind={kind} plans={plans} showings={showings} keep={keep} />}
+    <Section title={t('Step 1 · {section}', { section: t(words.section) })} isDone={showings.length > 0} summary={showings.length ? showings.map((show) => show.title).join(', ') : t('Nothing added yet')}>
+      <T size={13} tone={color.muted}>{t(words.empty)}</T>
+      {<FromSchedule kind={kind} plans={plans} showings={showings} keep={keep} />}
       {showings.map((show) => (
         <Pressable key={show.id} role="button" onPress={() => setEditing(show)} style={[styles.row, { gap: 10, minHeight: 48 }]}>
           <View style={{ flex: 1 }}>
             <T bold size={15}>{show.title}{show.from && show.to ? ` · ${show.from} → ${show.to}` : ''}</T>
-            <T size={12} tone={color.muted}>{[plans.find((plan) => plan.id === show.plan)?.name, t('{count} times', { count: show.times.length })].filter(Boolean).join(' · ')}</T>
+            <T size={12} tone={color.muted}>{[plans.find((plan) => plan.id === show.plan)?.name ?? t('Tickets, no seats'), t('{count} times', { count: show.times.length })].join(' · ')}</T>
           </View>
           <Icon name="next" size={16} color={color.faint} />
         </Pressable>
       ))}
-      {!!plans.length && <Button small label={words.add} icon="plus" finish="graphite" onPress={() => setEditing({ id: `show-${Date.now().toString(36)}`, title: '', plan: plans[0]!.id, times: [] })} />}
+      <Button small label={words.add} icon="plus" finish="graphite" onPress={() => setEditing({ id: `show-${Date.now().toString(36)}`, title: '', plan: plans[0]?.id ?? '', times: [] })} />
     </Section>
   );
 }
@@ -355,16 +356,19 @@ function ShowingEditor({ kind, plans, start, save, close, remove }: { kind: Plan
           <Field label="To" value={show.to ?? ''} onChangeText={(to) => setShow({ ...show, to })} maxLength={60} style={{ flex: 1 }} />
         </View>
       )}
-      <T size={13} tone={color.muted}>{t(kind === 'bus' ? 'Which bus' : kind === 'hall' ? 'Which hall' : 'Which screen')}</T>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+      {!!plans.length && <T bold size={15}>{t(kind === 'bus' ? 'Which bus (optional)' : kind === 'hall' ? 'Which hall (optional)' : 'Which screen (optional)')}</T>}
+      {!!plans.length && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+        <Pressable role="button" aria-selected={!show.plan} onPress={() => setShow({ ...show, plan: '' })} style={[styles.chip, { minHeight: 40 }, !show.plan && { backgroundColor: color.white }]}>
+          <T bold size={13} tone={!show.plan ? color.ink : color.white}>{t('Tickets, no seats')}</T>
+        </Pressable>
         {plans.map((plan) => (
           <Pressable key={plan.id} role="button" aria-selected={show.plan === plan.id} onPress={() => setShow({ ...show, plan: plan.id })}
             style={[styles.chip, { minHeight: 40 }, show.plan === plan.id && { backgroundColor: color.white }]}>
             <T bold size={13} tone={show.plan === plan.id ? color.ink : color.white}>{plan.name}</T>
           </Pressable>
         ))}
-      </ScrollView>
-      <T size={13} tone={color.muted}>{t(kind === 'bus' ? 'When it leaves: pick a day, then tap times' : 'Pick a day, then tap the times')}</T>
+      </ScrollView>}
+      <T bold size={15}>{t(kind === 'bus' ? 'When it leaves: pick a day, then tap times' : 'Pick a day, then tap the times')}</T>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
         {days.map((one) => (
           <Pressable key={one} role="button" aria-selected={day === one} onPress={() => setDay(one)} style={[styles.chip, { minHeight: 40 }, day === one && { backgroundColor: color.white }]}>
@@ -442,7 +446,6 @@ function FromSchedule({ kind, plans, showings, keep }: { kind: PlanKind; plans: 
     setFound(undefined);
     setDone(t('Added {count} times. Publish your page again to show them to customers.', { count: result.added }));
   };
-  const noScreen = found?.shows.some((show) => show.isOn && !show.plan);
   return (
     <View style={[styles.box, { padding: 14, gap: 8, borderWidth: 1, borderColor: color.line }]}>
       <T bold size={15}>{t('Fill in from your schedule')}</T>
@@ -472,8 +475,11 @@ function FromSchedule({ kind, plans, showings, keep }: { kind: PlanKind; plans: 
                     <T size={12} tone={color.muted} numberOfLines={3}>{upcoming.length ? upcoming.slice(0, 8).map((at) => `${dayText(at)} ${clockText(at)}`).join(' · ') + (upcoming.length > 8 ? ` · +${upcoming.length - 8}` : '') : t('All these times have passed')}</T>
                   </View>
                 </Pressable>
-                {show.isOn && (
+                {show.isOn && !!plans.length && (
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                    <Pressable role="button" aria-selected={!show.plan} onPress={() => change(i, { plan: '' })} style={[styles.chip, { minHeight: 34 }, !show.plan && { backgroundColor: color.white }]}>
+                      <T bold size={12} tone={!show.plan ? color.ink : color.white}>{t('Tickets, no seats')}</T>
+                    </Pressable>
                     {plans.map((plan) => (
                       <Pressable key={plan.id} role="button" aria-selected={show.plan === plan.id} onPress={() => change(i, { plan: plan.id })}
                         style={[styles.chip, { minHeight: 34 }, show.plan === plan.id && { backgroundColor: color.white }]}>
@@ -482,12 +488,11 @@ function FromSchedule({ kind, plans, showings, keep }: { kind: PlanKind; plans: 
                     ))}
                   </ScrollView>
                 )}
-                {show.isOn && !show.plan && <T size={12} tone="#FF9F0A">{t(kind === 'bus' ? 'Pick which bus' : kind === 'hall' ? 'Pick which hall' : 'Pick which screen')}</T>}
               </View>
             );
           })}
           <View style={styles.row}>
-            <Button small label="Add these" disabled={noScreen || !found.shows.some((show) => show.isOn)} onPress={add} style={{ flex: 1 }} />
+            <Button small label="Add these" disabled={!found.shows.some((show) => show.isOn)} onPress={add} style={{ flex: 1 }} />
             <Button small label="Cancel" finish="graphite" onPress={() => setFound(undefined)} style={{ flex: 1 }} />
           </View>
         </>

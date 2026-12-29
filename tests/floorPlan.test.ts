@@ -16,7 +16,7 @@ test('the plan’s own row letters are kept, and anything unknown becomes a gap'
   assert.deepEqual(plan.decks[0]!.rows, [{ label: 'K', cells: 's.s' }, { label: 'L', cells: 'sss' }]);
 });
 
-test('a schedule read by AI is added to the movies: same movie gets new times, past times and unmatched screens are left out', async () => {
+test('a schedule read by AI is added to the movies: same movie gets new times, past times are left out, and a show with no screen still comes in', async () => {
   const { localTime, mergeSchedule } = await import('../src/core/showings.ts');
   const now = localTime('2026-12-28T12:00');
   const showings = [{ id: 'a', title: 'Dune 3', plan: 's1', times: [{ id: 'x', at: localTime('2026-12-29T19:30') }] }];
@@ -25,6 +25,6 @@ test('a schedule read by AI is added to the movies: same movie gets new times, p
     { title: 'Wicked', plan: 's2', times: ['2026-12-30T18:00'] },
     { title: 'Nowhere', plan: '', times: ['2026-12-30T18:00'] },
   ], now, (i) => `new-${i}`);
-  assert.equal(added, 2);
-  assert.deepEqual(next.map((show) => [show.title, show.times.length]), [['Dune 3', 2], ['Wicked', 1]]);
+  assert.equal(added, 3);
+  assert.deepEqual(next.map((show) => [show.title, show.plan, show.times.length]), [['Dune 3', 's1', 2], ['Wicked', 's2', 1], ['Nowhere', '', 1]], 'a show with no screen is kept, for tickets');
 });

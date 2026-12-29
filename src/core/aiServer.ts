@@ -182,7 +182,7 @@ export class AIServer {
   /** Seats for one time of a showing: those gone to others, and this customer's own. */
   async pageSeats(id: string, time: string): Promise<{ taken: string[]; mine: string[] }> { return this.call('pages/seats', 'POST', { id, time }, true); }
   /** Asks for seats; they're held while the business confirms in the chat. */
-  async bookSeats(body: { id: string; time: string; seats: string[]; name: string; when: string }): Promise<CustomerChat & { held: string[] }> { return this.call('pages/book', 'POST', body, true); }
+  async bookSeats(body: { id: string; time: string; seats?: string[]; tickets?: number; name: string; when: string }): Promise<CustomerChat & { held?: string[]; tickets?: number }> { return this.call('pages/book', 'POST', body, true); }
   async releaseSeats(who: Who, chat: string): Promise<Thread> { return this.call('pages/release', 'POST', { ...who, chat }, true); }
   async seatBookings(who: Who): Promise<SeatBookingTime[]> { return (await this.call('pages/seatbook', 'POST', who, true) as { times: SeatBookingTime[] }).times; }
   async chatWith(id: string): Promise<CustomerChat> { return this.call('pages/chat', 'POST', { id }, true); }

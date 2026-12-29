@@ -34,8 +34,9 @@ export type Who = { key: string } | { page: string };
 /** A business this person works for, or asked to. */
 export type WorkPlace = { page: string; business: string; logo?: string; role: TeamRole; status: TeamStatus; name: string; isWaiting?: boolean };
 /** Seats for one time of a showing, for the business: who holds or booked each, and their chat. */
-export type SeatBookingTime = { show: string; from?: string; to?: string; time: string; at: number; plan?: string; seatsInAll: number; seats: { seat: string; status: 'held' | 'booked'; chat: string; name: string }[] };
-export type ChatSeat = { time: string; seat: string; status: 'held' | 'booked' };
+export type SeatBookingTime = { show: string; from?: string; to?: string; time: string; at: number; plan?: string; seatsInAll: number; seats: { seat: string; tickets?: number; status: 'held' | 'booked'; chat: string; name: string }[] };
+/** A seat, or for a show without a seat map, a number of tickets. */
+export type ChatSeat = { time: string; seat?: string; tickets?: number; status: 'held' | 'booked' };
 export type CustomerChat = { messages: PageMessage[]; line?: number; agent?: string };
 
 const hourText = (hour: number) => {
