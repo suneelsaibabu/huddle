@@ -130,3 +130,27 @@ test('a card AI couldn’t check is not kept, and only the latest turned-down ca
   ads.remove('o', ad.id);
   assert.equal(ads.mine('o').ads.length, 0, 'removing a turned-down card deletes it');
 });
+
+test('a promotion runs for the time bought, from now or a scheduled start, and a scheduled one can be cancelled for a refund', async () => {
+  let time = 1_000_000_000;
+  const ads = makeAds({ now: () => time, check: async () => ({ ok: true }), verify: async () => false, allowsTestPurchases: true });
+  const card = { title: 'Movie night', name: 'Cinema', interest: 'Movies', area: { country: 'US' }, action: { kind: 'call', value: '5551234', label: 'Call' }, testPurchase: true };
+  const { ad: now5h } = await ads.create('o', { ...card, run: '5h' });
+  assert.equal(now5h.endsAt, time + 5 * 3_600_000);
+  const { ad: later } = await ads.create('o', { ...card, run: '1d', startsAt: time + 86_400_000 });
+  assert.equal(later.startsAt, time + 86_400_000);
+  const ids = () => ads.near('viewer', { country: 'US' }).ads.map((one) => one.id);
+  assert.deepEqual(ids(), [now5h.id], 'a scheduled one waits for its start');
+  time += 86_400_000 + 1;
+  assert.deepEqual(ids(), [later.id], 'the 5-hour one has ended, and the scheduled one is on');
+  const { ad: future } = await ads.create('o', { ...card, run: '7d', startsAt: time + 3_600_000 });
+  assert.deepEqual(ads.remove('o', future.id), { ok: true, refunded: true });
+  assert.equal(ads.mine('o').ads.some((one) => one.id === future.id), false);
+});
+
+test('a promotion can be just a photo: no title or button needed', async () => {
+  const ads = makeAds({ check: async () => ({ ok: true }), verify: async () => false, allowsTestPurchases: true });
+  const { ad } = await ads.create('o', { name: 'Cinema', interest: 'Movies', area: { country: 'US' }, run: '1d', picture: '/9j/AAAA', testPurchase: true });
+  assert.equal(ad.action, undefined);
+  assert.deepEqual(await ads.create('o', { name: 'Cinema', interest: 'Movies', area: { country: 'US' }, run: '1d', testPurchase: true }), { problem: 'request' }, 'needs a photo or a title');
+});

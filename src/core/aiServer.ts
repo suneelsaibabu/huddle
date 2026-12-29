@@ -1,6 +1,6 @@
 import type { PlanKind, PlanReading } from './seatPlans.ts';
 import type { ScheduleReading } from './showings.ts';
-import type { ChatSeat, CustomerChat, Inbox, MyPageChat, PageMessage, PublicPage, SeatBookingTime, TeamStatus, Who, WorkPlace } from './pages.ts';
+import type { ChatSeat, CustomerChat, FollowerPost, Update, Inbox, MyPageChat, PageMessage, PublicPage, SeatBookingTime, TeamStatus, Who, WorkPlace } from './pages.ts';
 type Invite = { code: string; until: number; days: number };
 type Thread = { name: string; messages: PageMessage[]; agent?: string; isMine?: boolean; isClosed?: boolean; seats?: ChatSeat[] };
 import type { ReviewItem } from './reviews.ts';
@@ -55,6 +55,10 @@ const problems: Record<string, string> = {
   code: 'That code didn’t work. Check it with the business owner.',
   'too-many': 'Too many wrong codes today. Try again tomorrow.',
   'seats-gone': 'Someone just took one of those seats. Pick another seat.',
+  'post-checking': 'Huddle’s AI couldn’t check your post just now. Nothing was sent. Try again in a few minutes.',
+  'post-rejected': 'Huddle’s AI can’t send this post. Keep it honest and about your own business.',
+  'post-day': 'You’ve already posted for that day. One post a day keeps followers happy: pick another day.',
+  'post-week': 'That’s three posts this week already. Pick a day next week.',
   paused: 'Huddle AI is paused for a while. Chats, calls and saved items still work. Try again later.',
   'doc-size': 'This doc is too long for AI to change. Edit it by hand, or ask about a shorter one.',
   'hear-off': 'Speaking to type uses the phone’s own speech recognition, which Expo Go doesn’t include. It works in Huddle’s own app build. You can type instead.',
@@ -185,6 +189,12 @@ export class AIServer {
   async bookSeats(body: { id: string; time: string; seats?: string[]; tickets?: number; name: string; when: string }): Promise<CustomerChat & { held?: string[]; tickets?: number }> { return this.call('pages/book', 'POST', body, true); }
   async releaseSeats(who: Who, chat: string): Promise<Thread> { return this.call('pages/release', 'POST', { ...who, chat }, true); }
   async seatBookings(who: Who): Promise<SeatBookingTime[]> { return (await this.call('pages/seatbook', 'POST', who, true) as { times: SeatBookingTime[] }).times; }
+  /** Posts to followers: now, or at a time ahead. AI checks each first. */
+  async postToFollowers(who: Who, post: { text: string; picture?: string; at?: number }): Promise<FollowerPost[]> { return (await this.call('pages/post', 'POST', { ...who, ...post }, true) as { posts: FollowerPost[] }).posts; }
+  async followerPosts(who: Who): Promise<FollowerPost[]> { return (await this.call('pages/posts', 'POST', who, true) as { posts: FollowerPost[] }).posts; }
+  async cancelPost(who: Who, post: string): Promise<FollowerPost[]> { return (await this.call('pages/unpost', 'POST', { ...who, post }, true) as { posts: FollowerPost[] }).posts; }
+  /** Posts from businesses this phone follows. */
+  async updates(): Promise<Update[]> { return (await this.call('pages/updates', 'GET', undefined, true) as { updates: Update[] }).updates; }
   async chatWith(id: string): Promise<CustomerChat> { return this.call('pages/chat', 'POST', { id }, true); }
   async createAd(body: Record<string, unknown>): Promise<Ad> { return (await this.call('ads', 'POST', body, true) as { ad: Ad }).ad; }
   async myServerAds(): Promise<Ad[]> { const found = await this.call('ads/mine', 'GET', undefined, true) as { ads?: Ad[] }; return found.ads ?? []; }

@@ -19,7 +19,11 @@ export type PublicPage = {
   status?: 'live' | 'rejected'; reason?: string; isClosed?: boolean;
 };
 /** `by`: the name of who answered for the business. */
-export type PageMessage = { id: string; from: 'customer' | 'business'; text: string; at: number; kind?: 'booking' | 'confirmed'; by?: string };
+export type PageMessage = { id: string; from: 'customer' | 'business'; text: string; at: number; kind?: 'booking' | 'confirmed' | 'post'; by?: string };
+/** A business's post to its followers. `seen` is a count of followers, shown only from 20. */
+export type FollowerPost = { id: string; text: string; picture?: string; at: number; by: string; isScheduled?: boolean; seen: number | 'under 20' };
+/** A post in a follower's Updates. */
+export type Update = { id: string; page: string; name: string; logo?: string; text: string; picture?: string; at: number };
 /** A customer's chat with a business, in their Chats list. */
 export type MyPageChat = { id: string; name: string; checked?: boolean; kind: BusinessKind; logo?: string; last: string; lastFrom: PageMessage['from']; at: number; unread: number };
 /** `agent`: who has it; `line`: its place in line while no one does. */

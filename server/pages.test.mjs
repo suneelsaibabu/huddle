@@ -228,3 +228,28 @@ test('a cinema with no seat map publishes its shows, and customers ask for a num
   const { page: salon } = await pages.publish('o2', { isCorrect: true, key: 's', name: 'Hair Co', kind: 'Salon', about: 'Hair', links: {}, locations: [], showings: [{ id: 'x', title: 'Cut', plan: '', times: [{ id: 'y', at: time + 9e7 }] }] });
   assert.equal(salon.showings, undefined);
 });
+
+test('a business posts to its followers: checked, at most one a day and three a week, in their Updates and chat', async () => {
+  let time = Date.UTC(2026, 11, 28, 12);
+  let answer = { ok: true };
+  const pages = makePages({ now: () => time, check: async () => ({ ok: true }), fetchPage: async () => '', checkPost: async () => answer });
+  const { page } = await pages.publish('owner', { isCorrect: true, key: 'k', name: 'Little Cinema', kind: 'Cinema', about: 'Movies', links: {}, locations: [] });
+  pages.follow('ana', { id: page.id });
+  answer = { ok: false, unavailable: true };
+  assert.deepEqual(await pages.post('owner', { key: 'k', text: 'Free popcorn tonight' }), { problem: 'post-checking' }, 'not sent if AI couldn’t check');
+  answer = { ok: true };
+  await pages.post('owner', { key: 'k', text: 'Free popcorn tonight' });
+  assert.deepEqual(await pages.post('owner', { key: 'k', text: 'Another' }), { problem: 'post-day' });
+  await pages.post('owner', { key: 'k', text: 'Friday: new movie', at: time + 2 * 86_400_000 });
+  assert.deepEqual(pages.updates('ana').updates.map((one) => one.text), ['Free popcorn tonight'], 'a scheduled post waits');
+  assert.deepEqual(pages.updates('bo').updates, [], 'only followers get posts');
+  await pages.post('owner', { key: 'k', text: 'Sunday matinee', at: time + 4 * 86_400_000 });
+  assert.deepEqual(await pages.post('owner', { key: 'k', text: 'One more', at: time + 5 * 86_400_000 }), { problem: 'post-week' });
+  time += 2 * 86_400_000 + 1;
+  assert.deepEqual(pages.updates('ana').updates.map((one) => one.text), ['Friday: new movie', 'Free popcorn tonight']);
+  pages.send('ana', { id: page.id, name: 'Ana', text: 'Hi' });
+  assert.deepEqual(pages.chat('ana', { id: page.id }).messages.map((one) => one.kind ?? one.from), ['post', 'post', 'customer'], 'posts show in the chat too');
+  const sent = pages.posts('owner', { key: 'k' }).posts;
+  assert.equal(sent.find((one) => one.text === 'Sunday matinee').isScheduled, true);
+  assert.equal(sent.find((one) => one.text === 'Free popcorn tonight').seen, 'under 20');
+});

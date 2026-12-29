@@ -9,6 +9,9 @@ import { dirname } from 'node:path';
 export const adInterests = ['Travel', 'Food', 'Shopping', 'Technology', 'Movies', 'Music', 'Sports', 'Beauty', 'Footwear'];
 export const eventKinds = ['view', 'tap', 'follow', 'hide'];
 export const adViews = [1000, 5000, 20000];
+/** How long a promotion runs, once paid. It can start now or at a time the business picks, up to 4 weeks ahead. */
+export const adRuns = { '5h': 5 * 3_600_000, '1d': 86_400_000, '3d': 3 * 86_400_000, '7d': 7 * 86_400_000 };
+const mostAheadMs = 28 * 86_400_000;
 /** Below this, a count shows as "under 10", so no one person can be picked out. */
 export const fewest = 10;
 /** A reach estimate shows only from this many people, rounded to the nearest hundred. */
@@ -103,7 +106,8 @@ export function makeAds({ file, now = Date.now, allowsTestPurchases = false, fet
     }
   };
 
-  const isLive = (ad) => ad.status === 'live' && ad.endsAt > now() && ad.stats.views < ad.views;
+  // A timed promotion runs from its start to its end; an older one bought by views stops when they're used.
+  const isLive = (ad) => ad.status === 'live' && (ad.startsAt ?? 0) <= now() && ad.endsAt > now() && (ad.views === undefined || ad.stats.views < ad.views);
   /** What a phone needs to decide by itself whether to show an ad: never its counts or its owner. */
   const shown = (ad, id) => ({
     id: ad.id, businessID: `ad-business-${ad.business}`, name: ad.name, title: ad.title, text: ad.text, interest: ad.interest, action: ad.action,
@@ -125,7 +129,7 @@ export function makeAds({ file, now = Date.now, allowsTestPurchases = false, fet
     const places = Object.entries(ad.stats.places).map(([name, counts]) => ({ name, views: counts.view ?? 0, taps: counts.tap ?? 0 }))
       .filter((place) => place.views >= fewest).sort((a, b) => b.views - a.views).slice(0, 5);
     return {
-      ...shown(ad, ad.owner), isMine: true, status: ad.status, ...(ad.reason && { reason: ad.reason }), verified: ad.verified, views: ad.views, createdAt: ad.createdAt,
+      ...shown(ad, ad.owner), isMine: true, status: ad.status, ...(ad.reason && { reason: ad.reason }), verified: ad.verified, views: ad.views, ...(ad.run && { run: ad.run, startsAt: ad.startsAt }), createdAt: ad.createdAt,
       stats: { views: under(total('view')), reached: under(reached), taps: under(total('tap')), follows: under(total('follow')), hides: under(total('hide')), days, places,
         ...(ad.price && { price: ad.price }) },
     };
@@ -151,14 +155,19 @@ export function makeAds({ file, now = Date.now, allowsTestPurchases = false, fet
       const name = clean(body.name, 60);
       const interest = adInterests.includes(body.interest) ? body.interest : undefined;
       const area = areaOf(body.area);
-      const views = adViews.includes(body.views) ? body.views : undefined;
+      const run = Object.hasOwn(adRuns, body.run) ? body.run : undefined;
+      const views = run ? undefined : adViews.includes(body.views) ? body.views : undefined;
       const days = [14, 30].includes(body.days) ? body.days : 14;
+      const asked = Number(body.startsAt);
+      const startsAt = run && Number.isFinite(asked) && asked > now() ? Math.min(asked, now() + mostAheadMs) : now();
       const kind = ['website', 'call'].includes(body.action?.kind) ? body.action.kind : undefined;
       const value = kind === 'website' ? (/^https:\/\/[^\s<>]+$/.test(body.action.value ?? '') ? clean(body.action.value, 300) : '')
         : kind === 'call' ? clean(body.action?.value, 20).replace(/[^\d+]/g, '') : '';
       const label = clean(body.action?.label, 30);
       const website = /^https:\/\/[^\s<>]+$/.test(body.website ?? '') ? clean(body.website, 300) : kind === 'website' ? value : '';
-      if (!title || !name || !interest || !area || !views || !kind || !value || !label) return { problem: 'request' };
+      // A button is optional; with one, it needs where it goes and its words. A title is optional when there's a photo.
+      const hasButton = body.action !== undefined;
+      if ((!title && !body.picture) || !name || !interest || !area || (!views && !run) || (hasButton && (!kind || !value || !label))) return { problem: 'request' };
       // Paying: in the finished app, a payment page on the web. Until then only test purchases, and only on a test server.
       if (!body.testPurchase || !allowsTestPurchases) return { problem: 'payment' };
       // A JPEG photo, as base64, at most about 150 KB.
@@ -170,10 +179,10 @@ export function makeAds({ file, now = Date.now, allowsTestPurchases = false, fet
       const isReal = await verify(name, website);
       const ad = {
         id: `ad-${randomBytes(8).toString('hex')}`, owner: id, business: createHash('sha256').update(`${saved.secret}|${id}|${name.toLowerCase()}`).digest('hex').slice(0, 12),
-        name, title, text, interest, area, action: { kind, label, value }, ...(clean(body.language, 5) && { language: clean(body.language, 5) }), ...(hoursOf(body.hours) && { hours: hoursOf(body.hours) }),
-        views, endsAt: now() + days * day, createdAt: now(), ...(picture && { picture }), ...(/^page-[0-9a-f]{12}$/.test(body.pageID ?? '') && { pageID: body.pageID }), ...(clean(body.price, 20) && { price: clean(body.price, 20) }),
+        name, title, text, interest, area, ...(hasButton && { action: { kind, label, value } }), ...(clean(body.language, 5) && { language: clean(body.language, 5) }), ...(hoursOf(body.hours) && { hours: hoursOf(body.hours) }),
+        ...(views && { views }), ...(run && { run, startsAt }), endsAt: run ? startsAt + adRuns[run] : now() + days * day, createdAt: now(), ...(picture && { picture }), ...(/^page-[0-9a-f]{12}$/.test(body.pageID ?? '') && { pageID: body.pageID }), ...(clean(body.price, 20) && { price: clean(body.price, 20) }),
         // Live once AI found nothing wrong and the business is checked: by its website, or on a test server by the test purchase.
-        status: !checked.ok ? 'rejected' : 'live', ...(!checked.ok && { reason: clean(checked.reason, 200) }),
+        status: !checked.ok ? 'rejected' : 'live', ...(!checked.ok && { reason: clean(checked.reason, 300) }),
         verified: isReal ? 'website' : 'test', stats: { views: 0, days: {}, places: {} },
       };
       // Only the latest turned-down card is kept, so a business fixing one doesn't see a pile of them.
@@ -187,7 +196,8 @@ export function makeAds({ file, now = Date.now, allowsTestPurchases = false, fet
     remove(id, adID) {
       const ad = saved.ads[adID];
       if (!ad || ad.owner !== id) return { problem: 'request' };
-      if (ad.status === 'rejected') { delete saved.ads[adID]; save(); return { ok: true }; }
+      // Turned down, or cancelled before it started: it's deleted, and a scheduled one is refunded in full.
+      if (ad.status === 'rejected' || (ad.startsAt ?? 0) > now()) { delete saved.ads[adID]; save(); return { ok: true, ...(ad.status !== 'rejected' && { refunded: true }) }; }
       ad.status = 'stopped';
       save();
       return { ok: true };

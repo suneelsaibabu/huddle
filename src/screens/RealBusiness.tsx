@@ -6,10 +6,12 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { app } from '../appModel.ts';
 import { answerLines, type Answers } from '../core/bookingForm.ts';
 import { localeOf, t } from '../core/language.ts';
-import type { ChatSeat, CustomerChat, Inbox as InboxData, PageMessage, PublicPage, SeatBookingTime, TeamMember, TeamRole, TeamStatus, Who } from '../core/pages.ts';
+import type { ChatSeat, CustomerChat, FollowerPost, Inbox as InboxData, PageMessage, PublicPage, SeatBookingTime, TeamMember, TeamRole, TeamStatus, Who } from '../core/pages.ts';
 import { dollars } from '../core/bookings.ts';
 import { seatKindNames, seatsOf, totalOf, type SeatPlan } from '../core/seatPlans.ts';
-import { upcomingTimes, type ShowTime, type Showing } from '../core/showings.ts';
+import { dayTimes, nextDays, upcomingTimes, type ShowTime, type Showing } from '../core/showings.ts';
+import { pickAdPhoto } from '../pictureFiles.ts';
+import { WheelDropdown } from '../ui/WheelDropdown.tsx';
 import { DeckTabs, PlanGrid } from './PlanPicker.tsx';
 import { seatLook } from './BookingParts.tsx';
 import { Icon } from '../ui/icons.tsx';
@@ -350,6 +352,7 @@ export function Inbox() {
   const [inbox, setInbox] = useState<InboxData>();
   const [open, setOpen] = useState<string>();
   const [showsSeats, setShowsSeats] = useState(false);
+  const [showsPosts, setShowsPosts] = useState(false);
   const [problem, setProblem] = useState<string>();
   useRefresh(async () => { try { setInbox(await app.aiServer!.inbox(who)); } catch { /* tries again */ } }, [JSON.stringify(who)]);
   const me = inbox?.team.find((one) => one.isMe);
@@ -357,6 +360,7 @@ export function Inbox() {
     try { setInbox(await app.aiServer!.setStatus(who, { status })); } catch (error) { setProblem(error instanceof Error ? error.message : 'Try again.'); }
   };
   if (showsSeats && !open) return <SeatBookings who={who} close={() => setShowsSeats(false)} openChat={setOpen} />;
+  if (showsPosts && !open) return <PostToFollowers who={who} close={() => setShowsPosts(false)} />;
   if (open && inbox) return <InboxThread who={who} chat={open} team={inbox.team} business={inbox.business} close={() => setOpen(undefined)} />;
   const isLead = inbox?.role !== 'agent';
   return (
@@ -384,6 +388,7 @@ export function Inbox() {
               </View>
             </View>
           )}
+          {isLead && <Button label="Post to followers" icon="status" onPress={() => setShowsPosts(true)} />}
           {inbox.hasSeats && <Button label="Seat bookings" icon="ticket" finish="graphite" onPress={() => setShowsSeats(true)} />}
           {isLead && <TeamNow team={inbox.team} />}
           {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
@@ -756,5 +761,86 @@ function TicketStep({ page, show, time, back, sent }: { page: PublicPage; show: 
         <T size={12} tone={color.faint} style={{ textAlign: 'center' }}>{t('{business} confirms it in your chat. You pay the business directly for now.', { business: page.name })}</T>
       </View>
     </View>
+  );
+}
+
+/**
+ * The owner or a manager posts to followers, free: words and a photo if they like, now or at a day and time ahead.
+ * Followers see it in Updates and in their chat with the business. At most one a day and three a week.
+ */
+function PostToFollowers({ who, close }: { who: Who; close: () => void }) {
+  const insets = useSafeAreaInsets();
+  const [opened] = useState(() => Date.now());
+  const [text, setText] = useState('');
+  const [picture, setPicture] = useState<string>();
+  const [day, setDay] = useState<number>();
+  const [minutes, setMinutes] = useState(18 * 60);
+  const [posts, setPosts] = useState<FollowerPost[]>();
+  const [problem, setProblem] = useState<string>();
+  const [isSending, setSending] = useState(false);
+  const [sent, setSent] = useState<string>();
+  useEffect(() => { void app.aiServer?.followerPosts(who).then(setPosts).catch(() => setPosts([])); }, [who]);
+  const at = day === undefined ? undefined : day + minutes * 60_000;
+  const isPast = at !== undefined && at <= opened;
+  const send = async () => {
+    setSending(true); setProblem(undefined); setSent(undefined);
+    try {
+      setPosts(await app.aiServer!.postToFollowers(who, { text: text.trim(), ...(picture && { picture }), ...(at && { at }) }));
+      setSent(at ? t('Scheduled for {when}.', { when: `${showDay(at)} ${showClock(at)}` }) : t('Sent to your followers.'));
+      setText(''); setPicture(undefined); setDay(undefined);
+    } catch (error) { setProblem(error instanceof Error ? error.message : 'Try again.'); } finally { setSending(false); }
+  };
+  return (
+    <ScrollView keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 14 }}>
+      <View style={[styles.row, { gap: 12 }]}>
+        <RoundButton icon="back" label="Back" onPress={close} />
+        <View style={{ flex: 1 }}><Title size={22}>{t('Post to followers')}</Title></View>
+      </View>
+      <T size={14} tone={color.soft}>{t('Free. Followers see it in Updates and in their chat with you. Up to one post a day and three a week.')}</T>
+      <TextInput value={text} onChangeText={setText} placeholder={t('Such as Free popcorn with every ticket tonight')} placeholderTextColor={color.faint} multiline maxLength={300}
+        accessibilityLabel={t('Your post')} keyboardAppearance="dark" style={[styles.field, { minHeight: 96, paddingTop: 14, textAlignVertical: 'top' }]} />
+      <View style={[styles.row, { gap: 12 }]}>
+        {picture && <Image source={{ uri: `data:image/jpeg;base64,${picture}` }} accessibilityLabel={t('Your photo')} style={{ width: 64, height: 64, borderRadius: 14 }} />}
+        <Button small label={picture ? 'Change photo' : 'Add a photo (optional)'} icon="image" finish="graphite" style={{ flex: 1 }}
+          onPress={() => void pickAdPhoto().then((picked) => { if (picked && 'image' in picked) setPicture(picked.image); else if (picked) setProblem(picked.problem); })} />
+        {picture && <PlainButton label="Remove" onPress={() => setPicture(undefined)} />}
+      </View>
+      <T bold size={15}>{t('When it goes out')}</T>
+      <View style={[styles.row, { gap: 6 }]}>
+        {(['Now', 'Pick a day and time'] as const).map((one) => {
+          const isOn = (one === 'Now') === (day === undefined);
+          return (
+            <Pressable key={one} role="button" aria-selected={isOn} style={[styles.chip, { minHeight: 40 }, isOn && { backgroundColor: color.white }]}
+              onPress={() => { if (one === 'Now') setDay(undefined); else { const [today] = nextDays(opened); setDay(today); setMinutes(dayTimes.find((m) => today! + m * 60_000 > opened) ?? dayTimes[0]!); } }}>
+              <T bold size={13} tone={isOn ? color.ink : color.white}>{t(one)}</T>
+            </Pressable>
+          );
+        })}
+      </View>
+      {day !== undefined && (
+        <View style={styles.row}>
+          <WheelDropdown label="Day" options={nextDays(opened).map((one) => ({ key: one, label: showDay(one) }))} chosen={day} onChoose={setDay} style={{ flex: 1.3 }} />
+          <WheelDropdown label="Time" options={dayTimes.map((one) => ({ key: one, label: showClock(day + one * 60_000) }))} chosen={minutes} onChoose={setMinutes} style={{ flex: 1 }} />
+        </View>
+      )}
+      {isPast && <T size={13} tone="#FF9F0A">{t('That time has passed. Pick a later time.')}</T>}
+      {isSending ? <View style={[styles.row, { gap: 8 }]}><AIWave size={5} /><T size={13} tone={color.muted}>{t('Checking your post…')}</T></View>
+        : <Button label={at ? 'Schedule post' : 'Post now'} disabled={!text.trim() || isPast} onPress={() => void send()} />}
+      {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
+      {!!sent && <T size={13} tone="#30D158">{sent}</T>}
+      <T size={12} tone={color.muted}>{t('Huddle’s AI checks each post first. Keep it honest and about your business.')}</T>
+      {!!posts?.length && <T bold size={15}>{t('Your posts')}</T>}
+      {posts?.map((post) => (
+        <View key={post.id} style={[styles.box, { padding: 14, gap: 6 }]}>
+          <View style={[styles.row, { gap: 8 }]}>
+            <T bold size={12} tone={post.isScheduled ? color.accent : '#30D158'} style={{ flex: 1 }}>{post.isScheduled ? t('Scheduled · {when}', { when: `${showDay(post.at)} ${showClock(post.at)}` }) : t('Sent · {when}', { when: `${showDay(post.at)} ${showClock(post.at)}` })}</T>
+            {!post.isScheduled && <T size={12} tone={color.muted}>{post.seen === 'under 20' ? t('Seen by under 20') : post.seen ? t('Seen by {count}', { count: post.seen }) : t('Not seen yet')}</T>}
+          </View>
+          {post.picture && <Image source={{ uri: `data:image/jpeg;base64,${post.picture}` }} accessibilityLabel={t('Post photo')} style={{ width: '100%', aspectRatio: 1.6, borderRadius: 12 }} />}
+          <T size={14}>{post.text}</T>
+          {post.isScheduled && <Button small label="Cancel this post" finish="graphite" onPress={() => void app.aiServer!.cancelPost(who, post.id).then(setPosts).catch(() => {})} />}
+        </View>
+      ))}
+    </ScrollView>
   );
 }

@@ -72,7 +72,12 @@ export function pageOf(body) {
   };
 }
 
-export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
+/** Free posts to followers: a few a week at most, so following a business never feels like spam. */
+const postsADay = 1;
+const postsAWeek = 3;
+const postDays = 30;
+
+export function makePages({ file, now = Date.now, check, fetchPage, checkPost } = {}) {
   let saved = { secret: randomBytes(24).toString('hex'), pages: {}, chats: {}, tries: {}, seats: {} };
   if (file && existsSync(file)) { try { saved = { ...saved, ...JSON.parse(readFileSync(file, 'utf8')) }; } catch { /* starts again */ } }
   let timer;
@@ -137,6 +142,12 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
     .filter(([, one]) => one.chat === key && (one.status === 'booked' || one.until > now()))
     .map(([seat, one]) => ({ time: at.split('|')[1], ...(one.tickets ? { tickets: one.tickets } : { seat }), status: one.status })));
 
+  /** A follower's chat with the business, with the business's posts in it, in time order. */
+  const withPosts = (page, id, messages) => {
+    if (!page.posts?.length || !page.followers.includes(codeOf('follow', page.id, id))) return messages;
+    const posts = page.posts.filter((one) => one.at <= now()).map((one) => ({ id: `post-${one.id}`, from: 'business', text: one.text, at: one.at, kind: 'post' }));
+    return [...messages, ...posts].sort((a, b) => a.at - b.at);
+  };
   /** The page's team, the owner first; made for pages published before teams. */
   const teamOf = (page) => {
     page.team ??= [];
@@ -270,6 +281,61 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
       return { page: publicOf(page, id) };
     },
 
+    /**
+     * The owner or a manager posts to followers: now, or at a day and time up to 4 weeks ahead. AI checks it first, as
+     * with business cards. At most one a day and three a week, counted by when they go out.
+     */
+    async post(id, body) {
+      const actor = actorOf(id, body);
+      if (!actor || actor.member.role === 'agent') return { problem: 'request' };
+      const { page } = actor;
+      const text = clean(body?.text, 300);
+      const picture = typeof body?.picture === 'string' && body.picture.length <= 200_000 && /^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(body.picture) ? body.picture : undefined;
+      if (!text || (body?.picture !== undefined && !picture)) return { problem: 'request' };
+      const asked = Number(body?.at);
+      const at = Number.isFinite(asked) && asked > now() ? Math.min(asked, now() + 28 * day) : now();
+      const posts = (page.posts ??= []);
+      const dayKey = (time) => new Date(time).toISOString().slice(0, 10);
+      if (posts.filter((one) => dayKey(one.at) === dayKey(at)).length >= postsADay) return { problem: 'post-day' };
+      if (posts.filter((one) => Math.abs(one.at - at) < 7 * day).length >= postsAWeek) return { problem: 'post-week' };
+      const checked = checkPost ? await checkPost({ name: page.page.name, title: text.slice(0, 40), text, label: '' }, picture) : { ok: true };
+      if (checked.unavailable) return { problem: 'post-checking' };
+      if (!checked.ok) return { problem: 'post-rejected', reason: clean(checked.reason, 200) };
+      posts.push({ id: randomBytes(5).toString('hex'), text, ...(picture && { picture }), at, by: actor.member.name, seen: [] });
+      page.posts = posts.filter((one) => one.at > now() - postDays * day);
+      save();
+      return this.posts(id, body);
+    },
+    /** For the owner and managers: posts sent and scheduled, with how many followers saw each (only from 20, in tens). */
+    posts(id, body) {
+      const actor = actorOf(id, body);
+      if (!actor || actor.member.role === 'agent') return { problem: 'request' };
+      return { posts: (actor.page.posts ?? []).map((one) => ({ id: one.id, text: one.text, ...(one.picture && { picture: one.picture }), at: one.at, by: one.by,
+        ...(one.at > now() && { isScheduled: true }), seen: one.seen.length >= 20 ? Math.floor(one.seen.length / 10) * 10 : one.seen.length ? 'under 20' : 0 })).sort((a, b) => b.at - a.at) };
+    },
+    cancelPost(id, body) {
+      const actor = actorOf(id, body);
+      if (!actor || actor.member.role === 'agent') return { problem: 'request' };
+      actor.page.posts = (actor.page.posts ?? []).filter((one) => one.id !== clean(body?.post, 20) || one.at <= now());
+      save();
+      return this.posts(id, body);
+    },
+    /** Posts from businesses this person follows, newest first, for their Updates. Seeing one counts it, by a code. */
+    updates(id) {
+      const found = [];
+      for (const page of Object.values(saved.pages)) {
+        if (!isShown(page) || !page.posts?.length || !page.followers.includes(codeOf('follow', page.id, id))) continue;
+        const code = codeOf('seen', page.id, id);
+        for (const one of page.posts) {
+          if (one.at > now() || one.at < now() - postDays * day) continue;
+          if (!one.seen.includes(code)) one.seen.push(code);
+          found.push({ id: one.id, page: page.id, name: page.page.name, ...(page.page.logo && { logo: page.page.logo }), text: one.text, ...(one.picture && { picture: one.picture }), at: one.at });
+        }
+      }
+      if (found.length) save();
+      return { updates: found.sort((a, b) => b.at - a.at).slice(0, 60) };
+    },
+
     /** A customer writes to a business. Their chat is kept for both until no one writes for 90 days. */
     send(id, body) {
       const page = saved.pages[clean(body?.id, 40)];
@@ -297,7 +363,7 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
       chat.customerSeen = now();
       share(page);
       const line = lineOf(page, chat);
-      return { messages: chat.messages, ...(line && { line }), ...(chat.agent && { agent: nameOf(page, chat.agent) }) };
+      return { messages: withPosts(page, id, chat.messages), ...(line && { line }), ...(chat.agent && { agent: nameOf(page, chat.agent) }) };
     },
     /** A customer's chats with businesses, newest first, for their Chats list: new is what the business wrote since they last looked. */
     myChats(id) {

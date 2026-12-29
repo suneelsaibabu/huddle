@@ -7,7 +7,9 @@ import { pickVideo, pictureOf as stillOf } from '../adVideos.ts';
 import { pickAdPhoto } from '../pictureFiles.ts';
 import { AIWriteButton } from '../ui/AIWrite.tsx';
 import { adParts } from '../core/writeAsk.ts';
-import { adLengths, adTextLength, adTitleLength, followerPostDays, interests, type Ad, type AdArea, type AdCount, type AdHours, type AdLength, type Interest, type ShownAd, videoFactor } from '../core/ads.ts';
+import { adRuns, type AdRun, adTextLength, adTitleLength, interests, type Ad, type AdArea, type AdCount, type AdHours, type Interest, type ShownAd, videoFactor } from '../core/ads.ts';
+import { dayTimes, nextDays } from '../core/showings.ts';
+import { WheelDropdown } from '../ui/WheelDropdown.tsx';
 import { roughPlace } from '../roughLocation.ts';
 import { businessPrice } from '../core/directory.ts';
 import { languages, localeOf, t } from '../core/language.ts';
@@ -26,8 +28,12 @@ export function FollowButton({ id, name, pageID }: { id: string; name: string; p
 }
 
 const daysText = (days: number) => (days === 1 ? t('1 day') : t('{count} days', { count: days }));
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const viewsText = (views: number) => t('{count} views', { count: views.toLocaleString(localeOf(app.language)) });
-const priceOf = (length: AdLength, hasVideo = false) => businessPrice({ factor: length.factor * (hasVideo ? videoFactor : 1) }, 'month', app.prices, localeOf(app.language));
+const priceOf = (length: { factor: number }, hasVideo = false) => businessPrice({ factor: length.factor * (hasVideo ? videoFactor : 1) }, 'month', app.prices, localeOf(app.language));
+const startDay = (at: number) => new Date(at).toLocaleDateString(localeOf(app.language), { weekday: 'short', month: 'short', day: 'numeric' });
+const startClock = (at: number) => new Date(at).toLocaleTimeString(localeOf(app.language), { hour: 'numeric', minute: '2-digit' });
+export const runWhen = (startsAt: number, endsAt: number) => `${startDay(startsAt)} ${startClock(startsAt)} → ${startDay(endsAt) === startDay(startsAt) ? '' : `${startDay(endsAt)} `}${startClock(endsAt)}`;
 const dateText = (at: number) => new Date(at).toLocaleDateString(localeOf(app.language), { month: 'short', day: 'numeric' });
 
 /** The words of an ad. Samples are translated. A person's own ad stays as they wrote it. */
@@ -216,35 +222,43 @@ const audienceText = ({ interest, country, language, area }: Ad) => [
 ].join(' · ');
 
 const audiences = [
-  { id: 'followers', name: 'My followers', detail: 'Shows for 1 day on their Status.' },
-  { id: 'people', name: 'Followers and new people', detail: 'Also shows to people who like your topic, marked “Sponsored”.' },
+  { id: 'people', name: 'Followers and new people', detail: 'Shows on Status to people near you who like your topic, marked “Sponsored”.' },
   { id: 'video', name: 'Huddle video', detail: 'Your video plays in the Huddle spot on Status, marked “Sponsored”.' },
 ] as const;
 
-/** Where a business writes a post for its followers or a paid ad. Nothing is paid without a yes here. */
+/**
+ * Promoting a business on Status: a card or a video, for a time the business picks, starting now or later. It's always
+ * paid and marked Sponsored. Free posts to followers are written in Customer chats. Nothing is paid without a yes here.
+ */
 export function CreateAd() {
   const insets = useSafeAreaInsets();
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
   const [interest, setInterest] = useState<Interest>();
-  const [audienceID, setAudience] = useState<(typeof audiences)[number]['id']>(app.statusStart === 'huddle' ? 'video' : 'followers');
+  const [audienceID, setAudience] = useState<(typeof audiences)[number]['id']>(app.statusStart === 'huddle' ? 'video' : 'people');
+  const [run, setRun] = useState<AdRun>(adRuns[1]);
+  // Starts now, or at a day and time picked here: today and the next four weeks.
+  const [opened] = useState(() => Date.now());
+  const [startDayAt, setStartDay] = useState<number>();
+  const [startMinutes, setStartMinutes] = useState(18 * 60);
+  const startsAt = startDayAt === undefined ? undefined : startDayAt + startMinutes * 60_000;
+  const isPastStart = startsAt !== undefined && startsAt <= opened;
   const [video, setVideo] = useState<string>();
   const [picture, setPicture] = useState<string>();
   const [problem, setProblem] = useState<string>();
   const [isPosting, setPosting] = useState(false);
-  const isPaid = audienceID !== 'followers';
+  const isPaid = true;
   const isVideo = audienceID === 'video';
   const mine = app.prices;
   const [country, setCountry] = useState(everywhere);
   const [language, setLanguage] = useState(anyLanguage);
-  const [length, setLength] = useState<AdLength>(adLengths[0]);
   const [isConfirming, setConfirming] = useState(false);
   const { name } = app.businessAccount!;
   const words = { title: title.trim(), text: text.trim(), isMine: true };
   // A paid card goes to Huddle's server, so it reaches other people, with its area, hours and button.
   const isReal = audienceID === 'people' && !!app.aiServer;
   const real = useRealAd(isReal, interest, languages.find((item) => item.name === language)?.id);
-  const canPost = !!words.title && (!isPaid || !!interest) && (!isVideo || !!video) && (!isReal || real.isReady);
+  const canPost = (!!words.title || !!picture || (isVideo && !!video)) && !!interest && (!isVideo || !!video) && (!isReal || real.isReady) && !isPastStart;
   const [rejected, setRejected] = useState<string>();
   /** Any change after the price was shown needs a new yes. */
   const change = <Value,>(set: (value: Value) => void) => (value: Value) => { set(value); setConfirming(false); };
@@ -253,7 +267,7 @@ export function CreateAd() {
     if (isReal) {
       try {
         const placed = await app.placeAd({ title: words.title, text: words.text, interest: interest!, ...real.ad(), language: languages.find((item) => item.name === language)?.id,
-          views: length.views, days: length.days, price: priceOf(length), ...(picture && { picture }) });
+          run: run.id, ...(startsAt && { startsAt }), price: priceOf(run), ...(picture && { picture }) });
         if (placed.status === 'rejected') { setRejected(placed.reason ?? 'This ad can’t go live.'); setConfirming(false); setPosting(false); return; }
         app.set({ createsAd: false, showsBusinessAccount: true });
       } catch (error) {
@@ -264,7 +278,7 @@ export function CreateAd() {
     }
     try {
       await app.postAd({ title: words.title, text: words.text, interest: interest ?? interests[0], isPaid, video: isVideo ? video : undefined, picture: isVideo ? undefined : picture,
-        country: isPaid ? countryPrices.find((item) => item.name === country)?.id : undefined, language: isPaid ? languages.find((item) => item.name === language)?.id : undefined, days: isPaid ? length.days : followerPostDays, ...(isPaid && { views: length.views }) });
+        country: isPaid ? countryPrices.find((item) => item.name === country)?.id : undefined, language: isPaid ? languages.find((item) => item.name === language)?.id : undefined, days: Math.max(1, Math.round(run.ms / 86_400_000)) });
     } catch {
       setPosting(false);
       setProblem('Couldn’t save that video. Check the space on your phone and try again.');
@@ -290,14 +304,14 @@ export function CreateAd() {
       <View style={[styles.row, { gap: 12 }]}>
         <RoundButton icon="back" label="Back" onPress={() => app.set({ createsAd: false })} />
         <View style={{ flex: 1 }}>
-          <Title size={22}>{t('Business card')}</Title>
+          <Title size={22}>{t('Promote your business')}</Title>
           <T size={13} tone={color.muted}>{name}</T>
         </View>
       </View>
-      <Chips options={['Card', 'Video'] as const} chosen={isVideo ? 'Video' : 'Card'} onChoose={(value) => change(setAudience)(value === 'Video' ? 'video' : 'followers')} />
+      <Chips options={['Card', 'Video'] as const} chosen={isVideo ? 'Video' : 'Card'} onChoose={(value) => change(setAudience)(value === 'Video' ? 'video' : 'people')} />
       <T size={12} tone={color.muted}>{t(isVideo ? 'A video of 30 seconds or less, in the Huddle spot on Status.' : 'A photo with a title, details and a button, on Status.')}</T>
       <View style={[styles.row, { gap: 8, alignItems: 'flex-start' }]}>
-        <Field label="Ad title" value={title} maxLength={adTitleLength} onChangeText={change(setTitle)} style={{ flex: 1 }} />
+        <Field label={picture ? 'Title (optional)' : 'Title'} value={title} maxLength={adTitleLength} onChangeText={change(setTitle)} style={{ flex: 1 }} />
         {/* AI writes the title and the details together. */}
         <View style={{ paddingTop: 8 }}>
           <AIWriteButton kind="ad" business={{ name, kind: app.businessAccount?.kind }} value={[title, text].filter(Boolean).join('\n')}
@@ -317,11 +331,11 @@ export function CreateAd() {
           </View>
         </View>
       )}
-      <T bold size={13} tone={color.muted}>{t('Who sees it')}</T>
+      <T bold size={15}>{t('Who sees it')}</T>
       <View role="radiogroup" style={{ gap: 8 }}>
         {audiences.filter((audience) => (audience.id === 'video') === isVideo).map((audience) => {
           const isChosen = audience.id === audienceID;
-          const price = audience.id !== 'followers' ? t('From {price}', { price: priceOf(adLengths[0], audience.id === 'video') }) : t('Free');
+          const price = t('From {price}', { price: priceOf(adRuns[0], audience.id === 'video') });
           return (
             <Pressable key={audience.name} role="radio" aria-checked={isChosen} accessibilityLabel={`${t(audience.name)}, ${price}`} onPress={() => change(setAudience)(audience.id)}
               style={[styles.row, { padding: 14, borderRadius: 16, borderWidth: 1.5, borderColor: isChosen ? color.bright : color.line, backgroundColor: color.field }]}>
@@ -355,19 +369,33 @@ export function CreateAd() {
           )}
           <T bold size={13} tone={color.muted}>{t('Only people who use this language')}</T>
           <Chips options={[anyLanguage, ...languages.map((item) => item.name)]} chosen={language} onChoose={change(setLanguage)} />
-          <T bold size={13} tone={color.muted}>{t('How many views')}</T>
-          <View role="radiogroup" style={styles.row}>
-            {adLengths.map((item) => {
-              const isChosen = item === length;
+          <T bold size={15}>{t('How long it runs')}</T>
+          <View role="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {adRuns.map((item) => {
+              const isChosen = item === run;
               return (
-                <Pressable key={item.views} role="radio" aria-checked={isChosen} accessibilityLabel={`${viewsText(item.views)}, ${priceOf(item, isVideo)}`} onPress={() => change(setLength)(item)}
-                  style={[styles.center, { flex: 1, padding: 12, gap: 2, borderRadius: 16, borderWidth: 1.5, borderColor: isChosen ? color.bright : color.line, backgroundColor: color.field }]}>
-                  <T bold size={15}>{viewsText(item.views)}</T>
+                <Pressable key={item.id} role="radio" aria-checked={isChosen} accessibilityLabel={`${t(item.name)}, ${priceOf(item, isVideo)}`} onPress={() => change(setRun)(item)}
+                  style={[styles.center, { flexBasis: '47%', flexGrow: 1, padding: 12, gap: 2, borderRadius: 16, borderWidth: 1.5, borderColor: isChosen ? color.bright : color.line, backgroundColor: color.field }]}>
+                  <T bold size={15}>{t(item.name)}</T>
                   <T size={13} tone={color.muted}>{priceOf(item, isVideo)}</T>
                 </Pressable>
               );
             })}
           </View>
+          <T bold size={15}>{t('When it starts')}</T>
+          <Chips options={['Now', 'Pick a day and time'] as const} chosen={startDayAt === undefined ? 'Now' : 'Pick a day and time'}
+            onChoose={(value) => { setConfirming(false); setStartDay(value === 'Now' ? undefined : nextDays(opened)[0]); if (value !== 'Now') setStartMinutes(dayTimes.find((minutes) => nextDays(opened)[0]! + minutes * 60_000 > opened) ?? dayTimes[0]!); }} />
+          {startDayAt !== undefined && (
+            <>
+              <View style={styles.row}>
+                <WheelDropdown label="Day" options={nextDays(opened).map((one) => ({ key: one, label: startDay(one) }))} chosen={startDayAt} onChoose={change(setStartDay)} style={{ flex: 1.3 }} />
+                <WheelDropdown label="Time" chosen={startMinutes} onChoose={change(setStartMinutes)} style={{ flex: 1 }}
+                  options={dayTimes.map((minutes) => ({ key: minutes, label: startClock(startDayAt + minutes * 60_000) }))} />
+              </View>
+              {isPastStart ? <T size={13} tone="#FF9F0A">{t('That time has passed. Pick a later time.')}</T>
+                : <T size={13} tone={color.soft}>{runWhen(startsAt!, startsAt! + run.ms)}</T>}
+            </>
+          )}
           {isReal && <Reach text={real.reachText} />}
         </>
       )}
@@ -376,7 +404,7 @@ export function CreateAd() {
         <T size={13} tone={color.soft}>{rejected}</T>
         <T size={12} tone={color.muted}>{t('Change it and try again. You haven’t been charged.')}</T>
       </View>}
-      {(!!words.title || (isVideo && !!video)) && (
+      {(!!words.title || !!picture || (isVideo && !!video)) && (
         <View style={[styles.box, { padding: 14, gap: 8 }]}>
           <T size={12} tone={color.muted}>{t('How it looks')}</T>
           <View style={[styles.row, { gap: 10 }]}>
@@ -384,6 +412,7 @@ export function CreateAd() {
             <View style={{ flex: 1 }}><T bold size={15}>{name}</T>{isPaid && <T size={12} tone={color.muted}>{t('Sponsored')}</T>}</View>
           </View>
           {!!(isVideo && video) && <AdVideo key={video} ad={{ video, isMine: true }} />}
+          {!isVideo && !!picture && <Image source={{ uri: `data:image/jpeg;base64,${picture}` }} accessibilityLabel={t('Your ad’s photo')} style={{ width: '100%', aspectRatio: 1.25, borderRadius: 14, backgroundColor: color.field }} />}
           <Words ad={words} />
           {isReal && !!real.label.trim() && <View style={[styles.center, { minHeight: 40, borderRadius: 20, backgroundColor: '#3B82F6' }]}><T bold size={14}>{real.label.trim()}</T></View>}
         </View>
@@ -391,8 +420,9 @@ export function CreateAd() {
       <T size={13} tone={color.muted}>{t('Ads must be honest and about your own business. Political ads and health claims aren’t allowed.')}</T>
       {isConfirming && canPost ? (
         <View style={[styles.box, { padding: 14, gap: 8 }]}>
-          <T bold size={15}>{t('Show this ad to {views}: {price}?', { views: viewsText(length.views), price: priceOf(length, isVideo) })}</T>
-          <T size={13} tone={color.muted}>{t('You pay once. It stops by itself and never renews.')}</T>
+          <T bold size={15}>{t('Promote for {time}: {price}?', { time: t(run.name), price: priceOf(run, isVideo) })}</T>
+          <T size={13} tone={color.soft}>{startsAt ? runWhen(startsAt, startsAt + run.ms) : t('Starts when you confirm, and runs {time}.', { time: t(run.name) })}</T>
+          <T size={13} tone={color.muted}>{t('You pay once. It stops by itself and never renews. A scheduled one can be cancelled before it starts, with a full refund.')}</T>
           <T size={13} tone={color.muted}>{t('Test version: no money is charged. Plans and prices are samples.')}</T>
           {isReal && <T size={13} tone={color.muted}>{t('AI checks the ad first, and your website is checked to show your business is real. In the finished app you pay on a secure web page.')}</T>}
           <View style={styles.row}>
@@ -427,7 +457,8 @@ function useRealAd(isOn: boolean, interest?: Interest, language?: string) {
   const [km, setKm] = useState<(typeof distances)[number]>(10);
   const [hours, setHours] = useState<(typeof hourPresets)[number]['name']>('All day');
   const [days, setDays] = useState<(typeof dayPresets)[number]['name']>('Every day');
-  const [kind, setKind] = useState<'website' | 'call'>('website');
+  // The button is optional: a promotion can be just a picture and words.
+  const [kind, setKind] = useState<'website' | 'call' | 'none'>('none');
   const [value, setValue] = useState('');
   const [label, setLabel] = useState('');
   const [website, setWebsite] = useState('');
@@ -453,7 +484,7 @@ function useRealAd(isOn: boolean, interest?: Interest, language?: string) {
     // The area is compared by its words, so a new object with the same area asks once.
   }, [isOn, areaKey, interest, language]); // eslint-disable-line react-hooks/exhaustive-deps
   const link = kind === 'website' ? (value.trim() && !/^https:\/\//.test(value.trim()) ? `https://${value.trim()}` : value.trim()) : value.replace(/[^\d+]/g, '');
-  const isLinkOK = kind === 'website' ? /^https:\/\/[^\s.]+\.[^\s]+$/.test(link) : link.replace(/\D/g, '').length >= 7;
+  const isLinkOK = kind === 'none' ? true : kind === 'website' ? /^https:\/\/[^\s.]+\.[^\s]+$/.test(link) : link.replace(/\D/g, '').length >= 7;
   const addCity = async (name: string) => {
     const [found] = await Location.geocodeAsync(`${name}, ${countryPrices.find((item) => item.id === country)?.name ?? ''}`).catch(() => []);
     if (!found) return false;
@@ -468,8 +499,8 @@ function useRealAd(isOn: boolean, interest?: Interest, language?: string) {
       : t(interest ? 'About {count} people a day on Huddle here like {interest}.' : 'About {count} people a day on Huddle here.', { count: (reach.people ?? 0).toLocaleString(localeOf(app.language)), interest: interest ? t(interest) : '' });
   return {
     areaKind, setAreaKind, region, setRegion, places, setPlaces, km, setKm, hours, setHours, days, setDays, kind, setKind, value, setValue, label, setLabel, website, setWebsite, addCity, reachText,
-    isReady: !!area && isLinkOK && !!label.trim(),
-    ad: () => ({ area: area!, hours: adHours, action: { kind, label: label.trim(), value: link }, website: kind === 'website' ? link : (website.trim() ? (website.trim().startsWith('https://') ? website.trim() : `https://${website.trim()}`) : undefined) }),
+    isReady: !!area && isLinkOK && (kind === 'none' || !!label.trim()),
+    ad: () => ({ area: area!, hours: adHours, ...(kind !== 'none' && { action: { kind, label: label.trim(), value: link } }), website: kind === 'website' ? link : (website.trim() ? (website.trim().startsWith('https://') ? website.trim() : `https://${website.trim()}`) : undefined) }),
   };
 }
 
@@ -515,12 +546,13 @@ function RealAdChoices({ real, onChange }: { real: ReturnType<typeof useRealAd>;
       <T bold size={13} tone={color.muted}>{t('When it shows')}</T>
       <Chips options={hourPresets.map((item) => item.name)} chosen={real.hours} onChoose={changed(real.setHours)} />
       <Chips options={dayPresets.map((item) => item.name)} chosen={real.days} onChoose={changed(real.setDays)} />
-      <T bold size={13} tone={color.muted}>{t('What the button does')}</T>
-      <Chips options={['Opens your website', 'Calls you']} chosen={real.kind === 'website' ? 'Opens your website' : 'Calls you'} onChoose={(name) => changed(real.setKind)(name === 'Calls you' ? 'call' : 'website')} />
-      <Field label={real.kind === 'website' ? 'Website page (https://…)' : 'Phone number'} value={real.value} maxLength={real.kind === 'website' ? 300 : 20}
+      <T bold size={15}>{t('A button (optional)')}</T>
+      <Chips options={['No button', 'Opens your website', 'Calls you']} chosen={real.kind === 'none' ? 'No button' : real.kind === 'website' ? 'Opens your website' : 'Calls you'}
+        onChoose={(name) => changed(real.setKind)(name === 'Calls you' ? 'call' : name === 'No button' ? 'none' : 'website')} />
+      {real.kind !== 'none' && <><Field label={real.kind === 'website' ? 'Website page (https://…)' : 'Phone number'} value={real.value} maxLength={real.kind === 'website' ? 300 : 20}
         keyboardType={real.kind === 'website' ? 'url' : 'phone-pad'} autoCapitalize="none" onChangeText={changed(real.setValue)} />
-      <Field label="Button words, such as “Book a table”" value={real.label} maxLength={30} onChangeText={changed(real.setLabel)} />
-      {real.kind === 'call' && <Field label="Your website, to check your business (optional)" value={real.website} maxLength={300} keyboardType="url" autoCapitalize="none" onChangeText={changed(real.setWebsite)} />}
+      <Field label="Button words, such as “Book a table”" value={real.label} maxLength={30} onChangeText={changed(real.setLabel)} /></>}
+      {real.kind !== 'website' && <Field label="Your website, to check your business (optional)" value={real.website} maxLength={300} keyboardType="url" autoCapitalize="none" onChangeText={changed(real.setWebsite)} />}
     </>
   );
 }
@@ -548,15 +580,17 @@ export function AdResults() {
       {ads.map((ad) => {
         const stats = ad.stats;
         const taps = typeof stats?.taps === 'number' ? stats.taps : 0;
-        const status = ad.status === 'rejected' ? t('Turned down') : ad.status === 'stopped' ? t('Stopped')
+        const isScheduled = ad.status === 'live' && (ad.startsAt ?? 0) > openedAt;
+        const status = ad.status === 'rejected' ? t('Turned down') : ad.status === 'stopped' ? t('Stopped') : isScheduled ? t('Scheduled')
           : ad.endsAt < openedAt || (typeof stats?.views === 'number' && ad.views !== undefined && stats.views >= ad.views) ? t('Finished') : t('Live');
         return (
           <View key={ad.id} style={[styles.box, { padding: 14, gap: 10 }]}>
             <View style={[styles.row, { gap: 8 }]}>
               <T bold size={15} style={{ flex: 1 }}>{ad.title}</T>
-              <T bold size={12} tone={ad.status === 'rejected' ? color.dangerText : status === t('Live') ? '#30D158' : color.muted}>{status}</T>
+              <T bold size={12} tone={ad.status === 'rejected' ? color.dangerText : status === t('Live') ? '#30D158' : isScheduled ? color.accent : color.muted}>{status}</T>
             </View>
             {!!ad.reason && <T size={13} tone={color.soft}>{ad.reason}</T>}
+            {!!ad.startsAt && ad.status !== 'rejected' && <T size={13} tone={color.soft}>{runWhen(ad.startsAt, ad.endsAt)}</T>}
             <T size={12} tone={color.muted}>{[ad.area && areaText(ad.area), ad.verified === 'website' ? t('Website checked') : t('Test check'), ad.views !== undefined && t('{count} views bought', { count: ad.views.toLocaleString(localeOf(app.language)) })].filter(Boolean).join(' · ')}</T>
             {stats && ad.status !== 'rejected' && (
               <>
@@ -574,7 +608,8 @@ export function AdResults() {
                 <T size={11} tone={color.faint}>{t('Totals only. Each person counts as one view, however often they see it. Small numbers show as “under 10”, and no one’s name or details are ever shown.')}</T>
               </>
             )}
-            {ad.status === 'live' && <Button small label="Stop this ad" finish="graphite" onPress={() => void app.stopAd(ad.id)} />}
+            {ad.status === 'live' && !isScheduled && <Button small label="Stop this ad" finish="graphite" onPress={() => void app.stopAd(ad.id)} />}
+            {isScheduled && <Button small label="Cancel and refund" finish="graphite" onPress={() => void app.stopAd(ad.id)} />}
             {ad.status === 'rejected' && <Button small label="Remove" finish="graphite" onPress={() => void app.stopAd(ad.id)} />}
           </View>
         );

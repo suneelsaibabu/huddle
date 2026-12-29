@@ -144,3 +144,19 @@ team.
 - Huddle AI answering customers from your page while your team is busy.
 - Paying for plans and cards inside the app.
 - A Huddle for Business app and a computer page for desk teams.
+
+
+## Promote your business (paid) and posts to followers (free)
+
+**Promote your business** (Business account → Business cards → Post a business card):
+- A card (photo and/or words) or a video. Title and button are optional: a photo alone is fine.
+- Pick how long it runs: 5 hours, 1 day, 3 days or 7 days (sample prices $5, $10, $25, $50 in the US).
+- Starts now, or pick a day and time up to 4 weeks ahead. A scheduled one can be cancelled before it starts, with a full refund.
+- Always marked Sponsored. Shown to people near you who like your topic. Results show as totals only.
+- Huddle's AI checks it first and only turns down harmful content (adult, violence, hate, drugs, scams, health claims,
+  pretending to be another business). Movie posters, product photos and event art are fine.
+
+**Post to followers** (Customer chats → Post to followers), free:
+- Words and an optional photo, now or scheduled. Followers see it in Chats → Updates and in their chat with you.
+- At most one post a day and three a week. AI checks each post; if it can't check, nothing is sent.
+- You see how many followers saw each post, from 20 up.

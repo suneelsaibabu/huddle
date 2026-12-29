@@ -1,6 +1,6 @@
 import { stickerOf } from '../core/stickers.ts';
 import { useContext, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Image, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { plainLine } from '../core/richText.ts';
 import { WishesToSend } from './SavedDates.tsx';
@@ -14,6 +14,7 @@ import { clockOf } from '../core/room.ts';
 import type { ChatSession } from '../core/session.ts';
 import { BusinessCards } from './BusinessCards.tsx';
 import { MyBusinessRow, PageChatRows } from './RealBusiness.tsx';
+import type { Update } from '../core/pages.ts';
 import { BusinessRow } from './Business.tsx';
 import { newsFeed } from '../core/listing.ts';
 import { memberText } from './Groups.tsx';
@@ -40,6 +41,9 @@ export function Chats() {
   const insets = useSafeAreaInsets();
   const barSpace = useContext(TabBarSpace);
   const [filter, setFilter] = useState<Filter>('All');
+  // Real posts from businesses this phone follows, from Huddle's server, when Updates is open.
+  const [updates, setUpdates] = useState<Update[]>([]);
+  useEffect(() => { if (filter === 'Updates') void app.aiServer?.updates().then(setUpdates).catch(() => {}); }, [filter]);
   const [search, setSearch] = useState('');
   const [optionsFor, setOptionsFor] = useState<ChatSession>();
   const query = search.trim().toLowerCase();
@@ -138,6 +142,21 @@ export function Chats() {
         {/* Notices from businesses, such as a new menu item or an offer. They're only to read, so there's no reply box. */}
         {showsBox && filter === 'Updates' && (
           <View style={[box, tallBox]}>
+            {updates.map((update) => (
+              <Pressable key={update.id} role="button" accessibilityHint={t('Opens the business’s page')} onPress={() => app.set({ openPageID: update.page })}
+                style={({ pressed }) => [styles.row, styles.divider, { gap: 12, paddingVertical: 12, alignItems: 'flex-start', opacity: pressed ? 0.7 : 1 }]}>
+                {update.logo ? <Image source={{ uri: update.logo.startsWith('data:') ? update.logo : `data:image/jpeg;base64,${update.logo}` }} accessibilityIgnoresInvertColors style={{ width: 52, height: 52, borderRadius: 26 }} />
+                  : <Avatar name={update.name} size={52} />}
+                <View style={{ flex: 1, gap: 4 }}>
+                  <View style={styles.row}>
+                    <T bold size={16} style={{ flex: 1 }} numberOfLines={1}>{update.name}</T>
+                    <T size={12} tone={color.faint}>{timeLabel(update.at)}</T>
+                  </View>
+                  <T size={14} tone={color.soft}>{update.text}</T>
+                  {update.picture && <Image source={{ uri: `data:image/jpeg;base64,${update.picture}` }} accessibilityLabel={t('Post photo')} style={{ width: '100%', aspectRatio: 1.6, borderRadius: 12 }} />}
+                </View>
+              </Pressable>
+            ))}
             {newsFeed(app.listings).map(({ news, listing, chatID }) => (
               <Pressable key={`${listing.id}-${news.id}`} role="button" accessibilityHint={t('Opens the business’s page')} onPress={() => app.set({ businessID: chatID, showsBusinessPage: true })}
                 style={({ pressed }) => [styles.row, styles.divider, { gap: 12, paddingVertical: 12, alignItems: 'flex-start', opacity: pressed ? 0.7 : 1 }]}>
@@ -154,7 +173,7 @@ export function Chats() {
                 </View>
               </Pressable>
             ))}
-            {!newsFeed(app.listings).length && <T tone={color.muted} style={{ textAlign: 'center', paddingVertical: 32 }}>{t('Follow businesses to get their updates here.')}</T>}
+            {!newsFeed(app.listings).length && !updates.length && <T tone={color.muted} style={{ textAlign: 'center', paddingVertical: 32 }}>{t('Follow businesses to get their updates here.')}</T>}
             <T size={12} tone={color.faint} style={{ textAlign: 'center', paddingVertical: 12 }}>{t('Updates from businesses you follow: new menu items, offers and news. There’s nothing to reply to.')}</T>
           </View>
         )}

@@ -22,7 +22,7 @@ import { huddleAssistant, localAnswer, withFinders, type Answer } from './core/a
 import { answersLeft, count, countryOf, countsFor, pricesIn, searchPacks, topUpAnswers, usageToday, type AIUse, type CountryPrices, type Period, type SearchPack } from './core/aiLimit.ts';
 import { businessChats, businessFor, type AnyBusinessChat, type BusinessAccount } from './core/directory.ts';
 import { answerFromListings, applyLive, asksAbout, listingText, milesBetween, sampleListings, sampleLiveSource, samplePoint, withLocation, type Listing, type ListingReply, type Point } from './core/listing.ts';
-import { adsFor, endOf, interestsOf, isInArea, isRunning, sampleAds, sampleVideoAds, usualAdChoices, videoAdsFor, type Ad, type AdAction, type AdArea, type AdChoices, type AdHours, type Audience, type Here, seenOnce } from './core/ads.ts';
+import { adsFor, endOf, interestsOf, isInArea, isRunning, sampleAds, sampleVideoAds, usualAdChoices, videoAdsFor, type Ad, type AdAction, type AdRun, type AdArea, type AdChoices, type AdHours, type Audience, type Here, seenOnce } from './core/ads.ts';
 import { groupRequestIn, groupSearchIn, tidyGroupName } from './core/groupName.ts';
 import { sampleGroups, type Group, type GroupTrip } from './core/groups.ts';
 import { muteLengths, type ChatCommand, type MuteLength } from './core/chatCommands.ts';
@@ -972,7 +972,7 @@ class AppModel {
   /** About how many people a day an area has on Huddle, liking an interest: only from 100, rounded. */
   adReach(area: AdArea, interest?: string, language?: string) { return this.aiServer?.adReach({ area, interest, language }) ?? Promise.resolve({ few: true }); }
   /** A paid ad for Huddle's server: AI checks it, the business's website is checked, and it's paid (a test purchase for now). */
-  async placeAd(ad: { title: string; text: string; interest: string; picture?: string; area: AdArea; hours?: AdHours; action: AdAction; website?: string; language?: string; views: number; days: number; price: string }): Promise<Ad> {
+  async placeAd(ad: { title: string; text: string; interest: string; picture?: string; area: AdArea; hours?: AdHours; action?: AdAction; website?: string; language?: string; run: AdRun['id']; startsAt?: number; price: string }): Promise<Ad> {
     if (!this.aiServer || !this.businessAccount) throw new Error('Placing ads needs Huddle’s server.');
     const placed = await this.aiServer.createAd({ ...ad, name: this.businessAccount.name, testPurchase: true, ...(this.serverPage?.status === 'live' && { pageID: this.serverPage.id }) });
     this.serverAds = [placed, ...this.serverAds];
@@ -982,7 +982,7 @@ class AppModel {
   }
   async stopAd(id: string) {
     await this.aiServer?.stopAd(id);
-    this.serverAds = this.serverAds.flatMap((ad) => (ad.id !== id ? [ad] : ad.status === 'rejected' ? [] : [{ ...ad, status: 'stopped' as const }]));
+    this.serverAds = this.serverAds.flatMap((ad) => (ad.id !== id ? [ad] : ad.status === 'rejected' || (ad.startsAt ?? 0) > Date.now() ? [] : [{ ...ad, status: 'stopped' as const }]));
     this.realAds = this.realAds.filter((ad) => ad.id !== id);
     this.changed();
   }

@@ -8,6 +8,7 @@ export type Interest = (typeof interests)[number];
 
 /** Ads by a business on this phone have `isMine`. A post for followers is free and has no `isPaid`. */
 export type Ad = { id: string; businessID: string; name: string; title: string; text: string; interest: Interest; isPaid: boolean; endsAt: number;
+  /** A promotion bought by time: how long, and when it starts. */ run?: AdRun['id']; startsAt?: number;
   /** The business's own photo, a square JPEG as base64, shown beside the words. */ picture?: string;
   /** How many times it was viewed, from Huddle's server: rounded to tens, and only from 20. */ seenBy?: number;
   /** The business's page on Huddle, which tapping its name opens. */ pageID?: string;
@@ -42,6 +43,15 @@ export const adLengths = [{ views: 1000, days: 14, factor: 1 }, { views: 5000, d
 export const videoFactor = 2;
 export const maxVideoSeconds = 30;
 export type AdLength = (typeof adLengths)[number];
+/**
+ * A promotion is bought by time: it runs this long from its start, which is now or a day and time the business picks.
+ * Sample prices, as a share of the country's monthly price ($5, $10, $25 and $50 in the US).
+ */
+export const adRuns = [
+  { id: '5h', name: '5 hours', ms: 5 * 3_600_000, factor: 1 }, { id: '1d', name: '1 day', ms: day, factor: 2 },
+  { id: '3d', name: '3 days', ms: 3 * day, factor: 5 }, { id: '7d', name: '7 days', ms: 7 * day, factor: 10 },
+] as const;
+export type AdRun = (typeof adRuns)[number];
 export const endOf = (days: number, now: number) => now + days * day;
 
 const sample = (businessID: string, name: string, interest: Interest, title: string, text: string, ask: string): Ad =>
@@ -90,7 +100,7 @@ export function interestsOf(texts: string[], { added, removed }: AdChoices): Int
   return interests.filter((interest) => !removed.includes(interest) && (added.includes(interest) || found.includes(interest)));
 }
 
-export const isRunning = (ad: Ad, now: number) => ad.endsAt > now && (ad.views === undefined || (ad.seen ?? 0) < ad.views);
+export const isRunning = (ad: Ad, now: number) => (ad.startsAt ?? 0) <= now && ad.endsAt > now && (ad.views === undefined || (ad.seen ?? 0) < ad.views);
 /** One more person saw it. */
 export const seenOnce = (ad: Ad): Ad => (ad.views === undefined ? ad : { ...ad, seen: (ad.seen ?? 0) + 1 });
 
