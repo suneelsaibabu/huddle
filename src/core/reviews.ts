@@ -424,7 +424,11 @@ export function buyLinkOf(item: ReviewItem) {
   return store ? store[1](query) : `https://www.google.com/search?tbm=shop&q=${query}`;
 }
 /** Where a store page leads, in words, such as "Best Buy". */
-export const buyWhere = (item: ReviewItem) => (item.buyLink ? item.store : undefined);
+/** A store's name without extra words a shop adds, like "Amazon (Fierce for Men Eau de…" → "Amazon". */
+export const shortStore = (store?: string) => store?.replace(/\s*[(\[].*$/, '').replace(/\s*[-–|:].*$/, '').trim() || store;
+export const buyWhere = (item: ReviewItem) => (item.buyLink ? shortStore(item.store) : undefined);
+/** "Buy at Target" when the store's name is short; just "Buy" when it's long, since the store shows by the price. */
+export const buyLabel = (store?: string) => { const short = shortStore(store); return short && short.length <= 12 ? { key: 'Buy at {store}', store: short } : { key: 'Buy', store: '' }; };
 
 /** How often each category is looked up again: deals change fastest. */
 export const refreshHours: Record<ReviewCategory, number> = { Deals: 6, Beauty: 12, Footwear: 12, Movies: 12, Music: 12, Cars: 24, Phones: 24, Tech: 24, Products: 24, Gifts: 24 };

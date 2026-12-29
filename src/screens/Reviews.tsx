@@ -12,7 +12,7 @@ import { RefreshControl, TextInput, Linking, Modal, PanResponder, Pressable, Scr
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { localeOf, t } from '../core/language.ts';
-import { brandsOf, chipsMatching, forYou, likedChipsIn, searchItems, buyLinkOf, videoLinkOf, buyWhere, isBuyable, photosLinkOf, designPollOf, hotToday, isUpcoming, itemsIn, pollIn, looksFake, pollPercents, repliesOf, reviewCategories, reviewLimits, sortReviews, type Review, type ReviewCategory, type ReviewItem, type ReviewPoll } from '../core/reviews.ts';
+import { brandsOf, chipsMatching, forYou, likedChipsIn, searchItems, buyLinkOf, videoLinkOf, buyLabel, buyWhere, shortStore, isBuyable, photosLinkOf, designPollOf, hotToday, isUpcoming, itemsIn, pollIn, looksFake, pollPercents, repliesOf, reviewCategories, reviewLimits, sortReviews, type Review, type ReviewCategory, type ReviewItem, type ReviewPoll } from '../core/reviews.ts';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { Field, T, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
@@ -32,7 +32,7 @@ export function DealPrice({ item, size = 14 }: { item: ReviewItem; size?: number
     <View style={[styles.row, { gap: 6, flexWrap: 'wrap' }]}>
       <T bold size={size + 2} tone="#32D74B">{item.price}</T>
       {!!item.wasPrice && <Text style={{ fontSize: size - 1, color: '#8E8E93', textDecorationLine: 'line-through' }}>{item.wasPrice}</Text>}
-      {!!item.store && <T size={size - 2} tone="#8E8E93">{item.store}</T>}
+      {!!item.store && <T size={size - 2} tone="#8E8E93" numberOfLines={1}>{shortStore(item.store)}</T>}
     </View>
   );
 }
@@ -224,12 +224,12 @@ function ProductResult({ query, product }: { query: string; product: NonNullable
               <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: '#32D74B26' }}><T bold size={11} tone="#32D74B">{t('Best price')}</T></View>
               <T bold size={18} tone="#32D74B">{best!.price}</T>
               {!!best!.wasPrice && <Text style={{ fontSize: 13, color: '#8E8E93', textDecorationLine: 'line-through' }}>{best!.wasPrice}</Text>}
-              <T size={13} tone={ui.second}>{t('at {store}', { store: best!.store })}</T>
+              <T size={13} tone={ui.second} numberOfLines={1}>{t('at {store}', { store: shortStore(best!.store)! })}</T>
             </View>
             {item && <Looking item={item} />}
           </View>
         </Pressable>
-        <Pill label={t('Buy at {store}', { store: best!.store })} icon="tag" filled onPress={() => buy(best!)} />
+        <Pill label={t(buyLabel(best!.store).key, { store: buyLabel(best!.store).store })} icon="tag" filled onPress={() => buy(best!)} />
         <OfferRows offers={others} buy={buy} />
       </View>
       {found.similar.length > 0 && (
@@ -287,7 +287,7 @@ function OfferRows({ offers, buy, bestFirst }: { offers: Offer[]; buy: (offer: O
       {offers.map((offer, i) => (
         <Pressable key={offer.store} role="link" accessibilityLabel={t('Buy at {store}', { store: offer.store })} onPress={() => buy(offer)}
           style={({ pressed }) => [styles.row, { gap: 10, paddingHorizontal: 12, minHeight: 46, borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderColor: ui.line, opacity: pressed ? 0.7 : 1 }]}>
-          <T bold size={14} style={{ flexShrink: 1 }}>{offer.store}</T>
+          <T bold size={14} style={{ flexShrink: 1 }} numberOfLines={1}>{shortStore(offer.store)}</T>
           {bestFirst && i === 0 && <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8, backgroundColor: '#32D74B26' }}><T bold size={10} tone="#32D74B">{t('Best price')}</T></View>}
           <View style={{ flex: 1 }} />
           {!!offer.wasPrice && <Text style={{ fontSize: 12, color: '#8E8E93', textDecorationLine: 'line-through' }}>{offer.wasPrice}</Text>}
@@ -557,7 +557,7 @@ export function BuyChip({ item }: { item: ReviewItem }) {
     <Pressable role="link" accessibilityLabel={t('Buy {item}', { item: item.title })} hitSlop={6} onPress={() => { app.countDeal(item, 'buy'); void Linking.openURL(buyLinkOf(item)); }}
       style={({ pressed }) => [styles.row, { alignSelf: 'flex-start', gap: 5, height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: pressed ? '#48484A' : '#3A3A3C' }]}>
       <Icon name="tag" size={13} color={pearl} />
-      <T bold size={13} tone={pearl}>{buyWhere(item) ? t('Buy at {store}', { store: buyWhere(item)! }) : t('Buy')}</T>
+      <T bold size={13} tone={pearl}>{t(buyLabel(buyWhere(item)).key, { store: buyLabel(buyWhere(item)).store })}</T>
     </Pressable>
   );
 }
@@ -865,7 +865,7 @@ function ItemView({ item }: { item: ReviewItem }) {
       {/* Buy, then the prices at other stores: under what it is, above the ratings. */}
       {!!(videoLinkOf(item) || isBuyable(item) || !item.image) && (
         <View style={[styles.row, { gap: 10, flexWrap: 'wrap' }]}>
-          {!!isBuyable(item) && <Pill label={item.price ? 'Get this deal' : buyWhere(item) ? t('Buy at {store}', { store: buyWhere(item)! }) : 'Find where to buy'} icon="tag" filled onPress={() => { app.countDeal(item, 'buy'); void Linking.openURL(buyLinkOf(item)); }} style={{ flexGrow: 1 }} />}
+          {!!isBuyable(item) && <Pill label={item.price ? 'Get this deal' : buyWhere(item) ? t(buyLabel(buyWhere(item)).key, { store: buyLabel(buyWhere(item)).store }) : 'Find where to buy'} icon="tag" filled onPress={() => { app.countDeal(item, 'buy'); void Linking.openURL(buyLinkOf(item)); }} style={{ flexGrow: 1 }} />}
           {!!videoLinkOf(item) && <Pill label="Watch video" icon="play" onPress={() => void Linking.openURL(videoLinkOf(item)!)} style={{ flexGrow: 1 }} />}
           {!item.image && <Pill label="See photos" icon="image" onPress={() => void Linking.openURL(photosLinkOf(item))} style={{ flexGrow: 1 }} />}
         </View>
