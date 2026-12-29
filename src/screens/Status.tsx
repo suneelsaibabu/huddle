@@ -42,6 +42,9 @@ const friends = [
 const me = 'me';
 const huddle = 'huddle';
 
+/** How long a photo business card stays before the next one comes. */
+const cardSeconds = 5;
+
 export function Status() {
   const [text, setText] = useState('');
   const [shown, setShown] = useState<string | undefined>(app.statusStart);
@@ -73,6 +76,13 @@ export function Status() {
   const cards = mix([...app.runningAds.filter((ad) => !ad.isPaid && !ad.video), ...followedPosts].map((ad) => ({ ad })).concat(app.sponsored), app.videoAds);
   const [cardIndex, setCardIndex] = useState(0);
   const [cardTurns, setCardTurns] = useState(0);
+  // A photo card moves on by itself after 5 seconds; a video card waits for its video to end. Swiping starts the 5 seconds again.
+  const isVideoShown = !!cards[cardIndex]?.ad.video;
+  useEffect(() => {
+    if (cards.length < 2 || isVideoShown) return;
+    const timer = setTimeout(() => setCardTurns((count) => count + 1), cardSeconds * 1000);
+    return () => clearTimeout(timer);
+  }, [cardIndex, cardTurns, cards.length, isVideoShown]);
   // Real businesses' ads for where the person is, looked up at most every half hour.
   useEffect(() => { void app.loadAds(); }, []);
   const topics = app.topics.filter((topic) => topic.isOn);
