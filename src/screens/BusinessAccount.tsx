@@ -1,5 +1,6 @@
+import type { TeamMember } from '../core/pages.ts';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Keyboard, Pressable, ScrollView, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, Share, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, mostBusinesses } from '../appModel.ts';
 import { AdResults } from './Ads.tsx';
@@ -186,6 +187,7 @@ function AccountPage({ top }: { top: () => void }) {
       <Launched page={page} keep={keep} />
       <PageDetails page={page} isBrand={plan.id === 'brand'} keep={keep} />
       <PublishPage />
+      <Team />
       <FollowerNews page={page} keep={keep} />
       <OfferForHuddle page={page} keep={keep} />
       <Section title={t('{plan} test plan', { plan: t(plan.name) })}>
@@ -599,7 +601,7 @@ function PublishPage() {
   const [problem, setProblem] = useState<string>();
   const [unread, setUnread] = useState(0);
   useEffect(() => { void app.loadMyPage(); }, []);
-  useEffect(() => { if (page?.status === 'live') void app.aiServer?.inbox(app.pageKey).then((chats) => setUnread(chats.reduce((sum, chat) => sum + chat.unread, 0))).catch(() => {}); }, [page?.status]);
+  useEffect(() => { if (page?.status === 'live') void app.aiServer?.inbox(app.ownerWho).then(({ chats }) => setUnread(chats.reduce((sum, chat) => sum + chat.unread, 0))).catch(() => {}); }, [page?.status]);
   if (!app.aiServer) return null;
   const publish = async (confirmed: boolean) => {
     setWorking(true);
@@ -647,6 +649,79 @@ function PublishPage() {
           <Button small label="See as customers" finish="graphite" onPress={() => app.set({ openPageID: page.id })} style={{ flex: 1 }} />
         </View>
       )}
+    </Section>
+  );
+}
+
+/**
+ * The owner's team: staff join with a one-time code and the owner's yes, answer customers under the name they chose,
+ * and can be taken off at once. New customers go to whoever is free.
+ */
+function Team() {
+  const page = app.serverPage;
+  const [team, setTeam] = useState<TeamMember[]>();
+  const [invite, setInvite] = useState<{ code: string; until: number }>();
+  const [myName, setMyName] = useState('');
+  const [problem, setProblem] = useState<string>();
+  const isLive = page?.status === 'live';
+  useEffect(() => {
+    if (!isLive) return;
+    void app.aiServer?.inbox(app.ownerWho).then((found) => { setTeam(found.team); setMyName(found.team.find((one) => one.isMe)?.name ?? ''); }).catch(() => {});
+  }, [isLive]);
+  if (!isLive || !app.aiServer) return null;
+  const run = async (work: () => Promise<{ team: TeamMember[] }>) => {
+    setProblem(undefined);
+    try { setTeam((await work()).team); } catch (error) { setProblem(error instanceof Error ? error.message : 'Try again.'); }
+  };
+  const makeCode = async () => {
+    try {
+      const made = await app.aiServer!.invite(app.pageKey);
+      setInvite(made);
+      void Share.share({ message: t('Join {business} on Huddle to answer customers: open Huddle → You → Work for a business, and enter {code}. It works once, for a day.', { business: page.name, code: made.code }) });
+    } catch (error) { setProblem(error instanceof Error ? error.message : 'Try again.'); }
+  };
+  const waiting = team?.filter((one) => one.isWaiting) ?? [];
+  const members = team?.filter((one) => !one.isWaiting) ?? [];
+  return (
+    <Section title={t('Team')}>
+      <T size={14} tone={color.soft}>{t('Staff answer customer chats from their own Huddle. Each new customer goes to whoever is free, and waits in line when everyone is busy.')}</T>
+      <Button label="Invite staff" icon="plus" onPress={() => void makeCode()} />
+      {invite && (
+        <View style={[styles.box, { padding: 14, gap: 4, borderWidth: 1, borderColor: color.line }]}>
+          <T size={13} tone={color.muted}>{t('Give them this code. It works once, for a day.')}</T>
+          <T bold size={28} style={{ letterSpacing: 6 }}>{invite.code}</T>
+          <T size={12} tone={color.faint}>{t('They enter it in Huddle → You → Work for a business. Then you allow them here.')}</T>
+        </View>
+      )}
+      {waiting.map((one) => (
+        <View key={one.code} style={[styles.box, { padding: 12, gap: 8, borderWidth: 1, borderColor: '#FF9F0A' }]}>
+          <T bold size={15}>{t('{name} wants to join', { name: one.name })}</T>
+          <View style={styles.row}>
+            <Button small label="Allow" onPress={() => void run(() => app.aiServer!.member(app.pageKey, one.code, { allow: true }))} style={{ flex: 1 }} />
+            <Button small label="Decline" finish="graphite" onPress={() => void run(() => app.aiServer!.member(app.pageKey, one.code, { remove: true }))} style={{ flex: 1 }} />
+          </View>
+        </View>
+      ))}
+      {members.map((one) => (
+        <View key={one.code} style={[styles.row, { gap: 10, minHeight: 48 }]}>
+          <Avatar name={one.name} size={36} />
+          <View style={{ flex: 1 }}>
+            <T bold size={15}>{one.isMe ? t('{name} (you)', { name: one.name }) : one.name}</T>
+            <T size={12} tone={color.muted}>{t(one.role === 'owner' ? 'Owner' : one.role === 'manager' ? 'Manager: sees every chat' : 'Agent: sees chats given to them')}</T>
+          </View>
+          {one.role !== 'owner' && (
+            <>
+              <Button small label={one.role === 'manager' ? 'Make agent' : 'Make manager'} finish="graphite"
+                onPress={() => void run(() => app.aiServer!.member(app.pageKey, one.code, { role: one.role === 'manager' ? 'agent' : 'manager' }))} />
+              <Button small label="Remove" finish="graphite" hint={t('Remove {name}', { name: one.name })} onPress={() => void run(() => app.aiServer!.member(app.pageKey, one.code, { remove: true }))} />
+            </>
+          )}
+        </View>
+      ))}
+      <Field label={t('Your name in chats')} value={myName} onChangeText={setMyName} placeholder={t('Like Sam')} maxLength={30}
+        onBlur={() => { if (myName.trim()) void run(() => app.aiServer!.setStatus(app.ownerWho, { name: myName.trim() })); }} />
+      <T size={12} tone={color.faint}>{t('Customers see the name of whoever answers. Remove takes someone off at once, and their open chats go to the rest of the team.')}</T>
+      {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
     </Section>
   );
 }

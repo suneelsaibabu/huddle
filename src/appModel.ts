@@ -17,7 +17,7 @@ import { Bookings, bookingAskIn, isProposal, type InboxEntry, type MyBooking } f
 import { useSyncExternalStore } from 'react';
 import type { Region } from './core/countries.ts';
 import { AIChat, fitStatus, polishAsk, statusAsk } from './core/aiChat.ts';
-import { pageBody, type MyPageChat, type PublicPage } from './core/pages.ts';
+import { pageBody, type MyPageChat, type PublicPage, type Who, type WorkPlace } from './core/pages.ts';
 import { huddleAssistant, localAnswer, withFinders, type Answer } from './core/assistant.ts';
 import { answersLeft, count, countryOf, countsFor, pricesIn, searchPacks, topUpAnswers, usageToday, type AIUse, type CountryPrices, type Period, type SearchPack } from './core/aiLimit.ts';
 import { businessChats, businessFor, type AnyBusinessChat, type BusinessAccount } from './core/directory.ts';
@@ -294,7 +294,7 @@ class AppModel {
   private changed = () => { this.version++; this.listeners.forEach((listener) => listener()); };
 
   /** Changes what's on screen: `app.set({ tab: 'you' })`. */
-  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'adPosted' | 'openPageID' | 'pageChatID' | 'showsInbox' | 'call' | 'showsArchived' | 'note' | 'talkInBar' | 'showsBookings' | 'bookingCode' | 'livePage' | 'liveCall' | 'liveStar' | 'aiPaused'>>) {
+  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'adPosted' | 'openPageID' | 'pageChatID' | 'showsWork' | 'inboxWho' | 'showsInbox' | 'call' | 'showsArchived' | 'note' | 'talkInBar' | 'showsBookings' | 'bookingCode' | 'livePage' | 'liveCall' | 'liveStar' | 'aiPaused'>>) {
     Object.assign(this, values);
     this.changed();
   }
@@ -873,6 +873,16 @@ class AppModel {
   pageChatID?: string;
   /** The business's chats with its customers. */
   showsInbox = false;
+  /** Whose customer chats are open: the owner's own business, or one this person works for. */
+  inboxWho?: Who;
+  get ownerWho(): Who { return { key: this.pageKey }; }
+  /** Businesses this person works for. */
+  showsWork = false;
+  work: WorkPlace[] = [];
+  async loadWork() {
+    if (!this.aiServer) return;
+    try { this.work = await this.aiServer.work(); this.changed(); } catch { /* keeps what it had */ }
+  }
   async searchPages(query: string) {
     if (!this.aiServer) return;
     const here = this.adPlace;

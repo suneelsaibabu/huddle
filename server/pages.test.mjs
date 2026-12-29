@@ -103,3 +103,56 @@ test('a customer’s chats with businesses list for them alone, with what the bu
   pages.chat('ana', { id: page.id });
   assert.equal(pages.myChats('ana').chats[0].unread, 0, 'read once opened');
 });
+
+test('a team: staff join with a code the owner allows, chats go to whoever is free, wait in line, and move on', async () => {
+  let time = 1_000_000;
+  const pages = makePages({ now: () => time, check: async () => ({ ok: true }), fetchPage: async () => '' });
+  const { page } = await pages.publish('owner', { isCorrect: true, key: 'bussy', name: 'Bussy Salon', kind: 'Salon', about: 'Haircuts', links: {}, locations: [] });
+  const owner = { key: 'bussy' };
+  // Wrong codes run out; a right one waits for the owner.
+  assert.deepEqual(pages.join('priya', { code: '000000', name: 'Priya' }), { problem: 'code' });
+  const { code } = pages.invite('owner', owner);
+  assert.equal(pages.join('priya', { code, name: 'Priya' }).isWaiting, true);
+  assert.deepEqual(pages.join('sam', { code, name: 'Sam' }), { problem: 'code' }, 'a code works once');
+  assert.deepEqual(pages.inbox('priya', { page: page.id }).chats, [], 'no chats before the owner allows');
+  const priya = pages.inbox('owner', owner).team.find((one) => one.name === 'Priya');
+  pages.member('owner', { ...owner, code: priya.code, allow: true });
+  assert.equal(pages.work('priya').places[0].business, 'Bussy Salon');
+  // The owner is busy: customers go to Priya, up to her limit, then wait in line.
+  pages.status('owner', { ...owner, status: 'busy' });
+  pages.status('priya', { page: page.id, most: 1 });
+  pages.send('ana', { id: page.id, name: 'Ana', text: 'Hi' });
+  assert.equal(pages.chat('ana', { id: page.id }).agent, 'Priya');
+  pages.send('bo', { id: page.id, name: 'Bo', text: 'Hello' });
+  assert.equal(pages.chat('bo', { id: page.id }).line, 1, 'everyone full: first in line');
+  assert.equal(pages.inbox('priya', { page: page.id }).chats.length, 1, 'an agent sees only their chats');
+  assert.equal(pages.inbox('owner', owner).chats.length, 2, 'the owner sees every chat');
+  // Priya answers; her name shows to the customer. Closing her chat frees her for Bo.
+  const [anaChat] = pages.inbox('priya', { page: page.id }).chats;
+  pages.reply('priya', { page: page.id, chat: anaChat.id, text: 'Hi Ana!' });
+  assert.equal(pages.chat('ana', { id: page.id }).messages.at(-1).by, 'Priya');
+  pages.close('priya', { page: page.id, chat: anaChat.id });
+  assert.equal(pages.chat('bo', { id: page.id }).agent, 'Priya');
+  // Going away hands her chats to someone free.
+  pages.status('owner', { ...owner, status: 'available' });
+  pages.status('priya', { page: page.id, status: 'away' });
+  assert.equal(pages.chat('bo', { id: page.id }).agent, 'Owner');
+  // Removed staff lose access at once.
+  pages.member('owner', { ...owner, code: priya.code, remove: true });
+  assert.deepEqual(pages.inbox('priya', { page: page.id }).chats, []);
+  assert.deepEqual(pages.reply('priya', { page: page.id, chat: anaChat.id, text: 'still here?' }), { problem: 'request' });
+});
+
+test('a chat left unanswered for 10 minutes moves to someone else who is free', async () => {
+  let time = 1_000_000;
+  const pages = makePages({ now: () => time, check: async () => ({ ok: true }), fetchPage: async () => '' });
+  const { page } = await pages.publish('owner', { isCorrect: true, key: 'k', name: 'Bussy Salon', kind: 'Salon', about: 'Haircuts', links: {}, locations: [] });
+  const { code } = pages.invite('owner', { key: 'k' });
+  pages.join('priya', { code, name: 'Priya' });
+  const priya = pages.inbox('owner', { key: 'k' }).team.find((one) => one.name === 'Priya');
+  pages.member('owner', { key: 'k', code: priya.code, allow: true });
+  pages.send('ana', { id: page.id, name: 'Ana', text: 'Hi' });
+  const first = pages.chat('ana', { id: page.id }).agent;
+  time += 11 * 60_000;
+  assert.notEqual(pages.chat('ana', { id: page.id }).agent, first);
+});

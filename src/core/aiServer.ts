@@ -1,4 +1,5 @@
-import type { InboxChat, MyPageChat, PageMessage, PublicPage } from './pages.ts';
+import type { CustomerChat, Inbox, MyPageChat, PageMessage, PublicPage, TeamStatus, Who, WorkPlace } from './pages.ts';
+type Thread = { name: string; messages: PageMessage[]; agent?: string; isMine?: boolean; isClosed?: boolean };
 import type { ReviewItem } from './reviews.ts';
 import type { WebItem } from './reviews.ts';
 import { tidyLiveMovies, type LiveMovies } from './liveMovies.ts';
@@ -47,6 +48,8 @@ const problems: Record<string, string> = {
   payment: 'Paying for ads isn’t set up yet. Try again on Huddle’s test server.',
   checking: 'Huddle’s AI couldn’t check your page just now. Nothing was published. Try again in a few minutes.',
   gone: 'This business page isn’t on Huddle any more.',
+  code: 'That code didn’t work. Check it with the business owner: codes work once, for a day.',
+  'too-many': 'Too many wrong codes today. Try again tomorrow.',
   paused: 'Huddle AI is paused for a while. Chats, calls and saved items still work. Try again later.',
   'doc-size': 'This doc is too long for AI to change. Edit it by hand, or ask about a shorter one.',
   'hear-off': 'Speaking to type uses the phone’s own speech recognition, which Expo Go doesn’t include. It works in Huddle’s own app build. You can type instead.',
@@ -148,16 +151,24 @@ export class AIServer {
   async myPage(key: string): Promise<PublicPage | undefined> { return (await this.call('pages/mine', 'POST', { key }, true) as { page?: PublicPage }).page; }
   async closePage(key: string, isClosed: boolean): Promise<PublicPage> { return (await this.call('pages/closed', 'POST', { key, isClosed }, true) as { page: PublicPage }).page; }
   async removePage(key: string) { await this.call('pages/remove', 'POST', { key }, true); }
-  async inbox(key: string): Promise<InboxChat[]> { return (await this.call('pages/inbox', 'POST', { key }, true) as { chats: InboxChat[] }).chats; }
-  async thread(key: string, chat: string): Promise<{ name: string; messages: PageMessage[] }> { return this.call('pages/thread', 'POST', { key, chat }, true); }
-  async reply(key: string, chat: string, text: string, kind?: 'confirmed'): Promise<{ name: string; messages: PageMessage[] }> { return this.call('pages/reply', 'POST', { key, chat, text, kind }, true); }
+  async inbox(who: Who): Promise<Inbox> { return this.call('pages/inbox', 'POST', who, true); }
+  async thread(who: Who, chat: string): Promise<Thread> { return this.call('pages/thread', 'POST', { ...who, chat }, true); }
+  async reply(who: Who, chat: string, text: string, kind?: 'confirmed'): Promise<Thread> { return this.call('pages/reply', 'POST', { ...who, chat, text, kind }, true); }
+  async transfer(who: Who, chat: string, to: string): Promise<Inbox> { return this.call('pages/transfer', 'POST', { ...who, chat, to }, true); }
+  async closeChat(who: Who, chat: string): Promise<Inbox> { return this.call('pages/close', 'POST', { ...who, chat }, true); }
+  /** The team: the owner invites and allows; everyone sets whether they take chats. */
+  async invite(key: string): Promise<{ code: string; until: number }> { return this.call('pages/invite', 'POST', { key }, true); }
+  async member(key: string, code: string, change: { allow?: boolean; role?: 'manager' | 'agent'; remove?: boolean }): Promise<Inbox> { return this.call('pages/member', 'POST', { key, code, ...change }, true); }
+  async setStatus(who: Who, change: { status?: TeamStatus; most?: number; name?: string }): Promise<Inbox> { return this.call('pages/status', 'POST', { ...who, ...change }, true); }
+  async join(code: string, name: string): Promise<{ business: string; page: string; isWaiting: boolean }> { return this.call('pages/join', 'POST', { code, name }, true); }
+  async work(): Promise<WorkPlace[]> { return (await this.call('pages/work', 'POST', {}, true) as { places: WorkPlace[] }).places; }
   /** Pages people can find, and a customer's chat with one. */
   async searchPages(body: { query: string; lat?: number; lon?: number }): Promise<PublicPage[]> { return (await this.call('pages/search', 'POST', body, true) as { pages: PublicPage[] }).pages; }
   async page(id: string): Promise<PublicPage> { return (await this.call('pages/get', 'POST', { id }, true) as { page: PublicPage }).page; }
   async followPage(id: string, on: boolean): Promise<PublicPage> { return (await this.call('pages/follow', 'POST', { id, on }, true) as { page: PublicPage }).page; }
-  async writeTo(id: string, name: string, text: string, kind?: 'booking'): Promise<PageMessage[]> { return (await this.call('pages/send', 'POST', { id, name, text, kind }, true) as { messages: PageMessage[] }).messages; }
+  async writeTo(id: string, name: string, text: string, kind?: 'booking'): Promise<CustomerChat> { return this.call('pages/send', 'POST', { id, name, text, kind }, true); }
   async myPageChats(): Promise<MyPageChat[]> { return (await this.call('pages/chats', 'POST', {}, true) as { chats: MyPageChat[] }).chats; }
-  async chatWith(id: string): Promise<PageMessage[]> { return (await this.call('pages/chat', 'POST', { id }, true) as { messages: PageMessage[] }).messages; }
+  async chatWith(id: string): Promise<CustomerChat> { return this.call('pages/chat', 'POST', { id }, true); }
   async createAd(body: Record<string, unknown>): Promise<Ad> { return (await this.call('ads', 'POST', body, true) as { ad: Ad }).ad; }
   async myServerAds(): Promise<Ad[]> { const found = await this.call('ads/mine', 'GET', undefined, true) as { ads?: Ad[] }; return found.ads ?? []; }
   async adReach(body: { area: AdArea; interest?: string; language?: string }): Promise<{ people?: number; few?: boolean }> { return this.call('ads/reach', 'POST', body, true); }

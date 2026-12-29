@@ -1,0 +1,50 @@
+# What to set up later, and what it needs
+
+Everything the app still depends on before real businesses and customers can use it. Keys and their names are in
+`KEYS.md`; this file says what each piece is for and what has to happen first. Tick items off as they're done.
+
+## Must have before release
+
+| What | Why | What it needs |
+|---|---|---|
+| Apple Developer account | App Store, a real app build (not Expo Go), push alerts, video | $99 a year at developer.apple.com, in your name or your company's |
+| A real app build (EAS Build) | Push alerts, video calls and lives, background work; Expo Go can't do these | The Apple account, then `npx eas-cli@latest build` |
+| Server hosting | Today the server runs on this Mac through a temporary tunnel; it stops when the Mac sleeps | A host (Fly.io, Render, Railway or a VPS), a domain name, `HUDDLE_BEHIND_PROXY=1` |
+| A real database | Pages, chats, teams and ads are kept in JSON files in `server/data`. Fine for testing, not for many users | Postgres or SQLite with backups, and a move of `server/data/*.json` into it |
+| Sign-in accounts | Today a person is known by their phone. Reinstalling or a new phone loses their business, team place and chats | Sign in with Apple (required by Apple if other sign-ins exist), maybe phone number by SMS (Twilio) |
+| Push notifications | Owners and staff need an alert when a customer writes, and customers when the business answers | The real app build, Apple push key (APNs), Expo push service |
+| Privacy policy and terms | Apple requires them; businesses and staff need to know the rules | A lawyer, or a reviewed template, at a public web address |
+| Delete `assets/live/red-carpet.jpg` | It isn't licensed | Remove it, or buy a licence |
+| Music choice | No copyrighted music without a licence | Decide: royalty-free music, or none |
+
+## Payments
+
+| What | Why | What it needs |
+|---|---|---|
+| In-app purchases | Coins, Huddle Plus, Live Connect Plus | App Store Connect products; RevenueCat makes it easier |
+| Stripe (web checkout) | Businesses paying for plans and Business cards; Apple may not allow these as in-app purchases | Stripe account, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, a payment web page |
+| Payouts (Stripe Connect) | Paying hosts for gifts in lives | Stripe Connect, and a lawyer first |
+| Charity partners | Charity lives (Every.org in the US; GiveIndia, PayPal Giving Fund, GlobalGiving elsewhere) | Partner agreements, keys in `KEYS.md` |
+
+## Business features still to build
+
+| What | Why | What it needs |
+|---|---|---|
+| Huddle AI answering for real businesses | Customers get answers at once from the business's own page, while staff are busy | Only the Anthropic key already in use. Needs a yes on the plan |
+| Business check beyond a website | A blue tick for businesses with no website | A business ID check (Stripe Identity, Persona, or a government business registry) |
+| Huddle for Business app, or a computer page | Desk teams answering many chats | A second app build, or a web page using the same server |
+| Business card plans | Pick days and hours, free first day, price shown | Was proposed; needs a yes |
+| Team stats for owners | Chats answered, first reply time | Small server addition |
+
+## Keys still empty (see `KEYS.md`)
+
+Ticketmaster (events), OpenAI (speech to text in Expo Go only), TMDB (movie facts), Giphy (GIFs), Google Custom Search
+(web answers), LiveKit (video), Every.org (charity), Unsplash or Pexels (photos where Google has none).
+
+## Before the first real business joins
+
+1. Server hosted on a real address, with the database and backups.
+2. Sign-in accounts, so nobody loses their business by changing phones.
+3. Push alerts working in the real app build.
+4. Privacy policy and terms published.
+5. Send them `docs/FOR-BUSINESSES.md`.

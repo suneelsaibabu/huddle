@@ -504,8 +504,8 @@ test('a business publishes its page, a customer finds it, follows and writes, an
   assert.equal(found.name, 'Bussy Salon');
   assert.equal((await ana.server.followPage(found.id, true)).isFollowing, true);
   await ana.server.writeTo(found.id, 'Ana', 'Booking request\nFri\nPeople: 1', 'booking');
-  const [chat] = await owner.server.inbox('bussy');
+  const { chats: [chat] } = await owner.server.inbox({ key: 'bussy' });
   assert.equal(chat.name, 'Ana');
-  await owner.server.reply('bussy', chat.id, 'Your booking is confirmed.', 'confirmed');
-  assert.deepEqual((await ana.server.chatWith(found.id)).map((message) => message.kind), ['booking', 'confirmed']);
+  await owner.server.reply({ key: 'bussy' }, chat.id, 'Your booking is confirmed.', 'confirmed');
+  assert.deepEqual((await ana.server.chatWith(found.id)).messages.map((message) => message.kind), ['booking', 'confirmed']);
 }));

@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { answerLines, type Answers } from '../core/bookingForm.ts';
 import { localeOf, t } from '../core/language.ts';
-import type { InboxChat, PageMessage, PublicPage } from '../core/pages.ts';
+import type { CustomerChat, Inbox as InboxData, PageMessage, PublicPage, TeamMember, TeamRole, TeamStatus, Who } from '../core/pages.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, Button, KeyboardScreen, Metal, PlainButton, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
@@ -48,7 +48,7 @@ export function MyBusinessRow() {
   const [unread, setUnread] = useState(0);
   useRefresh(async () => {
     if (page?.status !== 'live') return;
-    try { setUnread((await app.aiServer!.inbox(app.pageKey)).reduce((sum, chat) => sum + chat.unread, 0)); } catch { /* tries again */ }
+    try { setUnread((await app.aiServer!.inbox(app.ownerWho)).chats.reduce((sum, chat) => sum + chat.unread, 0)); } catch { /* tries again */ }
   }, [page?.status], listRefreshMs);
   useEffect(() => { if (!page) void app.loadMyPage(); }, [page]);
   if (!page || page.status !== 'live' || app.businessAccount?.owns) return null;
@@ -194,7 +194,8 @@ function Bubbles({ messages, mine, other }: { messages: PageMessage[]; mine: Pag
         borderColor: message.kind === 'confirmed' ? '#30D158' : isMine ? color.mineLine : color.theirsLine, backgroundColor: isMine ? color.mine : color.theirs,
       }}>
         <Metal finish={isMine ? 'bubble' : 'theirs'} />
-        {!isMine && <T bold size={11} tone={color.muted} style={{ letterSpacing: 0.4 }}>{other.toUpperCase()}</T>}
+        {!isMine && <T bold size={11} tone={color.muted} style={{ letterSpacing: 0.4 }}>{(mine === 'customer' && message.by ? `${message.by} · ${other}` : other).toUpperCase()}</T>}
+        {isMine && mine === 'business' && !!message.by && <T bold size={11} tone={color.soft} style={{ letterSpacing: 0.4 }}>{message.by.toUpperCase()}</T>}
         {message.kind === 'booking' && <T bold size={12} tone={color.soft}>{t('Booking request')}</T>}
         {message.kind === 'confirmed' && <T bold size={12} tone="#30D158">{t('Confirmed')}</T>}
         <T size={16}>{message.text}</T>
@@ -261,16 +262,18 @@ export function RealChat() {
   const id = app.pageChatID!;
   const [page, setPage] = useState<PublicPage | undefined>(() => app.foundPages.find((one) => one.id === id) ?? (app.serverPage?.id === id ? app.serverPage : undefined));
   const [messages, setMessages] = useState<PageMessage[]>([]);
+  const [line, setLine] = useState<number>();
   const [request, setRequest] = useState<RequestKind>();
   const [isBooking, setBooking] = useState(false);
   const [problem, setProblem] = useState<string>();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   useEffect(() => { void app.aiServer?.page(id).then(setPage).catch((error: Error) => setProblem(error.message)); }, [id]);
   const isMine = !!page?.isMine;
-  useRefresh(async () => { try { setMessages(await app.aiServer!.chatWith(id)); } catch { /* tries again */ } }, [id, isMine]);
+  const show = (found: CustomerChat) => { setMessages(found.messages); setLine(found.line); };
+  useRefresh(async () => { try { show(await app.aiServer!.chatWith(id)); } catch { /* tries again */ } }, [id, isMine]);
   const send = async (text: string, kind?: 'booking') => {
     setProblem(undefined);
-    try { setMessages(await app.aiServer!.writeTo(id, app.profile?.name ?? '', text, kind)); } catch (error) { setProblem(error instanceof Error ? error.message : 'Couldn’t send. Try again.'); }
+    try { show(await app.aiServer!.writeTo(id, app.profile?.name ?? '', text, kind)); } catch (error) { setProblem(error instanceof Error ? error.message : 'Couldn’t send. Try again.'); }
   };
   const follow = () => { if (page) void app.aiServer!.followPage(page.id, !page.isFollowing).then(setPage).catch(() => {}); };
   const book = (answers: Answers) => {
@@ -299,6 +302,7 @@ export function RealChat() {
           </>
         )}
         <Bubbles messages={messages} mine="customer" other={name} />
+        {!!line && <T size={13} tone={color.muted} style={{ alignSelf: 'center', textAlign: 'center' }}>{t(line === 1 ? 'You’re next in line. Someone from {name} will be with you soon.' : 'You’re number {line} in line. Someone from {name} will be with you soon.', { line, name })}</T>}
         {!!problem && !!page && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
       </ScrollView>
       <View style={{ paddingTop: 10, paddingBottom: insets.bottom + 12, gap: 10, backgroundColor: color.black, borderTopWidth: 1, borderColor: '#1F2024' }}>
@@ -323,65 +327,179 @@ const Chip = ({ text, onPress }: { text: string; onPress: () => void }) => (
   <Pressable role="button" onPress={onPress} style={[styles.chip, { minHeight: 40 }]}><T size={13}>{text}</T></Pressable>
 );
 
-/** The business's chats with its customers, newest first. */
+const statusWords: Record<TeamStatus, string> = { available: 'Available', busy: 'Busy', away: 'Away' };
+const roleWords: Record<TeamRole, string> = { owner: 'Owner', manager: 'Manager', agent: 'Agent' };
+const minutesText = (ms: number) => (ms < 60_000 ? t('just now') : t('{count} min', { count: Math.floor(ms / 60_000) }));
+
+/**
+ * A business's customer chats, for its owner or someone on its team. Each person says whether they take chats; new
+ * customers go to whoever is free. The owner and managers see every chat and who has it; an agent sees their own.
+ */
 export function Inbox() {
   const insets = useSafeAreaInsets();
-  const [chats, setChats] = useState<InboxChat[]>();
+  const who = app.inboxWho ?? app.ownerWho;
+  const [inbox, setInbox] = useState<InboxData>();
   const [open, setOpen] = useState<string>();
-  useRefresh(async () => { try { setChats(await app.aiServer!.inbox(app.pageKey)); } catch { /* tries again */ } }, []);
-  if (open) return <InboxThread chat={open} close={() => setOpen(undefined)} />;
+  const [problem, setProblem] = useState<string>();
+  useRefresh(async () => { try { setInbox(await app.aiServer!.inbox(who)); } catch { /* tries again */ } }, [JSON.stringify(who)]);
+  const me = inbox?.team.find((one) => one.isMe);
+  const setStatus = async (status: TeamStatus) => {
+    try { setInbox(await app.aiServer!.setStatus(who, { status })); } catch (error) { setProblem(error instanceof Error ? error.message : 'Try again.'); }
+  };
+  if (open && inbox) return <InboxThread who={who} chat={open} team={inbox.team} business={inbox.business} close={() => setOpen(undefined)} />;
+  const isLead = inbox?.role !== 'agent';
   return (
     <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 14 }}>
       <View style={[styles.row, { gap: 12 }]}>
-        <RoundButton icon="back" label="Back" onPress={() => app.set({ showsInbox: false })} />
-        <View style={{ flex: 1 }}><Title size={22}>{t('Customer chats')}</Title></View>
-      </View>
-      {!chats ? <AIWave size={6} /> : !chats.length ? <T tone={color.muted}>{t('No chats yet. Customers write to you from your page.')}</T> : (
-        <View style={[styles.box, { paddingVertical: 4 }]}>
-          {chats.map((chat) => (
-            <Pressable key={chat.id} role="button" onPress={() => setOpen(chat.id)} style={[styles.row, { gap: 12, paddingHorizontal: 14, paddingVertical: 10 }]}>
-              <Avatar name={chat.name} size={40} />
-              <View style={{ flex: 1 }}>
-                <T bold size={15}>{chat.name}</T>
-                <T size={13} tone={color.muted} numberOfLines={1}>{chat.last}</T>
-              </View>
-              <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                <T size={11} tone={color.faint}>{timeOf(chat.at)}</T>
-                {chat.unread > 0 && <View style={[styles.center, { minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 10, backgroundColor: color.accent }]}><T bold size={11}>{chat.unread}</T></View>}
-              </View>
-            </Pressable>
-          ))}
+        <RoundButton icon="back" label="Back" onPress={() => app.set({ showsInbox: false, inboxWho: undefined })} />
+        <View style={{ flex: 1 }}>
+          <Title size={22}>{t('Customer chats')}</Title>
+          {!!inbox && <T size={13} tone={color.muted}>{inbox.business} · {t(roleWords[inbox.role])}</T>}
         </View>
+      </View>
+      {!inbox ? <AIWave size={6} /> : (
+        <>
+          {/* Whether new customers come to this person. */}
+          {me && (
+            <View style={{ gap: 6 }}>
+              <T size={13} tone={color.muted}>{t('You take new chats when Available, up to {count} at once. Away hands yours to others.', { count: me.most })}</T>
+              <View style={[styles.row, { gap: 6 }]}>
+                {(['available', 'busy', 'away'] as const).map((status) => (
+                  <Pressable key={status} role="button" aria-selected={me.status === status} onPress={() => void setStatus(status)}
+                    style={[styles.chip, { minHeight: 40, flex: 1, justifyContent: 'center' }, me.status === status && { backgroundColor: status === 'available' ? '#1F6F3A' : color.white }]}>
+                    <T bold size={13} tone={me.status === status && status !== 'available' ? color.ink : color.white} style={{ textAlign: 'center' }}>{t(statusWords[status])}</T>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          )}
+          {isLead && inbox.team.filter((one) => !one.isWaiting).length > 1 && (
+            <View style={[styles.box, { padding: 14, gap: 8 }]}>
+              <T bold size={15}>{t('Team now')}</T>
+              {inbox.team.filter((one) => !one.isWaiting).map((one) => (
+                <View key={one.code} style={[styles.row, { gap: 8 }]}>
+                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: one.status === 'available' ? '#30D158' : one.status === 'busy' ? '#FF9F0A' : color.faint }} />
+                  <T size={14} style={{ flex: 1 }}>{one.isMe ? t('{name} (you)', { name: one.name }) : one.name}</T>
+                  <T size={13} tone={color.muted}>{t(statusWords[one.status])} · {t('{count} open', { count: one.open })}</T>
+                </View>
+              ))}
+            </View>
+          )}
+          {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
+          {!inbox.chats.length ? <T tone={color.muted}>{t('No chats yet. Customers write to you from your page.')}</T> : (
+            <View style={[styles.box, { paddingVertical: 4 }]}>
+              {inbox.chats.map((chat) => (
+                <Pressable key={chat.id} role="button" onPress={() => setOpen(chat.id)} style={[styles.row, { gap: 12, paddingHorizontal: 14, paddingVertical: 10, opacity: chat.isClosed ? 0.55 : 1 }]}>
+                  <Avatar name={chat.name} size={40} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <T bold size={15}>{chat.name}</T>
+                    <T size={13} tone={color.muted} numberOfLines={1}>{chat.last}</T>
+                    <T size={12} tone={chat.line ? '#FF9F0A' : color.faint}>{chat.isClosed ? t('Closed')
+                      : chat.line ? t('Waiting {time} · number {line} in line', { time: minutesText(chat.waitingMs ?? 0), line: chat.line })
+                        : chat.isMine ? t('With you') : t('With {name}', { name: chat.agent ?? '' })}</T>
+                  </View>
+                  <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                    <T size={11} tone={color.faint}>{timeOf(chat.at)}</T>
+                    {chat.unread > 0 && <View style={[styles.center, { minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 10, backgroundColor: color.accent }]}><T bold size={11}>{chat.unread}</T></View>}
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          )}
+        </>
       )}
     </ScrollView>
   );
 }
 
-/** One customer's chat, answered by the business. A booking request is confirmed here, once the customer says it's final. */
-function InboxThread({ chat, close }: { chat: string; close: () => void }) {
+/** One customer's chat, answered by the business. Bookings are confirmed here; a chat can go to a teammate or be closed. */
+function InboxThread({ who, chat, team, business, close }: { who: Who; chat: string; team: TeamMember[]; business: string; close: () => void }) {
   const insets = useSafeAreaInsets();
-  const [name, setName] = useState('');
-  const [messages, setMessages] = useState<PageMessage[]>([]);
+  const [thread, setThread] = useState<{ name: string; messages: PageMessage[]; agent?: string; isMine?: boolean; isClosed?: boolean }>({ name: '', messages: [] });
+  const [isPassing, setPassing] = useState(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  useRefresh(async () => { try { const found = await app.aiServer!.thread(app.pageKey, chat); setName(found.name); setMessages(found.messages); } catch { /* tries again */ } }, [chat]);
-  const reply = async (text: string, kind?: 'confirmed') => { const found = await app.aiServer!.reply(app.pageKey, chat, text, kind); setMessages(found.messages); };
-  const hasBooking = messages.some((message) => message.kind === 'booking');
+  useRefresh(async () => { try { setThread(await app.aiServer!.thread(who, chat)); } catch { /* tries again */ } }, [chat]);
+  const reply = async (text: string, kind?: 'confirmed') => setThread(await app.aiServer!.reply(who, chat, text, kind));
+  const pass = async (to: string) => { setPassing(false); await app.aiServer!.transfer(who, chat, to).catch(() => {}); close(); };
+  const end = async () => { await app.aiServer!.closeChat(who, chat).catch(() => {}); close(); };
+  const hasBooking = thread.messages.some((message) => message.kind === 'booking');
+  const others = team.filter((one) => !one.isMe && !one.isWaiting);
+  const line = thread.isClosed ? t('Closed') : thread.isMine ? t('With you') : thread.agent ? t('With {name}', { name: thread.agent }) : t('Waiting: answering takes it');
   return (
     <KeyboardScreen style={{ backgroundColor: color.black }}>
-      <ChatTop name={name} line={t('Customer · {business}', { business: app.serverPage?.name ?? '' })} onBack={close} />
+      <ChatTop name={thread.name} line={`${line} · ${business}`} onBack={close} />
       <ScrollView ref={scroll} style={{ flex: 1 }} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })} keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1, justifyContent: 'flex-end' }}>
-        <Bubbles messages={messages} mine="business" other={name} />
+        <Bubbles messages={thread.messages} mine="business" other={thread.name} />
       </ScrollView>
       <View style={{ paddingTop: 10, paddingBottom: insets.bottom + 12, gap: 10, backgroundColor: color.black, borderTopWidth: 1, borderColor: '#1F2024' }}>
-        {hasBooking && (
-          <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, paddingHorizontal: 12 }}>
-            <Chip text={t('Ask if it’s final')} onPress={() => void reply(t('I have your booking request. Is there anything you’d like to change, or is this final?'))} />
-            <Chip text={t('Confirm booking')} onPress={() => void reply(t('Your booking is confirmed. See you then!'), 'confirmed')} />
-          </ScrollView>
+        {isPassing && (
+          <View style={[styles.box, { marginHorizontal: 12, padding: 12, gap: 6 }]}>
+            <T bold size={14}>{t('Pass this chat to')}</T>
+            {others.map((one) => <Chip key={one.code} text={`${one.name} · ${t(statusWords[one.status])}`} onPress={() => void pass(one.code)} />)}
+            <Chip text={t('Whoever is free next')} onPress={() => void pass('team')} />
+          </View>
         )}
-        <Composer send={(text) => reply(text)} placeholder={t('Reply to {who}', { who: name })} />
+        <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, paddingHorizontal: 12 }}>
+          {hasBooking && <Chip text={t('Ask if it’s final')} onPress={() => void reply(t('I have your booking request. Is there anything you’d like to change, or is this final?'))} />}
+          {hasBooking && <Chip text={t('Confirm booking')} onPress={() => void reply(t('Your booking is confirmed. See you then!'), 'confirmed')} />}
+          {others.length > 0 && <Chip text={t('Pass to a teammate')} onPress={() => setPassing(!isPassing)} />}
+          {!thread.isClosed && <Chip text={t('Close chat')} onPress={() => void end()} />}
+        </ScrollView>
+        <Composer send={(text) => reply(text)} placeholder={t('Reply to {who}', { who: thread.name })} />
       </View>
+    </KeyboardScreen>
+  );
+}
+
+/** Businesses this person works for: joining one with the owner's code, and opening its customer chats. */
+export function Work() {
+  const insets = useSafeAreaInsets();
+  const [code, setCode] = useState('');
+  const [name, setName] = useState(app.profile?.name ?? '');
+  const [problem, setProblem] = useState<string>();
+  const [note, setNote] = useState<string>();
+  useRefresh(() => app.loadWork(), [], listRefreshMs);
+  const join = async () => {
+    setProblem(undefined);
+    try {
+      const joined = await app.aiServer!.join(code.trim(), name.trim());
+      setCode('');
+      setNote(t('Asked to join {business}. You can start once its owner allows you.', { business: joined.business }));
+      void app.loadWork();
+    } catch (error) { setProblem(error instanceof Error ? error.message : 'Try again.'); }
+  };
+  return (
+    <KeyboardScreen>
+      <ScrollView keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 14 }}>
+        <View style={[styles.row, { gap: 12 }]}>
+          <RoundButton icon="back" label="Back" onPress={() => app.set({ showsWork: false })} />
+          <View style={{ flex: 1 }}><Title size={22}>{t('Work for a business')}</Title></View>
+        </View>
+        {app.work.map((place) => (
+          <Pressable key={place.page} role="button" disabled={place.isWaiting} onPress={() => app.set({ showsInbox: true, inboxWho: { page: place.page } })}
+            style={[styles.box, styles.row, { gap: 12, padding: 14 }]}>
+            <Logo page={{ name: place.business, logo: place.logo }} size={44} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <T bold size={16}>{place.business}</T>
+              <T size={13} tone={place.isWaiting ? '#FF9F0A' : color.muted}>{place.isWaiting ? t('Waiting for the owner to allow you') : `${t(roleWords[place.role])} · ${t(statusWords[place.status])} · ${place.name}`}</T>
+            </View>
+            {!place.isWaiting && <Icon name="next" size={16} color={color.faint} />}
+          </Pressable>
+        ))}
+        <View style={[styles.box, { padding: 14, gap: 10 }]}>
+          <T bold size={16}>{t('Join a business')}</T>
+          <T size={13} tone={color.muted}>{t('Ask the owner for a code. They make it in Huddle for Business → Team. It works once, for a day.')}</T>
+          <TextInput value={code} onChangeText={(text) => setCode(text.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" placeholder={t('6-digit code')} placeholderTextColor={color.faint}
+            accessibilityLabel={t('6-digit code')} keyboardAppearance="dark" style={styles.field} />
+          <TextInput value={name} onChangeText={setName} maxLength={30} placeholder={t('Your name for customers, like Priya')} placeholderTextColor={color.faint}
+            accessibilityLabel={t('Your name for customers')} keyboardAppearance="dark" style={styles.field} />
+          <T size={12} tone={color.faint}>{t('Customers see only this name. The business sees it too, and nothing else about your account.')}</T>
+          <Button label="Ask to join" disabled={code.length !== 6 || !name.trim()} onPress={() => void join()} />
+          {!!note && <T size={13} tone="#30D158">{note}</T>}
+          {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
+        </View>
+      </ScrollView>
     </KeyboardScreen>
   );
 }

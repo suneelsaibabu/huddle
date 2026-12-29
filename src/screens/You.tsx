@@ -104,6 +104,13 @@ export function You() {
         <Icon name="next" size={16} color={color.faint} />
       </Pressable>
 
+      {/* Staff answer customers for a business they work for, once its owner allows them. */}
+      <Pressable role="button" onPress={() => app.set({ showsWork: true })} style={[styles.box, styles.row, { padding: 14 }]}>
+        <Icon name="person" size={18} />
+        <T bold size={16} style={{ flex: 1 }}>{t('Work for a business')}</T>
+        <Icon name="next" size={16} color={color.faint} />
+      </Pressable>
+
       <T bold size={13} tone={color.muted}>{t('Chat with a real friend')}</T>
       {isWebPreview ? (
         <T size={14} tone={color.muted}>{t('This works in the phone app, not in this web preview. Try the chat with Alex instead.')}</T>

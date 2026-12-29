@@ -15,10 +15,21 @@ export type PublicPage = {
   isFollowing: boolean; isMine?: boolean; km?: number;
   status?: 'live' | 'rejected'; reason?: string; isClosed?: boolean;
 };
-export type PageMessage = { id: string; from: 'customer' | 'business'; text: string; at: number; kind?: 'booking' | 'confirmed' };
+/** `by`: the name of who answered for the business. */
+export type PageMessage = { id: string; from: 'customer' | 'business'; text: string; at: number; kind?: 'booking' | 'confirmed'; by?: string };
 /** A customer's chat with a business, in their Chats list. */
 export type MyPageChat = { id: string; name: string; checked?: boolean; kind: BusinessKind; logo?: string; last: string; lastFrom: PageMessage['from']; at: number; unread: number };
-export type InboxChat = { id: string; name: string; last: string; at: number; unread: number };
+/** `agent`: who has it; `line`: its place in line while no one does. */
+export type InboxChat = { id: string; name: string; last: string; at: number; unread: number; agent?: string; isMine?: boolean; isClosed?: boolean; line?: number; waitingMs?: number };
+export type TeamRole = 'owner' | 'manager' | 'agent';
+export type TeamStatus = 'available' | 'busy' | 'away';
+export type TeamMember = { code: string; name: string; role: TeamRole; status: TeamStatus; most: number; open: number; isWaiting?: boolean; isMe?: boolean };
+export type Inbox = { chats: InboxChat[]; team: TeamMember[]; business: string; role: TeamRole };
+/** How a phone speaks for a business: its owner by the business's key, or staff by its page. */
+export type Who = { key: string } | { page: string };
+/** A business this person works for, or asked to. */
+export type WorkPlace = { page: string; business: string; logo?: string; role: TeamRole; status: TeamStatus; name: string; isWaiting?: boolean };
+export type CustomerChat = { messages: PageMessage[]; line?: number; agent?: string };
 
 const hourText = (hour: number) => {
   const whole = Math.floor(hour) % 24;

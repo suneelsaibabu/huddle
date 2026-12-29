@@ -1,0 +1,111 @@
+# Huddle for Business: how it works
+
+A short guide for business owners. Huddle is a chat app. Your business gets a page that customers can find, and a
+chat where they can ask questions, order, book and get help. Your team answers from their own phones.
+
+> Huddle is still in testing. Payments and some features below are marked "coming".
+
+---
+
+## 1. Create your business
+
+1. Open Huddle → **You** → **Have a business?**
+2. Pick what fits you:
+   - **Local business**: one shop, salon, restaurant or clinic.
+   - **Chain**: a few locations under one name.
+   - **Brand**: many locations, each run by its own owner.
+3. Add your business name and your main link, if you have one, such as your menu or booking page. **No website? That's fine.**
+4. Pick a plan.
+
+## 2. Fill in your page
+
+In your business account, under **Your page**:
+- What you do (one line), and your story if you like.
+- Your logo.
+- Your links: menu, shop, booking, website.
+- Your locations, with address and hours.
+- An optional discount for Huddle customers. You set it and pay for it; Huddle takes nothing from it.
+
+**Write with AI:** next to most text boxes there's a ✦ button. It writes or improves the text for you. You choose
+whether to use it.
+
+## 3. Publish your page
+
+At **Your page on Huddle**:
+1. Tick **"These details are correct, and this is my business."**
+2. Tap **Save and publish page**.
+3. Huddle's AI reads your page first.
+   - If something looks unusual, such as the name and description not matching, it tells you what. You can **fix it**
+     or tap **It's right, publish**.
+   - Some things can never be published: adult services, drugs, weapons, gambling, medical cures, get-rich schemes,
+     pretending to be a government, or hate.
+
+**The blue tick ✓**: shown when your own website names your business. Without a website your page shows a **New** tag.
+It works the same in every other way.
+
+You can **Close for now** at any time, for example on holiday. Customers won't find you until you reopen. Ending your
+plan takes the page down.
+
+## 4. How customers find you
+
+- In **Chats → Businesses**, your business shows in the cards, with businesses near the customer first.
+- They tap it to open your page, with **Chat**, **Book**, **Follow**, your links, locations and discount.
+- **Follow**: followers see your posts on their Status and in their chat with you. You see how many follow you,
+  never who.
+
+## 5. Chats with customers
+
+Customers write to you in your chat. They have quick buttons for **Order**, **Return or exchange**, **Complaint** and
+**Question**. Each opens a short form, so you get the details you need straight away.
+
+**Bookings:** if you set up a booking form, customers fill it in and it arrives in the chat as a **Booking request**.
+You reply with **Ask if it's final**, then **Confirm booking**. Nothing is booked until you confirm.
+
+You answer in **Customer chats**, in your business account or from your business row in Chats.
+
+## 6. Your team
+
+Staff answer customers from their own Huddle on their own phone.
+
+**Adding someone**
+1. In your business account → **Team** → **Invite staff**. You get a 6-digit code that works **once, for one day**.
+2. Your staff member opens Huddle → **You** → **Work for a business**, enters the code and the name customers should
+   see, like "Priya".
+3. You see **"Priya wants to join"**. Tap **Allow**. Nobody gets in without your yes.
+
+**Roles**
+- **Owner** (you): everything.
+- **Manager**: sees every chat and can pass chats around.
+- **Agent**: sees only the chats given to them.
+
+**Taking chats**
+- Each person sets themselves to **Available**, **Busy** or **Away**, and takes up to 3 chats at once.
+- Each new customer goes to the **available person with the fewest open chats**.
+- If everyone is full, the customer waits and sees "You're number 2 in line".
+- If a customer gets no answer for **10 minutes**, the chat moves to someone else who is free.
+- Going **Away** hands your open chats to the rest of the team.
+- In a chat you can **Pass to a teammate** or **Close chat**. A closed chat opens again if the customer writes.
+
+Customers see only the name each person chose. **Remove** takes someone off at once, and their chats go back to the
+team.
+
+## 7. Telling people about you
+
+- **Message your followers**: a new item, an offer or news, sent to their chat with you. Keep it to a few a week.
+- **Business cards on Status**: a picture or video card shown to people near you. Every card is marked
+  **Sponsored** or **For followers**. You see real views and taps. Others see view counts only from 20, rounded.
+
+## 8. Privacy
+
+- A customer's chat is between them and your business only.
+- You never see who follows you, only how many.
+- Staff see the customer's chosen name and their messages, nothing else from their account.
+- Chats with no new message for 90 days are deleted.
+- Huddle never sells anyone's data. Ad and card numbers are totals only.
+
+## 9. Coming
+
+- Phone alerts when a customer writes (for now, chats update while Huddle is open).
+- Huddle AI answering customers from your page while your team is busy.
+- Paying for plans and cards inside the app.
+- A Huddle for Business app and a computer page for desk teams.

@@ -8,6 +8,11 @@
 //   sees only how many, and "under 10" for few.
 // - A customer's chat with a business is between those two only. The business sees the name the customer gave and
 //   their words. Chats with no new message for 90 days are deleted.
+// - A business's team: staff join with a one-time code, and only once its owner allows them. Each is kept by a code
+//   made from a secret, with the name they chose to show and their role. Customers see only that name.
+//
+// Team and chats: each new customer chat goes to the available person with the fewest open chats (the owner counts as
+// one), and waits in line when everyone is full or away. A chat left unanswered for 10 minutes moves to someone free.
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -20,6 +25,11 @@ const day = 86_400_000;
 const keepChatDays = 90;
 const mostMessages = 300;
 const mostText = 1000;
+const roles = ['owner', 'manager', 'agent'];
+const statuses = ['available', 'busy', 'away'];
+const inviteDays = 1;
+const mostTries = 5;
+const stuckMs = 10 * 60_000;
 const clean = (value, length) => (typeof value === 'string' ? value.replace(/[\u0000-\u0009\u000b-\u001f<>]/g, ' ').replace(/[ \t]+/g, ' ').trim().slice(0, length) : '');
 const isNumber = (value, most) => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= most;
 const link = (value) => (typeof value === 'string' && /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?(\/[^\s<>]*)?$/i.test(value) ? value.slice(0, 300) : undefined);
@@ -48,7 +58,7 @@ export function pageOf(body) {
 }
 
 export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
-  let saved = { secret: randomBytes(24).toString('hex'), pages: {}, chats: {} };
+  let saved = { secret: randomBytes(24).toString('hex'), pages: {}, chats: {}, tries: {} };
   if (file && existsSync(file)) { try { saved = { ...saved, ...JSON.parse(readFileSync(file, 'utf8')) }; } catch { /* starts again */ } }
   let timer;
   const save = () => {
@@ -91,6 +101,54 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
   const tidyChats = () => {
     for (const [key, chat] of Object.entries(saved.chats)) if (now() - chat.at > keepChatDays * day || !saved.pages[chat.page]) delete saved.chats[key];
   };
+
+  /** The page's team, the owner first; made for pages published before teams. */
+  const teamOf = (page) => {
+    page.team ??= [];
+    const owner = codeOf('member', page.id, page.owner);
+    if (!page.team.some((one) => one.code === owner)) page.team.unshift({ code: owner, name: 'Owner', role: 'owner', status: 'available', most: 5, at: now() });
+    return page.team;
+  };
+  const memberCode = (page, id) => codeOf('member', page.id, id);
+  /** Who is asking for a business's chats: its owner, by their key, or someone on its team, by its page. */
+  const actorOf = (id, body) => {
+    const owned = body?.page === undefined ? ownedBy(id, body) : undefined;
+    const page = owned ?? saved.pages[clean(body?.page, 40)];
+    if (!page) return undefined;
+    const member = teamOf(page).find((one) => one.code === memberCode(page, id) && (one.role === 'owner' ? page.owner === id : !one.isWaiting));
+    return member ? { page, member } : undefined;
+  };
+  const openChatsOf = (page) => Object.entries(saved.chats).filter(([, chat]) => chat.page === page.id && !chat.isClosed);
+  const loadOf = (page, code) => openChatsOf(page).filter(([, chat]) => chat.agent === code).length;
+  /** Hands waiting chats to whoever is free, oldest first, and moves chats left unanswered too long. */
+  const share = (page) => {
+    const team = teamOf(page).filter((one) => !one.isWaiting);
+    const chats = openChatsOf(page);
+    for (const [, chat] of chats) {
+      const agent = team.find((one) => one.code === chat.agent);
+      const isStuck = agent && chat.waitingSince && now() - chat.waitingSince > stuckMs;
+      if (chat.agent && (!agent || agent.status === 'away' || isStuck)) {
+        const free = team.some((one) => one.code !== chat.agent && one.status === 'available' && loadOf(page, one.code) < one.most);
+        if (!agent || agent.status === 'away' || free) { chat.movedFrom = chat.agent; chat.agent = undefined; }
+      }
+    }
+    for (const [, chat] of chats.filter(([, one]) => !one.agent).sort(([, a], [, b]) => (a.waitingSince ?? a.at) - (b.waitingSince ?? b.at))) {
+      const free = team.filter((one) => one.status === 'available' && loadOf(page, one.code) < one.most)
+        .sort((a, b) => loadOf(page, a.code) - loadOf(page, b.code) || (a.lastGiven ?? 0) - (b.lastGiven ?? 0));
+      // Someone other than the one who left it, when there is.
+      const next = free.find((one) => one.code !== chat.movedFrom) ?? free[0];
+      if (!next) break;
+      chat.agent = next.code;
+      next.lastGiven = now();
+    }
+  };
+  const nameOf = (page, code) => teamOf(page).find((one) => one.code === code)?.name;
+  const lineOf = (page, chat) => (chat.agent || chat.isClosed ? undefined
+    : 1 + openChatsOf(page).filter(([, one]) => !one.agent && (one.waitingSince ?? one.at) < (chat.waitingSince ?? chat.at)).length);
+  const canSee = (member, chat) => member.role !== 'agent' || chat.agent === member.code;
+  const teamView = (page, member) => teamOf(page).filter((one) => member.role !== 'agent' || one.code === member.code).map((one) => ({
+    code: one.code, name: one.name, role: one.role, status: one.status, most: one.most, open: loadOf(page, one.code), ...(one.isWaiting && { isWaiting: true }), ...(one.code === member.code && { isMe: true }),
+  }));
 
   return {
     /** Publishes or updates the phone's own page. It shows once AI finds nothing wrong with it. */
@@ -179,14 +237,21 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
       chat.at = now();
       chat.unread += 1;
       chat.customerSeen = now();
+      chat.waitingSince ??= now();
+      chat.isClosed = false;
+      share(page);
       save();
-      return { messages: chat.messages };
+      return this.chat(id, body);
     },
     /** The customer's own chat with a business. */
     chat(id, body) {
-      const chat = saved.chats[chatKey(clean(body?.id, 40), id)];
-      if (chat) chat.customerSeen = now();
-      return { messages: chat?.messages ?? [] };
+      const page = saved.pages[clean(body?.id, 40)];
+      const chat = page && saved.chats[chatKey(page.id, id)];
+      if (!chat) return { messages: [] };
+      chat.customerSeen = now();
+      share(page);
+      const line = lineOf(page, chat);
+      return { messages: chat.messages, ...(line && { line }), ...(chat.agent && { agent: nameOf(page, chat.agent) }) };
     },
     /** A customer's chats with businesses, newest first, for their Chats list: new is what the business wrote since they last looked. */
     myChats(id) {
@@ -203,34 +268,143 @@ export function makePages({ file, now = Date.now, check, fetchPage } = {}) {
         });
       return { chats };
     },
-    /** The business's chats, newest first: the customer's name, the last message, and how many are new. */
+    /**
+     * The business's chats, newest first: the customer's name, the last message, how many are new, and who has it.
+     * The owner and managers see every chat; an agent sees the chats given to them.
+     */
     inbox(id, body) {
-      const page = ownedBy(id, body);
-      if (!page) return { chats: [] };
+      const actor = actorOf(id, body);
+      if (!actor) return { chats: [] };
+      const { page, member } = actor;
       tidyChats();
-      const chats = Object.entries(saved.chats).filter(([, chat]) => chat.page === page.id).sort(([, a], [, b]) => b.at - a.at)
-        .map(([key, chat]) => ({ id: key, name: chat.name, last: chat.messages.at(-1)?.text.slice(0, 120) ?? '', at: chat.at, unread: chat.unread }));
-      return { chats };
+      share(page);
+      save();
+      const chats = Object.entries(saved.chats).filter(([, chat]) => chat.page === page.id && canSee(member, chat)).sort(([, a], [, b]) => b.at - a.at)
+        .map(([key, chat]) => ({
+          id: key, name: chat.name, last: chat.messages.at(-1)?.text.slice(0, 120) ?? '', at: chat.at, unread: chat.agent === member.code || member.role !== 'agent' ? chat.unread : 0,
+          ...(chat.agent && { agent: nameOf(page, chat.agent), isMine: chat.agent === member.code }), ...(chat.isClosed && { isClosed: true }),
+          ...(!chat.agent && !chat.isClosed && { line: lineOf(page, chat), waitingMs: now() - (chat.waitingSince ?? chat.at) }),
+        }));
+      return { chats, team: teamView(page, member), business: page.page.name, role: member.role };
     },
     /** One chat, read by the business: opening it marks it read. */
     thread(id, body) {
-      const page = ownedBy(id, body);
+      const actor = actorOf(id, body);
       const chat = saved.chats[clean(body?.chat, 40)];
-      if (!page || !chat || chat.page !== page.id) return { problem: 'request' };
-      chat.unread = 0;
+      if (!actor || !chat || chat.page !== actor.page.id || !canSee(actor.member, chat)) return { problem: 'request' };
+      if (chat.agent === actor.member.code || actor.member.role === 'owner') chat.unread = 0;
       save();
-      return { name: chat.name, messages: chat.messages };
+      return { name: chat.name, messages: chat.messages, ...(chat.agent && { agent: nameOf(actor.page, chat.agent), isMine: chat.agent === actor.member.code }), ...(chat.isClosed && { isClosed: true }) };
     },
+    /** Answering takes a waiting chat; the customer sees the name of whoever answered. */
     reply(id, body) {
-      const page = ownedBy(id, body);
+      const actor = actorOf(id, body);
       const chat = saved.chats[clean(body?.chat, 40)];
       const text = clean(body?.text, mostText);
-      if (!page || !chat || chat.page !== page.id || !text) return { problem: 'request' };
-      chat.messages = [...chat.messages, { id: randomBytes(5).toString('hex'), from: 'business', text, at: now(), ...(body.kind === 'confirmed' && { kind: 'confirmed' }) }].slice(-mostMessages);
+      if (!actor || !chat || chat.page !== actor.page.id || !canSee(actor.member, chat) || !text) return { problem: 'request' };
+      const { member } = actor;
+      if (!chat.agent) { chat.agent = member.code; member.lastGiven = now(); }
+      chat.messages = [...chat.messages, { id: randomBytes(5).toString('hex'), from: 'business', text, at: now(), by: member.name, ...(body.kind === 'confirmed' && { kind: 'confirmed' }) }].slice(-mostMessages);
       chat.at = now();
       chat.unread = 0;
+      chat.waitingSince = undefined;
+      chat.isClosed = false;
       save();
-      return { name: chat.name, messages: chat.messages };
+      return this.thread(id, body);
+    },
+    /** Passes a chat to someone else on the team, or back to the team for whoever is free. */
+    transfer(id, body) {
+      const actor = actorOf(id, body);
+      const chat = saved.chats[clean(body?.chat, 40)];
+      if (!actor || !chat || chat.page !== actor.page.id || !canSee(actor.member, chat)) return { problem: 'request' };
+      const to = teamOf(actor.page).find((one) => one.code === clean(body?.to, 20) && !one.isWaiting);
+      if (body?.to !== 'team' && !to) return { problem: 'request' };
+      chat.movedFrom = chat.agent;
+      chat.agent = to?.code;
+      chat.waitingSince ??= now();
+      if (!to) share(actor.page);
+      save();
+      return this.inbox(id, body);
+    },
+    /** Closes a chat; it opens again when the customer writes. */
+    close(id, body) {
+      const actor = actorOf(id, body);
+      const chat = saved.chats[clean(body?.chat, 40)];
+      if (!actor || !chat || chat.page !== actor.page.id || !canSee(actor.member, chat)) return { problem: 'request' };
+      chat.isClosed = true;
+      chat.waitingSince = undefined;
+      share(actor.page);
+      save();
+      return this.inbox(id, body);
+    },
+
+    /** The owner makes a one-time code for someone to join the team. It works for a day. */
+    invite(id, body) {
+      const page = ownedBy(id, body);
+      if (!page) return { problem: 'request' };
+      teamOf(page);
+      const code = String(100_000 + (randomBytes(4).readUInt32BE() % 900_000));
+      page.invites = [...(page.invites ?? []).filter((one) => one.until > now()), { code, until: now() + inviteDays * day }].slice(-10);
+      save();
+      return { code, until: now() + inviteDays * day };
+    },
+    /** Someone asks to join with a code. They wait until the owner allows them. Few wrong tries are allowed. */
+    join(id, body) {
+      const today = new Date(now()).toISOString().slice(0, 10);
+      const tries = saved.tries[id]?.day === today ? saved.tries[id] : (saved.tries[id] = { day: today, count: 0 });
+      if (tries.count >= mostTries) return { problem: 'too-many' };
+      const code = clean(body?.code, 10);
+      const name = clean(body?.name, 30);
+      const page = Object.values(saved.pages).find((one) => (one.invites ?? []).some((invite) => invite.code === code && invite.until > now()));
+      if (!page || !name) { tries.count += 1; save(); return { problem: 'code' }; }
+      if (page.owner === id) return { problem: 'request' };
+      page.invites = page.invites.filter((invite) => invite.code !== code);
+      const team = teamOf(page);
+      const mine = memberCode(page, id);
+      if (!team.some((one) => one.code === mine)) team.push({ code: mine, name, role: 'agent', status: 'away', most: 3, at: now(), isWaiting: true });
+      save();
+      return { business: page.page.name, page: page.id, isWaiting: !!team.find((one) => one.code === mine)?.isWaiting };
+    },
+    /** The businesses this person works for, or asked to. */
+    work(id) {
+      return {
+        places: Object.values(saved.pages).flatMap((page) => {
+          const member = (page.team ?? []).find((one) => one.code === memberCode(page, id) && one.role !== 'owner');
+          return member ? [{ page: page.id, business: page.page.name, ...(page.page.logo && { logo: page.page.logo }), role: member.role, status: member.status, name: member.name, ...(member.isWaiting && { isWaiting: true }) }] : [];
+        }),
+      };
+    },
+    /** The owner allows or turns down someone who asked to join, sets a role, or takes someone off the team. */
+    member(id, body) {
+      const page = ownedBy(id, body);
+      if (!page) return { problem: 'request' };
+      const team = teamOf(page);
+      const member = team.find((one) => one.code === clean(body?.code, 20) && one.role !== 'owner');
+      if (!member) return { problem: 'request' };
+      if (body.remove === true) {
+        page.team = team.filter((one) => one !== member);
+        // Their chats go back to the team at once.
+        for (const [, chat] of openChatsOf(page)) if (chat.agent === member.code) { chat.agent = undefined; chat.waitingSince ??= now(); }
+        share(page);
+      } else {
+        if (body.allow === true) { member.isWaiting = false; member.status = 'available'; }
+        if (roles.includes(body.role) && body.role !== 'owner') member.role = body.role;
+      }
+      save();
+      return this.inbox(id, body);
+    },
+    /** Each person sets whether they take chats, and how many at once. Going away hands their chats to others. */
+    status(id, body) {
+      const actor = actorOf(id, body);
+      if (!actor) return { problem: 'request' };
+      const { page, member } = actor;
+      if (statuses.includes(body?.status)) member.status = body.status;
+      if (Number.isInteger(body?.most) && body.most >= 1 && body.most <= 20) member.most = body.most;
+      const name = clean(body?.name, 30);
+      if (name) member.name = name;
+      share(page);
+      save();
+      return this.inbox(id, body);
     },
   };
 }
