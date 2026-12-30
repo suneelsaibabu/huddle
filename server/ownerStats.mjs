@@ -36,7 +36,7 @@ const same = (a, b) => { const left = createHash('sha256').update(a).digest(); c
  * phone through the tunnel, after the browser asks for it. Without one it opens only on this computer. After 10 wrong
  * tries in 15 minutes, every try is refused until the 15 minutes are up.
  */
-export function makeOwnerStats({ isBehindProxy, usage, referrals, groups, pages, ads, spending, password, now = Date.now }) {
+export function makeOwnerStats({ isBehindProxy, usage, referrals, groups, pages, ads, spending, videoUse, password, now = Date.now }) {
   const hasPassword = typeof password === 'string' && password.length >= 12;
   let wrong = [];
   return async (req, res, url, { reply }) => {
@@ -59,6 +59,9 @@ export function makeOwnerStats({ isBehindProxy, usage, referrals, groups, pages,
     const business = pages?.ownerReport?.();
     const promos = ads?.();
     const spent = spending?.();
+    // LiveKit video minutes this month, against the free 5,000: a warning at the top from 70%.
+    const video = videoUse?.();
+    const videoShare = video?.hasVideo && video.freeMinutes ? video.minutes / video.freeMinutes : 0;
     const tile = (label, value, note = '') => `<div class="tile"><b>${value}</b><span>${escape(label)}</span>${note ? `<i>${escape(note)}</i>` : ''}</div>`;
     const comeBack = (one, label) => tile(label, one?.share !== undefined ? `${one.share}%` : '–', one?.share !== undefined ? `${number(one.back)} of ${number(one.started)}` : 'no new people yet');
     const live = (name) => report?.features.find((one) => one.name === name)?.count ?? 0;
@@ -76,6 +79,7 @@ export function makeOwnerStats({ isBehindProxy, usage, referrals, groups, pages,
 </style></head><body>
 <h1>How Huddle is doing</h1>
 <p class="note">Exact totals, for you only, from phones with “Help improve Huddle” on. No names, phone numbers, chats or places: each phone is counted with a code that changes every day.</p>
+${videoShare >= 0.7 ? `<div class="box" style="margin:12px 0;border-color:${videoShare >= 1 ? '#ff453a' : '#ff9f0a'}"><b style="color:${videoShare >= 1 ? '#ff6961' : '#ffb340'}">${videoShare >= 1 ? 'Free live video minutes are used up.' : 'Free live video minutes are running low.'}</b> ${number(video.minutes)} of ${number(video.freeMinutes)} used this month (${Math.round(videoShare * 100)}%).${videoShare >= 1 ? ' New lives wait until next month: add a paid LiveKit plan to keep video on.' : ''}</div>` : ''}
 <nav>${[7, 30, 90].map((one) => `<a href="/stats?days=${one}"${one === days ? ' style="font-weight:700;color:#fff"' : ''}>Last ${one} days</a>`).join('')}${isHere ? '<a href="/review">Reports and sign-ups →</a>' : ''}</nav>
 
 <h2>People</h2>
@@ -101,7 +105,7 @@ ${(() => { const one = referrals?.report(); return one ? `<div class="tiles">${t
 
 <h2>Live</h2>
 <div class="tiles">${tile('Lives started', number(live('liveStart')))}${tile('Star lives', number(live('starLive')))}${tile('Times Live was opened', number(live('live')))}${tile('Lives watched', number(live('liveWatch')))}
-${tile('Gifts sent', number(live('liveGift')))}${tile('Live Connect calls', number(live('liveConnect')))}${tile('Charity gifts', number(live('charityGift')))}${tile('Coins bought', money(allMoney.find((one) => one.kind === 'coins')?.cents ?? 0))}</div>
+${video?.hasVideo ? tile('Video minutes this month', `${number(video.minutes)}`, `of ${number(video.freeMinutes)} free · ${Math.round(videoShare * 100)}%`) : tile('Video minutes this month', '–', 'live video is off')}${tile('Gifts sent', number(live('liveGift')))}${tile('Live Connect calls', number(live('liveConnect')))}${tile('Charity gifts', number(live('charityGift')))}${tile('Coins bought', money(allMoney.find((one) => one.kind === 'coins')?.cents ?? 0))}</div>
 
 <h2>Businesses</h2>
 ${business ? `<div class="tiles">${tile('Business pages', number(business.pages), `${number(business.live)} live · ${number(business.checked)} checked by website`)}${tile('Followers', number(business.followers))}
