@@ -1654,7 +1654,8 @@ class AppModel {
     this.usageWaiting = {};
     if (!this.aiServer || !this.helpsHuddle) return;
     const isNew = this.usageIsNew && this.usageSince === usageDay();
-    void this.aiServer.usage({ events: events as Record<string, number>, since: this.usageSince, ...(isNew && { isNew }) }).then(() => { if (isNew) this.usageIsNew = false; }, () => {});
+    const country = this.profile?.country ?? countryOf(this.profile?.phone)?.id;
+    void this.aiServer.usage({ events: events as Record<string, number>, since: this.usageSince, ...(isNew && { isNew }), ...(country && { country }) }).then(() => { if (isNew) this.usageIsNew = false; }, () => {});
   }
   /**
    * Counts what the person did with a deal or product: shown (once a day on this phone), opened, tapped to buy or

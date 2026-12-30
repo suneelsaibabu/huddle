@@ -69,11 +69,17 @@ export function makeUsage({ file, now = Date.now } = {}) {
       const since = /^\d{4}-\d{2}-\d{2}$/.test(body?.since ?? '') && body.since <= date ? body.since : undefined;
       if (since) add((today.cohorts[since] ??= []), person);
       if (body?.isNew === true && since === date && !today.newPeople?.includes(person)) { (today.newPeople ??= []).push(person); today.new += 1; }
+      // The country the person picked (two letters), counted once a day, for people and money by country.
+      const country = typeof body?.country === 'string' && /^[A-Z]{2}$/.test(body.country) ? body.country : undefined;
+      if (country && !isQuiet) add(((today.countries ??= {})[country] ??= []), person);
+      const isNewToday = !!today.newPeople?.includes(person);
       for (const [name, count] of Object.entries(body?.events ?? {})) {
         if (!features.includes(name) || !Number.isInteger(count) || count < 1) continue;
         const feature = (today.features[name] ??= { count: 0, people: [] });
         feature.count += Math.min(count, 500);
         if (!isQuiet) add(feature.people, person);
+        // What new people do on their first day, for where people drop off.
+        if (isNewToday && !isQuiet) add(((today.firstDay ??= {})[name] ??= []), person);
       }
       for (const paid of Array.isArray(body?.money) ? body.money.slice(0, 20) : []) {
         const kind = products.includes(paid?.kind) ? paid.kind : undefined;
@@ -83,6 +89,7 @@ export function makeUsage({ file, now = Date.now } = {}) {
         total.cents += cents;
         total.count += 1;
         if (paid.isTest === false) total.isTest = false;
+        if (country) { const byCountry = ((today.countryMoney ??= {})[country] ??= { cents: 0 }); byCountry.cents += cents; }
       }
       isDirty = true;
       return { ok: true };
@@ -95,7 +102,20 @@ export function makeUsage({ file, now = Date.now } = {}) {
       const last = new Date(Date.UTC(year, number, 0)).getUTCDate();
       const dates = Array.from({ length: last }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`).filter((date) => date <= today);
       const activeOf = (one) => (Array.isArray(one?.people) ? one.people.length : one?.active ?? 0);
+      const countries = {};
+      const firstDay = {};
+      let newPeople = 0; let backNext = 0;
+      for (const date of dates) {
+        const one = saved.days[date];
+        for (const [code, people] of Object.entries(one?.countries ?? {})) (countries[code] ??= { peopleDays: 0, cents: 0 }).peopleDays += people.length;
+        for (const [code, paid] of Object.entries(one?.countryMoney ?? {})) (countries[code] ??= { peopleDays: 0, cents: 0 }).cents += paid.cents;
+        for (const [name, people] of Object.entries(one?.firstDay ?? {})) firstDay[name] = (firstDay[name] ?? 0) + people.length;
+        newPeople += one?.new ?? 0;
+        const next = saved.days[dayOf(Date.parse(date) + day)]?.cohorts?.[date];
+        backNext += Array.isArray(next) ? next.length : 0;
+      }
       return {
+        countries, funnel: { newPeople, firstDay, backNext },
         daily: dates.map((date) => { const one = saved.days[date]; return { date, active: activeOf(one), new: one?.new ?? 0, cents: Object.values(one?.money ?? {}).reduce((sum, paid) => sum + paid.cents, 0) }; }),
         people: activeOf(saved.months[month]),
         months: [...new Set(Object.keys(saved.days).map((date) => date.slice(0, 7)))].sort(),

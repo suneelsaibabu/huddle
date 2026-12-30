@@ -1,6 +1,7 @@
 // The owner's dashboard: how Huddle is doing. People a day, week and month, new people and how many come back, which
 // features are used, Live, business pages and promotions, and money by product. Only totals. Like /review, it opens
 // only on this computer, by the name localhost: never through the tunnel or a hosting service.
+import { countriesSection, featuresMoneySection, funnelSection, goalsSection, growthSection, healthSection } from './statsMore.mjs';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 const isLoopback = (address) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address ?? '');
@@ -45,6 +46,16 @@ export const fixedMonthly = { server: 14, apple: 99 / 12, domain: 11.2 / 12 };
  * Business tracking for one month, chosen in a dropdown: people, AI spending, money in and profit or loss, each day as
  * bars. Profit = what Huddle keeps after the store's 15% − AI − the fixed costs for that day (an estimate).
  */
+/** One month's totals: money in, AI, fixed costs so far and profit, the same math as the business bars. */
+export function monthTotals({ month, usageMonth, aiDays = {}, storeShare = 0.15 }) {
+  const daily = usageMonth?.daily ?? [];
+  const daysInMonth = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+  const fixed = (Object.values(fixedMonthly).reduce((sum, value) => sum + value, 0) / daysInMonth) * daily.length;
+  const moneyIn = daily.reduce((sum, one) => sum + one.cents, 0) / 100;
+  const ai = daily.reduce((sum, one) => sum + (aiDays[one.date] ?? 0), 0);
+  return { moneyIn, ai, fixed, profit: moneyIn * (1 - storeShare) - ai - fixed, people: usageMonth?.people ?? 0, newPeople: daily.reduce((sum, one) => sum + one.new, 0) };
+}
+
 export function businessSection({ month, usageMonth, aiDays = {}, storeShare = 0.15 }) {
   if (!usageMonth) return '';
   const dollars = (value) => `${value < 0 ? '−' : ''}$${Math.abs(Math.round(value * 100) / 100).toFixed(2)}`;
@@ -63,7 +74,7 @@ export function businessSection({ month, usageMonth, aiDays = {}, storeShare = 0
   const tile = (label, value, note = '', tone = '') => `<div class="tile"><b${tone ? ` style="color:${tone}"` : ''}>${value}</b><span>${escape(label)}</span>${note ? `<i>${escape(note)}</i>` : ''}</div>`;
   const moneyBars = (key, colour) => bars(days.map((one) => ({ date: one.date, [key]: Math.round(one[key] * 100) / 100 })), key, colour);
   return `<h2 id="business">Business tracking</h2>
-<form method="get" action="/stats#business" style="margin:0 0 12px"><select name="month" onchange="this.form.submit()" style="font:15px -apple-system,system-ui,sans-serif;background:#1c1c1e;color:#f5f5f7;border:1px solid #3a3a3c;border-radius:10px;padding:8px 12px">
+<form method="get" action="/stats" style="margin:0 0 12px"><input type="hidden" name="tab" value="overview"><select name="month" onchange="this.form.submit()" style="font:15px -apple-system,system-ui,sans-serif;background:#1c1c1e;color:#f5f5f7;border:1px solid #3a3a3c;border-radius:10px;padding:8px 12px">
 ${months.map((id) => `<option value="${id}"${id === month ? ' selected' : ''}>${escape(name(id))}</option>`).join('')}</select> <noscript><button>Show</button></noscript></form>
 <div class="tiles">${tile('People this month', number(usageMonth.people))}${tile('New people', number(sum('new')))}${tile('Money in', dollars(moneyIn), 'test purchases until real payments')}
 ${tile('AI spent', dollars(ai), 'Claude + voice')}${tile('Fixed costs', dollars(fixed), 'about: server, Apple, web address')}
@@ -167,7 +178,7 @@ ${rows.map(([name, what, used, plan, auto, upgrade, link]) => `<tr><td><a href="
 </table></div>`;
 }
 
-export function makeOwnerStats({ isBehindProxy, usage, referrals, groups, pages, ads, spending, videoUse, aiMoney, aiCredit = {}, codesSent, keys = {}, password, now = Date.now }) {
+export function makeOwnerStats({ isBehindProxy, usage, referrals, groups, pages, ads, spending, videoUse, aiMoney, aiCredit = {}, codesSent, keys = {}, health, plusReport, goals, password, now = Date.now }) {
   const hasPassword = typeof password === 'string' && password.length >= 12;
   let wrong = [];
   return async (req, res, url, { reply }) => {
@@ -185,7 +196,23 @@ export function makeOwnerStats({ isBehindProxy, usage, referrals, groups, pages,
         return true;
       }
     }
+    if (url.pathname === '/stats/goals' && req.method === 'POST') {
+      let text = '';
+      for await (const part of req) { text += part; if (text.length > 2000) break; }
+      goals?.set(new URLSearchParams(text));
+      res.writeHead(303, { location: '/stats?tab=overview', 'cache-control': 'no-store' });
+      res.end();
+      return true;
+    }
+    if (url.pathname !== '/stats') return false;
     const days = [7, 30, 90].includes(Number(url.searchParams.get('days'))) ? Number(url.searchParams.get('days')) : 30;
+    const tab = ['overview', 'money', 'people', 'services'].includes(url.searchParams.get('tab')) ? url.searchParams.get('tab') : 'overview';
+    const asked = url.searchParams.get('month');
+    const month = /^\d{4}-\d{2}$/.test(asked ?? '') ? asked : new Date(now()).toISOString().slice(0, 7);
+    const usageMonth = usage?.month?.(month);
+    const ai = aiMoney?.();
+    const totals = monthTotals({ month, usageMonth, aiDays: ai?.days ?? {} });
+    const plus = plusReport?.();
     const report = usage?.report(days);
     const business = pages?.ownerReport?.();
     const promos = ads?.();
@@ -206,37 +233,42 @@ export function makeOwnerStats({ isBehindProxy, usage, referrals, groups, pages,
   .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px} .tile{background:#1c1c1e;border:1px solid #2c2c2e;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:2px}
   .tile b{font-size:24px} .tile span{color:#aeaeb2;font-size:13px} .tile i{color:#8e8e93;font-size:12px;font-style:normal}
   table{border-collapse:collapse;width:100%;font-size:14px} th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #2c2c2e} th{color:#8e8e93;font-weight:600} td.n{text-align:right}
+  .tabbar{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 4px;position:sticky;top:0;background:#000;padding:10px 0;z-index:2} .tabbar a{padding:9px 16px;border-radius:20px;background:#1c1c1e;border:1px solid #2c2c2e;color:#f5f5f7;text-decoration:none;font-weight:600} .tabbar a.on{background:#f5f5f7;color:#000}
   .box{background:#1c1c1e;border:1px solid #2c2c2e;border-radius:14px;padding:14px} nav a{color:#9ec2ff;margin-right:14px} a{color:#9ec2ff}
 </style></head><body>
 <h1>How Huddle is doing</h1>
 <p class="note">Exact totals, for you only, from phones with “Help improve Huddle” on. No names, phone numbers, chats or places: each phone is counted with a code that changes every day.</p>
-${video?.hasVideo ? `<div class="box" style="margin:12px 0;${videoShare >= 0.7 ? `border-color:${videoShare >= 1 ? '#ff453a' : '#ff9f0a'}` : ''}">
+${tab === 'services' && video?.hasVideo ? `<div class="box" style="margin:12px 0;${videoShare >= 0.7 ? `border-color:${videoShare >= 1 ? '#ff453a' : '#ff9f0a'}` : ''}">
 <p class="note" style="margin:0 0 4px">LiveKit live video · ${escape(video.month)}</p>
 <b style="font-size:28px;color:${videoShare >= 1 ? '#ff6961' : videoShare >= 0.7 ? '#ffb340' : '#30d158'}">${number(Math.max(0, video.freeMinutes - video.minutes))}</b> <span style="color:#aeaeb2">free minutes left this month</span>
 <p class="note" style="margin:6px 0 0">${number(video.minutes)} of ${number(video.freeMinutes)} used (${Math.round(videoShare * 100)}%). One person in a live or call for one minute uses one minute. ${videoShare >= 1 ? '<b style="color:#ff6961">Used up: new lives wait until next month. Add a paid LiveKit plan to keep video on.</b>' : videoShare >= 0.7 ? '<b style="color:#ffb340">Running low.</b>' : 'The count starts again on the 1st.'}</p></div>` : ''}
-<nav>${[7, 30, 90].map((one) => `<a href="/stats?days=${one}"${one === days ? ' style="font-weight:700;color:#fff"' : ''}>Last ${one} days</a>`).join('')}${isHere ? '<a href="/review">Reports and sign-ups →</a>' : ''}</nav>
+<div class="tabbar">${[['overview', 'Overview'], ['money', 'Money'], ['people', 'People'], ['services', 'Services & health']].map(([id, label]) => `<a href="/stats?tab=${id}&month=${month}"${id === tab ? ' class="on"' : ''}>${label}</a>`).join('')}${isHere ? '<a href="/review">Reports →</a>' : ''}</div>
+${tab === 'overview' ? `${goalsSection({ goals: goals?.get() ?? {}, people: totals.people, paying: plus?.payingNow ?? 0, profit: totals.profit })}
+${businessSection({ month, usageMonth, aiDays: ai?.days ?? {} })}` : ''}
+${tab === 'money' ? `${aiMoneySection(ai, { ...aiCredit, today: new Date(now()).toISOString().slice(0, 10) })}
+${growthSection({ plus, month, aiMoney: ai, moneyCents: Math.round(totals.moneyIn * 100), people: totals.people })}
+${featuresMoneySection({ money: report?.money ?? [], aiPaying: ai?.kinds?.paying?.dollars ?? 0, videoMinutes: video?.minutes ?? 0, freeVideo: video?.freeMinutes ?? 5000 })}` : ''}
+${tab === 'people' ? `${funnelSection({ funnel: usageMonth?.funnel })}${countriesSection({ countries: usageMonth?.countries })}` : ''}
+${tab === 'services' ? `${healthSection({ health: health?.(), outOfCreditAt: spent?.outOfCreditAt, now: now() })}` : ''}
+${tab === 'people' ? `<p class="note" style="margin-top:20px">${[7, 30, 90].map((one) => `<a href="/stats?tab=people&days=${one}"${one === days ? ' style="font-weight:700;color:#fff"' : ''}>Last ${one} days</a>`).join(' · ')}</p>` : ''}
 
-${(() => { const asked = url.searchParams.get('month'); const month = /^\d{4}-\d{2}$/.test(asked ?? '') ? asked : new Date(now()).toISOString().slice(0, 7);
-  return businessSection({ month, usageMonth: usage?.month?.(month), aiDays: aiMoney?.()?.days ?? {} }); })()}
-${aiMoneySection(aiMoney?.(), { ...aiCredit, today: new Date(now()).toISOString().slice(0, 10) })}
-
-<h2>People</h2>
+${tab === 'people' ? `<h2>People</h2>
 ${report ? `<div class="tiles">${tile('Using Huddle today', number(report.today))}${tile('This week', number(report.week))}${tile('This month', number(report.month))}${tile(`New in ${days} days`, number(report.newInAll))}
 ${comeBack(report.comeBack.day1, 'Back the next day')}${comeBack(report.comeBack.day7, 'Back after 7 days')}${comeBack(report.comeBack.day30, 'Back after 30 days')}</div>
 <div class="box" style="margin-top:12px"><p class="note" style="margin-top:0">People each day</p>${bars(report.daily, 'active', '#0a84ff')}<p class="note">New people each day</p>${bars(report.daily, 'new', '#30d158')}</div>` : '<p class="note">Off.</p>'}
-<p class="note">Downloads are counted by the stores: <a href="https://appstoreconnect.apple.com" target="_blank" rel="noopener noreferrer">App Store Connect</a> (Analytics) and <a href="https://play.google.com/console" target="_blank" rel="noopener noreferrer">Google Play Console</a> (Statistics), once Huddle is published.</p>
+<p class="note">Downloads are counted by the stores: <a href="https://appstoreconnect.apple.com" target="_blank" rel="noopener noreferrer">App Store Connect</a> (Analytics) and <a href="https://play.google.com/console" target="_blank" rel="noopener noreferrer">Google Play Console</a> (Statistics), once Huddle is published.</p>` : ''}
 
-<h2>Money</h2>
+${tab === 'money' ? `<h2>All money in · last ${days} days</h2>
 <div class="tiles">${tile(`All paid in ${days} days`, money(totalCents), 'test purchases until real payments are on')}
 ${allMoney.map((one) => tile(productNames[one.kind] ?? one.kind, money(one.cents), `${number(one.count)} purchases${one.isTest ? ' · test' : ''}`)).join('')}
 ${tile('Promotions (all time)', money(promoCents), `${number(promos?.bought ?? 0)} bought · sample prices`)}</div>
 ${spent ? `<p class="note">Huddle AI cost today: <b>${money(Math.round(spent.dollars * 100))}</b> of a ${money(Math.round(spent.cap * 100))} daily cap${spent.noLimits ? ' (not applied while testing)' : ''}.</p>` : ''}
-<p class="note">Live coins and Plus are in US dollars only; purchases in other currencies aren't added here yet. Once Apple, Google or Stripe payments are on, their own reports are the true totals.</p>
+<p class="note">Live coins and Plus are in US dollars only; purchases in other currencies aren't added here yet. Once Apple, Google or Stripe payments are on, their own reports are the true totals.</p>` : ''}
 
-${(() => { const today = new Date(now()).toISOString().slice(0, 10); const one = aiMoney?.(); const aiMonth = one ? Object.entries(one.days).filter(([day]) => day.startsWith(one.month)).reduce((sum, [, value]) => sum + value, 0) : 0;
-  return servicesSection({ video, aiMonth, codes: codesSent?.() ?? 0, keys, today }); })()}
+${tab === 'services' ? (() => { const today = new Date(now()).toISOString().slice(0, 10); const one = aiMoney?.(); const aiMonth = one ? Object.entries(one.days).filter(([day]) => day.startsWith(one.month)).reduce((sum, [, value]) => sum + value, 0) : 0;
+  return servicesSection({ video, aiMonth, codes: codesSent?.() ?? 0, keys, today }); })() : ''}
 
-<h2>Groups</h2>
+${tab === 'people' ? `<h2>Groups</h2>
 ${(() => { const one = groups?.ownerReport(); return one ? `<div class="tiles">${tile('Groups', number(one.groups), `${number(one.public)} public`)}${tile('Members in groups', number(one.members))}${tile('Private trip chats', number(one.directChats))}${tile('Group messages', number(one.messages), 'kept 90 days')}</div>
 ${Object.keys(one.kinds).length ? `<p class="note">By kind: ${Object.entries(one.kinds).map(([kind, n]) => `${escape(kind)} ${number(n)}`).join(' · ')}</p>` : ''}` : '<p class="note">Off: the AI server isn\'t running.</p>'; })()}
 
@@ -256,7 +288,7 @@ ${Object.keys(business.kinds).length ? `<p class="note">Live pages by kind: ${Ob
 
 <h2>Features used · last ${days} days</h2>
 ${report?.features.length ? `<table><tr><th>Feature</th><th style="text-align:right">Times</th><th style="text-align:right">People-days</th></tr>${report.features.map((one) => `<tr><td>${escape(featureNames[one.name] ?? one.name)}</td><td class="n">${number(one.count)}</td><td class="n">${number(one.peopleDays)}</td></tr>`).join('')}</table>
-<p class="note">People-days: each person counts once for each day they used it.</p>` : '<p class="note">Nothing counted yet. Counts arrive from phones a minute after they’re used.</p>'}
+<p class="note">People-days: each person counts once for each day they used it.</p>` : '<p class="note">Nothing counted yet. Counts arrive from phones a minute after they’re used.</p>'}` : ''}
 </body></html>`);
     return true;
   };

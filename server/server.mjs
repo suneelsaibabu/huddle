@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync } from 'node:fs';
 // Test server. Chats: keeps each room's events in order, in memory. AI: see ai.mjs, on when server/.env has a Claude key.
 // Start with: npm run server
 import { createServer } from 'node:http';
@@ -5,6 +6,9 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { makeTalk } from './talk.mjs';
 import { makeReview } from './review.mjs';
+import { makeHealth } from './health.mjs';
+import { makeGoals, weeklySummary } from './statsMore.mjs';
+import { monthTotals } from './ownerStats.mjs';
 import { alertOwner, emailOwner, makeVideoUse, textOwner } from './videouse.mjs';
 import { makeDealStats } from './dealStats.mjs';
 import { makeUsage } from './usage.mjs';
@@ -22,14 +26,42 @@ const MAX_EVENTS = 10_000;
 const MAX_ROOMS = 200;
 const MAX_SEAT_BOOKS = 5_000;
 
-export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProxy = false, now = Date.now, talkHours, talkReportDays, giphyKey, gifFetcher, livekit, videoUse, webOrigins = ['http://localhost:8081'], moviesKey, spotlightFetcher, charities, liveTestPurchases = process.env.HUDDLE_TEST_PURCHASES === '1' && process.env.HUDDLE_TEST_DATA === '1' } = {}) {
+export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProxy = false, now = Date.now, talkHours, talkReportDays, giphyKey, gifFetcher, livekit, videoUse, ownerEmail, dataDir, webOrigins = ['http://localhost:8081'], moviesKey, spotlightFetcher, charities, liveTestPurchases = process.env.HUDDLE_TEST_PURCHASES === '1' && process.env.HUDDLE_TEST_DATA === '1' } = {}) {
   const epoch = randomUUID(); // tells phones when a restart has wiped the rooms
   const rooms = new Map();
   // CineChat rooms and private chats: see talk.mjs. Only phones with a pass from Huddle's server may join; messages last
   // `talkHours`, reported ones `talkReportDays`. AI checks reported messages; the owner decides the rest on /review.
   const knows = (pass) => !!ai?.knowsPhone?.(pass);
   const talk = makeTalk({ usage, referrals, now, waitMs, knows, keepHours: talkHours, reportDays: talkReportDays, judge: (words) => ai?.judgeTalk?.(words), checkMedia: (sent) => ai?.checkTalkMedia?.(sent), isNewPass: (pass) => (ai?.isNewPhone ? ai.isNewPhone(pass) && !(ai.isOwnerPass?.(pass)) : true), planOfPass: (pass) => ai?.planOfPhone?.(pass) ?? 'free', isVideoPaused: () => !!videoUse?.isPaused(), isOwnerPass: (pass) => !!ai?.isOwnerPass?.(pass), livekit, autoApprove: process.env.HUDDLE_AUTO_APPROVE === '1' && process.env.HUDDLE_TEST_DATA === '1', allowsTestPurchases: liveTestPurchases, moviesKey, spotlightFetcher, charities });
-  const ownerStats = makeOwnerStats({ isBehindProxy, password: process.env.HUDDLE_STATS_PASSWORD, usage, referrals, groups: ai?.groups, pages: ai?.pages, ads: ai?.adsReport, spending: ai?.spending, videoUse: videoUse?.report, aiMoney: ai?.aiMoney, codesSent: ai?.codesSent,
+  const health = makeHealth({ now });
+  const goals = makeGoals({ file: dataDir && `${dataDir}/goals.json` });
+  // The Monday email to the owner: checked every hour, sent once a week, only when email is set up (Resend).
+  if (ownerEmail) {
+    const sentFile = dataDir && `${dataDir}/weekly-sent.json`;
+    let lastWeek = '';
+    try { lastWeek = JSON.parse(readFileSync(sentFile, 'utf8')).week ?? ''; } catch { lastWeek = ''; }
+    const weekly = setInterval(() => {
+      const at = new Date(now());
+      const week = at.toISOString().slice(0, 10);
+      if (at.getUTCDay() !== 1 || at.getUTCHours() < 8 || lastWeek === week) return;
+      lastWeek = week;
+      try { writeFileSync(sentFile, JSON.stringify({ week })); } catch { /* sent again after a restart at most */ }
+      const report = usage?.report(7);
+      const money = ai?.aiMoney?.();
+      const days = Object.entries(money?.days ?? {}).filter(([day]) => day >= new Date(now() - 7 * 86_400_000).toISOString().slice(0, 10));
+      const spentAI = days.reduce((sum, [, value]) => sum + value, 0);
+      const moneyIn = (report?.money ?? []).reduce((sum, one) => sum + one.cents, 0) / 100;
+      const video = videoUse?.report();
+      const videoLeft = video?.hasVideo ? Math.max(0, video.freeMinutes - video.minutes) : undefined;
+      const warnings = [];
+      if (video?.hasVideo && video.minutes >= video.freeMinutes * 0.7) warnings.push(`LiveKit: only ${videoLeft} free video minutes left this month.`);
+      if (ai?.spending?.()?.outOfCreditAt) warnings.push('Claude ran out of credit: add credit in the Claude Console.');
+      void ownerEmail(weeklySummary({ week, people: report?.week ?? 0, newPeople: report?.newInAll ?? 0, moneyIn, ai: spentAI,
+        profit: moneyIn * 0.85 - spentAI - (14 + 99 / 12 + 11.2 / 12) / 4.3, payingNow: ai?.plusReport?.()?.payingNow ?? 0, videoLeft, warnings }));
+    }, 3_600_000);
+    weekly.unref?.();
+  }
+  const ownerStats = makeOwnerStats({ health: health.report, goals, plusReport: ai?.plusReport, isBehindProxy, password: process.env.HUDDLE_STATS_PASSWORD, usage, referrals, groups: ai?.groups, pages: ai?.pages, ads: ai?.adsReport, spending: ai?.spending, videoUse: videoUse?.report, aiMoney: ai?.aiMoney, codesSent: ai?.codesSent,
     keys: { twilio: !!process.env.TWILIO_AUTH_TOKEN, resend: !!(process.env.RESEND_API_KEY && process.env.HUDDLE_OWNER_EMAIL) },
     aiCredit: { credit: Number(process.env.HUDDLE_AI_CREDIT_USD) || 0, since: /^\d{4}-\d{2}-\d{2}$/.test(process.env.HUDDLE_AI_CREDIT_SINCE ?? '') ? process.env.HUDDLE_AI_CREDIT_SINCE : undefined } });
   const review = makeReview({ talk, isBehindProxy, dealStats: ai?.dealStats, spending: ai?.spending, videoUse: videoUse?.report });
@@ -98,10 +130,12 @@ export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProx
         if (req.method === 'POST' && (!body.json || typeof body.json !== 'object')) return reply(res, 400, { code: 'request' });
         // The last address in the header is the one the hosting service saw. Earlier ones can be made up.
         const forwarded = isBehindProxy ? String(req.headers['x-forwarded-for'] ?? '').split(',').pop().trim() : '';
+        const askedAt = Date.now();
         const answer = await ai({
           method: req.method, path: url.pathname.slice(4), body: body.json ?? {},
           token: req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1], address: forwarded || req.socket.remoteAddress,
         });
+        health.seen(Date.now() - askedAt, answer.status);
         // Refusals are logged while testing, to see why something didn't load.
         if (process.env.HUDDLE_NO_LIMITS === '1') console.log(`AI ${req.method} ${req.url} → ${answer.status} ${answer.body?.code ?? ''}`);
         if (url.pathname === '/ai/account/delete' && answer.status === 200) talk.forget(req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1] ?? '');
@@ -142,7 +176,7 @@ export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProx
         return reply(res, 200, { ok: true, result: talk.confirmCharityGift?.(body.json) ?? 'ignored' });
       }
       if (url.pathname.startsWith('/talk/') && await talk(req, res, url, { bodyOf, reply })) return;
-      if (url.pathname === '/stats' && await ownerStats(req, res, url, { reply })) return;
+      if ((url.pathname === '/stats' || url.pathname === '/stats/goals') && await ownerStats(req, res, url, { reply })) return;
       if (url.pathname.startsWith('/review') && await review(req, res, url, { bodyOf, reply })) return;
       if (url.pathname === '/gifs' && await gifs(req, res, url, { reply })) return;
       const code = url.pathname.match(/^\/rooms\/([a-z0-9-]{4,40})\/events$/)?.[1];
@@ -221,6 +255,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // How long movie talk keeps messages, and reported ones, can be changed in server/.env.
   makeServer({ ai, usage, referrals, isBehindProxy: HUDDLE_BEHIND_PROXY === '1', talkHours: process.env.HUDDLE_TALK_HOURS, talkReportDays: process.env.HUDDLE_TALK_REPORT_DAYS, giphyKey: process.env.GIPHY_API_KEY, moviesKey: process.env.TMDB_API_KEY,
     livekit: { url: process.env.LIVEKIT_URL, key: process.env.LIVEKIT_API_KEY, secret: process.env.LIVEKIT_API_SECRET },
+    dataDir: fileURLToPath(new URL('./data', import.meta.url)),
+    ...(process.env.RESEND_API_KEY && process.env.HUDDLE_OWNER_EMAIL && { ownerEmail: emailOwner({ key: process.env.RESEND_API_KEY, to: process.env.HUDDLE_OWNER_EMAIL, from: process.env.RESEND_FROM || undefined, log: () => {} }) }),
     // Video minutes, counted so the owner gets a text at 70% and 90% of LiveKit's free minutes.
     webOrigins: (process.env.HUDDLE_WEB_ORIGINS || 'http://localhost:8081').split(',').map((origin) => origin.trim()).filter(Boolean),
     videoUse: makeVideoUse({ livekit: { url: process.env.LIVEKIT_URL, key: process.env.LIVEKIT_API_KEY, secret: process.env.LIVEKIT_API_SECRET },

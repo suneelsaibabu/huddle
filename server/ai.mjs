@@ -1454,6 +1454,13 @@ Also give up to 4 similar products people might like instead, each with its bran
   const buy = (id, { purchase, country }) => {
     if (!allowsTestPurchases) throw new Problem(403, 'purchases');
     const use = useOf(id);
+    // Plus starts and cancels, and how long a free person waited before paying, for the owner's page.
+    const month = dayOf(now()).slice(0, 7);
+    const plans = ((saved.plans ??= {})[month] ??= { started: 0, cancelled: 0, firstPaid: 0, daysToPay: 0 });
+    if (Object.keys(saved.plans).length > 24) delete saved.plans[Object.keys(saved.plans).sort()[0]];
+    if ((purchase === 'month' || purchase === 'year') && !use.plus) { plans.started += 1; use.plusStarted = now(); }
+    if (purchase === 'end' && use.plus) { plans.cancelled += 1; use.plusEnded = now(); }
+    if (purchase !== 'end' && !(use.bought > 0)) { plans.firstPaid += 1; plans.daysToPay += Math.max(0, (now() - (use.since ?? now())) / 86_400_000); }
     if (purchase === 'topUp') use.extra += topUpAnswers;
     else if (Object.hasOwn(searchPacks, purchase)) use.searchExtra = (use.searchExtra ?? 0) + searchPacks[purchase];
     else if (purchase === 'month' || purchase === 'year') [use.plus, use.country] = [purchase, countryPrices.find((item) => item.id === country)?.id ?? 'US'];
@@ -1551,6 +1558,15 @@ Also give up to 4 similar products people might like instead, each with its bran
   answer.adsReport = () => ads.ownerReport();
   answer.ads = ads;
   /** For the owner's page only: today's dollars, how much went to news, the cap, and when the account last ran out of credit. */
+  /** Plus each month, and of the people who started Plus 30 or 90+ days ago, how many still have it. */
+  answer.plusReport = () => {
+    const phones = Object.values(saved.phones);
+    const stayed = (days) => {
+      const started = phones.filter((use) => use.plusStarted && now() - use.plusStarted >= days * 86_400_000);
+      return { started: started.length, still: started.filter((use) => use.plus).length };
+    };
+    return { months: saved.plans ?? {}, payingNow: phones.filter((use) => use.plus).length, after1: stayed(30), after3: stayed(90), people: phones.length };
+  };
   answer.codesSent = () => (saved.codesSent?.month === dayOf(now()).slice(0, 7) ? saved.codesSent.count : 0);
   answer.aiMoney = () => ({ month: ledgerOf().month, ...summaryOf(ledgerOf()), days: saved.aiDays ?? {}, past: saved.aiMonths ?? [], people: Object.keys(saved.phones).length });
   answer.spending = () => ({ day: saved.spent?.day, dollars: saved.spent?.dollars ?? 0, news: saved.spent?.news ?? 0, cap: dailyDollars, noLimits, outOfCreditAt, searchCost: saved.searchCost });
