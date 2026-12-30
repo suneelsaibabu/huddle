@@ -134,23 +134,10 @@ function Turn({ turn }: { turn: AITurn }) {
             ))}
           </View>
         )}
-        {/* Forward: a small round arrow at the right, so the answer stays the main thing. */}
-        {answer?.kind === 'text' && (
-          <View style={{ alignSelf: 'flex-end' }}>
-            <SendTo label="Send to a friend" icon="forward" isRound message={() => answer.text} isQuiet
-              pick={(session) => { void session.perform({ type: 'sharedAnswer', text: answer.text }); app.openChat(session); }} />
-          </View>
-        )}
         {answer?.kind === 'text' && (
           <ChangeAnswer changing={changing} change={(instruction) => void app.aiChat.refine(id, instruction)} editQuestion={() => app.aiChat.startEdit(id)} />
         )}
         {answer?.kind === 'liveMovies' && <LiveMoviesCard found={answer.found} />}
-        {answer?.kind === 'liveMovies' && (
-          <View style={{ alignSelf: 'flex-end' }}>
-            <SendTo label="Send to a friend" icon="forward" isRound message={() => liveMoviesText(answer.found)} isQuiet
-              pick={(session) => { void session.perform({ type: 'sharedAnswer', text: liveMoviesText(answer.found) }); app.openChat(session); }} />
-          </View>
-        )}
         {answer?.kind === 'places' && <Places answer={answer} say={say} />}
         {answer?.kind === 'events' && <Events answer={answer} say={say} />}
         {answer?.kind === 'listings' && <Listings reply={answer.reply} say={say} />}
@@ -175,6 +162,14 @@ function Turn({ turn }: { turn: AITurn }) {
           </View>
         )}
       </View>
+      {/* Forward sits outside the answer, at its bottom right, like forwarding a message. */}
+      {(answer?.kind === 'text' || answer?.kind === 'liveMovies') && (
+        <View style={{ marginTop: -4, marginBottom: 2, marginLeft: 4 }}>
+          <SendTo label="Send to a friend" icon="forward" isRound isQuiet
+            message={() => (answer.kind === 'text' ? answer.text : liveMoviesText(answer.found))}
+            pick={(session) => { void session.perform({ type: 'sharedAnswer', text: answer.kind === 'text' ? answer.text : liveMoviesText(answer.found) }); app.openChat(session); }} />
+        </View>
+      )}
     </>
   );
 }
