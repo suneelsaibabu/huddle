@@ -10,8 +10,8 @@ import { color } from '../ui/theme.ts';
 import { Sheet } from './Sheet.tsx';
 
 /** A button that lists everyone the person can send something to: friends here, or anyone through another app. */
-export function SendTo({ label, icon, isQuiet, pick, message }: {
-  label: string; icon: IconName; isQuiet?: boolean; pick: (session: ChatSession) => void; /** What someone outside Huddle gets. */ message: () => string;
+export function SendTo({ label, icon, isQuiet, isRound, pick, message }: {
+  label: string; icon: IconName; isQuiet?: boolean; /** A small round icon button, such as under an AI answer. */ isRound?: boolean; pick: (session: ChatSession) => void; /** What someone outside Huddle gets. */ message: () => string;
 }) {
   const [isOpen, setOpen] = useState(false);
   const [note, setNote] = useState<string>();
@@ -24,7 +24,12 @@ export function SendTo({ label, icon, isQuiet, pick, message }: {
   };
   return (
     <>
-      <Button small finish={isQuiet ? 'graphite' : 'silver'} label={label} icon={icon} onPress={() => setOpen(true)} />
+      {isRound ? (
+        <Pressable role="button" accessibilityLabel={t(label)} hitSlop={8} onPress={() => setOpen(true)}
+          style={({ pressed }) => [styles.center, { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#2C2C2E' : 'transparent' }]}>
+          <Icon name={icon} size={16} color={color.white} />
+        </Pressable>
+      ) : <Button small finish={isQuiet ? 'graphite' : 'silver'} label={label} icon={icon} onPress={() => setOpen(true)} />}
       {!!isOpen && (
         <Sheet title={label} close={close}>
           <View>

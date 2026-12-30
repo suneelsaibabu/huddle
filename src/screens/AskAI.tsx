@@ -134,17 +134,22 @@ function Turn({ turn }: { turn: AITurn }) {
             ))}
           </View>
         )}
+        {/* Forward: a small round arrow at the right, so the answer stays the main thing. */}
         {answer?.kind === 'text' && (
-          <SendTo label="Send to a friend" icon="share" message={() => answer.text} isQuiet
-            pick={(session) => { void session.perform({ type: 'sharedAnswer', text: answer.text }); app.openChat(session); }} />
+          <View style={{ alignSelf: 'flex-end' }}>
+            <SendTo label="Send to a friend" icon="forward" isRound message={() => answer.text} isQuiet
+              pick={(session) => { void session.perform({ type: 'sharedAnswer', text: answer.text }); app.openChat(session); }} />
+          </View>
         )}
         {answer?.kind === 'text' && (
           <ChangeAnswer changing={changing} change={(instruction) => void app.aiChat.refine(id, instruction)} editQuestion={() => app.aiChat.startEdit(id)} />
         )}
         {answer?.kind === 'liveMovies' && <LiveMoviesCard found={answer.found} />}
         {answer?.kind === 'liveMovies' && (
-          <SendTo label="Send to a friend" icon="share" message={() => liveMoviesText(answer.found)} isQuiet
-            pick={(session) => { void session.perform({ type: 'sharedAnswer', text: liveMoviesText(answer.found) }); app.openChat(session); }} />
+          <View style={{ alignSelf: 'flex-end' }}>
+            <SendTo label="Send to a friend" icon="forward" isRound message={() => liveMoviesText(answer.found)} isQuiet
+              pick={(session) => { void session.perform({ type: 'sharedAnswer', text: liveMoviesText(answer.found) }); app.openChat(session); }} />
+          </View>
         )}
         {answer?.kind === 'places' && <Places answer={answer} say={say} />}
         {answer?.kind === 'events' && <Events answer={answer} say={say} />}
@@ -165,7 +170,7 @@ function Turn({ turn }: { turn: AITurn }) {
               <T size={12} tone={color.muted}>{say('From {place}', { place: say(pickupLabel(answer.trip)) })}{answer.trip.dropoff ? '' : ` · ${say('Choose where to in Uber')}`}</T>
             </View>
             <AppLink label={say('Open in Uber')} url={uberLink(answer.trip)} />
-            <SendTo label="Send to a friend" icon="share" message={() => rideMessage(answer.trip)} isQuiet
+            <SendTo label="Send to a friend" icon="forward" isRound message={() => rideMessage(answer.trip)} isQuiet
               pick={(session) => { void session.perform({ type: 'message', text: rideMessage(answer.trip) }); app.openChat(session); }} />
           </View>
         )}
