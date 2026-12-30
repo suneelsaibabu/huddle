@@ -25,9 +25,10 @@ let wanted: string | undefined;
  */
 export function playSong(url: string) {
   if (!audio) return;
-  wanted = url;
-  if (playing?.url === url) { try { playing.player.play(); } catch { /* gone */ } return; }
+  if (playing?.url === url) { wanted = url; try { playing.player.play(); } catch { /* gone */ } return; }
+  // Stopping the old song comes first: it forgets which song is wanted, so the new one is set after it.
   stopSong();
+  wanted = url;
   void audio.setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false, interruptionMode: 'duckOthers' }).catch(() => {}).then(() => {
     if (wanted !== url || playing?.url === url) return;
     try {
