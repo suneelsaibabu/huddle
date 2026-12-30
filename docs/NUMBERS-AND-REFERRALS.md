@@ -113,3 +113,8 @@ While testing, first purchases are test purchases, so rewards are test credit to
 - Cost on LiveKit Cloud: about $0.0005 per person per minute (5,000 free minutes a month). A 2-hour live: 10 watching about $0.60, 50 about $3, 500 about $30.
 - Plus brings in about $4.24 in the US after Apple's 15%, and about $1.50 in India. So on LiveKit Cloud a host who goes live often costs more than Plus brings in.
 - **Plan for profit:** before launch, run LiveKit on our own server (it's free, open source). Then we pay only for data, much of it included in the server's monthly price, and a live costs a few cents. Measure in TestFlight first.
+
+## Business tracking on /stats (2026-12-30)
+- A month dropdown with bars for each day: people, new people, AI spent, money in, and profit or loss.
+- Profit = money in, less Apple's or Google's 15%, less AI (Claude + voice), less fixed costs spread over the month: server and backups about $14 a month, Apple $99 a year, web address $11.20 a year.
+- Daily numbers are kept 120 days. Money is test purchases until real payments are on.

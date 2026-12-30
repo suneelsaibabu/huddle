@@ -28,6 +28,56 @@ function bars(days, key, colour) {
     <text x="0" y="${height + 14}" fill="#8e8e93" font-size="10">${escape(days[0]?.date)}</text><text x="${width}" y="${height + 14}" fill="#8e8e93" font-size="10" text-anchor="end">${escape(days.at(-1)?.date)}</text></svg>`;
 }
 
+/** Bars that go up for a profit day (green) and down for a loss day (red), in dollars. */
+function profitBars(days) {
+  const values = days.map((one) => one.profit);
+  const most = Math.max(0.01, ...values.map(Math.abs));
+  const width = 640; const height = 140; const middle = height / 2; const step = width / Math.max(1, values.length);
+  const rects = values.map((value, i) => { const size = (Math.abs(value) / most) * (middle - 8); return `<rect x="${(i * step + 1).toFixed(1)}" y="${(value >= 0 ? middle - size : middle).toFixed(1)}" width="${Math.max(1, step - 2).toFixed(1)}" height="${Math.max(0.5, size).toFixed(1)}" rx="2" fill="${value >= 0 ? '#30d158' : '#ff453a'}"><title>${escape(days[i].date)}: ${value >= 0 ? '' : '−'}$${Math.abs(value).toFixed(2)}</title></rect>`; }).join('');
+  return `<svg viewBox="0 0 ${width} ${height + 16}" style="width:100%;max-width:${width}px"><line x1="0" x2="${width}" y1="${middle}" y2="${middle}" stroke="#3a3a3c"/><text x="0" y="10" fill="#8e8e93" font-size="10">+$${most.toFixed(2)}</text><text x="0" y="${height}" fill="#8e8e93" font-size="10">−$${most.toFixed(2)}</text>${rects}
+    <text x="0" y="${height + 14}" fill="#8e8e93" font-size="10">${escape(days[0]?.date ?? '')}</text><text x="${width}" y="${height + 14}" fill="#8e8e93" font-size="10" text-anchor="end">${escape(days.at(-1)?.date ?? '')}</text></svg>`;
+}
+
+/** Fixed costs a month, in dollars: the server and backups, Apple's yearly fee and the web address, spread over the year. */
+export const fixedMonthly = { server: 14, apple: 99 / 12, domain: 11.2 / 12 };
+
+/**
+ * Business tracking for one month, chosen in a dropdown: people, AI spending, money in and profit or loss, each day as
+ * bars. Profit = what Huddle keeps after the store's 15% − AI − the fixed costs for that day (an estimate).
+ */
+export function businessSection({ month, usageMonth, aiDays = {}, storeShare = 0.15 }) {
+  if (!usageMonth) return '';
+  const dollars = (value) => `${value < 0 ? '−' : ''}$${Math.abs(Math.round(value * 100) / 100).toFixed(2)}`;
+  const months = [...new Set([...usageMonth.months, ...Object.keys(aiDays).map((day) => day.slice(0, 7)), month])].sort().reverse();
+  const daysInMonth = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+  const fixedADay = Object.values(fixedMonthly).reduce((sum, value) => sum + value, 0) / daysInMonth;
+  const days = usageMonth.daily.map((one) => {
+    const moneyIn = one.cents / 100;
+    const ai = aiDays[one.date] ?? 0;
+    return { ...one, moneyIn, ai, profit: moneyIn * (1 - storeShare) - ai - fixedADay };
+  });
+  const sum = (key) => days.reduce((total, one) => total + one[key], 0);
+  const [moneyIn, ai, profit] = [sum('moneyIn'), sum('ai'), sum('profit')];
+  const fixed = fixedADay * days.length;
+  const name = (id) => new Date(`${id}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const tile = (label, value, note = '', tone = '') => `<div class="tile"><b${tone ? ` style="color:${tone}"` : ''}>${value}</b><span>${escape(label)}</span>${note ? `<i>${escape(note)}</i>` : ''}</div>`;
+  const moneyBars = (key, colour) => bars(days.map((one) => ({ date: one.date, [key]: Math.round(one[key] * 100) / 100 })), key, colour);
+  return `<h2 id="business">Business tracking</h2>
+<form method="get" action="/stats#business" style="margin:0 0 12px"><select name="month" onchange="this.form.submit()" style="font:15px -apple-system,system-ui,sans-serif;background:#1c1c1e;color:#f5f5f7;border:1px solid #3a3a3c;border-radius:10px;padding:8px 12px">
+${months.map((id) => `<option value="${id}"${id === month ? ' selected' : ''}>${escape(name(id))}</option>`).join('')}</select> <noscript><button>Show</button></noscript></form>
+<div class="tiles">${tile('People this month', number(usageMonth.people))}${tile('New people', number(sum('new')))}${tile('Money in', dollars(moneyIn), 'test purchases until real payments')}
+${tile('AI spent', dollars(ai), 'Claude + voice')}${tile('Fixed costs', dollars(fixed), 'about: server, Apple, web address')}
+${tile(profit >= 0 ? 'Profit' : 'Loss', dollars(Math.abs(profit)), `after the store's ${Math.round(storeShare * 100)}%`, profit >= 0 ? '#30d158' : '#ff6961')}</div>
+<div class="box" style="margin-top:12px">
+<p class="note" style="margin-top:0"><b style="color:#f5f5f7">User growth</b> · people each day</p>${bars(days, 'active', '#0a84ff')}
+<p class="note">New people each day</p>${bars(days, 'new', '#30d158')}
+<p class="note"><b style="color:#f5f5f7">AI budget spent</b> · dollars each day</p>${moneyBars('ai', '#bf5af2')}
+<p class="note"><b style="color:#f5f5f7">Money in</b> · dollars each day</p>${moneyBars('moneyIn', '#ffd60a')}
+<p class="note"><b style="color:#f5f5f7">Profit or loss</b> · each day: green made money, red lost money</p>${profitBars(days)}
+</div>
+<p class="note">Daily numbers are kept 120 days. Fixed costs are spread evenly over the month, so a quiet day shows a small loss.</p>`;
+}
+
 /** True when the two texts match, taking the same time whatever they are. */
 const same = (a, b) => { const left = createHash('sha256').update(a).digest(); const right = createHash('sha256').update(b).digest(); return timingSafeEqual(left, right); };
 
@@ -166,6 +216,8 @@ ${video?.hasVideo ? `<div class="box" style="margin:12px 0;${videoShare >= 0.7 ?
 <p class="note" style="margin:6px 0 0">${number(video.minutes)} of ${number(video.freeMinutes)} used (${Math.round(videoShare * 100)}%). One person in a live or call for one minute uses one minute. ${videoShare >= 1 ? '<b style="color:#ff6961">Used up: new lives wait until next month. Add a paid LiveKit plan to keep video on.</b>' : videoShare >= 0.7 ? '<b style="color:#ffb340">Running low.</b>' : 'The count starts again on the 1st.'}</p></div>` : ''}
 <nav>${[7, 30, 90].map((one) => `<a href="/stats?days=${one}"${one === days ? ' style="font-weight:700;color:#fff"' : ''}>Last ${one} days</a>`).join('')}${isHere ? '<a href="/review">Reports and sign-ups →</a>' : ''}</nav>
 
+${(() => { const asked = url.searchParams.get('month'); const month = /^\d{4}-\d{2}$/.test(asked ?? '') ? asked : new Date(now()).toISOString().slice(0, 7);
+  return businessSection({ month, usageMonth: usage?.month?.(month), aiDays: aiMoney?.()?.days ?? {} }); })()}
 ${aiMoneySection(aiMoney?.(), { ...aiCredit, today: new Date(now()).toISOString().slice(0, 10) })}
 
 <h2>People</h2>

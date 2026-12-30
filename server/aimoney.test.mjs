@@ -24,3 +24,14 @@ test('services list: what each costs, codes and minutes used, and warnings when 
   assert.match(html, /Low: add a paid plan/);
   assert.match(html, /\$3\.50 this month/);
 });
+
+test('business tracking: a month picked in the dropdown, profit = kept after the store, less AI and fixed costs', async () => {
+  const { businessSection, fixedMonthly } = await import('./ownerStats.mjs');
+  const usageMonth = { daily: [{ date: '2027-01-01', active: 5, new: 5, cents: 1000 }, { date: '2027-01-02', active: 4, new: 1, cents: 0 }], people: 6, months: ['2026-12', '2027-01'] };
+  const html = businessSection({ month: '2027-01', usageMonth, aiDays: { '2027-01-01': 1, '2027-01-02': 2 } });
+  const fixed = (Object.values(fixedMonthly).reduce((a, b) => a + b, 0) / 31) * 2;
+  const profit = 10 * 0.85 - 3 - fixed;
+  assert.ok(html.includes(`$${Math.abs(profit).toFixed(2)}`));
+  assert.match(html, /<option value="2026-12">December 2026/);
+  assert.match(html, /selected>January 2027/);
+});

@@ -87,6 +87,20 @@ export function makeUsage({ file, now = Date.now } = {}) {
       isDirty = true;
       return { ok: true };
     },
+    /** For the owner's business tracking: each day of one month (YYYY-MM) up to today, and the months that have days. */
+    month(month) {
+      tidy();
+      const today = dayOf(now());
+      const [year, number] = month.split('-').map(Number);
+      const last = new Date(Date.UTC(year, number, 0)).getUTCDate();
+      const dates = Array.from({ length: last }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`).filter((date) => date <= today);
+      const activeOf = (one) => (Array.isArray(one?.people) ? one.people.length : one?.active ?? 0);
+      return {
+        daily: dates.map((date) => { const one = saved.days[date]; return { date, active: activeOf(one), new: one?.new ?? 0, cents: Object.values(one?.money ?? {}).reduce((sum, paid) => sum + paid.cents, 0) }; }),
+        people: activeOf(saved.months[month]),
+        months: [...new Set(Object.keys(saved.days).map((date) => date.slice(0, 7)))].sort(),
+      };
+    },
     /** For the owner's page: the last `days` days, with small numbers shown as "under 10". */
     report(days = 30) {
       tidy();
