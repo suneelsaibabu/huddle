@@ -1,3 +1,4 @@
+import { StopListening } from '../ui/StopListening.tsx';
 import { useScreenSize } from '../ui/screenSize.ts';
 import { AIWave } from '../ui/AIWave.tsx';
 import { Pressable, ScrollView, View } from 'react-native';
@@ -59,7 +60,7 @@ export function AskBox({ text: outside, setText: push, submit, voice }: { text: 
           <Icon name="wave" size={20} color={color.white} />
         </Pressable>
       )}
-      {voice.isListening || !text.trim() ? (
+      {voice.isListening ? <StopListening stop={voice.stop} onLongPress={() => { voice.stop(); setChoosing(true); }} /> : !text.trim() ? (
         <Pressable role="button" accessibilityLabel={t(voice.isListening ? 'Stop listening' : 'Speak to type')} accessibilityHint={t('Hold to change the language.')}
           onPress={voice.isListening ? voice.stop : voice.start} onLongPress={() => { voice.stop(); setChoosing(true); }}
           style={({ pressed }) => [styles.center, { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: voice.isListening ? '#F5F5F7' : color.edge,

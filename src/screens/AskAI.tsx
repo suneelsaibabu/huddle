@@ -84,9 +84,9 @@ export function AskAI() {
       </ScrollView>
       <View style={{ paddingHorizontal: 12, paddingVertical: 10, gap: 6, backgroundColor: color.black, borderTopWidth: 1, borderColor: '#1F2024' }}>
         <View style={styles.row} aria-live="polite">
-          {voice.isListening ? <AIWave size={5} tint={color.white} /> : <Icon name="lock" size={13} color={color.soft} />}
+          {voice.isListening ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#FF3B30' }} /> : <Icon name="lock" size={13} color={color.soft} />}
           <T bold size={12} tone={color.soft} style={{ flex: 1 }}>
-            {voice.isListening && showsVoiceTip ? t('Listening… Tap the mic to stop when you’re done. It uses today’s voice time.')
+            {voice.isListening && showsVoiceTip ? t('Listening… Tap the red button when you’re done.')
               : voice.isListening ? `${t('Listening…')}${isSampleVoice ? ` (${t('sample voice in this preview')})` : ''}` : t(voice.problem ?? 'Only you see this')}
           </T>
         </View>

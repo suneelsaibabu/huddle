@@ -14,7 +14,7 @@ import { AIWave } from '../ui/AIWave.tsx';
 import { StatusBackdrop, backgroundOf, glowOn, inkOn, statusBackgrounds } from '../ui/statusBackgrounds.tsx';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { makeID } from '../core/room.ts';
-import { Avatar, Button, Choice, Field, GrowingInput, Metal, Page, PlainButton, T, Thumb, Title, styles } from '../ui/kit.tsx';
+import { Avatar, Button, Choice, Field, Metal, Page, PlainButton, T, Thumb, Title, styles } from '../ui/kit.tsx';
 import type { IconName } from '../ui/icons.tsx';
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { mediaURI, pickMedia, type Media } from '../postMedia.ts';
@@ -24,7 +24,7 @@ import type { ShownAd } from '../core/ads.ts';
 import { StatusViewer, type StoryPerson } from './StatusViewer.tsx';
 import { NewStatus } from './NewStatus.tsx';
 import { fontStyle, statusFonts } from '../ui/statusFonts.ts';
-import { StatusAI, StatusAILine, type StatusAINote } from './StatusAI.tsx';
+import { StatusAI } from './StatusAI.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { BusinessPosts, SponsoredCard } from './Ads.tsx';
 import { adsRefreshMs } from '../core/ads.ts';
@@ -55,10 +55,11 @@ export function Status() {
   const [card, setCard] = useState(0);
   const [media, setMedia] = useState<Media>();
   const [mediaProblem, setMediaProblem] = useState<string>();
-  const [aiNote, setAINote] = useState<StatusAINote>();
   const [font, setFont] = useState<string>();
   const [background, setBackground] = useState<string>();
   const [isPreviewing, setPreviewing] = useState(false);
+  /** The + on My status: Text, or Photo or video. */
+  const [isChoosing, setChoosing] = useState(false);
 
   useEffect(() => { if (app.statusStart) app.set({ statusStart: undefined }); }, []);
   // Updates over 24 hours old go away, even while the page stays open.
@@ -92,30 +93,14 @@ export function Status() {
 
   return (
     <Page title="Status">
-      <People shown={shown} show={setShown} addMedia={() => void addMedia()} />
-      <View style={[styles.row, { alignItems: 'flex-end' }]}>
-        {/* The same gray as ✦ beside it, so the row matches. */}
-        <Pressable role="button" accessibilityLabel={t('Add a photo or video')} onPress={() => void addMedia()}
-          style={({ pressed }) => [styles.center, { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#F5F5F7' : color.surface }]}>
-          {({ pressed }) => <Icon name="plus" size={19} color={pressed ? '#000000' : color.white} />}
-        </Pressable>
-        {/* Grows a line at a time as the status gets longer, as the chat box does, so all of it shows while typing. */}
-        <View style={{ flex: 1, minWidth: 0, borderRadius: 14, backgroundColor: color.card2 }}>
-          <GrowingInput shortest={50} tallest={160} value={text} onChangeText={setText} maxLength={140} keyboardAppearance="dark"
-            textContentType="none" autoComplete="off" accessibilityLabel={t('Post an update')}
-            placeholder={t("What's happening?")} placeholderTextColor={color.faint}
-            style={{ paddingHorizontal: 16, paddingVertical: 14, fontSize: 17, color: color.white, ...fontStyle(font) }} />
-        </View>
-        <StatusAI text={text} setText={setText} font={font} setFont={setFont} setNote={setAINote} openStudio={() => setPreviewing(true)} />
-        <Button label="Post" disabled={!text.trim()} onPress={() => setPreviewing(true)} />
-      </View>
-      <StatusAILine note={aiNote} clear={() => setAINote(undefined)} />
+      <People shown={shown} show={setShown} create={() => setChoosing(true)} />
+      {isChoosing && <CreateChooser close={() => setChoosing(false)} text={() => { setChoosing(false); setPreviewing(true); }} media={() => { setChoosing(false); void addMedia(); }} />}
       {/* Post opens the status full screen, to pick a background and font and see it as friends will, then post it there. */}
       {isPreviewing && <TextStudio text={text} font={font} background={background} close={(next) => { setText(next.text); setFont(next.font); setBackground(next.background); setPreviewing(false); }}
-        post={(next) => { app.post(next.text.trim(), undefined, undefined, undefined, next.font, next.background); setText(''); setFont(undefined); setBackground(undefined); setAINote(undefined); setPreviewing(false); }} />}
+        post={(next) => { app.post(next.text.trim(), undefined, undefined, undefined, next.font, next.background); setText(''); setFont(undefined); setBackground(undefined); setPreviewing(false); }} />}
       {!!mediaProblem && <T size={13} tone={color.dangerText}>{t(mediaProblem)}</T>}
       {/* Words typed in the box go with the photo or video as its caption, as one post. */}
-      {media && <NewStatus media={media} caption={text.trim()} cancel={() => setMedia(undefined)} share={(caption, edited) => { app.post(caption, undefined, edited); setMedia(undefined); setText(''); setFont(undefined); setAINote(undefined); }} />}
+      {media && <NewStatus media={media} caption={text.trim()} cancel={() => setMedia(undefined)} share={(caption, edited) => { app.post(caption, undefined, edited); setMedia(undefined); setText(''); setFont(undefined); }} />}
       <T bold size={20} style={{ marginTop: 4 }}>{t('Business cards')}</T>
       {/* Before any business posts, the section says so plainly instead of vanishing. */}
       {!cards.length && !app.adPosted && (
@@ -154,7 +139,7 @@ export function Status() {
 }
 
 /** Everyone's status in a row, then followed businesses. A person's updates open full screen; Huddle and businesses open below. */
-function People({ shown, show, addMedia }: { shown?: string; show: (id?: string) => void; addMedia: () => void }) {
+function People({ shown, show, create }: { shown?: string; show: (id?: string) => void; create: () => void }) {
   const [viewing, setViewing] = useState<number>();
   const followed = app.businesses.filter(({ info }) => app.follows.includes(info.id)).map(({ info: { id, name } }) => ({ id, name, label: name.split(' ')[0], ads: app.adsBy(id) }));
   // Businesses' posts are in Business cards below, not in this row.
@@ -171,7 +156,7 @@ function People({ shown, show, addMedia }: { shown?: string; show: (id?: string)
   const people = [{ id: me, name: app.profile?.name ?? '', label: 'You' }, { id: huddle, name: 'Huddle', label: 'Huddle' }, ...friends.map(({ name }) => ({ id: name, name, label: name })), ...businesses];
   const open = (id: string) => {
     const at = stories.findIndex((person) => person.id === id);
-    if (at >= 0) { show(undefined); setViewing(at); } else if (id === me) addMedia(); else show(shown === id ? undefined : id);
+    if (at >= 0) { show(undefined); setViewing(at); } else if (id === me) create(); else show(shown === id ? undefined : id);
   };
   return (
     <View style={{ gap: 12 }}>
@@ -182,10 +167,12 @@ function People({ shown, show, addMedia }: { shown?: string; show: (id?: string)
             {person.id === huddle ? <HuddleMark /> : (
               <View>
                 <Avatar name={person.name} isMe={person.id === me} size={50} ring={person.id !== me || app.posts.length > 0} />
-                {person.id === me && !app.posts.length && (
-                  <View style={[styles.center, { position: 'absolute', right: -2, bottom: -2, width: 22, height: 22, borderRadius: 11, backgroundColor: color.silverTop, borderWidth: 2, borderColor: color.black }]}>
-                    <Icon name="plus" size={12} color={color.ink} />
-                  </View>
+                {/* The + always makes a new status, even when tapping the picture plays the ones already posted. */}
+                {person.id === me && (
+                  <Pressable role="button" accessibilityLabel={t('New status')} hitSlop={10} onPress={create}
+                    style={[styles.center, { position: 'absolute', right: -4, bottom: -4, width: 26, height: 26, borderRadius: 13, backgroundColor: color.silverTop, borderWidth: 2, borderColor: color.black }]}>
+                    <Icon name="plus" size={14} color={color.ink} />
+                  </Pressable>
                 )}
               </View>
             )}
@@ -199,6 +186,30 @@ function People({ shown, show, addMedia }: { shown?: string; show: (id?: string)
   );
 }
 
+
+/** What the + on My status opens: a text status, or a photo or video. Drags down to close. */
+function CreateChooser({ close, text, media }: { close: () => void; text: () => void; media: () => void }) {
+  const insets = useSafeAreaInsets();
+  const choices: { icon: IconName; name: string; about: string; pick: () => void }[] = [
+    { icon: 'compose', name: 'Text', about: 'Words on a background, with fonts and AI help', pick: text },
+    { icon: 'image', name: 'Photo or video', about: 'Filters, editing and a caption before you post', pick: media },
+  ];
+  return (
+    <SwipeSheet close={close} header={<View style={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: 6 }}><T bold size={18}>{t('New status')}</T></View>}>
+      <View style={{ paddingHorizontal: 18, paddingBottom: insets.bottom + 16, gap: 10 }}>
+        {choices.map((one) => (
+          <Pressable key={one.name} role="button" onPress={one.pick} style={({ pressed }) => [styles.box, styles.row, { padding: 14, gap: 12 }, pressed && { backgroundColor: color.raised }]}>
+            <View style={[styles.center, { width: 40, height: 40, borderRadius: 20, backgroundColor: color.surface }]}><Icon name={one.icon} size={18} color={color.white} /></View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <T bold size={16}>{t(one.name)}</T>
+              <T size={13} tone={color.muted}>{t(one.about)}</T>
+            </View>
+          </Pressable>
+        ))}
+      </View>
+    </SwipeSheet>
+  );
+}
 
 /** What Huddle's own status shows: one tip a screen. */
 const huddleTips = [
@@ -761,6 +772,9 @@ function StudioScreen({ text: startText, font: startFont, background: startBackg
         <View style={[styles.row, { position: 'absolute', left: 16, right: 16, top: insets.top + 10, zIndex: 2 }]}>
           <PlainButton icon="close" label="Back" tone="#FFFFFF" onPress={() => close({ text, font, background })} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#00000066' }} />
           <View style={{ flex: 1 }} />
+          {/* AI writes the status, or changes what's typed. Its words land here to edit or post; it never posts by itself. */}
+          <StatusAI text={text} setText={setText} font={font} setFont={setFont} setNote={() => {}} openStudio={() => {}} />
+          <View style={{ width: 8 }} />
           <Pressable role="button" accessibilityLabel={t('Post')} disabled={!text.trim()} onPress={() => post({ text, font, background })}
             style={({ pressed }) => [styles.center, { height: 40, paddingHorizontal: 22, borderRadius: 20, backgroundColor: pressed ? '#C7C7CC' : '#F5F5F7', opacity: text.trim() ? 1 : 0.5 }]}>
             <T bold size={15} tone="#000000">{t('Post')}</T>
@@ -768,7 +782,8 @@ function StudioScreen({ text: startText, font: startFont, background: startBackg
         </View>
         {/* The words, as they'll look. They can still be changed here. */}
         <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 28 }}>
-          <TextInput value={text} onChangeText={setText} multiline maxLength={140} keyboardAppearance="dark" accessibilityLabel={t('Post an update')}
+          <TextInput value={text} onChangeText={setText} multiline maxLength={140} keyboardAppearance="dark" accessibilityLabel={t('Post an update')} autoFocus={!startText}
+            placeholder={t('Type a status')} placeholderTextColor={ink === '#FFFFFF' ? '#FFFFFF80' : '#11111466'}
             style={[{ textAlign: 'center', fontSize: font && font !== 'clean' ? 30 : 26, lineHeight: font && font !== 'clean' ? 40 : 36, fontWeight: font && font !== 'clean' ? 'normal' : '700', color: ink }, fontStyle(font), glowOn(background)]} />
         </View>
         <View style={{ gap: 10, paddingTop: 12, paddingBottom: insets.bottom + 14, backgroundColor: '#000000B3' }}>

@@ -1,3 +1,4 @@
+import { StopListening } from '../ui/StopListening.tsx';
 import { useScreenSize } from '../ui/screenSize.ts';
 import { app } from '../appModel.ts';
 import { answersLeft, leftText } from '../core/aiLimit.ts';
@@ -168,7 +169,8 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
         {!isAsking && isEmpty && <DictateButton text={text} setText={(next) => session.setDraft(next)} size={44} />}
         {!isEmpty && !isListening
           ? <RoundButton plain={isAsking} icon="send" label={isAsking ? 'Ask AI' : 'Send'} finish="silver" onPress={() => void session.submitDraft()} />
-          : isAsking || isListening
+          : isListening ? <StopListening size={44} stop={stop} />
+          : isAsking
             ? <RoundButton plain={isAsking} icon="wave" label={isListening ? 'Stop listening' : 'Speak to type'} hint="Turns what you say into text to check before sending." finish="silver" selected={isListening} onPress={isListening ? stop : start} />
             : hasFriend ? <RoundButton icon="mic" label="Record a voice note" hint="Sends to your friend when you tap send." finish="silver" onPress={() => void startNote()} /> : null}
       </View>

@@ -1,5 +1,6 @@
 // Speaking to type, in any box: tap the mic and talk, and the words appear in the box as they're heard, to check and change
 // before sending. Hold the mic to choose the language spoken. Nothing is sent or spoken back.
+import { StopListening } from '../ui/StopListening.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Modal } from '../ui/Modal.tsx';
@@ -88,6 +89,7 @@ export function DictateButton({ text, setText, size = 32, style, onStart }: {
   const { isListening, problem } = dictation;
   return (
     <View style={style}>
+      {isListening ? <StopListening size={size} stop={() => dictation.toggle()} onLongPress={() => { dictation.stop(); setChoosing(true); }} /> : (
       <Pressable role="button" aria-pressed={isListening} hitSlop={8}
         accessibilityLabel={t(isListening ? 'Stop listening' : 'Speak to type')} accessibilityHint={t('Speaking in {language}. Hold to change the language.', { language: nameOfSpoken(spokenIn()) })}
         onPress={() => { if (!isListening) onStart?.(); dictation.toggle(); }} onLongPress={() => { dictation.stop(); setChoosing(true); }} delayLongPress={450}
@@ -96,6 +98,7 @@ export function DictateButton({ text, setText, size = 32, style, onStart }: {
           backgroundColor: isListening ? (pressed ? '#D1D1D6' : '#F5F5F7') : pressed ? '#2C2C2E' : color.surface }]}>
         {() => <Icon name="wave" size={size * 0.5} color={isListening ? '#000000' : color.white} />}
       </Pressable>
+      )}
       {!!(isListening || problem) && (
         <View pointerEvents="none" aria-live="polite" style={{ position: 'absolute', bottom: size + 8, right: 0, width: 230, padding: 8, borderRadius: 10, backgroundColor: '#2C2C2E' }}>
           <T size={12} tone={problem ? color.dangerText : color.soft}>{problem ? t(problem) : t('Listening in {language}… tap the mic to stop.', { language: nameOfSpoken(spokenIn()) })}</T>
