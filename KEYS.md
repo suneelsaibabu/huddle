@@ -17,7 +17,7 @@ Status: ✅ in `server/.env` · ⬜ not yet
 | `TMDB_API_KEY` | Movie facts and director photos in CineChat Spotlight | themoviedb.org → Settings → API, free (credit TMDB) | ⬜ |
 | `GIPHY_API_KEY` | GIF search in chats | developers.giphy.com | ⬜ |
 | `GOOGLE_SEARCH_KEY` + `GOOGLE_SEARCH_ID` | Web search answers for AI | Google Cloud (Custom Search API) + programmablesearchengine.google.com | ⬜ |
-| `LIVEKIT_URL` + `LIVEKIT_API_KEY` + `LIVEKIT_API_SECRET` | Live video: lives, Live Connect calls, dating video | cloud.livekit.io → project → Settings → Keys | ⬜ |
+| `LIVEKIT_URL` + `LIVEKIT_API_KEY` + `LIVEKIT_API_SECRET` | Live video: lives, Live Connect calls, dating video | cloud.livekit.io → project Huddle → Settings → API keys (the secret shows only once, when a key is made) | ✅ on the live server 2026-12-30 (key `huddle-server`); add with the `livekitkeys` helper or nano |
 | `TWILIO_ACCOUNT_SID` + `TWILIO_AUTH_TOKEN` + `TWILIO_VERIFY_SID` | Texts the sign-in code, so each number is really the person's (needed before contacts can find people) | twilio.com → Console (Account SID, Auth Token) → Verify → Services → create one (its SID starts with VA). About $0.05 a code | ✅ on the live server (trial) 2026-12-29 |
 | `EVERY_ORG_KEY` | Charity lives: search real US charities | staging.every.org/developer for testing, every.org/developer for real. Public API key | ⬜ |
 | `EVERY_ORG_WEBHOOK_TOKEN` | Charity lives: Every.org tells Huddle about each gift | Same developer page → Partner webhook. Use the webhook address shown on Huddle's review page | ⬜ |
