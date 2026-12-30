@@ -132,6 +132,8 @@ export function makeFriends({ file, now = Date.now, allowsTestPhones = false } =
       return this.list(id);
     },
     /** After the code is right: this person's number is theirs. A number moves to whoever checked it last. */
+    /** Whether this person checked this number with a code. */
+    hasPhone(id, numberHash) { return !!saved.people[id]?.phone && saved.people[id].phone.key === keyOf(numberHash); },
     setPhone(id, numberHash, isTest) {
       const key = keyOf(numberHash);
       const before = saved.phones[key];

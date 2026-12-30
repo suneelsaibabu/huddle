@@ -112,7 +112,7 @@ export function releaseDateIn(text) {
   return `${year}-${String(monthNames.indexOf(month.toLowerCase()) + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, noLimits = false, testData = false, dealStats, usage, referrals, groupsFile, filesFolder, friendsFile, callsFile, twilio = {}, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
+export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, noLimits = false, ownerPhones = [], testData = false, dealStats, usage, referrals, groupsFile, filesFolder, friendsFile, callsFile, twilio = {}, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
   if (!(dailyDollars >= 0)) throw new Error('The daily spending limit must be a number of dollars.');
   const saved = { spent: { day: '', dollars: 0 }, phones: {}, news: {} };
   try { if (file) Object.assign(saved, JSON.parse(readFileSync(file, 'utf8'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -138,7 +138,9 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     return { ...use, resetsAt: use.resetsAt ?? midnightAfter(now()), monthResetsAt: use.monthResetsAt ?? monthAfter(now()) };
   };
   /** What the phone is told: its counts, and while testing without limits, that nothing runs out. */
-  const shownUse = (id) => ({ ...useOf(id), ...(noLimits && { isUnlimited: true }) });
+  /** No answer, search or voice counts for testing, or for the owner's own checked numbers (HUDDLE_OWNER_PHONES). The day's dollars still stop AI. */
+  const isFree = (id) => noLimits || ownerPhones.some((phone) => friends.hasPhone(id, numberHash(phone)));
+  const shownUse = (id) => ({ ...useOf(id), ...(isFree(id) && { isUnlimited: true }) });
 
   const join = (address) => {
     const day = dayOf(now());
@@ -307,7 +309,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     }
     if (page.words.length < 80) return { answer: '', isUnreadable: true };
     const use = useOf(id);
-    if (!noLimits && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
+    if (!isFree(id) && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
     return paid(id, price(haiku, 6000, 400), countsFor(use, now()), async (costs) => {
       const message = await callClaude(haiku, {
         max_tokens: 400,
@@ -333,7 +335,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     const kind = ['cinema', 'bus', 'hall'].includes(body.kind) ? body.kind : 'cinema';
     if (!picture) throw new Problem(400, 'request');
     const use = useOf(id);
-    if (!noLimits && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
+    if (!isFree(id) && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
     return paid(id, price(opus, isPDF ? 20_000 : 6000, 6000), countsFor(use, now()), async (costs) => {
       const front = { cinema: 'the screen', bus: 'the driver', hall: 'the stage' }[kind];
       const message = await callClaude(opus, {
@@ -369,7 +371,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     const today = /^\d{4}-\d{2}-\d{2}$/.test(body.today ?? '') ? body.today : new Date(now()).toISOString().slice(0, 10);
     if (!picture) throw new Problem(400, 'request');
     const use = useOf(id);
-    if (!noLimits && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
+    if (!isFree(id) && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
     return paid(id, price(opus, isPDF ? 20_000 : 6000, 8000), countsFor(use, now()), async (costs) => {
       const what = { cinema: 'movie, with the screen it plays on', bus: 'bus trip: the bus number as title, where it leaves from and goes to, and the bus', hall: 'event, with the hall it is in' }[kind];
       const message = await callClaude(opus, {
@@ -444,12 +446,12 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     const history = (body.history ?? []).slice(-12).map((line) => ({ isMe: line?.isMe === true, isAI: line?.isAI === true, text: text(line?.text, line?.isAI === true ? 4000 : 500) })).filter((line) => line.text);
     const language = isLanguage(body.language) ? body.language : 'en';
     const use = useOf(id);
-    if (!noLimits && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
+    if (!isFree(id) && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
     const counts = countsFor(use, now());
     const model = counts.includes('strong') ? opus : haiku;
     // Anything but writing and code may need today's facts (a menu, prices, hours, what's new), so Claude may search the web, at most twice, and does only when needed.
     // With no web searches left, it answers from what it knows.
-    const searches = isWritingTask(question) || (!noLimits && searchesLeft(use) < 1) ? 0 : maxAskSearches;
+    const searches = isWritingTask(question) || (!isFree(id) && searchesLeft(use) < 1) ? 0 : maxAskSearches;
     return paid(id, price(model, maxPromptTokens + searches * searchTokens, maxTokens) + searches * webSearchPrice, counts, async (costs) => {
       const message = await callClaude(model, {
         system: `${rules}${searches ? '\nWhen the answer depends on current or local facts, such as a restaurant\'s menu and prices, store hours, deals, events or anything new, search the web and answer from what you find; never say you have no live data. Read past typos: "chcikfille memu" is the Chick-fil-A menu.' : ''}`, metadata: { user_id: id },
@@ -500,7 +502,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     if (!question || !lines.length) throw new Problem(400, 'request');
     const language = isLanguage(body.language) ? body.language : 'en';
     const use = useOf(id);
-    if (!noLimits && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
+    if (!isFree(id) && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
     const counts = countsFor(use, now());
     return paid(id, price(haiku, 40_000, maxTokens), counts, async (costs) => {
       const message = await callClaude(haiku, {
@@ -520,7 +522,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     if (docText(content).length > maxDocCharacters) throw new Problem(413, 'doc-size');
     const language = isLanguage(body.language) ? body.language : 'en';
     const use = useOf(id);
-    if (!noLimits && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
+    if (!isFree(id) && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
     const counts = countsFor(use, now());
     const model = counts.includes('strong') ? opus : haiku;
     return paid(id, price(model, maxDocPromptTokens, maxDocTokens), counts, async (costs) => {
@@ -549,7 +551,7 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
     const { latitude, longitude } = body.at ?? {};
     const isAt = Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
     if (!what || (!near && !isAt)) throw new Problem(400, 'request');
-    if (!noLimits && (placesLeft(useOf(id)) < 1)) throw new Problem(429, 'places-limit');
+    if (!isFree(id) && (placesLeft(useOf(id)) < 1)) throw new Problem(429, 'places-limit');
     return paid(id, placeSearchPrice, ['places'], async (costs) => {
       let response;
       try {
@@ -594,8 +596,8 @@ export function makeAI({ claude, hear, placesKey, eventsKey, moviesKey, imageSea
    */
   const searchWeb = (id, prompt, schema, place, searches = 3, longest = maxTokens, isPersonal = false) => {
     const use = useOf(id);
-    if (!noLimits && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
-    if (!noLimits && isPersonal && searchesLeft(use) < 1) throw new Problem(429, 'web-limit');
+    if (!isFree(id) && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
+    if (!isFree(id) && isPersonal && searchesLeft(use) < 1) throw new Problem(429, 'web-limit');
     const counts = [...countsFor(use, now()), ...(isPersonal ? searchCountsFor(use) : [])];
     return paid(id, price(haiku, maxPromptTokens + searches * searchTokens, longest) + searches * webSearchPrice, counts, async (billing) => {
       // What one person's web search really costs, so its price can follow: kept for the owner's page.
@@ -1149,7 +1151,7 @@ Also give up to 4 similar products people might like instead, each with its bran
     const day = dayOf(now());
     if (searched.day !== day) searched = { day, total: 0, phones: new Map() };
     const count = searched.phones.get(id) ?? 0;
-    if (!noLimits && (count >= eventSearchesPerPhone || searched.total >= eventSearchesPerDay)) throw new Problem(429, 'searches');
+    if (!isFree(id) && (count >= eventSearchesPerPhone || searched.total >= eventSearchesPerDay)) throw new Problem(429, 'searches');
     searched.total++;
     searched.phones.set(id, count + 1);
     const time = (value) => new Date(value).toISOString().replace(/\.\d+/, '');
@@ -1208,7 +1210,7 @@ Also give up to 4 similar products people might like instead, each with its bran
       const day = dayOf(now());
       if (asked.day !== day) asked = { day, phones: new Map() };
       const count = asked.phones.get(id) ?? 0;
-      if (!noLimits && (count >= newTopicsPerPhone)) throw new Problem(429, 'topics');
+      if (!isFree(id) && (count >= newTopicsPerPhone)) throw new Problem(429, 'topics');
       asked.phones.set(id, count + 1);
       writing.set(key, writeNews({ topic, focus, language, country, city, region, now: now() }, key).finally(() => writing.delete(key)));
     }
@@ -1253,7 +1255,7 @@ Also give up to 4 similar products people might like instead, each with its bran
     const day = dayOf(now());
     if (summaryCounts.day !== day) summaryCounts = { day, phones: new Map() };
     const count = summaryCounts.phones.get(id) ?? 0;
-    if (!noLimits && count >= summariesPerPhone) throw new Problem(429, 'summaries');
+    if (!isFree(id) && count >= summariesPerPhone) throw new Problem(429, 'summaries');
     summaryCounts.phones.set(id, count + 1);
   };
   const keptSummary = (key) => { const one = summaries.get(key); return one && now() - one.at < summaryLastsMs ? one.value : undefined; };
@@ -1341,7 +1343,7 @@ Also give up to 4 similar products people might like instead, each with its bran
       const [question, language] = [text(body.question, 1000), isLanguage(body.language) ? body.language : 'en'];
       if (!question || !Array.isArray(body.history ?? [])) throw new Problem(400, 'request');
       const use = useOf(id);
-      if (!noLimits && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
+      if (!isFree(id) && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
       // A business's desk always uses the everyday model, so it doesn't spend one of the day's stronger answers.
       const counts = countsFor(use, now()).filter((item) => item !== 'strong');
       const history = (body.history ?? []).slice(-8).map((line) => ({ isMe: line?.isMe === true, text: text(line?.text, 500) })).filter((line) => line.text);
@@ -1366,7 +1368,7 @@ Also give up to 4 similar products people might like instead, each with its bran
         const day = dayOf(now());
         if (translated.day !== day) translated = { day, phones: new Map() };
         const tries = translated.phones.get(id) ?? new Set();
-        if (!noLimits && (!tries.has(language) && tries.size >= newLanguagesPerPhone)) throw new Problem(429, 'languages');
+        if (!isFree(id) && (!tries.has(language) && tries.size >= newLanguagesPerPhone)) throw new Problem(429, 'languages');
         translated.phones.set(id, tries.add(language));
       }
       let timer;
@@ -1391,12 +1393,12 @@ Also give up to 4 similar products people might like instead, each with its bran
     const day = dayOf(now());
     if (heard.day !== day) heard = { day, phones: new Map() };
     const count = heard.phones.get(id) ?? 0;
-    if (!noLimits && (count >= recordingsPerPhone)) throw new Problem(429, 'hear-limit');
+    if (!isFree(id) && (count >= recordingsPerPhone)) throw new Problem(429, 'hear-limit');
     // Minutes of clear voice a day: a few free, more with Plus. The phone switches to its own recognizer after that.
     // The recording is 32 kbit/s, so its length in seconds is about its bytes / 4000.
     const seconds = Math.ceil((String(body.audio ?? '').length * 3) / 4 / 4000);
     const secondsSoFar = heard.seconds?.get(id) ?? 0;
-    if (!noLimits && secondsSoFar >= clearVoiceSecondsADay(useOf(id), now())) throw new Problem(429, 'hear-limit');
+    if (!isFree(id) && secondsSoFar >= clearVoiceSecondsADay(useOf(id), now())) throw new Problem(429, 'hear-limit');
     (heard.seconds ??= new Map()).set(id, secondsSoFar + seconds);
     heard.phones.set(id, count + 1);
     const language = isLanguage(body.language) ? body.language.slice(0, 2) : undefined;
