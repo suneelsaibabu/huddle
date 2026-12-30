@@ -27,7 +27,7 @@ export function invitePage(code, { appStore, playStore, testFlight } = {}) {
   .code{background:#1c1c1e;border:1px solid #2c2c2e;border-radius:16px;padding:16px;width:100%;box-sizing:border-box}
   .code b{font-size:30px;letter-spacing:4px;display:block;margin-top:4px}
   .btn{display:block;width:100%;box-sizing:border-box;padding:14px;border-radius:14px;background:#1c1c1e;border:1px solid #2c2c2e;color:#f5f5f7;text-decoration:none;font-weight:600;font-size:16px;cursor:pointer}
-  .btn.main{background:#f5f5f7;color:#000;border-color:#f5f5f7} .btn.off{color:#8e8e93} small{color:#8e8e93;font-size:13px}
+  .btn.main{background:#f5f5f7;color:#000;border-color:#f5f5f7} .btn.off{color:#8e8e93} .soon{background:#1c1c1e;border:1px solid #2c2c2e;border-radius:14px;padding:14px;width:100%;box-sizing:border-box;line-height:1.45} .soon b{color:#f5f5f7} small{color:#8e8e93;font-size:13px}
 </style></head><body><main>
 <img src="/i/card-icon.png" alt="Huddle">
 <h1>You're invited to Huddle</h1>
@@ -35,8 +35,7 @@ export function invitePage(code, { appStore, playStore, testFlight } = {}) {
 <div class="code"><small>Invite code</small><b id="code">${code}</b></div>
 <button class="btn" id="copy" type="button">Copy code</button>
 <a class="btn main" href="huddle://invite/${code}">Open Huddle</a>
-${button('Get it on the App Store', appStore || testFlight)}
-${button('Get it on Google Play', playStore)}
+${appStore || testFlight || playStore ? `${button('Get it on the App Store', appStore || testFlight)}\n${button('Get it on Google Play', playStore)}` : '<p class="soon"><b>Huddle is almost here.</b><br>It’s coming soon to the App Store and Google Play. Keep this code: it’s waiting for you.</p>'}
 <small>After you install Huddle, open You → Invite friends and paste the code. When you make your first purchase, you and your friend both get Huddle credit.</small>
 </main><script>
 // No Huddle on this phone: straight to its store, once Huddle is there. Chat apps' preview readers don't run this,

@@ -7,7 +7,7 @@ test('the invite card: a page for a real-looking code, with the code, the app li
   const html = invitePage('HU4K7Q2M', {});
   assert.match(html, /og:image" content="https:\/\/api\.huddlechat\.org\/i\/card\.png/);
   assert.match(html, /huddle:\/\/invite\/HU4K7Q2M/);
-  assert.match(html, /App Store · coming soon/);
+  assert.match(html, /coming soon to the App Store and Google Play/);
   assert.match(invitePage('HU4K7Q2M', { appStore: 'https://apps.apple.com/app/huddle' }), /href="https:\/\/apps\.apple\.com\/app\/huddle"/);
   const res = { writeHead() {}, end() {} };
   assert.equal(inviteRoute(new URL('https://x/i/hu4k7q2m'), res, {}), true);
