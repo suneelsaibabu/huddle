@@ -96,3 +96,10 @@ Ticketmaster (events), OpenAI (speech to text in Expo Go only), TMDB (movie fact
 - Live Pro add-on (up to 500 watching): needs Apple purchases (RevenueCat). For now the owner's numbers count as Live Pro for testing.
 - Run LiveKit ourselves (open source) on its own Lightsail server before many people use Live, so a live costs only data instead of per-minute fees. Check the data allowance of the server size picked, then point LIVEKIT_URL at it.
 - Video plays only in Huddle's own build (TestFlight), not Expo Go.
+
+## Group games (plan: "Huddle group games plan" doc)
+- Build order: Prediction game first, then the others in the doc. "Who is this?" (childhood photos) waits for child-safety (CSAM) scanning. Weekly comic needs everyone in the group to agree.
+- Every game result can go to Huddle Status with one tap: the weekly crown, a Prediction winner, the weekly comic.
+- Once a game is built, post on Huddle's own Status how to play it, with screenshots showing where to tap.
+- Show the games in Huddle's advertising and App Store page: "this is our future, play like this" (screenshots and the App Store preview video).
+- Reminder for the owner: when all the games are built, send a new build to testing.
