@@ -73,6 +73,8 @@ export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProx
   return createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
+      // The front page just says the server is up, so a browser visit doesn't look broken.
+      if (url.pathname === '/' && req.method === 'GET') return reply(res, 200, { ok: true, name: 'Huddle server', site: 'https://huddlechat.org' });
       if (url.pathname.startsWith('/ai/')) {
         if (!ai) return reply(res, 503, { code: 'off' });
         const body = req.method === 'POST' ? await bodyOf(req, res) : {};
