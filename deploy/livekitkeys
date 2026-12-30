@@ -1,0 +1,13 @@
+#!/bin/bash
+# Saves LiveKit's project URL, API key and API secret into Huddle's settings. The secret isn't shown on screen.
+u=$(sed -n 's/^LIVEKIT_URL=//p' /opt/huddle/server/.env | tail -1)
+if [ -z "$u" ]; then read -r -p 'Paste the LiveKit URL (starts with wss://), then Enter: ' u; else echo "LiveKit URL: $u"; fi
+if ! printf %s "$u" | grep -qE '^wss://[A-Za-z0-9.-]+$'; then echo "That doesn't look like a LiveKit URL (wss://...livekit.cloud). Rerun: livekitkeys"; exit 1; fi
+read -r -p 'Paste the API key (starts with API), then Enter: ' k
+if ! printf %s "$k" | grep -qE '^API[A-Za-z0-9]{6,}$'; then echo "That doesn't look like a LiveKit API key (starts with API). Rerun: livekitkeys"; exit 1; fi
+read -rs -p 'Paste the API secret, then Enter: ' s; echo
+if ! printf %s "$s" | grep -qE '^[A-Za-z0-9]{30,}$'; then echo "That doesn't look like a LiveKit API secret. Rerun: livekitkeys"; exit 1; fi
+sed -i '/^LIVEKIT_URL=/d; /^LIVEKIT_API_KEY=/d; /^LIVEKIT_API_SECRET=/d' /opt/huddle/server/.env
+printf 'LIVEKIT_URL=%s\nLIVEKIT_API_KEY=%s\nLIVEKIT_API_SECRET=%s\n' "$u" "$k" "$s" >> /opt/huddle/server/.env
+unset s k u
+sudo systemctl restart huddle && echo saved
