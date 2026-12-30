@@ -4,8 +4,9 @@
 const { withGradleProperties } = require('expo/config-plugins');
 
 const settings = {
-  'org.gradle.jvmargs': '-Xmx4g -XX:MaxMetaspaceSize=2g -Dfile.encoding=UTF-8',
-  'org.gradle.workers.max': '2',
+  'org.gradle.jvmargs': '-Xmx3g -XX:MaxMetaspaceSize=2g -Dfile.encoding=UTF-8',
+  // One task at a time: each native part already runs a C++ compiler per CPU, and two at once filled the machine's RAM.
+  'org.gradle.workers.max': '1',
   'org.gradle.parallel': 'false',
   'kotlin.compiler.execution.strategy': 'in-process',
   reactNativeArchitectures: 'armeabi-v7a,arm64-v8a',
