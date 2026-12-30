@@ -8,7 +8,10 @@ export function Modal({ children, ...props }: ComponentProps<typeof NativeModal>
   if (Platform.OS !== 'web') return <NativeModal {...props}>{children}</NativeModal>;
   return (
     <NativeModal {...props}>
-      <View style={{ flex: 1, width: '100%', maxWidth: webWidth, alignSelf: 'center' }}>{children}</View>
+      {/* A full page is black on both sides of the column, like the rest of the app; a sheet keeps the dim behind it. */}
+      <View style={{ flex: 1, backgroundColor: props.transparent ? 'transparent' : '#000000' }}>
+        <View style={{ flex: 1, width: '100%', maxWidth: webWidth, alignSelf: 'center' }}>{children}</View>
+      </View>
     </NativeModal>
   );
 }

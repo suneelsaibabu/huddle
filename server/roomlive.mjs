@@ -108,15 +108,19 @@ export function makeRoomLive({ now = Date.now, livekit = {}, judge = async () =>
       const day = new Date(now()).toISOString().slice(0, 10);
       const today = hosted.get(me)?.day === day ? hosted.get(me) : { day, count: 0 };
       // The owner's numbers (HUDDLE_OWNER_PHONES) can start as many lives as they like, for testing.
-      if (today.count >= roomLiveRules.aDay && !isOwner(phonePass)) { reply(res, 429, { error: 'host-limit' }); return true; }
+      // Ended by mistake, or the phone dropped for too long: the same live can start again until its 2 hours are up,
+      // and it doesn't count as another live that day.
+      const isRestart = !!today.windowEndsAt && today.windowEndsAt - now() > 60_000;
+      if (today.count >= roomLiveRules.aDay && !isRestart && !isOwner(phonePass)) { reply(res, 429, { error: 'host-limit' }); return true; }
       // The topic is checked by AI first, like a message.
       let verdict;
       try { verdict = await judge(topic); } catch { verdict = undefined; }
       if (verdict === 'breaks') { reply(res, 422, { error: 'topic-rules' }); return true; }
-      today.count += 1;
+      const endsAt = isRestart ? today.windowEndsAt : now() + roomLiveRules.mostMinutes * 60_000;
+      if (!isRestart) { today.count += 1; today.windowEndsAt = endsAt; }
       hosted.set(me, today);
       if (hosted.size > 50_000) hosted.clear();
-      const made = { id: randomUUID(), room, host: me, hostName: name, topic, mostWatching: roomLiveRules.mostWatching[plan], startedAt: now(), endsAt: now() + roomLiveRules.mostMinutes * 60_000, hostSeenAt: now(), lastWatchedAt: now(),
+      const made = { id: randomUUID(), room, host: me, hostName: name, topic, mostWatching: roomLiveRules.mostWatching[plan], startedAt: now(), endsAt, hostSeenAt: now(), lastWatchedAt: now(),
         stage: new Set(), hands: new Map(), viewers: new Map([[me, { name, seenAt: now() }]]), removed: new Set(), comments: [], seq: 0, lastComment: new Map() };
       lives.set(room, made);
       reply(res, 200, { live: viewOf(made, me, name) });
