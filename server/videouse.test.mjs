@@ -20,3 +20,14 @@ test('video minutes: people in rooms each minute, texts at 70% and 90%, paused w
   assert.equal(use.isPaused(), false);
   assert.equal(use.report().minutes, 0);
 });
+
+test('owner alert email: sent through Resend to the owner, nothing without a key', async () => {
+  const { emailOwner } = await import('./videouse.mjs');
+  const sent = [];
+  const fake = async (url, init) => { sent.push({ url, body: JSON.parse(init.body) }); return { ok: true }; };
+  await emailOwner({ key: 're_test', to: 'owner@example.com', send: fake, log: () => {} })('Huddle: 3500 of 5000 free LiveKit video minutes used this month (70%).');
+  assert.equal(sent[0].url, 'https://api.resend.com/emails');
+  assert.deepEqual(sent[0].body.to, ['owner@example.com']);
+  await emailOwner({ to: 'owner@example.com', send: fake, log: () => {} })('x');
+  assert.equal(sent.length, 1);
+});

@@ -1,0 +1,10 @@
+#!/bin/bash
+# Saves the Resend API key and the email that owner alerts go to into Huddle's settings. The key isn't shown on screen.
+read -rs -p 'Paste the Resend API key (starts with re_), then Enter: ' k; echo
+if ! printf %s "$k" | grep -qE '^re_[A-Za-z0-9_]{10,}$'; then echo "That doesn't look like a Resend API key (starts with re_). Rerun: resendkey"; exit 1; fi
+read -r -p 'Type the email you signed up to Resend with, then Enter: ' e
+if ! printf %s "$e" | grep -qE '^[^ @]+@[^ @]+\.[^ @]+$'; then echo "That doesn't look like an email. Rerun: resendkey"; exit 1; fi
+sed -i '/^RESEND_API_KEY=/d; /^HUDDLE_OWNER_EMAIL=/d' /opt/huddle/server/.env
+printf 'RESEND_API_KEY=%s\nHUDDLE_OWNER_EMAIL=%s\n' "$k" "$e" >> /opt/huddle/server/.env
+unset k e
+sudo systemctl restart huddle && echo saved

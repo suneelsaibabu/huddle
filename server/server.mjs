@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { makeTalk } from './talk.mjs';
 import { makeReview } from './review.mjs';
-import { makeVideoUse, textOwner } from './videouse.mjs';
+import { alertOwner, emailOwner, makeVideoUse, textOwner } from './videouse.mjs';
 import { makeDealStats } from './dealStats.mjs';
 import { makeUsage } from './usage.mjs';
 import { makeReferrals } from './referrals.mjs';
@@ -223,13 +223,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     webOrigins: (process.env.HUDDLE_WEB_ORIGINS || 'http://localhost:8081').split(',').map((origin) => origin.trim()).filter(Boolean),
     videoUse: makeVideoUse({ livekit: { url: process.env.LIVEKIT_URL, key: process.env.LIVEKIT_API_KEY, secret: process.env.LIVEKIT_API_SECRET },
       freeMinutes: Number(process.env.LIVEKIT_FREE_MINUTES || 5000), file: fileURLToPath(new URL('./data/video-use.json', import.meta.url)),
-      alert: textOwner({ accountSid: process.env.TWILIO_ACCOUNT_SID, authToken: process.env.TWILIO_AUTH_TOKEN, from: process.env.TWILIO_FROM,
-        to: (process.env.HUDDLE_OWNER_PHONES ?? '').split(',').map((phone) => phone.trim()).filter(Boolean) }) }),
+      // Email (Resend) when RESEND_API_KEY and HUDDLE_OWNER_EMAIL are set; a text too once Twilio has a number (TWILIO_FROM).
+      alert: alertOwner(
+        emailOwner({ key: process.env.RESEND_API_KEY, to: process.env.HUDDLE_OWNER_EMAIL, from: process.env.RESEND_FROM || undefined, log: () => {} }),
+        textOwner({ accountSid: process.env.TWILIO_ACCOUNT_SID, authToken: process.env.TWILIO_AUTH_TOKEN, from: process.env.TWILIO_FROM,
+          to: (process.env.HUDDLE_OWNER_PHONES ?? '').split(',').map((phone) => phone.trim()).filter(Boolean) })) }),
     charities: makeCharities({ key: process.env.EVERY_ORG_KEY, webhookToken: process.env.EVERY_ORG_WEBHOOK_TOKEN, isStaging: process.env.EVERY_ORG_STAGING === '1', allowsTest: testData,
       secret: webhookSecret(fileURLToPath(new URL('./data/charity-webhook-secret', import.meta.url))) }) }).listen(port, host, () => {
     console.log(`Huddle test server on http://${host}:${port}`);
     console.log(`Charity lives: ${process.env.EVERY_ORG_KEY ? `Every.org${process.env.EVERY_ORG_STAGING === '1' ? ' staging (test cards, no money moves)' : ''}, gifts confirmed ${process.env.EVERY_ORG_WEBHOOK_TOKEN ? 'by webhook (address on the review page)' : 'only after EVERY_ORG_WEBHOOK_TOKEN is set'}` : 'test mode, no EVERY_ORG_KEY'}.`);
-    console.log(`CineChat reports: open http://localhost:${port}/review on this computer. GIF search: ${process.env.GIPHY_API_KEY ? 'on' : 'off, no GIPHY_API_KEY'}. Live video: ${process.env.LIVEKIT_API_SECRET ? 'on' : 'off, no LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET'}.`);
+    console.log(`CineChat reports: open http://localhost:${port}/review on this computer. GIF search: ${process.env.GIPHY_API_KEY ? 'on' : 'off, no GIPHY_API_KEY'}. Live video: ${process.env.LIVEKIT_API_SECRET ? 'on' : 'off, no LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET'}. Owner alerts: ${process.env.RESEND_API_KEY && process.env.HUDDLE_OWNER_EMAIL ? 'email on' : 'email off, no RESEND_API_KEY and HUDDLE_OWNER_EMAIL'}.`);
     console.log(ai ? `Huddle AI is on, up to $${Number(HUDDLE_AI_DAILY_USD || 2)} a day. Real places: ${GOOGLE_PLACES_KEY ? 'on' : 'off, no Google key'}. Real events: ${TICKETMASTER_KEY ? 'on' : 'off, no Ticketmaster key'}. Movie posters and trailers from TMDB: ${TMDB_API_KEY ? 'on' : 'off, no TMDB key'}. Google image search: ${GOOGLE_SEARCH_KEY && GOOGLE_SEARCH_ID ? 'on' : 'off, no GOOGLE_SEARCH_KEY and GOOGLE_SEARCH_ID'}. Clear voice-to-text: ${OPENAI_API_KEY ? 'on' : 'off, no OpenAI key'}. Test data: ${testData ? 'on (pretend businesses, on-screen codes)' : 'off'}.${HUDDLE_NO_LIMITS === '1' ? ' Testing (HUDDLE_NO_LIMITS=1): no answer limits, no daily dollar limit, test purchases on.' : ''}` : 'Huddle AI is off: server/.env has no ANTHROPIC_API_KEY.');
   });
 }

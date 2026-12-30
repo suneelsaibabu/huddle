@@ -20,6 +20,7 @@ auto-renew on anything yearly so it doesn't charge again.
 | 10 | **OpenAI** (API key `huddle-aws`, audio only) | Clear voice-to-text for the AI mic | platform.openai.com | About $0.006 a minute of speech. Key hard limit $10 a month while testing (raise before launch) | Prepaid credit, no subscription | 2026-12-29 | Remove OPENAI_API_KEY from /opt/huddle/server/.env (voice falls back to the iPhone's), then OpenAI → API keys → delete huddle-aws |
 | 11 | **ffmpeg** on the Lightsail server (free, open source) | Reads 3 frames from each CineChat video so AI can check it | apt package on the server | Free. Each check costs about $0.003 of Claude | Nothing to pay | 2026-12-29 | `sudo apt remove ffmpeg` (videos then can't be checked, so they aren't sent) |
 | 12 | **LiveKit Cloud** (project Huddle, free Build plan) | Video for CineChat Live, Live Connect calls and dating video | cloud.livekit.io | Free: 5,000 participant minutes a month. After that a paid plan, about $0.0005 a person a minute. Plan: run LiveKit on our own server before launch (docs/LATER.md) | No card added | 2026-12-30 | Remove the 3 LIVEKIT_ lines from /opt/huddle/server/.env and restart (video turns off), then delete the project in LiveKit → Settings |
+| 13 | **Resend** (email) | Emails the owner when LiveKit's free minutes reach 70%, 90% and 100% | resend.com | Free: 3,000 emails a month, 100 a day | No card | — | Remove RESEND_API_KEY from /opt/huddle/server/.env and restart; delete the account in Resend → Settings |
 
 ## Not switched on yet (added here when we do)
 

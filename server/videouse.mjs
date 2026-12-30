@@ -67,3 +67,16 @@ export const textOwner = ({ accountSid, authToken, from, to = [], send = fetch, 
       body: new URLSearchParams({ To: phone, From: from, Body: body }).toString(), signal: AbortSignal.timeout(8000) }).catch(() => {});
   }
 };
+
+/** An email to the owner through Resend (resend.com, free for 3,000 emails a month). Without a domain set up in Resend,
+ * it sends from onboarding@resend.dev, which can only write to the email the Resend account was made with. */
+export const emailOwner = ({ key, to, from = 'Huddle <onboarding@resend.dev>', send = fetch, log = console.log }) => async (body) => {
+  log(body);
+  if (!key || !to) return;
+  await send('https://api.resend.com/emails', {
+    method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ from, to: [to], subject: body.split('. ')[0].slice(0, 120), text: body }), signal: AbortSignal.timeout(8000) }).catch(() => {});
+};
+
+/** Sends each alert every way that is set up: email, text, or just the server log. */
+export const alertOwner = (...ways) => async (body) => { await Promise.all(ways.map((way) => way(body))); };
