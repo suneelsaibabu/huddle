@@ -33,6 +33,7 @@ type Settings = {
   /** The server's count, after anything that changes it. */
   counted(use: AIUse): void;
   /** Today's answers are used up. */
+  /** The person's own answers or web searches ran out. Huddle's day's dollars running out is `paused` instead. */
   ranOut(): void;
   /** Huddle's own AI is paused (out of credit or the day's dollars) or working again. */
   paused?(isPaused: boolean): void;
@@ -131,8 +132,9 @@ export class AIServer {
     // Paused for everyone: one banner says so; any answer that comes back clears it.
     if (path !== 'use') this.settings.paused?.(answer.body.code === 'paused' || answer.body.code === 'budget');
     if (answer.status !== 200) {
-      // The person's own answers or web searches, or the server's daily spending, ran out: all offer Huddle Plus or a pack.
-      if (!quiet && (answer.body.code === 'limit' || answer.body.code === 'budget' || answer.body.code === 'web-limit')) this.settings.ranOut();
+      // The person's own answers or web searches ran out: a note offers Huddle Plus or a pack. Huddle's own day's
+      // dollars running out isn't theirs to fix, so that shows only the paused banner.
+      if (!quiet && (answer.body.code === 'limit' || answer.body.code === 'web-limit')) this.settings.ranOut();
       throw new ServerProblem(answer.body.code);
     }
     return answer.body;

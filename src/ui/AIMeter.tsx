@@ -57,13 +57,43 @@ export function LowAINote() {
   );
 }
 
+/** One line saying how many AI answers are left: today on the free plan, this month on Plus or the trial. Yellow at 5 or fewer. */
+export function AILeft() {
+  const use = app.aiUse;
+  if (!app.aiServer || use.isUnlimited) return null;
+  const left = answersLeft(use);
+  const isLow = left <= lowAt;
+  return (
+    <T size={12} tone={isLow ? '#FF9F0A' : color.muted} accessibilityLiveRegion="polite">
+      {t(use.plus ? '{count} AI answers left this month' : '{count} AI answers left today', { count: left })}
+    </T>
+  );
+}
+
+/** At the top once the person's own answers or searches ran out, instead of opening the plans. Tapping it opens them. */
+export function AIOutNote() {
+  if (!app.aiOutNote || app.showsPlans) return null;
+  return (
+    <View aria-live="polite" style={[styles.row, { gap: 8, paddingLeft: 16, paddingRight: 6, backgroundColor: '#3A2A0A' }]}>
+      <Pressable role="button" onPress={() => app.set({ aiOutNote: false, showsPlans: true })} style={[styles.row, { flex: 1, gap: 8, minHeight: 44, paddingVertical: 8 }]}>
+        <Icon name="sparkle" size={14} color="#FFB340" />
+        <T size={13} tone="#FFD58A" style={{ flex: 1 }}>{t('You’ve used your Huddle AI answers for now. If you want, go to Settings and change your plan.')}</T>
+        <T bold size={13} tone="#FFB340">{t('Open')}</T>
+      </Pressable>
+      <Pressable role="button" accessibilityLabel={t('Dismiss')} hitSlop={8} onPress={() => app.set({ aiOutNote: false })} style={[styles.center, { width: 36, height: 44 }]}>
+        <Icon name="close" size={13} color="#FFD58A" />
+      </Pressable>
+    </View>
+  );
+}
+
 /** Across the top when Huddle's own AI is paused for everyone. It goes once AI answers again. */
 export function AIPausedBanner() {
   if (!app.aiPaused) return null;
   return (
     <View aria-live="polite" style={[styles.row, { gap: 8, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: '#3A2A0A' }]}>
       <Icon name="sparkle" size={14} color="#FFB340" />
-      <T size={13} tone="#FFD58A" style={{ flex: 1 }}>{t('Huddle AI is paused for a while. Chats, calls and saved items still work. Try again later.')}</T>
+      <T size={13} tone="#FFD58A" style={{ flex: 1 }}>{t('Huddle AI is resting for today and is back soon. Chats, calls and saved items still work.')}</T>
     </View>
   );
 }

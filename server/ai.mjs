@@ -113,7 +113,7 @@ export function releaseDateIn(text) {
   return `${year}-${String(monthNames.indexOf(month.toLowerCase()) + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, trialDays = 0, allowsTestPurchases = false, noLimits = false, ownerPhones = [], testData = false, dealStats, usage, referrals, groupsFile, filesFolder, friendsFile, callsFile, twilio = {}, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
+export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, trialDays = 0, allowsTestPurchases = false, noLimits = false, ownerPhones = [], testerPhones = [], teamDollars = dailyDollars, testData = false, dealStats, usage, referrals, groupsFile, filesFolder, friendsFile, callsFile, twilio = {}, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
   if (!(dailyDollars >= 0)) throw new Error('The daily spending limit must be a number of dollars.');
   const saved = { spent: { day: '', dollars: 0 }, phones: {}, news: {} };
   try { if (file) Object.assign(saved, JSON.parse(readFileSync(file, 'utf8'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -130,9 +130,10 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
     writeFileSync(`${file}.new`, JSON.stringify(saved), { mode: 0o600 });
     renameSync(`${file}.new`, file);
   };
-  const spend = (dollars, day = dayOf(now())) => {
+  /** `isTeam`: the owner's and testers' own AI, counted apart, so it never uses up the day's dollars for everyone else. */
+  const spend = (dollars, day = dayOf(now()), isTeam = false) => {
     if (saved.spent.day < day) saved.spent = { day, dollars: 0 };
-    if (saved.spent.day === day) saved.spent.dollars += dollars;
+    if (saved.spent.day === day) { if (isTeam) saved.spent.team = (saved.spent.team ?? 0) + dollars; else saved.spent.dollars += dollars; }
     // Every day's AI dollars, kept 120 days, for the owner's money page.
     const days = (saved.aiDays ??= {});
     days[day] = (days[day] ?? 0) + dollars;
@@ -171,7 +172,9 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
   };
   /** What the phone is told: its counts, and while testing without limits, that nothing runs out. */
   /** No answer, search or voice counts for testing, or for the owner's own checked numbers (HUDDLE_OWNER_PHONES). The day's dollars still stop AI. */
-  const isFree = (id) => noLimits || ownerPhones.some((phone) => friends.hasPhone(id, numberHash(phone)));
+  /** The owner and testers (HUDDLE_OWNER_PHONES, HUDDLE_TESTER_PHONES), by their checked numbers. */
+  const isTeam = (id) => [...ownerPhones, ...testerPhones].some((phone) => friends.hasPhone(id, numberHash(phone)));
+  const isFree = (id) => noLimits || isTeam(id);
   const shownUse = (id) => ({ ...useOf(id), ...(isFree(id) && { isUnlimited: true }) });
 
   const join = (address) => {
@@ -190,15 +193,17 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
   /** Counts the highest price first, so many requests at once can't pass the day's dollars. Then puts back what wasn't used. */
   const billed = async (most, work, id) => {
     const day = dayOf(now());
+    const team = !!id && isTeam(id);
     spend(0);
-    // The day's dollars always stop AI, even while testing; raise HUDDLE_AI_DAILY_USD to test with more.
-    if (saved.spent.dollars + most > dailyDollars) throw new Problem(503, 'budget');
-    spend(most, day);
+    // The day's dollars always stop AI, even while testing; raise HUDDLE_AI_DAILY_USD to test with more. The owner and
+    // testers have their own day's dollars (HUDDLE_TEAM_DAILY_USD), so their testing never stops AI for everyone else.
+    if (team ? (saved.spent.team ?? 0) + most > teamDollars : saved.spent.dollars + most > dailyDollars) throw new Problem(503, 'budget');
+    spend(most, day, team);
     let cost = most;
     try {
       return await work((dollars) => { cost = dollars; });
     } finally {
-      spend(cost - most, day);
+      spend(cost - most, day, team);
       costFor(id, cost);
       keep();
     }
@@ -1574,7 +1579,7 @@ Also give up to 4 similar products people might like instead, each with its bran
   };
   answer.codesSent = () => (saved.codesSent?.month === dayOf(now()).slice(0, 7) ? saved.codesSent.count : 0);
   answer.aiMoney = () => ({ month: ledgerOf().month, ...summaryOf(ledgerOf()), days: saved.aiDays ?? {}, past: saved.aiMonths ?? [], people: Object.keys(saved.phones).length });
-  answer.spending = () => ({ day: saved.spent?.day, dollars: saved.spent?.dollars ?? 0, news: saved.spent?.news ?? 0, cap: dailyDollars, noLimits, outOfCreditAt, searchCost: saved.searchCost });
+  answer.spending = () => ({ day: saved.spent?.day, dollars: saved.spent?.dollars ?? 0, news: saved.spent?.news ?? 0, team: saved.spent?.team ?? 0, teamCap: teamDollars, cap: dailyDollars, noLimits, outOfCreditAt, searchCost: saved.searchCost });
   answer.judgeTalk = async (words) => {
     if (!claude || typeof words !== 'string' || !words.trim()) return undefined;
     try {

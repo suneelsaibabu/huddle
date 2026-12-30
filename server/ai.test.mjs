@@ -130,6 +130,17 @@ test('nobody can spend more than the day\'s dollars', () => withAI({ dailyDollar
   time.now += 86_400_000;
   await ben.ask('write a thank-you note');
 }));
+test('a tester has no answer limits and their own day\'s dollars, so testing never stops AI for everyone', () => withAI({ dailyDollars: 0.0045, testerPhones: ['+15550002222'], teamDollars: 10, testData: true }, async ({ phone }) => {
+  const [sam, ana] = [phone(), phone()];
+  const { testCode } = await sam.server.sendPhoneCode('+15550002222');
+  await sam.server.checkPhoneCode('+15550002222', testCode);
+  for (let i = 0; i < freePlan.firstWeek + 5; i++) await sam.ask('write a thank-you note');
+  assert.equal(sam.ranOut, 0);
+  assert.equal(sam.use.isUnlimited, true);
+  // The tester's answers came from their own dollars: everyone else still has the whole day's.
+  for (let i = 0; i < 3; i++) await ana.ask('write a thank-you note');
+}));
+
 test('testing with no limits keeps answering past the free answers, within the day\'s dollars', () => withAI({ noLimits: true, dailyDollars: 10 }, async ({ asked, phone }) => {
   const ana = phone();
   for (let i = 0; i < freePlan.firstWeek + 5; i++) await ana.ask();

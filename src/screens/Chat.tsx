@@ -29,6 +29,7 @@ import { Icon } from '../ui/icons.tsx';
 import { keyboardHold, Avatar, Button, Metal, PlainButton, PrivateBox, T, Wallpaper, styles, KeyboardScreen, dismissMode, useKeyboardShown } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { AIWave } from '../ui/AIWave.tsx';
+import { AILeft } from '../ui/AIMeter.tsx';
 import { Composer } from './Composer.tsx';
 import { ChatInfo } from './ChatInfo.tsx';
 import { LocationBubble, ShareLocation } from './LocationBubble.tsx';
@@ -534,6 +535,7 @@ function AIPanel({ session }: { session: ChatSession }) {
           </View>
         )}
         {panel.question !== '' && <T size={12} tone={color.muted} numberOfLines={2}>{say('You asked: {text}', { text: panel.question })}</T>}
+        {panel.question !== '' && !panel.isThinking && <AILeft />}
         {panel.isThinking && <View style={[styles.row, { gap: 10 }]}><AIWave size={6} tint={color.soft} /><T size={14} tone={color.soft}>{say(app.aiStep ?? 'Looking…')}</T></View>}
         {!!panel.problem && <T size={14} tone={color.soft}>{panel.problem}</T>}
         {!!panel.answer && (

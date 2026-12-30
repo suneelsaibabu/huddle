@@ -87,6 +87,8 @@ class AppModel {
   showsPlans = false;
   /** Huddle's own AI is paused for everyone: out of credit, or the day's dollars are spent. A banner says so. */
   aiPaused = false;
+  /** The person's own AI answers or searches ran out: a note at the top, which opens the plans when tapped. */
+  aiOutNote = false;
   private savedUse?: AIUse;
   /** Keeps message text off the chat list. */
   hidesPreviews = false;
@@ -314,7 +316,7 @@ class AppModel {
     for (const [key, feature] of opened) if (values[key] && values[key] !== (this as unknown as Record<string, unknown>)[key]) countUse(feature);
   }
 
-  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'groupPages' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'adPosted' | 'openPageID' | 'pageChatID' | 'showsWork' | 'inboxWho' | 'showsInbox' | 'call' | 'showsArchived' | 'note' | 'talkInBar' | 'showsBookings' | 'bookingCode' | 'livePage' | 'liveCall' | 'liveStar' | 'aiPaused' | 'pendingInvite'>>) {
+  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'groupPages' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'adPosted' | 'openPageID' | 'pageChatID' | 'showsWork' | 'inboxWho' | 'showsInbox' | 'call' | 'showsArchived' | 'note' | 'talkInBar' | 'showsBookings' | 'bookingCode' | 'livePage' | 'liveCall' | 'liveStar' | 'aiPaused' | 'aiOutNote' | 'pendingInvite'>>) {
     this.countOpened(values);
     Object.assign(this, values);
     this.changed();
@@ -1222,7 +1224,7 @@ class AppModel {
 
   /** Huddle's own server, when the app was built with one. */
   readonly aiServer = serverURL ? new AIServer({
-    url: serverURL, token: serverPassStore, counted: (use) => this.keepUse(use), ranOut: () => this.set({ showsPlans: true }), paused: (isPaused) => { if (this.aiPaused !== isPaused) this.set({ aiPaused: isPaused }); }, isSpoken: () => !!this.talk,
+    url: serverURL, token: serverPassStore, counted: (use) => this.keepUse(use), ranOut: () => this.set({ aiOutNote: true }), paused: (isPaused) => { if (this.aiPaused !== isPaused) this.set({ aiPaused: isPaused }); }, isSpoken: () => !!this.talk,
   }) : undefined;
 
   /** Turns a recording into text on Huddle's server, for Expo Go, which has no speech recognizer. */
