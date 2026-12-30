@@ -72,7 +72,7 @@ export const isLivePost = (post: Pick<Post, 'at'>, now: number) => now - post.at
 export const mostBusinesses = 10;
 
 /** A page in Groups. */
-export type GroupPage = { name: 'find'; kind?: import('./core/groups.ts').GroupKind; search?: string } | { name: 'create'; name_?: string } | { name: 'join' } | { name: 'new-chat' } | { name: 'add-friend' } | { name: 'name-group'; usernames: string[] } | { name: 'chat'; id: string } | { name: 'info'; id: string } | { name: 'trips'; id: string } | { name: 'trip'; id: string };
+export type GroupPage = { name: 'find'; kind?: import('./core/groups.ts').GroupKind; search?: string } | { name: 'create'; name_?: string } | { name: 'join' } | { name: 'new-chat' } | { name: 'add-friend' } | { name: 'name-group'; usernames: string[] } | { name: 'chat'; id: string } | { name: 'info'; id: string } | { name: 'trips'; id: string } | { name: 'trip'; id: string } | { name: 'games'; id: string } | { name: 'predict'; id: string };
 
 class AppModel {
   isLoaded = false;

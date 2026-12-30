@@ -1,6 +1,7 @@
 import type { Friend, Friends } from './friends.ts';
 import type { CallRecord, CallState } from './calls.ts';
 import type { Group, GroupKind, GroupMember, GroupMessage, GroupTrip, TripTag } from './groups.ts';
+import type { PredictionBoard } from './predictions.ts';
 export type GroupChat = { group: Group; messages: GroupMessage[] };
 import type { Referral } from './referral.ts';
 import { countUse, type Feature } from './usage.ts';
@@ -228,6 +229,13 @@ export class AIServer {
   async reportGroupMessage(id: string, message: string): Promise<{ isHidden: boolean }> { return this.call('groups/report', 'POST', { id, message }, true); }
   async groupTrips(id: string): Promise<GroupTrip[]> { return (await this.call('groups/trips', 'POST', { id }, true) as { trips: GroupTrip[] }).trips; }
   async postGroupTrip(body: { id: string; day: string; from: string; to: string; flight?: string; text: string; tag: TripTag }): Promise<GroupTrip[]> { return (await this.call('groups/trip', 'POST', body, true) as { trips: GroupTrip[] }).trips; }
+  // The Prediction game in a group: see server/groups.mjs.
+  async predictions(id: string): Promise<PredictionBoard> { return this.call('groups/predictions', 'POST', { id }, true); }
+  async askPrediction(body: { id: string; question: string; options: string[]; closesAt: number }): Promise<PredictionBoard> { return this.call('groups/predict', 'POST', body, true); }
+  async guessPrediction(id: string, question: string, option: number): Promise<PredictionBoard> { return this.call('groups/guess', 'POST', { id, question, option }, true); }
+  async answerPrediction(id: string, question: string, option: number): Promise<PredictionBoard> { return this.call('groups/answer', 'POST', { id, question, option }, true); }
+  async removePrediction(id: string, question: string): Promise<PredictionBoard> { return this.call('groups/unpredict', 'POST', { id, question }, true); }
+  async setGroupGames(id: string, isOff: boolean): Promise<PredictionBoard> { return this.call('groups/games', 'POST', { id, isOff }, true); }
   async removeGroupTrip(id: string, trip: string): Promise<GroupTrip[]> { return (await this.call('groups/untrip', 'POST', { id, trip }, true) as { trips: GroupTrip[] }).trips; }
   /** Deletes this person's account and everything the server keeps about them. */
   async deleteAccount(): Promise<{ ok: true }> { return this.call('account/delete', 'POST', {}, true); }

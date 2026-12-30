@@ -6,6 +6,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { lastWeekOf, predictionLimits, tidyPrediction, weekOf } from '../src/core/predictions.ts';
 
 export const groupKinds = [
   'Travel companions', 'Students', 'Neighbors', 'Jobs and referrals', 'Parents and family', 'Seniors', 'Sports and fitness', 'Hobbies',
@@ -97,6 +98,7 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
     saved.invites[group.invite] = group.id;
     return group;
   };
+  const gameOf = (group) => (group.game ??= { questions: [], points: {} });
   const words = (text) => clean(text, 80).toLowerCase().split(/\s+/).filter(Boolean);
 
   return {
@@ -344,6 +346,92 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
       for (const one of friends.slice(0, mostMembers - 1)) group.members[one.id] = { name: clean(one.name, 40) || 'Member', role: 'member', joinedAt: now(), seen: 0 };
       changed();
       return { group: inside(group, id) };
+    },
+    // The Prediction game (see src/core/predictions.ts). Guesses stay here, on the server, until the answer is out.
+    /** The group's questions, newest first, and this week's points board. */
+    predictions(id, body) {
+      const group = groupOf(body?.id);
+      if (!group || !memberOf(group, id) || group.isDirect) return { problem: 'gone' };
+      const game = gameOf(group);
+      const members = count(group);
+      // Turned off by an admin: only questions already answered stay.
+      const shown = game.questions.filter((one) => !one.isRemoved && (one.answer !== undefined || (!game.isOff && one.closesAt > now() - 30 * day)));
+      const questions = shown.sort((a, b) => b.at - a.at).slice(0, 50).map((one) => {
+        const isAnswered = one.answer !== undefined;
+        return {
+          id: one.id, question: one.question, options: one.options, closesAt: one.closesAt, at: one.at, by: nameOf(group, one.by), isMine: one.by === id,
+          canAnswer: !isAnswered && (one.by === id || isAdmin(group, id)), canRemove: one.by === id || isAdmin(group, id),
+          guessed: Object.keys(one.guesses).length, members, ...(one.guesses[id] !== undefined && { myGuess: one.guesses[id] }),
+          ...(isAnswered && { answer: one.answer, picks: one.options.map((_, i) => Object.entries(one.guesses).filter(([, pick]) => pick === i).map(([who]) => (who === id ? 'You' : nameOf(group, who)))) }),
+        };
+      });
+      const rowsOf = (week) => Object.entries(game.points[week] ?? {}).filter(([who]) => memberOf(group, who)).map(([who, points]) => ({ code: codeOf(group, who), name: nameOf(group, who), points, isMe: who === id }));
+      const board = rowsOf(weekOf(now())).sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
+      const last = rowsOf(lastWeekOf(now())).sort((a, b) => b.points - a.points || a.name.localeCompare(b.name))[0];
+      return { questions, board, ...(last && { lastCrown: { name: last.name, points: last.points, isMe: last.isMe } }), ...(game.isOff && { gamesOff: true }), isAdmin: isAdmin(group, id) };
+    },
+    /** A new question. Its writer's name shows on it, and a line goes in the chat so everyone knows. */
+    askPrediction(id, body) {
+      const group = groupOf(body?.id);
+      const me = group && memberOf(group, id);
+      if (!me || group.isDirect) return { problem: 'request' };
+      const game = gameOf(group);
+      if (game.isOff) return { problem: 'games-off' };
+      const tidied = tidyPrediction(body, now());
+      if ('problem' in tidied) return tidied;
+      if (game.questions.filter((one) => one.by === id && !one.isRemoved && one.answer === undefined).length >= predictionLimits.openPerMember) return { problem: 'too-many' };
+      game.questions.push({ id: newID(), by: id, at: now(), ...tidied, guesses: {} });
+      game.questions = game.questions.slice(-300);
+      this.send(id, { id: group.id, text: `🔮 ${tidied.question}\n${tidied.options.map((one) => `• ${one}`).join('\n')}` });
+      changed();
+      return this.predictions(id, body);
+    },
+    /** A guess, or a changed one, until guessing closes or the answer is out. */
+    guess(id, body) {
+      const group = groupOf(body?.id);
+      const one = group && memberOf(group, id) && gameOf(group).questions.find((item) => item.id === body.question && !item.isRemoved);
+      const pick = Number(body?.option);
+      if (!one || one.answer !== undefined || now() >= one.closesAt || !Number.isInteger(pick) || pick < 0 || pick >= one.options.length) return { problem: 'request' };
+      one.guesses[id] = pick;
+      changed();
+      return this.predictions(id, body);
+    },
+    /** The right answer, by the question's writer or an admin: each right guess is a point on this week's board. */
+    answerPrediction(id, body) {
+      const group = groupOf(body?.id);
+      const one = group && memberOf(group, id) && gameOf(group).questions.find((item) => item.id === body.question && !item.isRemoved);
+      const pick = Number(body?.option);
+      if (!one || one.answer !== undefined || !(one.by === id || isAdmin(group, id)) || !Number.isInteger(pick) || pick < 0 || pick >= one.options.length) return { problem: 'request' };
+      one.answer = pick;
+      one.answeredAt = now();
+      const game = gameOf(group);
+      const week = weekOf(now());
+      const right = Object.entries(one.guesses).filter(([, guess]) => guess === pick).map(([who]) => who);
+      game.points[week] = { ...game.points[week] };
+      for (const who of right) game.points[week][who] = (game.points[week][who] ?? 0) + 1;
+      // Only this week and last week are kept.
+      for (const old of Object.keys(game.points)) if (old < lastWeekOf(now())) delete game.points[old];
+      const names = right.map((who) => nameOf(group, who));
+      this.send(id, { id: group.id, text: `🔮 ${one.question}\n✅ ${one.options[pick]}\n🏆 ${names.length ? `${names.slice(0, 10).join(', ')}${names.length > 10 ? ` +${names.length - 10}` : ''}` : '0'}` });
+      changed();
+      return this.predictions(id, body);
+    },
+    /** The writer takes back their own question; an admin can remove anyone's. */
+    removePrediction(id, body) {
+      const group = groupOf(body?.id);
+      const one = group && memberOf(group, id) && gameOf(group).questions.find((item) => item.id === body.question);
+      if (!one || !(one.by === id || isAdmin(group, id))) return { problem: 'request' };
+      one.isRemoved = true;
+      changed();
+      return this.predictions(id, body);
+    },
+    /** For admins: turn the group's games off, which hides every open question, or on again. */
+    setGames(id, body) {
+      const group = groupOf(body?.id);
+      if (!group || !isAdmin(group, id) || group.isDirect || typeof body.isOff !== 'boolean') return { problem: 'request' };
+      gameOf(group).isOff = body.isOff;
+      changed();
+      return this.predictions(id, body);
     },
     /** For the owner's dashboard. */
     /**
