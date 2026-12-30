@@ -38,7 +38,7 @@ import { LiveApply } from './screens/LiveApply.tsx';
 import { LiveCall } from './screens/LiveCall.tsx';
 import { LivePlans } from './screens/LivePlans.tsx';
 import { DatingDate, LiveDating } from './screens/LiveDating.tsx';
-import { FileViewerHost } from './screens/FileViewer.tsx';
+import { FileViewerHost } from './screens/FileViewer';
 import { CineChat, Live, useLiveInbox } from './screens/Live.tsx';
 import { You } from './screens/You.tsx';
 import { GoLiveSetup } from './screens/GoLiveSetup.tsx';

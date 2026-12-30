@@ -11,7 +11,7 @@ import { groupKinds, groupProblems, iconOf, inviteMessage, isTravel, kindNames, 
 import { localeOf, t } from '../core/language.ts';
 import { pickAdPhoto } from '../pictureFiles.ts';
 import { pickGroupFile, sizeText } from '../groupFiles.ts';
-import { FileBadge, openFile } from './FileViewer.tsx';
+import { FileBadge, openFile } from './FileViewer';
 import { tidyGroupName } from '../core/groupName.ts';
 import { Icon } from '../ui/icons.tsx';
 import { AIWave } from '../ui/AIWave.tsx';

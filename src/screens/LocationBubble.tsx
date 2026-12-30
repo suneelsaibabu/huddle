@@ -1,7 +1,7 @@
 // A location sent in a chat, as in WhatsApp: a small map with a pin, its street, and for a live one, until when it moves.
 import { useEffect, useState } from 'react';
 import { Linking, Modal, Platform, Pressable, View } from 'react-native';
-import MapView, { Marker } from 'react-native-maps';
+import { MapView, Marker } from '../ui/maps';
 import { timeLabel } from '../core/catalog.ts';
 import { t } from '../core/language.ts';
 import { isLiveNow, liveLengths, type ChatMessage } from '../core/room.ts';

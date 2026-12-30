@@ -1,5 +1,5 @@
 import { sizeText } from '../groupFiles.ts';
-import { FileBadge, openFile } from './FileViewer.tsx';
+import { FileBadge, openFile } from './FileViewer';
 import { StickerArt, GifView } from './StickerPicker.tsx';
 import { stickerOf } from '../core/stickers.ts';
 import { DictateButton } from './Dictate.tsx';

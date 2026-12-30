@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -43,19 +43,21 @@ export function SwipeSheet({ close, header, children, style, avoidsKeyboard }: {
   const body = (
     <>
       <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000000AA' }, dims]}>
-        <Pressable aria-hidden onPress={() => shut()} style={{ flex: 1 }} />
+        {/* With the keyboard up, a tap above the sheet only puts the keyboard away; the next tap closes. */}
+        <Pressable aria-hidden onPress={() => { if (Keyboard.isVisible()) Keyboard.dismiss(); else shut(); }} style={{ flex: 1 }} />
       </Animated.View>
       <View style={{ flex: 1 }} pointerEvents="box-none" />
       <Animated.View style={[{ borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: sheetBlack, borderWidth: 1, borderBottomWidth: 0, borderColor: '#FFFFFF1F', overflow: 'hidden' }, style, moves]}>
         <GestureDetector gesture={drag}>
-          <View accessibilityHint={t('Swipe down to close')}>
+          <View accessibilityHint={t('Swipe down to close')} onTouchEnd={() => Keyboard.dismiss()}>
             <View style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 6 }}>
               <View style={{ width: 38, height: 5, borderRadius: 3, backgroundColor: '#FFFFFF38' }} />
             </View>
             {header}
           </View>
         </GestureDetector>
-        {children}
+        {/* A tap on the sheet's empty space puts the keyboard away. Buttons and text boxes inside still get their own taps. */}
+        <Pressable accessible={false} onPress={() => Keyboard.dismiss()} style={{ flexShrink: 1 }}>{children}</Pressable>
       </Animated.View>
     </>
   );
