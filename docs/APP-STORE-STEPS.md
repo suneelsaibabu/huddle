@@ -52,3 +52,12 @@ A to-do list. Tick each box when it's done.
 ## 8. Release
 - [ ] After approval, tap **Release**, or set it to release automatically
 - [ ] Put the store links on the server: `HUDDLE_APP_STORE_URL` (and `HUDDLE_PLAY_STORE_URL`), so invite cards go straight to the store
+
+## Android: Google Play internal testing (friends in India)
+- [x] First Android build started on Expo (2026-12-30, versionCode 2, signing key kept on Expo).
+- [ ] Owner: open a Google Play developer account at play.google.com/console (one-time $25, with ID check).
+- [ ] Owner: in Play Console, Create app named Huddle, free, then go to Testing > Internal testing.
+- [ ] Owner: upload the first .aab by hand (Google requires the first one to be manual). Claude gives the file.
+- [ ] Owner: add testers' Gmail addresses (up to 100) and share the opt-in link.
+- [ ] Later builds: a Google service-account key so Claude can send builds with `eas submit` (owner makes the key).
+- [ ] Before public release: Google Play billing, store page, data-safety form, content rating.
