@@ -1,4 +1,7 @@
 import { launchImageLibraryAsync } from 'expo-image-picker';
+import { Image } from 'react-native';
+
+const sizeOf = (uri: string) => new Promise<{ width: number; height: number }>((done, fail) => Image.getSize(uri, (width, height) => done({ width, height }), fail));
 
 /**
  * Lets a business pick its logo, or a location's own picture, from the phone. Returns nothing if they change their mind.
@@ -94,7 +97,11 @@ export async function pickChatPhoto(): Promise<{ image: string; width: number; h
   try {
     const { assets } = await launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1, exif: false });
     if (!assets?.length) return undefined;
-    const [{ uri, width, height }] = assets;
+    // Huddle's photo editor opens first: filters, adjustments and crop. Cancel sends nothing.
+    const { editPhoto } = await import('./screens/PhotoEditor.tsx');
+    const edited = await editPhoto(assets[0]!.uri);
+    if (!edited) return undefined;
+    const { uri, width, height } = edited === assets[0]!.uri ? assets[0]! : { uri: edited, ...(await sizeOf(edited)) };
     const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
     const scale = Math.min(1, 1080 / Math.max(width, height));
     for (const [shrink, compress] of [[scale, 0.6], [scale * 0.7, 0.45], [scale * 0.5, 0.35]]) {

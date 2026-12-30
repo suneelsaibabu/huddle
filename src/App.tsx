@@ -1,6 +1,7 @@
 import { Inbox, RealChat, RealPage, Work } from './screens/RealBusiness.tsx';
 import { webWidth } from './ui/screenSize.ts';
 import { Invite } from './screens/Invite.tsx';
+import { PhotoEditorHost } from './screens/PhotoEditor.tsx';
 import { inviteCodeIn } from './core/referral.ts';
 import { MyBookings } from './screens/MyBookings.tsx';
 import { t } from './core/language.ts';
@@ -233,6 +234,7 @@ function Screens() {
       {/* Someone with the bell on went live: a banner over any screen. */}
       <LiveAlertBanner />
       {!!app.pendingInvite && <Invite close={() => app.set({ pendingInvite: undefined })} />}
+      <PhotoEditorHost />
     </View>
   );
 }
