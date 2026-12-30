@@ -3,6 +3,7 @@
 import { useScreenSize } from '../ui/screenSize.ts';
 import { memo, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Image as WebImage } from 'expo-image';
+import { cinemaPhotoFor } from '../ui/cinemaPhotos.ts';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -709,6 +710,22 @@ export function Picture({ item, width, height = width, radius = 12, whole, zooma
   }
   // No picture yet: the category's color, its icon, and on a big enough tile the item's name and kind.
   const showsName = width >= 80 && height >= 80;
+  // A movie with no poster: one of Huddle's film photos, dark at the bottom, with the movie's name on it.
+  if (item.category === 'Movies') {
+    return (
+      <View accessibilityLabel={`${item.title} · ${t(item.category)}`} style={{ width, height, borderRadius: radius, overflow: 'hidden', backgroundColor: '#1C1C1E', justifyContent: 'flex-end' }}>
+        <WebImage source={cinemaPhotoFor(item.id).image} recyclingKey={`${item.id}-film`} contentFit="cover" transition={120} aria-hidden style={StyleSheet.absoluteFill} />
+        <View aria-hidden style={[StyleSheet.absoluteFill, { backgroundColor: '#000000', opacity: 0.35 }]} />
+        <View aria-hidden style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: '60%', backgroundColor: '#000000', opacity: 0.45 }} />
+        {!!showsName && (
+          <View style={{ gap: 3, padding: Math.min(14, width * 0.08) }}>
+            <T bold size={Math.max(12, Math.min(18, width / 10))} tone="#FFFFFF" numberOfLines={height > 150 ? 4 : 2}>{item.title}</T>
+            <T size={11} tone="#FFFFFFCC" numberOfLines={1}>{[t(item.category), item.language].filter(Boolean).join(' · ')}</T>
+          </View>
+        )}
+      </View>
+    );
+  }
   return (
     <View accessibilityLabel={`${item.title} · ${t(item.category)}`}
       style={{ width, height, borderRadius: radius, overflow: 'hidden', backgroundColor: '#1C1C1E', borderWidth: StyleSheet.hairlineWidth, borderColor: `${tintOf[item.category]}88`,

@@ -17,6 +17,7 @@ import { load, save, serverURL } from '../storage.ts';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { Avatar, T, TabBarSpace, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
+import { cinemaPhotos } from '../ui/cinemaPhotos.ts';
 import { BigButton, Gradient, MovieTalkRoom, lookOf, talkFetch, talkPost, type PrivateChat } from './MovieTalk.tsx';
 import { Policy } from './Policy.tsx';
 import { homeCountry, useConnectOnline, useDatingCount } from './LiveConnect.tsx';
@@ -528,6 +529,12 @@ function PhotoCredits({ close, credit }: { close: () => void; credit: string }) 
             <Pressable key={language} role="link" onPress={() => void Linking.openURL(`https://commons.wikimedia.org/wiki/File:${encodeURIComponent(one.file)}`)}>
               <T bold size={14}>{one.place}</T>
               <T size={13} tone={color.muted}>{`${one.by} · ${one.licence} · Wikimedia Commons`}</T>
+            </Pressable>
+          ))}
+          {cinemaPhotos.map((one, i) => (
+            <Pressable key={one.page} role="link" onPress={() => void Linking.openURL(one.page)}>
+              <T bold size={14}>{t('Film photo {number}', { number: String(i + 1) })}</T>
+              <T size={13} tone={color.muted}>{`${one.by} · Unsplash License · Unsplash`}</T>
             </Pressable>
           ))}
           {!!credit && (

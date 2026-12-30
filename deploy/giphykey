@@ -1,0 +1,8 @@
+#!/bin/bash
+# Saves the GIPHY API key (GIF search in chats) into Huddle's settings. The key isn't shown on screen.
+read -rs -p 'Paste the GIPHY API key, then Enter: ' k; echo
+if ! printf %s "$k" | grep -qE '^[A-Za-z0-9]{20,64}$'; then echo "That doesn't look like a GIPHY API key. Rerun: giphykey"; exit 1; fi
+sed -i '/^GIPHY_API_KEY=/d' /opt/huddle/server/.env
+printf 'GIPHY_API_KEY=%s\n' "$k" >> /opt/huddle/server/.env
+unset k
+sudo systemctl restart huddle && sleep 3 && journalctl -u huddle -n 8 --no-pager -o cat | grep -o 'GIF search: [a-z]*' | tail -1
