@@ -12,7 +12,7 @@ import { Icon, type IconName } from '../ui/icons.tsx';
 import { Button, Choice, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { AdChoicesBox } from './Ads.tsx';
-import { LanguagePicker, MoreLanguages } from './LanguagePicker.tsx';
+import { MoreLanguages } from './LanguagePicker.tsx';
 
 const facts = () => [
   'Your friend sees AI results only when you tap Share or send @AI in the chat.',
@@ -43,7 +43,6 @@ export function Settings() {
         </View>
 
         <Heading text="Language" />
-        <LanguagePicker />
         <MoreLanguages />
 
         <Heading text="Country" />

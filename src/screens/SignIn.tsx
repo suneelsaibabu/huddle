@@ -1,5 +1,5 @@
 import { t } from '../core/language.ts';
-import { LanguagePicker } from './LanguagePicker.tsx';
+import { MoreLanguages } from './LanguagePicker.tsx';
 import { useState } from 'react';
 import { Keyboard, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -72,7 +72,7 @@ export function SignIn() {
             <Title size={44} tone={color.brand}>Huddle</Title>
             <T size={16} tone={color.soft} style={{ textAlign: 'center', maxWidth: 310, paddingHorizontal: 10, backgroundColor: color.wallpaper }}>{t('Chat with friends, and get AI help only when you ask.')}</T>
           </View>
-          <View style={{ marginBottom: 18 }}><LanguagePicker /></View>
+          <View style={{ marginBottom: 18 }}><MoreLanguages /></View>
           <Button label="Continue with phone number" onPress={() => setStep(1)} />
         </>
       )}

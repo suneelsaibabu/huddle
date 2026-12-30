@@ -4,39 +4,25 @@ import { app } from '../appModel.ts';
 import { isBuiltIn, languages, t } from '../core/language.ts';
 import { moreLanguages } from '../core/moreLanguages.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Field, Metal, T, styles, dismissMode } from '../ui/kit.tsx';
+import { Field, T, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
-/** Each language is written in itself, so anyone can find theirs. */
-export function LanguagePicker() {
-  return (
-    <View role="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-      {languages.map(({ id, name }) => {
-        const isChosen = app.language === id;
-        return (
-          <Pressable key={id} role="radio" aria-checked={isChosen} accessibilityLabel={name} onPress={() => app.setLanguage(id)} style={[styles.chip, { minHeight: 44 }]}>
-            {isChosen && <Metal finish="silver" />}
-            <T bold size={14} tone={isChosen ? color.ink : color.soft}>{name}</T>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
-/** The rest of the world's larger languages. Claude translates the app the first time one is chosen. */
+const builtInNames: Record<string, string> = { en: 'English', te: 'Telugu', hi: 'Hindi', es: 'Spanish', it: 'Italian' };
+/** Every language in one list, each written in itself so anyone can find theirs: Huddle's own five first, then the rest of
+ * the world's larger languages, which AI translates the first time one is chosen. */
 export function MoreLanguages() {
   const [isOpen, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [problem, setProblem] = useState<string>();
-  const current = isBuiltIn(app.language) ? undefined : moreLanguages.find((item) => item.id === app.language)?.name;
+  const all = [...languages.map(({ id, name }) => ({ id: id as string, name, english: builtInNames[id] ?? name })), ...moreLanguages];
+  const current = all.find((item) => item.id === app.language)?.name;
   const query = search.trim().toLowerCase();
-  const visible = moreLanguages.filter((item) => `${item.name} ${item.english}`.toLowerCase().includes(query));
+  const visible = all.filter((item) => `${item.name} ${item.english}`.toLowerCase().includes(query));
   return (
     <View style={[styles.box, { gap: 10, paddingVertical: 4 }]}>
       <Pressable role="button" aria-expanded={isOpen} onPress={() => setOpen(!isOpen)} style={[styles.row, { minHeight: 48 }]}>
-        <T bold size={14} style={{ flex: 1 }}>{t('More languages')}</T>
-        <T size={13} tone={color.muted}>{current ?? `+${moreLanguages.length}`}</T>
+        <T bold size={14} style={{ flex: 1 }}>{t('Choose language')}</T>
+        <T size={13} tone={color.muted}>{current}</T>
         <View style={{ transform: [{ rotate: isOpen ? '90deg' : '0deg' }] }}><Icon name="next" size={16} color={color.faint} /></View>
       </Pressable>
       {isOpen && (
@@ -49,7 +35,7 @@ export function MoreLanguages() {
           <ScrollView keyboardDismissMode={dismissMode} nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ maxHeight: 280 }}>
             {visible.map(({ id, name, english }) => (
               <Pressable key={id} role="radio" aria-checked={app.language === id} accessibilityLabel={`${name}, ${english}`} disabled={!!app.translating}
-                onPress={() => { setProblem(undefined); void app.useMoreLanguage(id).then(setProblem); }}
+                onPress={() => { setProblem(undefined); if (isBuiltIn(id)) { app.setLanguage(id); setOpen(false); } else void app.useMoreLanguage(id).then(setProblem); }}
                 style={[styles.row, { minHeight: 48, borderBottomWidth: 1, borderColor: color.line }]}>
                 <T bold size={15}>{name}</T>
                 <T size={13} tone={color.muted} style={{ flex: 1 }}>{app.translating === id ? t('Translating Huddle…') : english}</T>
