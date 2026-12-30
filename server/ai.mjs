@@ -9,7 +9,7 @@ import { phoneOf } from './friends.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { answersLeft, count, countryPrices, countsFor, dailyCounts, placesLeft, searchCountsFor, searchesLeft, searchPacks, topUpAnswers, usageToday, clearVoiceSecondsADay } from '../src/core/aiLimit.ts';
+import { yearPrice, answersLeft, count, countryPrices, countsFor, dailyCounts, placesLeft, searchCountsFor, searchesLeft, searchPacks, topUpAnswers, usageToday, clearVoiceSecondsADay } from '../src/core/aiLimit.ts';
 import { askPrompt, askSchema, rules } from '../src/core/claudeTasks.ts';
 import { docPrompt, docRules, docSchema } from '../src/core/docAI.ts';
 import { docText, tidyContent } from '../src/core/docs.ts';
@@ -133,6 +133,35 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
   const spend = (dollars, day = dayOf(now())) => {
     if (saved.spent.day < day) saved.spent = { day, dollars: 0 };
     if (saved.spent.day === day) saved.spent.dollars += dollars;
+    // Every day's AI dollars, kept 120 days, for the owner's money page.
+    const days = (saved.aiDays ??= {});
+    days[day] = (days[day] ?? 0) + dollars;
+    if (Object.keys(days).length > 130) for (const old of Object.keys(days).sort().slice(0, -120)) delete days[old];
+  };
+  /**
+   * The owner's money page: AI cost per kind of person this month (paying, free, or the owner testing) and what each
+   * kind paid for AI. People are counted by their pass's code, never a name or number.
+   */
+  const ledgerOf = () => {
+    const month = dayOf(now()).slice(0, 7);
+    if (saved.aiLedger?.month !== month) {
+      if (saved.aiLedger) (saved.aiMonths ??= []).push({ month: saved.aiLedger.month, ...summaryOf(saved.aiLedger) });
+      if (saved.aiMonths?.length > 12) saved.aiMonths = saved.aiMonths.slice(-12);
+      saved.aiLedger = { month, kinds: {}, paidIn: { dollars: 0, buys: 0, otherCurrency: 0 } };
+    }
+    return saved.aiLedger;
+  };
+  const summaryOf = (ledger) => ({
+    kinds: Object.fromEntries(Object.entries(ledger.kinds).map(([kind, one]) => [kind, { dollars: one.dollars, people: Object.keys(one.people).length }])),
+    paidIn: ledger.paidIn,
+  });
+  const isPaying = (id) => { const use = saved.phones[id]; return !!use?.plus || (use?.bought ?? 0) > 0; };
+  const costFor = (id, dollars) => {
+    if (!id || !(dollars > 0)) return;
+    const kind = isFree(id) ? 'owner' : isPaying(id) ? 'paying' : 'free';
+    const one = (ledgerOf().kinds[kind] ??= { dollars: 0, people: {} });
+    one.dollars += dollars;
+    one.people[id.slice(0, 16)] = 1;
   };
   const useOf = (id) => {
     const use = usageToday(saved.phones[id], new Date(now()));
@@ -156,7 +185,7 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
   };
 
   /** Counts the highest price first, so many requests at once can't pass the day's dollars. Then puts back what wasn't used. */
-  const billed = async (most, work) => {
+  const billed = async (most, work, id) => {
     const day = dayOf(now());
     spend(0);
     // The day's dollars always stop AI, even while testing; raise HUDDLE_AI_DAILY_USD to test with more.
@@ -167,6 +196,7 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
       return await work((dollars) => { cost = dollars; });
     } finally {
       spend(cost - most, day);
+      costFor(id, cost);
       keep();
     }
   };
@@ -246,7 +276,14 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
     const phone = phoneOf(body?.phone);
     if (!phone) throw new Problem(400, 'phone');
     if (!mayText(id) || !mayText(phone)) throw new Problem(429, 'too-many');
-    try { return { ...(await sms.send(phone)), isReal: sms.isReal }; } catch { throw new Problem(502, 'sms'); }
+    try {
+      const sent = await sms.send(phone);
+      // Sign-in codes sent this month, for the owner's services list: Twilio charges for each one once upgraded.
+      const month = dayOf(now()).slice(0, 7);
+      saved.codesSent = saved.codesSent?.month === month ? saved.codesSent : { month, count: 0 };
+      if (sms.isReal) { saved.codesSent.count += 1; keep(); }
+      return { ...sent, isReal: sms.isReal };
+    } catch { throw new Problem(502, 'sms'); }
   };
   /**
    * Deletes the account everywhere this server keeps it: friends, groups and direct chats, files, calls, business
@@ -418,7 +455,7 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
 
   /** When Claude last said the account is out of credit, for the owner's page. */
   let outOfCreditAt;
-  const paid = (id, most, counts, work) => billed(most, (costs) => counted(id, counts, () => work(costs)));
+  const paid = (id, most, counts, work) => billed(most, (costs) => counted(id, counts, () => work(costs)), id);
 
   /** Asks Claude, and works out what it cost. */
   const callClaude = async (model, request, costs) => {
@@ -1410,7 +1447,7 @@ Also give up to 4 similar products people might like instead, each with its bran
         if (!error.code) throw error;
         throw new Problem({ request: 400, 'hear-off': 501 }[error.code] ?? 502, error.code);
       }
-    });
+    }, id);
   };
 
   /** A stand-in for Apple's and Google's receipts, so it's off unless this is a test server. */
@@ -1422,6 +1459,15 @@ Also give up to 4 similar products people might like instead, each with its bran
     else if (purchase === 'month' || purchase === 'year') [use.plus, use.country] = [purchase, countryPrices.find((item) => item.id === country)?.id ?? 'US'];
     else if (purchase === 'end') use.plus = undefined;
     else throw new Problem(400, 'request');
+    // What was paid for AI, in US dollars for the owner's page. Other currencies are counted, not added.
+    if (purchase !== 'end') {
+      const prices = countryPrices.find((item) => item.id === (country ?? use.country)) ?? countryPrices[0];
+      const amount = { topUp: prices.topUp, search20: prices.pack20, search50: prices.pack50, month: prices.plusMonth, year: yearPrice(prices.plusMonth) }[purchase] ?? 0;
+      const paidIn = ledgerOf().paidIn;
+      paidIn.buys += 1;
+      if (prices.currency === 'USD') paidIn.dollars += amount; else paidIn.otherCurrency += 1;
+      use.bought = (use.bought ?? 0) + 1;
+    }
     saved.phones[id] = use;
     keep();
     return {};
@@ -1505,6 +1551,8 @@ Also give up to 4 similar products people might like instead, each with its bran
   answer.adsReport = () => ads.ownerReport();
   answer.ads = ads;
   /** For the owner's page only: today's dollars, how much went to news, the cap, and when the account last ran out of credit. */
+  answer.codesSent = () => (saved.codesSent?.month === dayOf(now()).slice(0, 7) ? saved.codesSent.count : 0);
+  answer.aiMoney = () => ({ month: ledgerOf().month, ...summaryOf(ledgerOf()), days: saved.aiDays ?? {}, past: saved.aiMonths ?? [], people: Object.keys(saved.phones).length });
   answer.spending = () => ({ day: saved.spent?.day, dollars: saved.spent?.dollars ?? 0, news: saved.spent?.news ?? 0, cap: dailyDollars, noLimits, outOfCreditAt, searchCost: saved.searchCost });
   answer.judgeTalk = async (words) => {
     if (!claude || typeof words !== 'string' || !words.trim()) return undefined;

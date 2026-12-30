@@ -29,7 +29,9 @@ export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProx
   // `talkHours`, reported ones `talkReportDays`. AI checks reported messages; the owner decides the rest on /review.
   const knows = (pass) => !!ai?.knowsPhone?.(pass);
   const talk = makeTalk({ usage, referrals, now, waitMs, knows, keepHours: talkHours, reportDays: talkReportDays, judge: (words) => ai?.judgeTalk?.(words), checkMedia: (sent) => ai?.checkTalkMedia?.(sent), isNewPass: (pass) => (ai?.isNewPhone ? ai.isNewPhone(pass) && !(ai.isOwnerPass?.(pass)) : true), planOfPass: (pass) => ai?.planOfPhone?.(pass) ?? 'free', isVideoPaused: () => !!videoUse?.isPaused(), isOwnerPass: (pass) => !!ai?.isOwnerPass?.(pass), livekit, autoApprove: process.env.HUDDLE_AUTO_APPROVE === '1' && process.env.HUDDLE_TEST_DATA === '1', allowsTestPurchases: liveTestPurchases, moviesKey, spotlightFetcher, charities });
-  const ownerStats = makeOwnerStats({ isBehindProxy, password: process.env.HUDDLE_STATS_PASSWORD, usage, referrals, groups: ai?.groups, pages: ai?.pages, ads: ai?.adsReport, spending: ai?.spending, videoUse: videoUse?.report });
+  const ownerStats = makeOwnerStats({ isBehindProxy, password: process.env.HUDDLE_STATS_PASSWORD, usage, referrals, groups: ai?.groups, pages: ai?.pages, ads: ai?.adsReport, spending: ai?.spending, videoUse: videoUse?.report, aiMoney: ai?.aiMoney, codesSent: ai?.codesSent,
+    keys: { twilio: !!process.env.TWILIO_AUTH_TOKEN, resend: !!(process.env.RESEND_API_KEY && process.env.HUDDLE_OWNER_EMAIL) },
+    aiCredit: { credit: Number(process.env.HUDDLE_AI_CREDIT_USD) || 0, since: /^\d{4}-\d{2}-\d{2}$/.test(process.env.HUDDLE_AI_CREDIT_SINCE ?? '') ? process.env.HUDDLE_AI_CREDIT_SINCE : undefined } });
   const review = makeReview({ talk, isBehindProxy, dealStats: ai?.dealStats, spending: ai?.spending, videoUse: videoUse?.report });
   const gifs = makeGifs({ key: giphyKey, knows, now, ...(gifFetcher && { fetcher: gifFetcher }) });
   // Who has which seat, by show or trip. Test version: kept in memory, so a restart frees every seat.

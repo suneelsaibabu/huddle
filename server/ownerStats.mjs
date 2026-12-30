@@ -36,7 +36,88 @@ const same = (a, b) => { const left = createHash('sha256').update(a).digest(); c
  * phone through the tunnel, after the browser asks for it. Without one it opens only on this computer. After 10 wrong
  * tries in 15 minutes, every try is refused until the 15 minutes are up.
  */
-export function makeOwnerStats({ isBehindProxy, usage, referrals, groups, pages, ads, spending, videoUse, password, now = Date.now }) {
+/**
+ * Huddle AI money: paying people and free people on two tabs, and the Claude credit math. Claude doesn't let an API key
+ * read the account's balance, so "left" is the credit the owner says they added minus what Huddle has spent since.
+ */
+export function aiMoneySection(ai, { credit, since, today, storeShare = 0.15 } = {}) {
+  if (!ai) return '';
+  const dollars = (value) => `$${(Math.round(value * 100) / 100).toFixed(2)}`;
+  const kind = (name) => ai.kinds[name] ?? { dollars: 0, people: 0 };
+  const [paying, free, owner] = [kind('paying'), kind('free'), kind('owner')];
+  const paidIn = ai.paidIn?.dollars ?? 0;
+  const keptAfterStore = paidIn * (1 - storeShare);
+  const profit = keptAfterStore - paying.dollars;
+  const dayOfMonth = Number(today.slice(8, 10));
+  const daysInMonth = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)).getUTCDate();
+  const monthDays = Object.entries(ai.days).filter(([day]) => day.startsWith(ai.month));
+  const spentMonth = monthDays.reduce((sum, [, value]) => sum + value, 0);
+  const perMonth = (value) => (dayOfMonth ? (value / dayOfMonth) * daysInMonth : value);
+  const projected = perMonth(spentMonth);
+  const freeProjected = perMonth(free.dollars);
+  const perFree = free.people ? freeProjected / free.people : 0;
+  const shared = Math.max(0, spentMonth - paying.dollars - free.dollars - owner.dollars);
+  const spentSince = since ? Object.entries(ai.days).filter(([day]) => day >= since).reduce((sum, [, value]) => sum + value, 0) : 0;
+  const left = credit > 0 ? credit - spentSince : undefined;
+  const keepIn = projected * 1.25;
+  const tile = (label, value, note = '', tone = '') => `<div class="tile"><b${tone ? ` style="color:${tone}"` : ''}>${value}</b><span>${label}</span>${note ? `<i>${note}</i>` : ''}</div>`;
+  const green = '#30d158', red = '#ff6961', orange = '#ffb340';
+  return `<h2>Huddle AI money · ${ai.month}</h2>
+<style>.tabs input{display:none}.tabs label{display:inline-block;padding:7px 14px;border-radius:16px;background:#1c1c1e;border:1px solid #2c2c2e;margin:0 6px 10px 0;cursor:pointer;font-weight:600}
+.tabs .pane{display:none}#t-pay:checked~.p-pay,#t-free:checked~.p-free,#t-credit:checked~.p-credit{display:block}
+#t-pay:checked~.bar label[for=t-pay],#t-free:checked~.bar label[for=t-free],#t-credit:checked~.bar label[for=t-credit]{background:#f5f5f7;color:#000}</style>
+<div class="tabs"><input type="radio" name="ai" id="t-pay" checked><input type="radio" name="ai" id="t-free"><input type="radio" name="ai" id="t-credit">
+<div class="bar"><label for="t-pay">Paying people</label><label for="t-free">Free people</label><label for="t-credit">Claude credit</label></div>
+<div class="pane p-pay"><div class="tiles">
+${tile('People who paid for AI', String(paying.people), 'used AI this month')}
+${tile('They paid for AI', dollars(paidIn), `${ai.paidIn?.buys ?? 0} purchases${ai.paidIn?.otherCurrency ? ` · ${ai.paidIn.otherCurrency} in other currencies not added` : ''}`)}
+${tile('Huddle keeps', dollars(keptAfterStore), `after Apple's or Google's ${Math.round(storeShare * 100)}%`)}
+${tile('Their AI cost', dollars(paying.dollars), 'Claude, for their answers')}
+${tile(profit >= 0 ? 'Profit from paying people' : 'Loss on paying people', dollars(Math.abs(profit)), 'kept − their AI cost', profit >= 0 ? green : red)}</div>
+<p class="note">Test purchases until real App Store and Google Play payments are on.</p></div>
+<div class="pane p-free"><div class="tiles">
+${tile('Free people using AI', String(free.people), 'this month')}
+${tile('Their AI cost so far', dollars(free.dollars), 'this month')}
+${tile('About this much a month', dollars(freeProjected), 'at this month\'s pace', orange)}
+${tile('Each free person costs', dollars(perFree), 'about, a month')}
+${tile('You, testing', dollars(owner.dollars), `${owner.people} of your numbers · not counted as free`)}</div>
+<p class="note">This is what Huddle pays to keep the free plan going. Paying people's profit should be bigger than this.</p></div>
+<div class="pane p-credit"><div class="tiles">
+${tile('Claude credit left', left === undefined ? '–' : dollars(left), left === undefined ? 'type what you added: HUDDLE_AI_CREDIT_USD' : `about: ${dollars(credit)} added${since ? ` on ${since}` : ''} − ${dollars(spentSince)} spent`, left === undefined ? '' : left < keepIn ? red : green)}
+${tile('All AI spent this month', dollars(spentMonth), `${dollars(shared)} not tied to anyone: news, translations, checks`)}
+${tile('About this much a month', dollars(projected), 'at this month\'s pace')}
+${tile('Keep at least this in Claude', dollars(keepIn), 'a month\'s AI + 25% spare', orange)}</div>
+<p class="note">Claude doesn't let Huddle read the exact balance: it's in the <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noopener noreferrer">Claude Console, under Billing</a>. Turn on auto-reload there so AI never stops.${left !== undefined && left < keepIn ? ' <b style="color:#ff6961">Add credit: less than a month\'s AI is left.</b>' : ''}</p></div>
+</div>`;
+}
+
+/**
+ * Every outside service Huddle pays for or relies on: what it costs, what's used this month, whether it renews or tops
+ * up by itself, and when it needs an upgrade. The same list as docs/SERVICES.md; update both together.
+ */
+export function servicesSection({ video, aiMonth = 0, codes = 0, keys = {}, today }) {
+  const dollars = (value) => `$${(Math.round(value * 100) / 100).toFixed(2)}`;
+  const daysTo = (day) => Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+  const soon = (day, label) => { const left = daysTo(day); return left < 0 ? `<b style="color:#ff6961">${label} ${-left} days ago</b>` : left <= 30 ? `<b style="color:#ffb340">${label} in ${left} days</b>` : `${label} in ${left} days`; };
+  const videoLeft = video?.hasVideo ? video.freeMinutes - video.minutes : undefined;
+  const rows = [
+    ['Claude (Anthropic)', 'Huddle AI answers, checks, news, translations', `${dollars(aiMonth)} this month`, 'Prepaid credit', 'Auto-reload: turn on in Console → Billing (Huddle can\'t see if it\'s on)', aiMonth > 0 ? 'Keep a month of AI + 25% in credit (see Claude credit tab)' : '–', 'https://console.anthropic.com/settings/billing'],
+    ['OpenAI', 'Clear voice-to-text for the AI mic', 'In the Claude/AI total above · about $0.006 a minute', 'Prepaid credit', 'Auto-recharge: platform.openai.com → Billing', 'Key limit $10 a month while testing: raise before launch', 'https://platform.openai.com/settings/organization/billing/overview'],
+    ['Twilio', 'Sign-in codes by text', `${codes} codes this month${keys.twilio ? '' : ' · off'}`, 'Free trial (about 40 codes, verified numbers only)', 'No auto-pay on trial', soon('2027-01-28', 'Trial ends') + ': upgrade before launch, then about $0.05 a code', 'https://console.twilio.com/'],
+    ['LiveKit Cloud', 'Live video: CineChat Live, calls, dating', videoLeft === undefined ? 'Off' : `${video.minutes} used · ${videoLeft} of ${video.freeMinutes} free minutes left`, 'Free Build plan', 'No card: video pauses when the free minutes run out', videoLeft !== undefined && videoLeft < video.freeMinutes * 0.3 ? '<b style="color:#ffb340">Low: add a paid plan or our own LiveKit server</b>' : 'Before launch: our own LiveKit server', 'https://cloud.livekit.io/'],
+    ['AWS Lightsail', 'The server, its fixed address and nightly backups', 'About $13–15 a month', '$12 a month server + backups', 'Monthly bill, automatic (card on AWS)', 'Budget alert at $25 a month · bigger server once many people use Huddle', 'https://lightsail.aws.amazon.com/'],
+    ['Apple Developer', 'App Store, TestFlight, push alerts', '$99 a year', 'Individual', 'Renews by itself', soon('2027-12-29', 'Renews'), 'https://developer.apple.com/account'],
+    ['huddlechat.org', 'Web address and support@ email (Cloudflare)', '$8.50 first year, then $11.20 a year', 'Cloudflare Registrar', 'Auto-renew on', soon('2027-12-29', 'Renews'), 'https://dash.cloudflare.com/'],
+    ['Resend', 'Owner alert emails', keys.resend ? 'On' : 'Not set up', 'Free: 3,000 emails a month', 'No card', '–', 'https://resend.com/'],
+  ];
+  return `<h2>Services and bills</h2>
+<p class="note">Everything Huddle pays for or relies on. Amounts with "about" are estimates; each service's own billing page is exact.</p>
+<div class="box" style="overflow-x:auto"><table><tr><th>Service</th><th>Used this month</th><th>Plan</th><th>Pays by itself?</th><th>When to upgrade or renew</th></tr>
+${rows.map(([name, what, used, plan, auto, upgrade, link]) => `<tr><td><a href="${link}" target="_blank" rel="noopener noreferrer"><b>${name}</b></a><br><span class="note">${what}</span></td><td>${used}</td><td>${plan}</td><td>${auto}</td><td>${upgrade}</td></tr>`).join('')}
+</table></div>`;
+}
+
+export function makeOwnerStats({ isBehindProxy, usage, referrals, groups, pages, ads, spending, videoUse, aiMoney, aiCredit = {}, codesSent, keys = {}, password, now = Date.now }) {
   const hasPassword = typeof password === 'string' && password.length >= 12;
   let wrong = [];
   return async (req, res, url, { reply }) => {
@@ -85,6 +166,8 @@ ${video?.hasVideo ? `<div class="box" style="margin:12px 0;${videoShare >= 0.7 ?
 <p class="note" style="margin:6px 0 0">${number(video.minutes)} of ${number(video.freeMinutes)} used (${Math.round(videoShare * 100)}%). One person in a live or call for one minute uses one minute. ${videoShare >= 1 ? '<b style="color:#ff6961">Used up: new lives wait until next month. Add a paid LiveKit plan to keep video on.</b>' : videoShare >= 0.7 ? '<b style="color:#ffb340">Running low.</b>' : 'The count starts again on the 1st.'}</p></div>` : ''}
 <nav>${[7, 30, 90].map((one) => `<a href="/stats?days=${one}"${one === days ? ' style="font-weight:700;color:#fff"' : ''}>Last ${one} days</a>`).join('')}${isHere ? '<a href="/review">Reports and sign-ups →</a>' : ''}</nav>
 
+${aiMoneySection(aiMoney?.(), { ...aiCredit, today: new Date(now()).toISOString().slice(0, 10) })}
+
 <h2>People</h2>
 ${report ? `<div class="tiles">${tile('Using Huddle today', number(report.today))}${tile('This week', number(report.week))}${tile('This month', number(report.month))}${tile(`New in ${days} days`, number(report.newInAll))}
 ${comeBack(report.comeBack.day1, 'Back the next day')}${comeBack(report.comeBack.day7, 'Back after 7 days')}${comeBack(report.comeBack.day30, 'Back after 30 days')}</div>
@@ -97,6 +180,9 @@ ${allMoney.map((one) => tile(productNames[one.kind] ?? one.kind, money(one.cents
 ${tile('Promotions (all time)', money(promoCents), `${number(promos?.bought ?? 0)} bought · sample prices`)}</div>
 ${spent ? `<p class="note">Huddle AI cost today: <b>${money(Math.round(spent.dollars * 100))}</b> of a ${money(Math.round(spent.cap * 100))} daily cap${spent.noLimits ? ' (not applied while testing)' : ''}.</p>` : ''}
 <p class="note">Live coins and Plus are in US dollars only; purchases in other currencies aren't added here yet. Once Apple, Google or Stripe payments are on, their own reports are the true totals.</p>
+
+${(() => { const today = new Date(now()).toISOString().slice(0, 10); const one = aiMoney?.(); const aiMonth = one ? Object.entries(one.days).filter(([day]) => day.startsWith(one.month)).reduce((sum, [, value]) => sum + value, 0) : 0;
+  return servicesSection({ video, aiMonth, codes: codesSent?.() ?? 0, keys, today }); })()}
 
 <h2>Groups</h2>
 ${(() => { const one = groups?.ownerReport(); return one ? `<div class="tiles">${tile('Groups', number(one.groups), `${number(one.public)} public`)}${tile('Members in groups', number(one.members))}${tile('Private trip chats', number(one.directChats))}${tile('Group messages', number(one.messages), 'kept 90 days')}</div>
