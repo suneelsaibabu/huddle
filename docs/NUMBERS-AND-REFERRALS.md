@@ -118,3 +118,8 @@ While testing, first purchases are test purchases, so rewards are test credit to
 - A month dropdown with bars for each day: people, new people, AI spent, money in, and profit or loss.
 - Profit = money in, less Apple's or Google's 15%, less AI (Claude + voice), less fixed costs spread over the month: server and backups about $14 a month, Apple $99 a year, web address $11.20 a year.
 - Daily numbers are kept 120 days. Money is test purchases until real payments are on.
+
+## Free Plus trial (2026-12-30)
+- New people get Huddle Plus free for their first 15 days (HUDDLE_PLUS_TRIAL_DAYS on the server). Then they go back to Free by themselves and are never charged.
+- One trial per account. Trial people are not counted as paying on /stats; "started Plus" counts only real plans, with how many came from a trial.
+- Huddle's daily AI limit on the live server is $5 a day (HUDDLE_AI_DAILY_USD).

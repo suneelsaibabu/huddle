@@ -3,7 +3,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { Modal } from '../ui/Modal.tsx';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
-import { plusMonthOf, yearSavesPercent, answersLeft, freePlan, placesLeft, plusIn, priceLabels, searchPacks, searchesLeft, topUpAnswers, type Period, type SearchPack } from '../core/aiLimit.ts';
+import { plusMonthOf, trialDaysLeft, yearSavesPercent, answersLeft, freePlan, placesLeft, plusIn, priceLabels, searchPacks, searchesLeft, topUpAnswers, type Period, type SearchPack } from '../core/aiLimit.ts';
 import { AIMeter } from '../ui/AIMeter.tsx';
 import { localeOf, t } from '../core/language.ts';
 import { TopBar } from './TopBar.tsx';
@@ -71,13 +71,14 @@ export function AIPlans() {
               <T size={13} tone={color.soft}>{t('• AI that looks things up: places, events and the latest facts')}</T>
               <T size={13} tone={color.soft}>{t('• News and reviews summed up in your language')}</T>
             </View>
-            {use.plus ? (
+            {use.plus && use.plus !== 'trial' ? (
               <>
                 <T bold size={14}>{t(use.plus === 'year' ? 'You have the yearly test plan.' : 'You have the monthly test plan.')}</T>
                 <Button small label="End test plan" finish="graphite" onPress={() => void app.buy('end').then(setProblem)} />
               </>
             ) : (
               <>
+                {use.plus === 'trial' && <T bold size={14} tone={color.accent}>{t('Free Plus trial: {count} days left. After that you go back to Free, and you’re never charged.', { count: String(trialDaysLeft(use)) })}</T>}
                 <View role="radiogroup" style={{ flexDirection: 'row', gap: 8 }}>
                   <PeriodChoice label={t('Monthly')} price={t('{price} a month', { price: prices.month })} isChosen={period === 'month'} onPress={() => { setPeriod('month'); setConfirming(undefined); }} />
                   <PeriodChoice label={t('Yearly')} price={t('{price} a year', { price: prices.year })} note={t('Save {percent}%', { percent: yearSavesPercent(plusMonthOf(country)) })} isChosen={period === 'year'} onPress={() => { setPeriod('year'); setConfirming(undefined); }} />

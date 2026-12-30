@@ -113,7 +113,7 @@ export function releaseDateIn(text) {
   return `${year}-${String(monthNames.indexOf(month.toLowerCase()) + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, allowsTestPurchases = false, noLimits = false, ownerPhones = [], testData = false, dealStats, usage, referrals, groupsFile, filesFolder, friendsFile, callsFile, twilio = {}, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
+export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, trialDays = 0, allowsTestPurchases = false, noLimits = false, ownerPhones = [], testData = false, dealStats, usage, referrals, groupsFile, filesFolder, friendsFile, callsFile, twilio = {}, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
   if (!(dailyDollars >= 0)) throw new Error('The daily spending limit must be a number of dollars.');
   const saved = { spent: { day: '', dollars: 0 }, phones: {}, news: {} };
   try { if (file) Object.assign(saved, JSON.parse(readFileSync(file, 'utf8'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -155,7 +155,7 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
     kinds: Object.fromEntries(Object.entries(ledger.kinds).map(([kind, one]) => [kind, { dollars: one.dollars, people: Object.keys(one.people).length }])),
     paidIn: ledger.paidIn,
   });
-  const isPaying = (id) => { const use = saved.phones[id]; return !!use?.plus || (use?.bought ?? 0) > 0; };
+  const isPaying = (id) => { const use = saved.phones[id]; return (!!use?.plus && use.plus !== 'trial') || (use?.bought ?? 0) > 0; };
   const costFor = (id, dollars) => {
     if (!id || !(dollars > 0)) return;
     const kind = isFree(id) ? 'owner' : isPaying(id) ? 'paying' : 'free';
@@ -165,6 +165,8 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
   };
   const useOf = (id) => {
     const use = usageToday(saved.phones[id], new Date(now()));
+    // The free Plus trial ends by itself: back to the free plan, never charged.
+    if (use.plus === 'trial' && !(use.trialEnds > now())) { use.plus = undefined; use.trialEnded = true; }
     return { ...use, resetsAt: use.resetsAt ?? midnightAfter(now()), monthResetsAt: use.monthResetsAt ?? monthAfter(now()) };
   };
   /** What the phone is told: its counts, and while testing without limits, that nothing runs out. */
@@ -179,7 +181,8 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
     if (!noLimits && (count >= newPhonesPerAddress)) throw new Problem(429, 'phones');
     joined.addresses.set(address, count + 1);
     const token = randomBytes(32).toString('base64url');
-    saved.phones[hash(token)] = useOf(hash(token));
+    // New people get Huddle Plus free for their first days (HUDDLE_PLUS_TRIAL_DAYS, 15 on Huddle's server).
+    saved.phones[hash(token)] = { ...useOf(hash(token)), ...(trialDays > 0 && { plus: 'trial', trialEnds: now() + trialDays * 86_400_000 }) };
     keep();
     return { token, use: useOf(hash(token)) };
   };
@@ -1458,8 +1461,9 @@ Also give up to 4 similar products people might like instead, each with its bran
     const month = dayOf(now()).slice(0, 7);
     const plans = ((saved.plans ??= {})[month] ??= { started: 0, cancelled: 0, firstPaid: 0, daysToPay: 0 });
     if (Object.keys(saved.plans).length > 24) delete saved.plans[Object.keys(saved.plans).sort()[0]];
-    if ((purchase === 'month' || purchase === 'year') && !use.plus) { plans.started += 1; use.plusStarted = now(); }
-    if (purchase === 'end' && use.plus) { plans.cancelled += 1; use.plusEnded = now(); }
+    const isRealPlus = use.plus === 'month' || use.plus === 'year';
+    if ((purchase === 'month' || purchase === 'year') && !isRealPlus) { plans.started += 1; use.plusStarted = now(); if (use.plus === 'trial') plans.fromTrial = (plans.fromTrial ?? 0) + 1; }
+    if (purchase === 'end' && isRealPlus) { plans.cancelled += 1; use.plusEnded = now(); }
     if (purchase !== 'end' && !(use.bought > 0)) { plans.firstPaid += 1; plans.daysToPay += Math.max(0, (now() - (use.since ?? now())) / 86_400_000); }
     if (purchase === 'topUp') use.extra += topUpAnswers;
     else if (Object.hasOwn(searchPacks, purchase)) use.searchExtra = (use.searchExtra ?? 0) + searchPacks[purchase];
@@ -1565,7 +1569,7 @@ Also give up to 4 similar products people might like instead, each with its bran
       const started = phones.filter((use) => use.plusStarted && now() - use.plusStarted >= days * 86_400_000);
       return { started: started.length, still: started.filter((use) => use.plus).length };
     };
-    return { months: saved.plans ?? {}, payingNow: phones.filter((use) => use.plus).length, after1: stayed(30), after3: stayed(90), people: phones.length };
+    return { months: saved.plans ?? {}, payingNow: phones.filter((use) => use.plus === 'month' || use.plus === 'year').length, onTrial: phones.filter((use) => use.plus === 'trial' && use.trialEnds > now()).length, after1: stayed(30), after3: stayed(90), people: phones.length };
   };
   answer.codesSent = () => (saved.codesSent?.month === dayOf(now()).slice(0, 7) ? saved.codesSent.count : 0);
   answer.aiMoney = () => ({ month: ledgerOf().month, ...summaryOf(ledgerOf()), days: saved.aiDays ?? {}, past: saved.aiMonths ?? [], people: Object.keys(saved.phones).length });

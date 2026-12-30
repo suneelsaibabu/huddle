@@ -90,7 +90,11 @@ export const movieSavingsCents = (use: Pick<AIUse, 'plus'>, quote: { ticketCents
 export const discountPercent = (use: Pick<AIUse, 'plus'>, kind: 'hotel' | 'movie' | 'flight' | 'other') =>
   use.plus !== 'year' ? 0 : kind === 'hotel' ? plusPerks.yearlyHotelPercent : kind === 'movie' ? plusPerks.yearlyMoviePercent : 0;
 
-export type Period = 'month' | 'year';
+/** 'trial': the free Plus new people get for their first {@link plusTrialDays} days, never charged. */
+export type Period = 'month' | 'year' | 'trial';
+export const plusTrialDays = 15;
+/** Whole days left of the free Plus trial, or 0. */
+export const trialDaysLeft = (use: Pick<AIUse, 'plus' | 'trialEnds'>, now = Date.now()) => (use.plus === 'trial' && use.trialEnds ? Math.max(0, Math.ceil((use.trialEnds - now) / 86_400_000)) : 0);
 
 /** `used` and `strong` are for `day`. `month` counts Plus answers and place searches, and `extra` is what's left of a top-up. */
 export type AIUse = {
@@ -99,6 +103,7 @@ export type AIUse = {
   /** Web searches: today's on the free plan, this month's on Plus, and what's left of search packs. */ searchesToday?: number; searches?: number; searchExtra?: number;
   /** When the person first used AI. */ since?: number;
   plus?: Period; /** Where Plus was bought. */ country?: string;
+  /** When the free Plus trial ends. */ trialEnds?: number;
   /** When Huddle's server starts the day's and the month's counts again. */ resetsAt?: number; monthResetsAt?: number;
 };
 type Count = 'used' | 'strong' | 'answers' | 'places' | 'extra' | 'searchesToday' | 'searches' | 'searchExtra';

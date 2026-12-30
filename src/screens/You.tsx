@@ -1,3 +1,4 @@
+import { trialDaysLeft } from '../core/aiLimit.ts';
 import { t } from '../core/language.ts';
 import { useState } from 'react';
 import { money } from '../core/catalog.ts';
@@ -59,7 +60,7 @@ export function You() {
         <View style={styles.row}>
           <Icon name="sparkle" size={18} />
           <T bold size={16} style={{ flex: 1, marginLeft: 8 }}>Huddle AI</T>
-          <T size={13} tone={color.muted}>{t(app.aiUse.plus ? 'Huddle Plus' : 'Free')}</T>
+          <T size={13} tone={color.muted}>{app.aiUse.plus === 'trial' ? t('Plus trial · {count} days left', { count: String(trialDaysLeft(app.aiUse)) }) : t(app.aiUse.plus ? 'Huddle Plus' : 'Free')}</T>
           <Icon name="next" size={16} color={color.faint} />
         </View>
         <AIMeter />
