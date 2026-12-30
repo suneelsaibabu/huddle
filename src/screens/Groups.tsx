@@ -10,7 +10,8 @@ import type { GroupChat } from '../core/aiServer.ts';
 import { groupKinds, groupProblems, iconOf, inviteMessage, isTravel, kindNames, tidyInvite, tripTags, type Group, type GroupKind, type GroupMember, type GroupMessage, type GroupTrip, type TripTag } from '../core/groups.ts';
 import { localeOf, t } from '../core/language.ts';
 import { pickAdPhoto } from '../pictureFiles.ts';
-import { openGroupFile, pickGroupFile, sizeText } from '../groupFiles.ts';
+import { pickGroupFile, sizeText } from '../groupFiles.ts';
+import { FileBadge, openFile } from './FileViewer.tsx';
 import { tidyGroupName } from '../core/groupName.ts';
 import { Icon } from '../ui/icons.tsx';
 import { AIWave } from '../ui/AIWave.tsx';
@@ -388,7 +389,7 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
                 <View key={message.id} style={{ gap: 6 }}>
                   {isNewDay && <T size={12} tone={color.faint} style={{ alignSelf: 'center', paddingVertical: 6 }}>{dayOf(message.at)}</T>}
                   <Bubble message={message} showsName={!group.isDirect && !isSameSender} onLongPress={() => { void Haptics.selectionAsync(); setPicked(message); }}
-                    openFile={async () => { try { const file = await app.aiServer!.groupFile(id, message.id); const failed = await openGroupFile(file.name, file.data); if (failed) setNote(t(failed)); } catch (error) { setNote(t(problemOf(error))); } }} />
+                    openFile={async () => { if (!message.file) return; const failed = await openFile(`group-${message.id}`, message.file.name, async () => (await app.aiServer!.groupFile(id, message.id)).data); if (failed) setNote(t(failed)); }} />
                 </View>
               );
             })}
@@ -451,7 +452,7 @@ function Bubble({ message, showsName, onLongPress, openFile }: { message: GroupM
         {message.file && (
           <Pressable role="button" accessibilityLabel={t('Open {name}', { name: message.file.name })} onPress={() => void openFile()} onLongPress={onLongPress}
             style={({ pressed }) => [styles.row, { gap: 10, padding: 10, borderRadius: 12, backgroundColor: '#00000044', opacity: pressed ? 0.7 : 1, minWidth: 200 }]}>
-            <View style={[styles.center, { width: 38, height: 44, borderRadius: 8, backgroundColor: color.raised }]}><Icon name="doc" size={20} color={color.white} /></View>
+            <FileBadge name={message.file.name} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <T bold size={14} numberOfLines={2}>{message.file.name}</T>
               <T size={12} tone={color.soft}>{sizeText(message.file.size)} · {t('Tap to open')}</T>

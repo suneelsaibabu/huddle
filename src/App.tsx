@@ -38,6 +38,7 @@ import { LiveApply } from './screens/LiveApply.tsx';
 import { LiveCall } from './screens/LiveCall.tsx';
 import { LivePlans } from './screens/LivePlans.tsx';
 import { DatingDate, LiveDating } from './screens/LiveDating.tsx';
+import { FileViewerHost } from './screens/FileViewer.tsx';
 import { CineChat, Live, useLiveInbox } from './screens/Live.tsx';
 import { You } from './screens/You.tsx';
 import { GoLiveSetup } from './screens/GoLiveSetup.tsx';
@@ -73,6 +74,7 @@ function Page() {
       {/* The language is changed in one place only: the Chats list. */}
       {!app.showsPlans && <TopBar hidesAI={hasOwnAI} showsLanguage={!app.isOverTabs && app.tab === 'chats' && !app.openSession} />}
       <TalkBar />
+      <FileViewerHost />
       <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}><EdgeBack><Screens /></EdgeBack></SafeAreaInsetsContext.Provider>
       {app.showsPlans && <AIPlans />}
     </>

@@ -1,4 +1,5 @@
-import { openGroupFile, sizeText } from '../groupFiles.ts';
+import { sizeText } from '../groupFiles.ts';
+import { FileBadge, openFile } from './FileViewer.tsx';
 import { StickerArt, GifView } from './StickerPicker.tsx';
 import { stickerOf } from '../core/stickers.ts';
 import { DictateButton } from './Dictate.tsx';
@@ -609,13 +610,13 @@ function FileBubble({ fileID, name, size }: { fileID: string; name: string; size
   const open = async () => {
     if (!app.aiServer) { setProblem('Documents need Huddle’s server.'); return; }
     setOpening(true); setProblem(undefined);
-    try { const file = await app.aiServer.getFile(fileID); setProblem(await openGroupFile(file.name, file.data)); }
-    catch { setProblem('This document isn’t available anymore. Documents are kept for 60 days.'); } finally { setOpening(false); }
+    const server = app.aiServer;
+    try { setProblem(await openFile(fileID, name, async () => (await server.getFile(fileID)).data)); } finally { setOpening(false); }
   };
   return (
     <Pressable role="button" accessibilityLabel={t('Open {name}', { name })} onPress={() => void open()}
       style={({ pressed }) => [styles.row, { gap: 10, padding: 10, borderRadius: 12, backgroundColor: '#00000044', opacity: pressed || isOpening ? 0.7 : 1, minWidth: 210 }]}>
-      <View style={[styles.center, { width: 38, height: 44, borderRadius: 8, backgroundColor: color.raised }]}><Icon name="doc" size={20} color={color.white} /></View>
+      <FileBadge name={name} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <T bold size={14} numberOfLines={2}>{name}</T>
         <T size={12} tone={problem ? color.dangerText : color.soft}>{problem ? t(problem) : `${sizeText(size)} · ${t(isOpening ? 'Opening…' : 'Tap to open')}`}</T>
