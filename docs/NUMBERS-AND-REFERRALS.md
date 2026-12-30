@@ -90,3 +90,12 @@ While testing, first purchases are test purchases, so rewards are test credit to
 - Count business plan purchases and Live purchases in other currencies on the dashboard.
 - Real payments (Apple, Google, Stripe). The user creates those accounts and keys.
 - A real sign-in for `/stats` once the server is hosted, if a password alone isn't enough.
+
+## Clear voice-to-text (decided 2026-12-29)
+- Voice typing for Huddle AI goes through the server (OpenAI speech-to-text, about $0.006 a minute) because it hears accents and mixed languages far better than the iPhone's own.
+- **First 15 days after sign-up: full clear voice**, so people get used to it (capped at 60 minutes a day only so a stuck recording can't run up the bill).
+- **After 15 days, free:** 2 clear minutes a day, then the iPhone's own speech-to-text (free to us).
+- **Huddle Plus:** clear voice included, up to 60 minutes a day. No extra price: even heavy use (10 min a day) costs about $1.80 a month.
+- Rough cost: a new person using 5 minutes a day for the 15 days costs about $0.45 once.
+- OpenAI key `huddle-aws`: audio only, $10 a month hard limit while testing. Raise to $100–200 before launch, from the testing week's real use.
+- Code: `clearVoice` in src/core/aiLimit.ts; the server checks it in hearSpeech (server/ai.mjs).

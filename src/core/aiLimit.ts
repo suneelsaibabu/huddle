@@ -74,6 +74,14 @@ export function priceLabels(country: CountryPrices, locale: string) {
  *   Flights get no discount: their margins are too small.
  */
 export const plusPerks = { yearlyHotelPercent: 5, yearlyMoviePercent: 5 } as const;
+/**
+ * Seconds a day of clearer voice-to-text through Huddle's server; after that the phone's own recognizer, which is free.
+ * New people get it fully for their first 15 days so they get used to it, then it's a Plus feature with a small daily taste.
+ * Even the "full" days have a cap, so one phone left recording can't run up the bill.
+ */
+export const clearVoice = { trialDays: 15, trialSeconds: 3600, free: 120, plus: 3600 } as const;
+export const clearVoiceSecondsADay = (use: Pick<AIUse, 'plus' | 'since'>, now = Date.now()) =>
+  use.plus ? clearVoice.plus : now - (use.since ?? now) < clearVoice.trialDays * 86_400_000 ? clearVoice.trialSeconds : clearVoice.free;
 export const booksFlightsInApp = (use: Pick<AIUse, 'plus'>) => !!use.plus;
 export const skipsMovieFee = (use: Pick<AIUse, 'plus'>) => use.plus === 'year';
 /** What yearly Plus takes off movie tickets for the person paying: the booking fee, and a small share of the tickets. */

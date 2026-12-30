@@ -26,11 +26,13 @@ export type ListenOptions = {
 
 export const isSampleVoice = false;
 
-/** Set once the server says it has no speech-to-text, so the phone's own recognizer takes over until the app restarts. */
+/** Set once the server has no speech-to-text for this person (off, or today's minutes used), so the phone's own takes over until the app restarts. */
 let isServerEarOff = false;
 const serverEar = (transcribe: Transcribe): Transcribe => async (audio, format) => {
   try { return await transcribe(audio, format); } catch (error) {
-    if ((error as { code?: string }).code === 'hear-off' && recognizer) { isServerEarOff = true; throw new Error('Clearer speech-to-text isn’t on yet. Tap the microphone again to use the phone’s own.'); }
+    const code = (error as { code?: string }).code;
+    if (code === 'hear-off' && recognizer) { isServerEarOff = true; throw new Error('Clearer speech-to-text isn’t on yet. Tap the microphone again to use the phone’s own.'); }
+    if (code === 'hear-limit' && recognizer) { isServerEarOff = true; throw new Error('Today’s clear voice minutes are used. Tap the microphone again to use the phone’s own.'); }
     throw error;
   }
 };

@@ -9,7 +9,7 @@ import { phoneOf } from './friends.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { answersLeft, count, countryPrices, countsFor, dailyCounts, placesLeft, searchCountsFor, searchesLeft, searchPacks, topUpAnswers, usageToday } from '../src/core/aiLimit.ts';
+import { answersLeft, count, countryPrices, countsFor, dailyCounts, placesLeft, searchCountsFor, searchesLeft, searchPacks, topUpAnswers, usageToday, clearVoiceSecondsADay } from '../src/core/aiLimit.ts';
 import { askPrompt, askSchema, rules } from '../src/core/claudeTasks.ts';
 import { docPrompt, docRules, docSchema } from '../src/core/docAI.ts';
 import { docText, tidyContent } from '../src/core/docs.ts';
@@ -1392,6 +1392,12 @@ Also give up to 4 similar products people might like instead, each with its bran
     if (heard.day !== day) heard = { day, phones: new Map() };
     const count = heard.phones.get(id) ?? 0;
     if (!noLimits && (count >= recordingsPerPhone)) throw new Problem(429, 'hear-limit');
+    // Minutes of clear voice a day: a few free, more with Plus. The phone switches to its own recognizer after that.
+    // The recording is 32 kbit/s, so its length in seconds is about its bytes / 4000.
+    const seconds = Math.ceil((String(body.audio ?? '').length * 3) / 4 / 4000);
+    const secondsSoFar = heard.seconds?.get(id) ?? 0;
+    if (!noLimits && secondsSoFar >= clearVoiceSecondsADay(useOf(id), now())) throw new Problem(429, 'hear-limit');
+    (heard.seconds ??= new Map()).set(id, secondsSoFar + seconds);
     heard.phones.set(id, count + 1);
     const language = isLanguage(body.language) ? body.language.slice(0, 2) : undefined;
     return billed(pricePerMinute * longestSeconds / 60, async () => {
