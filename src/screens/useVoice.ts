@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import * as Haptics from 'expo-haptics';
 import { app } from '../appModel.ts';
 import { listen, type Voice } from '../voice';
 
@@ -16,6 +17,8 @@ export function useVoice({ begin, heard, submit }: { begin(): void; heard(text: 
     let text = '';
     setProblem(undefined);
     setListening(true);
+    // A buzz when the mic turns on, and another when it turns off, so it's felt without looking.
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     begin();
     // In the language chosen to speak in (hold a mic to change it), which may differ from Huddle's own.
     voice.current = listen(app.speechLanguage ?? app.language, {
@@ -23,6 +26,7 @@ export function useVoice({ begin, heard, submit }: { begin(): void; heard(text: 
       done: (issue) => {
         voice.current = undefined;
         setListening(false);
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
         if (text) submit(text);
         else setProblem(issue);
       },
