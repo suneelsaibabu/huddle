@@ -35,7 +35,7 @@ import { Image as WebImage } from 'expo-image';
 import { recall, remember } from '../ui/remember.ts';
 import { hasTestData } from '../testData.ts';
 
-const friends = [
+const friends = !hasTestData ? [] : [
   { name: 'Maya', time: '12 min ago', text: 'First snow of the year on my walk home' },
   { name: 'Alex', time: '38 min ago', text: 'Who is up for a movie this weekend?' },
   { name: 'Priya', time: '1 hour ago', text: 'Finally finished that book. Worth it.' },

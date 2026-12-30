@@ -20,6 +20,13 @@ export function BusinessCards() {
     ...businessPages(app.businesses, now).flat().map((chat) => ({ id: chat.info.id, view: <Card key={chat.info.id} chat={chat} /> })),
   ];
   const pages = Array.from({ length: Math.ceil(cards.length / 4) }, (_, i) => cards.slice(i * 4, i * 4 + 4));
+  // No businesses near yet: say so plainly instead of an empty space.
+  if (!cards.length) return (
+    <View style={[styles.box, { marginVertical: 12, paddingVertical: 20, alignItems: 'center', gap: 4 }]}>
+      <T bold size={15}>{t('No businesses here yet')}</T>
+      <T size={13} tone={color.muted} style={{ textAlign: 'center' }}>{t('When shops and restaurants near you join Huddle, they show up here.')}</T>
+    </View>
+  );
   return (
     <View style={{ paddingVertical: 12, gap: 10 }}>
       <Pager pages={pages.map((page, i) => ({
