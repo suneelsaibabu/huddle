@@ -66,7 +66,7 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
   /** A group as someone outside it sees it in search. */
   const outside = (group) => ({
     id: group.id, name: group.name, kind: group.kind, about: group.about, ...(group.city && { city: group.city }), ...(group.picture && { picture: group.picture }),
-    isPublic: group.isPublic, members: count(group) >= fewestShown ? count(group) : 'new', ...(group.isDirect && { isDirect: true }),
+    isPublic: group.isPublic, members: count(group) >= fewestShown ? count(group) : 'new', ...(group.isDirect && { isDirect: true }), ...(group.isSelf && { isSelf: true }),
   });
   /** As a member sees it: exact members, their role, the invite code for admins, and what's new. */
   const inside = (group, id) => {
@@ -299,6 +299,17 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
         chat = newGroup({ name: 'Private chat', kind: group.kind, about: `From ${group.name}`, isPublic: false, isDirect: true, directKey: key });
         chat.members[id] = { name: memberOf(group, id).name, role: 'member', joinedAt: now(), seen: 0 };
         chat.members[who] = { name: memberOf(group, who).name, role: 'member', joinedAt: now(), seen: 0 };
+        changed();
+      }
+      return { group: inside(chat, id), messages: welcome(chat, id) };
+    },
+    /** Message yourself: a chat with only you in it, for notes, documents and links. Everyone has one, made the first time. */
+    selfChat(id, myName) {
+      const key = createHash('sha256').update(`${saved.secret}|self|${id}`).digest('hex').slice(0, 12);
+      let chat = Object.values(saved.groups).find((one) => one.isSelf && one.directKey === key);
+      if (!chat) {
+        chat = newGroup({ name: 'You', kind: 'Other', about: 'Message yourself', isPublic: false, isDirect: true, isSelf: true, directKey: key });
+        chat.members[id] = { name: clean(myName, 40) || 'You', role: 'member', joinedAt: now(), seen: 0 };
         changed();
       }
       return { group: inside(chat, id), messages: welcome(chat, id) };

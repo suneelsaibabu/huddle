@@ -92,7 +92,8 @@ export function Header({ title, detail }: { title: string; detail?: string }) {
 }
 
 /** A group's picture, or its kind's icon in a circle. */
-export function GroupPicture({ group, size = 48 }: { group: Pick<Group, 'picture' | 'kind' | 'name' | 'isDirect'>; size?: number }) {
+export function GroupPicture({ group, size = 48 }: { group: Pick<Group, 'picture' | 'kind' | 'name' | 'isDirect' | 'isSelf'>; size?: number }) {
+  if (group.isSelf) return <Avatar name={app.profile?.name ?? 'You'} isMe size={size} />;
   if (group.isDirect) return <Avatar name={group.name} size={size} />;
   if (group.picture) return <Image source={{ uri: `data:image/jpeg;base64,${group.picture}` }} accessibilityLabel={t('{name} picture', { name: group.name })} style={{ width: size, height: size, borderRadius: size / 2 }} />;
   return (
@@ -350,12 +351,12 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
           {group && <GroupPicture group={group} size={38} />}
           <View style={{ flex: 1, minWidth: 0 }}>
             <T bold size={16} numberOfLines={1}>{group?.name ?? ''}</T>
-            {!!group && <T size={12} tone={color.muted} numberOfLines={1}>{group.isDirect ? t('Private chat · {about}', { about: group.about }) : isMember ? `${membersText(group)} · ${t('tap for group info')}` : `${t(group.kind)} · ${membersText(group)}`}</T>}
+            {!!group && <T size={12} tone={color.muted} numberOfLines={1}>{group.isSelf ? t('Only you see this chat') : group.isDirect ? t('Private chat · {about}', { about: group.about }) : isMember ? `${membersText(group)} · ${t('tap for group info')}` : `${t(group.kind)} · ${membersText(group)}`}</T>}
           </View>
         </Pressable>
         {isMember && !!group && isTravel(group.kind) && !group.isDirect && <Button small label="Trips" icon="car" finish="graphite" onPress={() => go({ name: 'trips', id })} />}
         {/* A chat between two friends can call: friends only, the server checks. */}
-        {!!group?.isDirect && (
+        {!!group?.isDirect && !group.isSelf && (
           <>
             <PlainButton icon="video" label="Video call" onPress={() => void app.callFriend({ chat: id }, group.name, true).then((wrong) => wrong && setNote(t(wrong)))} style={{ minWidth: 40 }} />
             <PlainButton icon="phone" label="Voice call" onPress={() => void app.callFriend({ chat: id }, group.name, false).then((wrong) => wrong && setNote(t(wrong)))} style={{ minWidth: 40 }} />
@@ -377,7 +378,7 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
             {!messages.length && (
               <View style={{ alignItems: 'center', gap: 8, paddingVertical: 20 }}>
                 <GroupPicture group={group} size={64} />
-                <T size={14} tone={color.muted} style={{ textAlign: 'center' }}>{group.isDirect ? t('Say hello. Only the two of you see this chat.') : t('Say hello to the group. Everyone in it sees what you write.')}</T>
+                <T size={14} tone={color.muted} style={{ textAlign: 'center' }}>{group.isSelf ? t('Send yourself notes, documents, photos and links. Only you see this chat.') : group.isDirect ? t('Say hello. Only the two of you see this chat.') : t('Say hello to the group. Everyone in it sees what you write.')}</T>
                 {!group.isDirect && group.role === 'admin' && !!group.invite && <Button small label="Share invite code" icon="share" finish="graphite" onPress={() => void Share.share({ message: inviteMessage(group) })} />}
               </View>
             )}

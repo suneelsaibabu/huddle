@@ -1480,7 +1480,7 @@ Also give up to 4 similar products people might like instead, each with its bran
         'POST calls/state': () => callsAnswer(calls.state(id, body, personOf)), 'POST calls/answer': () => callsAnswer(calls.answer(id, body, personOf)),
         'POST calls/decline': () => callsAnswer(calls.decline(id, body, personOf)), 'POST calls/end': () => callsAnswer(calls.end(id, body, personOf)),
         'GET calls': () => calls.history(id, personOf),
-        'POST files/put': () => filesAnswer(files.put(id, body)), 'POST files/get': () => filesAnswer(files.get(id, body)), 'POST groups/file': () => groupsAnswer(groups.file(id, body)), 'POST groups/direct': () => groupsAnswer(groups.direct(id, body)),
+        'POST files/put': () => filesAnswer(files.put(id, body)), 'POST files/get': () => filesAnswer(files.get(id, body)), 'POST groups/file': () => groupsAnswer(groups.file(id, body)), 'POST groups/direct': () => groupsAnswer(groups.direct(id, body)), 'POST groups/self': () => groupsAnswer(groups.selfChat(id, friends.nameOf(id))),
         'GET referral': () => ({ referral: referrals?.mine(id) }), 'POST referral/use': () => referralAnswer(referrals?.use(id, body.code) ?? { problem: 'off' }), 'GET ads/mine': () => ads.mine(id), 'POST ads/near': () => ads.near(id, body), 'POST ads/reach': () => ads.reach(body),
         'POST ads/events': () => ads.record(id, body.events), 'POST ads/remove': () => adsAnswer(ads.remove(id, body.id)) }[`${method} ${path}`];
       const [, name, action] = /^business\/([a-z]+)\/(answer|code|confirm|book|more|look)$/.exec(path) ?? [];

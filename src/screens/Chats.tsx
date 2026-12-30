@@ -120,12 +120,13 @@ export function Chats() {
               <T size={13} tone={color.muted}>{archived.length}</T>
             </Pressable>
           )}
+          {!app.showsArchived && filter === 'All' && (!query || t('Message yourself').toLowerCase().includes(query.toLowerCase()) || 'you'.startsWith(query.toLowerCase())) && <SelfRow />}
           {!app.showsArchived && (filter === 'All' || filter === 'Unread') && <PageChatRows query={query} onlyUnread={filter === 'Unread'} />}
           {/* Chats with friends, newest first. Groups have their own filter. */}
-          {!app.showsArchived && (filter === 'All' || filter === 'Unread') && app.myGroups.filter((group) => group.isDirect && (filter === 'All' || !!group.unread) && (!query || group.name.toLowerCase().includes(query.toLowerCase())))
+          {!app.showsArchived && (filter === 'All' || filter === 'Unread') && app.myGroups.filter((group) => group.isDirect && !group.isSelf && (filter === 'All' || !!group.unread) && (!query || group.name.toLowerCase().includes(query.toLowerCase())))
             .map((group) => <GroupRow key={group.id} group={group} />)}
           {visible.map((session) => <Row key={session.id} session={session} showOptions={() => setOptionsFor(session)} />)}
-          {!visible.length && !app.pageChats.length && !app.myGroups.some((group) => group.isDirect) && !command && <T tone={color.muted} style={{ textAlign: 'center', paddingVertical: 32 }}>{t('No chats here')}</T>}
+          {!visible.length && !app.pageChats.length && !app.myGroups.some((group) => group.isDirect) && !app.aiServer && !command && <T tone={color.muted} style={{ textAlign: 'center', paddingVertical: 32 }}>{t('No chats here')}</T>}
         </View>}
         {!app.showsArchived && !!query && (
           <>
@@ -273,5 +274,23 @@ function Row({ session, showOptions }: { session: ChatSession; showOptions: () =
     </Pressable>
     <PlainButton icon="more" label={`Options for ${session.friendName}`} tone={color.muted} onPress={showOptions} style={{ marginRight: -10 }} />
     </View>
+  );
+}
+
+/** Message yourself, pinned at the top of Chats: notes, documents, photos and links that only you see. */
+function SelfRow() {
+  const [problem, setProblem] = useState<string>();
+  if (!app.aiServer || !app.profile) return null;
+  const chat = app.selfChat;
+  const last = chat?.last;
+  return (
+    <Pressable role="button" accessibilityLabel={t('Message yourself')} onPress={() => void app.openSelfChat().then(setProblem)}
+      style={({ pressed }) => [styles.row, { gap: 12, paddingVertical: 10, opacity: pressed ? 0.7 : 1 }]}>
+      <Avatar name={app.profile.name} isMe size={52} />
+      <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
+        <T bold size={16} numberOfLines={1}>{t('You (message yourself)')}</T>
+        <T size={14} tone={problem ? color.dangerText : color.muted} numberOfLines={1}>{problem ? t(problem) : last ? last.text : t('Notes, documents and links, only for you')}</T>
+      </View>
+    </Pressable>
   );
 }

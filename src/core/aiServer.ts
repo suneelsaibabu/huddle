@@ -243,6 +243,8 @@ export class AIServer {
   async answerFriend(username: string, accept: boolean): Promise<Friends> { return this.call('friends/answer', 'POST', { username, accept }, true); }
   async removeFriend(username: string): Promise<Friends> { return this.call('friends/remove', 'POST', { username }, true); }
   async blockPerson(username: string): Promise<Friends> { return this.call('friends/block', 'POST', { username }, true); }
+  /** Message yourself: your own chat, made the first time it's opened. */
+  async selfChat(): Promise<GroupChat> { return this.call('groups/self', 'POST', {}, true); }
   async friendChat(username: string): Promise<GroupChat> { return this.call('friends/chat', 'POST', { username }, true); }
   async friendGroup(name: string, usernames: string[], picture?: string): Promise<Group> { return (await this.call('friends/group', 'POST', { name, usernames, ...(picture && { picture }) }, true) as { group: Group }).group; }
   /** Calls between friends: ring by username, or the other person in a chat between two. */

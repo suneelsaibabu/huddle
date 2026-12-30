@@ -99,3 +99,15 @@ test('documents: members share a PDF, the list shows its name, and only members 
   assert.deepEqual(groups.send('ana', { id: group.id, file: { name: 'run.exe', data } }), { problem: 'request' }, 'no apps or scripts');
   assert.equal(groups.send('ana', { id: group.id, file: { name: 'notes.pages', data } }).messages.at(-1).file.name, 'notes.pages', 'any document');
 });
+
+test('message yourself: one chat with only you, the same each time, no one else can see it', async () => {
+  const { makeGroups } = await import('./groups.mjs');
+  const groups = makeGroups({});
+  const first = groups.selfChat('me', 'Sam');
+  const again = groups.selfChat('me', 'Sam');
+  assert.equal(first.group.id, again.group.id);
+  assert.equal(first.group.isSelf, true);
+  assert.equal(first.group.members, 1);
+  assert.notEqual(groups.selfChat('other', 'Kim').group.id, first.group.id);
+  assert.equal(groups.get('other', { id: first.group.id }).problem, 'gone');
+});

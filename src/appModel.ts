@@ -730,6 +730,17 @@ class AppModel {
   setFriends(friends: import('./core/friends.ts').Friends) { this.friends = friends; this.changed(); }
   get groupUnread() { return this.myGroups.filter((group) => !group.isMuted).reduce((sum, group) => sum + (group.unread ?? 0), 0); }
   /** Opens Groups at a page, on top of what's open. */
+  /** Opens Message yourself, making it on the server the first time. Says what went wrong, if anything. */
+  async openSelfChat(): Promise<string | undefined> {
+    if (!this.aiServer) return 'Message yourself needs Huddle\u2019s server.';
+    try {
+      const chat = await this.aiServer.selfChat();
+      if (!this.myGroups.some((group) => group.id === chat.group.id)) { this.myGroups = [chat.group, ...this.myGroups]; this.changed(); }
+      this.openGroupPage({ name: 'chat', id: chat.group.id });
+      return undefined;
+    } catch { return 'Couldn\u2019t open Message yourself. Try again.'; }
+  }
+  get selfChat() { return this.myGroups.find((group) => group.isSelf); }
   openGroupPage(page: GroupPage) { this.groupPages = [...this.groupPages, page]; this.showsGroups = true; this.changed(); }
   /** One page back in Groups; past the first it closes Groups. */
   groupBack() {
