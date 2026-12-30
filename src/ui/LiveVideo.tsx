@@ -3,7 +3,7 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Haptics from 'expo-haptics';
 import { useState, type ReactNode } from 'react';
-import { Pressable, View, type ViewStyle } from 'react-native';
+import { Pressable, Text, View, type ViewStyle } from 'react-native';
 import type { LocalVideoTrack } from 'livekit-client';
 import { t } from '../core/language.ts';
 import { Icon } from './icons.tsx';
@@ -87,6 +87,44 @@ function Tracks({ kit, sends, isSolo, fallback }: { kit: NonNullable<typeof load
       )}
       {/* Flip camera: under your own small picture, or at the right when your camera fills the screen. */}
       {sends && mine && isTrackReference(mine) && <View style={{ position: 'absolute', right: isSolo ? 16 : 46, top: isSolo ? 130 : 278 }}>{flipButton}</View>}
+    </View>
+  );
+}
+
+/**
+ * CineChat Live's stage: up to 4 cameras in a grid (the host and up to 3 speakers). To keep data, and LiveKit's bill,
+ * small: cameras send at 360p, and a picture that isn't on screen (the app in the background) isn't downloaded, so
+ * only the sound plays. `sends` is whether this phone is on the stage.
+ */
+export function StageVideo({ pass, sends, fallback }: { pass?: VideoPass | null; sends: boolean; fallback: ReactNode }) {
+  const kit = liveKit();
+  if (!kit || !pass) return <View style={{ flex: 1 }}>{fallback}</View>;
+  const { LiveKitRoom } = kit.native;
+  const options = { adaptiveStream: true, dynacast: true, videoCaptureDefaults: { resolution: { width: 640, height: 360, frameRate: 24 } } };
+  return (
+    <View style={{ flex: 1 }}>
+      <LiveKitRoom key={sends ? 'stage' : 'watch'} serverUrl={pass.url} token={pass.token} connect audio={sends} video={sends} options={options}>
+        <StageTracks kit={kit} fallback={fallback} />
+      </LiveKitRoom>
+    </View>
+  );
+}
+
+function StageTracks({ kit, fallback }: { kit: NonNullable<typeof loaded>; fallback: ReactNode }) {
+  const { VideoTrack, isTrackReference } = kit.native;
+  const tracks = kit.native.useTracks([kit.client.Track.Source.Camera]).filter(isTrackReference).slice(0, 4);
+  if (!tracks.length) return <>{fallback}</>;
+  const isGrid = tracks.length > 2;
+  return (
+    <View style={{ flex: 1, flexDirection: isGrid ? 'row' : 'column', flexWrap: isGrid ? 'wrap' : 'nowrap', gap: 2 }}>
+      {tracks.map((track) => (
+        <View key={track.participant.identity} style={isGrid ? { width: '49.6%', height: '49.6%' } : { flex: 1 }}>
+          <VideoTrack trackRef={track} objectFit="cover" mirror={track.participant.isLocal} style={{ flex: 1 }} />
+          <View style={{ position: 'absolute', left: 8, bottom: 8, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: '#00000088' }}>
+            <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }} numberOfLines={1}>{track.participant.name || t('Speaker')}</Text>
+          </View>
+        </View>
+      ))}
     </View>
   );
 }

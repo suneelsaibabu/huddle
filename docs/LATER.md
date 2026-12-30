@@ -91,3 +91,8 @@ Ticketmaster (events), OpenAI (speech to text in Expo Go only), TMDB (movie fact
 - Photos, 30-second videos and voice notes work in **private chats only** (2026-12-29). Each is checked by AI first (Claude Haiku: a photo, or 3 frames from a clip read with ffmpeg on the server; a voice note's words), and kept 7 days in the server's memory.
 - Before rooms (strangers) get media: switch on child-safety scanning (Cloudflare CSAM Scanning Tool, free, or Microsoft PhotoDNA) and report what it finds as US law requires. Then show room media blurred until tapped for people you don't follow.
 - With many users: keep media in object storage (S3 or R2) instead of memory, so a restart doesn't lose it.
+
+## CineChat Live
+- Live Pro add-on (up to 500 watching): needs Apple purchases (RevenueCat). For now the owner's numbers count as Live Pro for testing.
+- Run LiveKit ourselves (open source) on its own Lightsail server before many people use Live, so a live costs only data instead of per-minute fees. Check the data allowance of the server size picked, then point LIVEKIT_URL at it.
+- Video plays only in Huddle's own build (TestFlight), not Expo Go.

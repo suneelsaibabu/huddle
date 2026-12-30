@@ -1563,6 +1563,8 @@ Also give up to 4 similar products people might like instead, each with its bran
       return undefined;
     }
   };
+  /** A phone's plan for hosting CineChat lives: 'pro' (Live Pro; for now the owner's numbers and testing), 'plus', or 'free'. */
+  answer.planOfPhone = (token) => (typeof token !== 'string' ? 'free' : isFree(hash(token)) ? 'pro' : useOf(hash(token)).plus ? 'plus' : 'free');
   /** The owner's own numbers, and testing, skip the first-day wait. */
   answer.isOwnerPass = (token) => typeof token === 'string' && isFree(hash(token));
   /** A phone on Huddle for under a day can't send photos, clips or voice notes in CineChat yet. */

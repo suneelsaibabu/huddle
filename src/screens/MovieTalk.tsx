@@ -27,6 +27,7 @@ import { clockOf } from '../core/room.ts';
 import { pickChatPhoto } from '../pictureFiles.ts';
 import { recordVoiceNote, type NoteRecording } from '../recorder';
 import { keepMedia, mediaProblem, pickClip, takePhoto, TalkMediaView } from './TalkMedia.tsx';
+import { RoomLiveBar, RoomLiveScreen, StartLiveSheet, type LiveView } from './RoomLive.tsx';
 
 /** Each room's name in its own script, and two colors for its artwork. */
 const look: Record<string, { name: string; from: string; to: string }> = {
@@ -96,6 +97,7 @@ function useChannel(path: string) {
   const [you, setYou] = useState<string>();
   const [keepHours, setKeepHours] = useState(3);
   const [endsAt, setEndsAt] = useState<number>();
+  const [live, setLive] = useState<TalkBatch['live']>();
   const [blockedUntil, setBlockedUntil] = useState<number>();
   // Without Huddle's server there's nothing to connect to. A private chat that was blocked or closed has ended.
   const [status, setStatus] = useState<'connecting' | 'live' | 'offline' | 'ended'>(serverURL && app.aiServer ? 'connecting' : 'offline');
@@ -128,6 +130,7 @@ function useChannel(path: string) {
           setYou(batch.you);
           setKeepHours(batch.keepHours);
           setEndsAt(batch.endsAt);
+          setLive(batch.live);
           setBlockedUntil(batch.blockedUntil);
           // Messages older than the room keeps are gone from the server, so they go here too.
           const oldest = Date.now() - batch.keepHours * 3_600_000;
@@ -150,7 +153,7 @@ function useChannel(path: string) {
     const timer = setTimeout(() => setTyping([]), 7000);
     return () => clearTimeout(timer);
   }, [typing]);
-  return { messages, people, typing, online, status, you, keepHours, endsAt, blockedUntil, setBlockedUntil };
+  return { messages, people, typing, online, status, you, keepHours, endsAt, blockedUntil, setBlockedUntil, live, setLive };
 }
 
 export type PrivateChat = { kind: 'chat'; id: string; withId: string; name: string; language: string };
@@ -164,7 +167,10 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
   const isRoom = channel.kind === 'room';
   const path = isRoom ? talkRoomOf(channel.language) : `chats/${channel.id}`;
   const me = app.profile;
-  const { messages, people, typing, online, status, you, keepHours, endsAt, blockedUntil, setBlockedUntil } = useChannel(path);
+  const { messages, people, typing, online, status, you, keepHours, endsAt, blockedUntil, setBlockedUntil, live, setLive } = useChannel(path);
+  // CineChat Live: the sheet to start one, and the live screen once joined.
+  const [isStartingLive, setStartingLive] = useState(false);
+  const [openLive, setOpenLive] = useState<{ first?: LiveView }>();
   const [isPickingSticker, setPickingSticker] = useState(false);
   // Private chats: photos, 30-second videos and voice notes, each checked by AI before it's sent.
   const [showsAdd, setShowsAdd] = useState(false);
@@ -371,6 +377,16 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
               )}
             </Pressable>
           </View>
+          {/* A live in this room: the red bar, to join. Without one, Go live. */}
+          {isRoom && (live
+            ? <RoomLiveBar live={live} join={() => setOpenLive({})} />
+            : !!me && status === 'live' && (
+              <Pressable role="button" accessibilityLabel={t('Go live in this room')} onPress={() => setStartingLive(true)}
+                style={({ pressed }) => [styles.row, { gap: 8, alignSelf: 'flex-start', paddingHorizontal: 12, height: 32, borderRadius: 16, backgroundColor: pressed ? '#2C2C2E' : color.surface, borderWidth: 1, borderColor: color.edge }]}>
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#FF3B30' }} />
+                <T bold size={13}>{t('Go live')}</T>
+              </Pressable>
+            ))}
           {/* Who's in the room now: their faces in a row, as in live apps. Tap one for their profile. */}
           {isRoom && here.length > 0 && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 10, paddingHorizontal: 6 }}>
@@ -546,6 +562,11 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
         {/* The first time in any room: the rules, and what others see, before writing. */}
         {isRoom && !app.talkAgreed && !!me && <JoinRules language={roomName} keepHours={keepHours} agree={() => app.agreeToTalk()} leave={close} read={setReading} />}
         {!!isReading && <Policy page={isReading} close={() => setReading(undefined)} />}
+        {isRoom && isStartingLive && (
+          <StartLiveSheet room={path} close={() => setStartingLive(false)}
+            started={(first) => { setStartingLive(false); setLive({ topic: first.topic, hostName: first.host.name, watching: first.watching, startedAt: first.startedAt }); setOpenLive({ first }); }} />
+        )}
+        {isRoom && !!openLive && <RoomLiveScreen room={path} first={openLive.first} close={() => setOpenLive(undefined)} />}
         {isPickingSticker && <StickerPicker close={() => setPickingSticker(false)} sendSticker={(sticker) => void send({ sticker })} sendGif={(gif) => void send({ gif })} />}
         {showsPeople && (
           <PeopleSheet title={title} people={here} you={userId} close={() => setShowsPeople(false)}

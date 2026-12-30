@@ -29,6 +29,7 @@ export type TalkBatch = { epoch: string; next: number; online: number; messages:
   /** This phone's writer id in the room, made by the server from its pass. */ you: string;
   /** How long the server keeps messages. */ keepHours: number;
   /** A private chat: when it's deleted if no one writes. */ endsAt?: number;
+  /** A room: the live on now, if any. */ live?: { topic: string; hostName: string; watching: number; startedAt: number };
   /** This person broke the rules: they can read, but not write, until then. */ blockedUntil?: number };
 
 /** The movie languages that each have a room, as in Reviews. */

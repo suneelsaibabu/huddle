@@ -20,6 +20,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { makeDating } from './dating.mjs';
 import { makeSpotlight } from './spotlight.mjs';
 import { makeGoLive } from './golive.mjs';
+import { makeRoomLive } from './roomlive.mjs';
 import { makePeople } from './people.mjs';
 import { starFieldOf, starFields } from '../src/core/liveConnect.ts';
 
@@ -74,7 +75,7 @@ const newChannel = () => ({ rev: 1, n: 1, messages: [], ids: new Set(), seen: ne
  * `keepHours` and `reportDays` say how long room messages, and reported ones, are kept.
  */
 /** `judge(words)` is AI's verdict on a reported message: 'breaks', 'fine', or undefined when it can't say. */
-export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, knows = () => false, keepHours = 3, reportDays = 7, judge = async () => undefined, checkMedia = async () => undefined, isNewPass = () => false, livekit = {}, autoApprove = false, allowsTestPurchases = false, moviesKey, spotlightFetcher, charities } = {}) {
+export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, knows = () => false, keepHours = 3, reportDays = 7, judge = async () => undefined, checkMedia = async () => undefined, isNewPass = () => false, planOfPass = () => 'free', livekit = {}, autoApprove = false, allowsTestPurchases = false, moviesKey, spotlightFetcher, charities } = {}) {
   const epoch = randomUUID();
   const rooms = new Map();
   const threads = new Map(); // private chats, by id
@@ -158,7 +159,7 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
       const answer = () => {
         tidy(channel, lasts);
         reply(res, 200, {
-          epoch, you: me, keepHours: lasts / HOUR, ...(channel.thread && { endsAt: channel.thread.lastAt + threadMs }),
+          epoch, you: me, keepHours: lasts / HOUR, ...(channel.thread && { endsAt: channel.thread.lastAt + threadMs }), ...(roomName && roomLive.summaryOf(roomName) && { live: roomLive.summaryOf(roomName) }),
           ...((blockedUntil.get(me) ?? 0) > now() && { blockedUntil: blockedUntil.get(me) }), next: channel.rev, online: here(channel, me).length, people: here(channel, me), typing: typingIn(channel, me),
           messages: channel.messages.filter((message) => message.rev >= after && !blocks(me, message.userId)).map((message) => shown(message, me)),
         });
@@ -367,6 +368,9 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
   /** Going online, matching people with providers, and calls: see golive.mjs. */
   const goLive = makeGoLive({ now, usage, referrals, livekit, allowsTestPurchases, ...(charities && { charities }), applicationOf: (id) => applications.get(id), blocks,
     block: (me, who) => blocked.set(me, new Set([...(blocked.get(me) ?? []), who])), isBlocked: (id) => (blockedUntil.get(id) ?? 0) > now() });
+  /** CineChat Live: one live at a time in a room, with a host and up to 3 speakers. See roomlive.mjs. */
+  const roomLive = makeRoomLive({ now, livekit, judge, isNew: isNewPass, planOf: planOfPass, blockedUntil: (id) => blockedUntil.get(id) ?? 0,
+    report: (one) => { cases.set(one.id, { ...one, sentAt: now(), reports: 1, status: 'waiting', verdict: 'unsure', at: now() }); if (cases.size > 2000) cases.delete(cases.keys().next().value); } });
   /** Who follows whom, from each phone's own list, to count followers. Kept in memory: a restart clears it until phones send again. */
   const followingOf = new Map();
   const followersOf = new Map();
@@ -476,6 +480,7 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
       return true;
     }
     if ((path.startsWith('live/') || path.startsWith('connect/')) && await goLive.handle(path, req, res, me, name, { ...helpers, pass })) return true;
+    if (path.startsWith('roomlive/') && await roomLive.handle(path, req, res, me, name, { ...helpers, pass })) return true;
     if (path.startsWith('dating/') && await dating.handle(path, req, res, me, name, helpers)) return true;
     if (path === 'spotlight') return spotlight.handle(req, res, helpers);
     if (path.startsWith('people/') && await people.handle(path, req, res, me, name, helpers)) return true;
@@ -655,7 +660,7 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
       room.messages = room.messages.filter((one) => { const isMine = one.userId === me; if (isMine) room.ids.delete(one.id); return !isMine; });
       room.rev += 1;
     }
-    people.forget(me); dating.forget(me); goLive.forget(me);
+    people.forget(me); dating.forget(me); goLive.forget(me); roomLive.forget(me);
   };
   talk.decideProfilePhoto = (id, decision) => people.decidePhoto(id, decision);
   talk.charityLives = () => goLive.charityLives();

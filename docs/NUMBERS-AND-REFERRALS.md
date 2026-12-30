@@ -105,3 +105,11 @@ While testing, first purchases are test purchases, so rewards are test credit to
 - AI check before anything shows: about $0.001 a photo, $0.003 a video (3 frames), $0.006 a minute of voice. Inside the $2-a-day cap.
 - Up to 60 MB a day from one person. Nothing in someone's first day on Huddle. Kept 7 days.
 - Turned down by AI = never shown, and a strike (24 hours off CineChat; a week if again within 90 days).
+
+## CineChat Live (decided 2026-12-29)
+- Watching and commenting: free for everyone. **Starting a live: Huddle Plus only.** The person who starts it is the host (admin).
+- Plus host: 1 live a day, up to 2 hours, up to 50 watching, host + 3 speakers on stage. Ends by itself when the host leaves or no one watches for 5 minutes.
+- Live Pro (later, paid on top of Plus, about $9.99 a month US): up to 500 watching.
+- Cost on LiveKit Cloud: about $0.0005 per person per minute (5,000 free minutes a month). A 2-hour live: 10 watching about $0.60, 50 about $3, 500 about $30.
+- Plus brings in about $4.24 in the US after Apple's 15%, and about $1.50 in India. So on LiveKit Cloud a host who goes live often costs more than Plus brings in.
+- **Plan for profit:** before launch, run LiveKit on our own server (it's free, open source). Then we pay only for data, much of it included in the server's monthly price, and a live costs a few cents. Measure in TestFlight first.
