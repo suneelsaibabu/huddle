@@ -21,3 +21,9 @@ test('the share message carries the link, and the app reads the code from either
   assert.equal(inviteCodeIn('https://example.com/i/HU4K7Q2M'), undefined);
   assert.equal(inviteCodeIn(undefined), undefined);
 });
+
+test('contact and friend invites carry the Huddle card link', async () => {
+  const { smsInvite, friendInvite } = await import('../src/core/friends.ts');
+  assert.match(smsInvite({ username: 'a', link: 'K7Q2' }, 'https://api.huddlechat.org/i/HU4K7Q2M'), /invite code K7Q2\)\.\nhttps:\/\/api\.huddlechat\.org\/i\/HU4K7Q2M$/);
+  assert.match(friendInvite({ username: 'a', link: 'K7Q2' }, 'https://huddlechat.org'), /\nhttps:\/\/huddlechat\.org$/);
+});

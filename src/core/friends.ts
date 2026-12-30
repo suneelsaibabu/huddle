@@ -26,8 +26,8 @@ export const friendProblems: Record<string, string> = {
 };
 
 /** The words sent with an invite link. */
-export const friendInvite = (friends: Pick<Friends, 'username' | 'link'>) =>
-  `Add me on Huddle: my invite code is ${friends.link} (Chats → New chat → Add a friend). Or just save my number.`;
+export const friendInvite = (friends: Pick<Friends, 'username' | 'link'>, card?: string) =>
+  `Add me on Huddle: my invite code is ${friends.link} (Chats → New chat → Add a friend). Or just save my number.${card ? `\n${card}` : ''}`;
 
 /** Friends whose name or username has the words, A to Z. */
 export const findFriend = (list: Friend[], query: string) => {
@@ -36,8 +36,8 @@ export const findFriend = (list: Friend[], query: string) => {
 };
 
 /** The text sent to a contact who isn't on Huddle yet. */
-export const smsInvite = (friends: Pick<Friends, 'username' | 'link'>) =>
-  `Join me on Huddle, a chat app with AI help when you ask. I'm on it with this number (invite code ${friends.link}).`;
+export const smsInvite = (friends: Pick<Friends, 'username' | 'link'>, card?: string) =>
+  `Join me on Huddle, a chat app with AI help when you ask. I'm on it with this number (invite code ${friends.link}).${card ? `\n${card}` : ''}`;
 
 /** A contact's number in +country form, using your own country code when it has none, or nothing. */
 export function fullNumber(raw: string, myCode: string): string | undefined {

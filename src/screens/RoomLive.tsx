@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as Haptics from 'expo-haptics';
 import { app } from '../appModel.ts';
+import { inviteLink } from '../core/referral.ts';
 import { t } from '../core/language.ts';
 import { AIWave } from '../ui/AIWave.tsx';
 import { Icon } from '../ui/icons.tsx';
@@ -147,7 +148,7 @@ export function RoomLiveScreen({ room, first, close }: { room: string; first?: L
   // End asks first, so a stray tap doesn't end the live.
   const [isEnding, setEnding] = useState(false);
   const end = async () => { setEnding(false); await act('end'); close(); };
-  const share = () => void Share.share({ message: t('Join my live on Huddle CineChat: “{topic}”. Get Huddle at https://huddlechat.org', { topic: live?.topic ?? '' }) }).catch(() => {});
+  const share = () => void Share.share({ message: t('Join my live on Huddle CineChat: “{topic}”. Get Huddle at https://huddlechat.org', { topic: live?.topic ?? '' }).replace('https://huddlechat.org', app.referral ? inviteLink(app.referral.code) : 'https://huddlechat.org') }).catch(() => {});
 
   const stageFallback = (
     <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 22, padding: 20 }}>

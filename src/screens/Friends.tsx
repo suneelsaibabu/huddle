@@ -9,6 +9,10 @@ import { findFriend, friendInvite, friendProblems, smsInvite, type Friend } from
 import type { PhoneContact } from '../contacts.ts';
 import { groupProblems } from '../core/groups.ts';
 import { t } from '../core/language.ts';
+import { inviteLink } from '../core/referral.ts';
+
+/** The Huddle card link sent with invites, so the friend can open Huddle or get it from the store. */
+const card = () => (app.referral ? inviteLink(app.referral.code) : 'https://huddlechat.org');
 import { pickAdPhoto } from '../pictureFiles.ts';
 import { AIWave } from '../ui/AIWave.tsx';
 import { Icon } from '../ui/icons.tsx';
@@ -27,6 +31,7 @@ function useFriends() {
   useApp();
   useEffect(() => {
     void app.loadFriends();
+    if (!app.referral) void app.loadReferral();
     const timer = setInterval(() => void app.loadFriends(), 10_000);
     return () => clearInterval(timer);
   }, []);
@@ -187,7 +192,7 @@ export function AddFriend() {
       <View style={[styles.box, { gap: 10, padding: 16, marginTop: 8 }]}>
         <T bold size={15}>{t('Not in their contacts?')}</T>
         <T size={14} tone={color.muted}>{t('Share your invite. They add you with your code: {code}', { code: friends.link })}</T>
-        <Button label="Share my invite" icon="share" finish="graphite" onPress={() => void Share.share({ message: t(friendInvite(friends)) })} />
+        <Button label="Share my invite" icon="share" finish="graphite" onPress={() => void Share.share({ message: friendInvite(friends, card()) })} />
       </View>
     </>
   );
@@ -296,8 +301,8 @@ function FromContacts({ query, stateOf, add, busy }: { query: string; stateOf: (
   const on = contacts.filter((one) => onHuddle.has(one.hash) && matches(one));
   const off = contacts.filter((one) => !onHuddle.has(one.hash) && matches(one));
   const invite = (one: PhoneContact) => {
-    const body = encodeURIComponent(t(smsInvite(app.friends ?? { link: '' })));
-    void Linking.openURL(`sms:${one.phone}${Platform.OS === 'ios' ? '&' : '?'}body=${body}`).catch(() => void Share.share({ message: t(smsInvite(app.friends ?? { link: '' })) }));
+    const message = smsInvite(app.friends ?? { link: '' }, card());
+    void Linking.openURL(`sms:${one.phone}${Platform.OS === 'ios' ? '&' : '?'}body=${encodeURIComponent(message)}`).catch(() => void Share.share({ message }));
   };
   return (
     <>
