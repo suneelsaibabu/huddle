@@ -1,11 +1,13 @@
-// The free Expo build machine stops Android builds that use too much memory. This keeps Gradle to 3 GB and 2 workers.
+// The free Expo build machine stops Android builds that use too much memory. This keeps Gradle small, builds only for
+// the two ARM chip types real phones use (no emulator x86 builds), and runs Kotlin inside Gradle instead of beside it.
 const { withGradleProperties } = require('expo/config-plugins');
 
 const settings = {
-  'org.gradle.jvmargs': '-Xmx3g -XX:MaxMetaspaceSize=768m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8',
+  'org.gradle.jvmargs': '-Xmx2g -XX:MaxMetaspaceSize=640m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8',
   'org.gradle.workers.max': '2',
   'org.gradle.parallel': 'false',
-  'kotlin.daemon.jvmargs': '-Xmx1536m',
+  'kotlin.compiler.execution.strategy': 'in-process',
+  reactNativeArchitectures: 'armeabi-v7a,arm64-v8a',
 };
 
 module.exports = (config) => withGradleProperties(config, (made) => {
