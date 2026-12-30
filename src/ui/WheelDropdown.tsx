@@ -1,7 +1,8 @@
 // A dropdown row that opens a scroll wheel from the bottom, like the iPhone's own pickers: scroll to a choice, then
 // Done. The sheet drags down to close, and tapping outside it closes it too.
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Modal, PanResponder, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { PanResponder, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Modal } from './Modal.tsx';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { t } from '../core/language.ts';

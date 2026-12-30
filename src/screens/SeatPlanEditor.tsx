@@ -1,7 +1,8 @@
 // Where a business draws a seat map once for each screen, bus or hall: start from a shape close to theirs, pick a tool, and tap
 // the grid. Customers then book from this exact map, and Preview opens it the way they'll see it.
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Modal } from '../ui/Modal.tsx';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dollars } from '../core/bookings.ts';
 import { t } from '../core/language.ts';

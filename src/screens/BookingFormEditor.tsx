@@ -1,6 +1,7 @@
 // Where a business sets what customers fill in when they book: how many people, then its own questions, options and prices.
 import { useState } from 'react';
-import { Keyboard, Modal, Pressable, ScrollView, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, View } from 'react-native';
+import { Modal } from '../ui/Modal.tsx';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BusinessKind } from '../core/business.ts';
 import {

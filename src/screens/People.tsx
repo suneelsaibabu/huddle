@@ -4,7 +4,8 @@
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Modal } from '../ui/Modal.tsx';
 import { AIWave } from '../ui/AIWave.tsx';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';

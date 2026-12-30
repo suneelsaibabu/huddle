@@ -1,7 +1,8 @@
 // Speaking to type, in any box: tap the mic and talk, and the words appear in the box as they're heard, to check and change
 // before sending. Hold the mic to choose the language spoken. Nothing is sent or spoken back.
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Modal } from '../ui/Modal.tsx';
 import { app, useApp } from '../appModel.ts';
 import { t } from '../core/language.ts';
 import { Icon } from '../ui/icons.tsx';

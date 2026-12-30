@@ -1,6 +1,7 @@
 // Voice notes and photos inside a chat bubble: a play button with a waveform, as in the design, and a photo that opens full screen.
 import { useEffect, useRef, useState } from 'react';
-import { Image, Modal, Pressable, View } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
+import { Modal } from '../ui/Modal.tsx';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '../core/language.ts';
 import { clockOf } from '../core/room.ts';

@@ -1,6 +1,7 @@
 import { useScreenSize } from '../ui/screenSize.ts';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Animated, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Animated, Image, Linking, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Modal } from '../ui/Modal.tsx';
 import type { LiveEvent } from '../core/events.ts';
 import { hotToday, itemsIn, pollIn, reviewCategories, type ReviewCategory, type ReviewItem } from '../core/reviews.ts';
 import { BuyChip, DealPrice, Picture, PollBox, categoryIcons, tintOf } from './Reviews.tsx';

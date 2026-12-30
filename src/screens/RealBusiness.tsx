@@ -1,7 +1,8 @@
 // Real businesses on Huddle's server: found in the Businesses tab, their page, a customer's chat with one, and the
 // business's own inbox of customer chats. Chats refresh every few seconds while open.
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Image, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Image, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Modal } from '../ui/Modal.tsx';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { answerLines, type Answers } from '../core/bookingForm.ts';

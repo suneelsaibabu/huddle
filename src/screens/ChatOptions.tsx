@@ -1,5 +1,6 @@
 import { t } from '../core/language.ts';
-import { Modal, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Modal } from '../ui/Modal.tsx';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { muteLengths, type MuteLength } from '../core/chatCommands.ts';

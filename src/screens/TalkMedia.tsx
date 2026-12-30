@@ -1,7 +1,8 @@
 // Photos, 30-second clips and voice notes in a CineChat private chat. Each is checked by AI on Huddle's server before
 // the other person sees it; the bytes are fetched only when shown, and kept on this phone while the app is open.
 import { useEffect, useState } from 'react';
-import { Image, Modal, Pressable, View } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
+import { Modal } from '../ui/Modal.tsx';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { t } from '../core/language.ts';

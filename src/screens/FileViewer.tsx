@@ -2,7 +2,8 @@
 // PowerPoint, text and pictures, with pages to scroll and zoom. Share saves it to Files or sends it to another app.
 // A document opened once stays in the phone's cache, so it opens at once next time.
 import { useEffect, useState } from 'react';
-import { Modal, Platform, Pressable, Share, View } from 'react-native';
+import { Platform, Pressable, Share, View } from 'react-native';
+import { Modal } from '../ui/Modal.tsx';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '../core/language.ts';
 import { AIWave } from '../ui/AIWave.tsx';

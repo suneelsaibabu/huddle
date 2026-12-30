@@ -1,7 +1,8 @@
 // A business's own seat map, as customers book it: the screen, driver or stage at the top, each deck on its own tab,
 // seats others have taken or are holding grayed out live. Picked seats are held for 8 minutes while the customer books.
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Modal } from '../ui/Modal.tsx';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dollars } from '../core/bookings.ts';
 import { t } from '../core/language.ts';

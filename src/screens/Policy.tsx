@@ -1,6 +1,7 @@
 // The privacy policy and CineChat's community rules. A DRAFT for Huddle's owner to review, ideally with a lawyer,
 // before launch: it describes what this version of the app does, and must be kept true as the app changes.
-import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Modal } from '../ui/Modal.tsx';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { t } from '../core/language.ts';
 import { Icon } from '../ui/icons.tsx';

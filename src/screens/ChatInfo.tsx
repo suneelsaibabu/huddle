@@ -1,7 +1,8 @@
 // A friend's page, opened by tapping their name at the top of a chat, as in WhatsApp: their name and calls, a search of the
 // chat, AI's summary of it, and the photos, documents and links shared in it.
 import { useState } from 'react';
-import { Image, Linking, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Image, Linking, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Modal } from '../ui/Modal.tsx';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { timeLabel } from '../core/catalog.ts';

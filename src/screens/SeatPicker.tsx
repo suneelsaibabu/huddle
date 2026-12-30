@@ -1,7 +1,8 @@
 // The seat map opened full screen, laid out like the hall or the plane: the screen or the front at the top, taken seats grayed out.
 // Pinch to zoom where the phone allows it (iPhone), and the + and − buttons zoom everywhere. Each tap picks or lets go of a seat.
 import { useState, type ReactNode } from 'react';
-import { Modal, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Platform, Pressable, ScrollView, View } from 'react-native';
+import { Modal } from '../ui/Modal.tsx';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SeatLayout } from '../core/bookings.ts';
 import type { Picture as PictureData } from '../core/pictures.ts';

@@ -2,7 +2,8 @@
 // the stage (host and up to 3 speakers), who's watching, comments, raising a hand, and the host's controls.
 // Video plays in Huddle's own app; in Expo Go the stage shows each speaker's picture instead.
 import { useEffect, useRef, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Share, TextInput, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, TextInput, View } from 'react-native';
+import { Modal } from '../ui/Modal.tsx';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as Haptics from 'expo-haptics';

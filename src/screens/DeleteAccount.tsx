@@ -1,7 +1,8 @@
 // Delete account, from Settings: says plainly what goes, then deletes it on Huddle's server and on this phone. Apple
 // requires it. A page sheet, so it drags down to close.
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Modal } from '../ui/Modal.tsx';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { t } from '../core/language.ts';

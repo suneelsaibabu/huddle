@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
-import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { Modal } from './Modal.tsx';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -49,7 +50,7 @@ export function SwipeSheet({ close, header, children, style, avoidsKeyboard }: {
       <View style={{ flex: 1 }} pointerEvents="box-none" />
       <Animated.View style={[{ borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: sheetBlack, borderWidth: 1, borderBottomWidth: 0, borderColor: '#FFFFFF1F', overflow: 'hidden' }, style, moves]}>
         <GestureDetector gesture={drag}>
-          <View accessibilityHint={t('Swipe down to close')} onTouchEnd={() => Keyboard.dismiss()}>
+          <View accessibilityHint={t('Swipe down to close')} onTouchEnd={() => { if (Platform.OS !== 'web') Keyboard.dismiss(); }}>
             <View style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 6 }}>
               <View style={{ width: 38, height: 5, borderRadius: 3, backgroundColor: '#FFFFFF38' }} />
             </View>
@@ -57,7 +58,8 @@ export function SwipeSheet({ close, header, children, style, avoidsKeyboard }: {
           </View>
         </GestureDetector>
         {/* A tap on the sheet's empty space puts the keyboard away. Buttons and text boxes inside still get their own taps. */}
-        <Pressable accessible={false} onPress={() => Keyboard.dismiss()} style={{ flexShrink: 1 }}>{children}</Pressable>
+        {/* On the web there's no phone keyboard, and putting it away would take the click away from the text box. */}
+        {Platform.OS === 'web' ? children : <Pressable accessible={false} onPress={() => Keyboard.dismiss()} style={{ flexShrink: 1 }}>{children}</Pressable>}
       </Animated.View>
     </>
   );

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Modal } from '../ui/Modal.tsx';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import { plusMonthOf, yearSavesPercent, answersLeft, freePlan, placesLeft, plusIn, priceLabels, searchPacks, searchesLeft, topUpAnswers, type Period, type SearchPack } from '../core/aiLimit.ts';

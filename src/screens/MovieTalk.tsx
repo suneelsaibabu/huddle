@@ -3,7 +3,8 @@
 import { FollowButton } from './LiveFollow.tsx';
 import { PersonFacts, PersonPhoto, usePerson } from './People.tsx';
 import { useEffect, useId, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal } from '../ui/Modal.tsx';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { app, useApp } from '../appModel.ts';
