@@ -92,6 +92,8 @@ class AppModel {
   hidesPreviews = false;
   /** This person's invite code, how their invites are doing, and their Huddle credit, from Huddle's server. */
   referral?: Referral;
+  /** A friend's code from an invite link, shown in the Invite sheet to use with one tap. */
+  pendingInvite?: string;
   async loadReferral() {
     if (!this.aiServer || !this.profile) return;
     try { this.referral = await this.aiServer.referral(); this.changed(); } catch { /* shown as loading */ }
@@ -312,7 +314,7 @@ class AppModel {
     for (const [key, feature] of opened) if (values[key] && values[key] !== (this as unknown as Record<string, unknown>)[key]) countUse(feature);
   }
 
-  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'groupPages' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'adPosted' | 'openPageID' | 'pageChatID' | 'showsWork' | 'inboxWho' | 'showsInbox' | 'call' | 'showsArchived' | 'note' | 'talkInBar' | 'showsBookings' | 'bookingCode' | 'livePage' | 'liveCall' | 'liveStar' | 'aiPaused'>>) {
+  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'groupPages' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'adPosted' | 'openPageID' | 'pageChatID' | 'showsWork' | 'inboxWho' | 'showsInbox' | 'call' | 'showsArchived' | 'note' | 'talkInBar' | 'showsBookings' | 'bookingCode' | 'livePage' | 'liveCall' | 'liveStar' | 'aiPaused' | 'pendingInvite'>>) {
     this.countOpened(values);
     Object.assign(this, values);
     this.changed();

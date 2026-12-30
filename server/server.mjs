@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { makeTalk } from './talk.mjs';
 import { makeReview } from './review.mjs';
 import { makeHealth } from './health.mjs';
+import { inviteRoute } from './invitePage.mjs';
 import { makeGoals, weeklySummary } from './statsMore.mjs';
 import { monthTotals } from './ownerStats.mjs';
 import { alertOwner, emailOwner, makeVideoUse, textOwner } from './videouse.mjs';
@@ -122,6 +123,7 @@ export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProx
       }
       const url = new URL(req.url, 'http://localhost');
       // The front page just says the server is up, so a browser visit doesn't look broken.
+      if (url.pathname.startsWith('/i/') && req.method === 'GET' && inviteRoute(url, res, { appStore: process.env.HUDDLE_APP_STORE_URL, playStore: process.env.HUDDLE_PLAY_STORE_URL, testFlight: process.env.HUDDLE_TESTFLIGHT_URL })) return;
       if (url.pathname === '/' && req.method === 'GET') return reply(res, 200, { ok: true, name: 'Huddle server', site: 'https://huddlechat.org' });
       if (url.pathname.startsWith('/ai/')) {
         if (!ai) return reply(res, 503, { code: 'off' });

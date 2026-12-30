@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { invitePage, inviteRoute } from './invitePage.mjs';
+import { inviteCodeIn, inviteMessage } from '../src/core/referral.ts';
+
+test('the invite card: a page for a real-looking code, with the code, the app link and store buttons', () => {
+  const html = invitePage('HU4K7Q2M', {});
+  assert.match(html, /og:image" content="https:\/\/api\.huddlechat\.org\/i\/card\.png/);
+  assert.match(html, /huddle:\/\/invite\/HU4K7Q2M/);
+  assert.match(html, /App Store · coming soon/);
+  assert.match(invitePage('HU4K7Q2M', { appStore: 'https://apps.apple.com/app/huddle' }), /href="https:\/\/apps\.apple\.com\/app\/huddle"/);
+  const res = { writeHead() {}, end() {} };
+  assert.equal(inviteRoute(new URL('https://x/i/hu4k7q2m'), res, {}), true);
+  assert.equal(inviteRoute(new URL('https://x/i/XX123456'), res, {}), false);
+});
+
+test('the share message carries the link, and the app reads the code from either link', () => {
+  assert.match(inviteMessage('HU4K7Q2M', '$3.00'), /https:\/\/api\.huddlechat\.org\/i\/HU4K7Q2M$/);
+  assert.equal(inviteCodeIn('huddle://invite/HU4K7Q2M'), 'HU4K7Q2M');
+  assert.equal(inviteCodeIn('https://api.huddlechat.org/i/hu4k7q2m'), 'HU4K7Q2M');
+  assert.equal(inviteCodeIn('https://example.com/i/HU4K7Q2M'), undefined);
+  assert.equal(inviteCodeIn(undefined), undefined);
+});

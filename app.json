@@ -4,6 +4,7 @@
     "slug": "huddle",
     "version": "1.0.0",
     "orientation": "portrait",
+    "scheme": "huddle",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "ios": {
@@ -13,7 +14,7 @@
     "android": {
       "package": "com.example.huddle",
       "adaptiveIcon": {
-        "backgroundColor": "#C6C9CE",
+        "backgroundColor": "#000000",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },

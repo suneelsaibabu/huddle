@@ -1,5 +1,7 @@
 import { Inbox, RealChat, RealPage, Work } from './screens/RealBusiness.tsx';
 import { webWidth } from './ui/screenSize.ts';
+import { Invite } from './screens/Invite.tsx';
+import { inviteCodeIn } from './core/referral.ts';
 import { MyBookings } from './screens/MyBookings.tsx';
 import { t } from './core/language.ts';
 import { SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk/700Bold';
@@ -8,7 +10,7 @@ import { StatusBar } from 'expo-status-bar';
 import { BlurView } from 'expo-blur';
 import { memo, useEffect, useState, type ReactNode } from 'react';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
-import { BackHandler, Keyboard, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { BackHandler, Keyboard, Linking, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -174,6 +176,13 @@ function Screens() {
   }, []);
 
   useLiveInbox();
+  // An invite link opens Huddle with the friend's code ready in the Invite sheet.
+  useEffect(() => {
+    const take = (url?: string | null) => { const code = inviteCodeIn(url); if (code) app.set({ pendingInvite: code }); };
+    void Linking.getInitialURL().then(take, () => {});
+    const subscription = Linking.addEventListener('url', ({ url }) => take(url));
+    return () => subscription.remove();
+  }, []);
   if (!app.profile) return <SignIn />;
   if (app.call) return <Call {...app.call} />;
   if (app.incomingCall) return <IncomingCall call={app.incomingCall} />;
@@ -223,6 +232,7 @@ function Screens() {
       {page && <View style={StyleSheet.absoluteFill}><SwipeBack key={page.key} close={goBack} edgeOnly={/^(data|reviews|business-|page-|groups-)/.test(page.key)}>{page.view}</SwipeBack></View>}
       {/* Someone with the bell on went live: a banner over any screen. */}
       <LiveAlertBanner />
+      {!!app.pendingInvite && <Invite close={() => app.set({ pendingInvite: undefined })} />}
     </View>
   );
 }

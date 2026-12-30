@@ -23,5 +23,12 @@ export const referralProblem = (code: string | undefined) => referralProblems[co
 
 export const tidyCode = (typed: string) => typed.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
 
+/** The invite card link: chat apps show it as a Huddle card; it opens Huddle, or shows the code and the store buttons. */
+export const inviteLink = (code: string) => `https://api.huddlechat.org/i/${code}`;
 export const inviteMessage = (code: string, credit: string) =>
-  `Join me on Huddle, where we can chat, plan and ask AI. Use my code ${code}: when you make your first purchase in Huddle, we both get ${credit} of Huddle credit.`;
+  `Join me on Huddle, where we can chat, plan and ask AI. My invite code is ${code}: when you make your first purchase in Huddle, we both get ${credit} of Huddle credit.\n${inviteLink(code)}`;
+/** The code in an invite link: huddle://invite/HU4K7Q2M or https://api.huddlechat.org/i/HU4K7Q2M. */
+export const inviteCodeIn = (url: string | null | undefined) => {
+  const code = /(?:huddle:\/\/invite\/|huddlechat\.org\/i\/)([A-Za-z0-9]{8})(?:[/?#]|$)/.exec(url ?? '')?.[1]?.toUpperCase();
+  return code && /^HU[A-Z0-9]{6}$/.test(code) ? code : undefined;
+};

@@ -2,6 +2,7 @@
 // spent in Huddle on Live coins, Plus or promotions. Huddle's server checks the codes and keeps the credit.
 import { useEffect, useState } from 'react';
 import { Share, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { app, useApp } from '../appModel.ts';
 import { money } from '../core/catalog.ts';
 import { t } from '../core/language.ts';
@@ -14,11 +15,17 @@ import { Sheet } from './Sheet.tsx';
 export function Invite({ close }: { close: () => void }) {
   useApp();
   const { referral } = app;
-  const [typed, setTyped] = useState('');
+  const [typed, setTyped] = useState(app.pendingInvite ?? '');
   const [problem, setProblem] = useState<string>();
   const [isUsing, setUsing] = useState(false);
   useEffect(() => { void app.loadReferral(); }, []);
   const credit = money(referral?.reward ?? referralCreditCents);
+  // A code copied from the invite page, pasted with one tap.
+  const paste = async () => {
+    const text = (await Clipboard.getStringAsync().catch(() => '')).trim().toUpperCase();
+    const code = /HU[A-Z0-9]{6}/.exec(text)?.[0];
+    if (code) { setTyped(code); setProblem(undefined); } else setProblem('No invite code copied.');
+  };
   const use = async () => {
     setUsing(true);
     setProblem(await app.useInviteCode(typed));
@@ -49,6 +56,7 @@ export function Invite({ close }: { close: () => void }) {
               <View style={styles.row}>
                 <Field label="Invite code" placeholder="HU4K7Q2M" autoCapitalize="characters" autoCorrect={false} value={typed} maxLength={12}
                   onChangeText={(text) => { setTyped(text); setProblem(undefined); }} style={{ flex: 1 }} />
+                {!typed.trim() && <Button small label="Paste" onPress={() => void paste()} />}
                 <Button small label="Use" disabled={!typed.trim() || isUsing} onPress={() => void use()} />
               </View>
               {!!problem && <T size={13} tone={color.dangerText} aria-live="polite">{t(problem)}</T>}
