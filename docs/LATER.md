@@ -98,7 +98,8 @@ Ticketmaster (events), OpenAI (speech to text in Expo Go only), TMDB (movie fact
 - Video plays only in Huddle's own build (TestFlight), not Expo Go.
 
 ## Group games (plan: "Huddle group games plan" doc)
-- Build order: Prediction game first, then the others in the doc. "Who is this?" (childhood photos) waits for child-safety (CSAM) scanning. Weekly comic needs everyone in the group to agree.
+- Done 2026-12-30: the Prediction game (group → Games). Needs the live server updated and a new phone build before people can play.
+- Build order: Prediction game first, then the others in the doc. "Who is this?" (childhood photos) waits for child-safety (CSAM) scanning. Weekly comic: the admin turns it on, everyone gets a notice, and anyone can opt out.
 - Every game result can go to Huddle Status with one tap: the weekly crown, a Prediction winner, the weekly comic.
 - Once a game is built, post on Huddle's own Status how to play it, with screenshots showing where to tap.
 - Show the games in Huddle's advertising and App Store page: "this is our future, play like this" (screenshots and the App Store preview video).
