@@ -17,12 +17,12 @@ import { SwipeSheet } from '../ui/SwipeSheet.tsx';
 import { color } from '../ui/theme.ts';
 import { talkPost } from './MovieTalk.tsx';
 
-export type RoomLiveSummary = { topic: string; hostName: string; watching: number; startedAt: number };
+export type RoomLiveSummary = { topic: string; hostName: string; hostId: string; watching: number; startedAt: number; isHostAway?: boolean };
 type Person = { userId: string; name: string; hasHand?: boolean; isOnStage?: boolean };
 type Comment = { id: string; seq: number; userId: string; name: string; text: string; isHost?: boolean };
 type LiveView = {
   id: string; topic: string; host: { userId: string; name: string }; startedAt: number; endsAt: number; isHost: boolean; isOnStage: boolean; hasHand: boolean;
-  watching: number; mostWatching: number; stage: Person[]; people: Person[]; comments: Comment[]; next: number; video: VideoPass | null; hasVideo: boolean; hands?: number;
+  watching: number; mostWatching: number; isHostAway?: boolean; stage: Person[]; people: Person[]; comments: Comment[]; next: number; video: VideoPass | null; hasVideo: boolean; hands?: number;
 };
 const red = '#FF3B30';
 
@@ -41,16 +41,16 @@ const problemOf = (error?: string) => ({
 } as Record<string, string>)[error ?? ''] ?? 'Something went wrong. Try again.';
 
 /** The red bar at the top of a room while someone's live: the topic, the host, how many watch, and Join. */
-export function RoomLiveBar({ live, join }: { live: RoomLiveSummary; join: () => void }) {
+export function RoomLiveBar({ live, isMine, join }: { live: RoomLiveSummary; isMine: boolean; join: () => void }) {
   return (
     <Pressable role="button" accessibilityLabel={t('Join live: {topic}', { topic: live.topic })} onPress={join}
       style={({ pressed }) => [styles.row, { gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 18, backgroundColor: pressed ? '#2A1212' : '#1A0B0B', borderWidth: 1, borderColor: '#FF3B3055' }]}>
       <View style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: red }}><T bold size={11} tone="#FFFFFF">{t('LIVE')}</T></View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <T bold size={14} numberOfLines={1}>{live.topic}</T>
-        <T size={12} tone={color.soft} numberOfLines={1}>{t('{name} · {count} watching', { name: live.hostName, count: live.watching })}</T>
+        <T size={12} tone={color.soft} numberOfLines={1}>{isMine && live.isHostAway ? t('Your live is waiting for you') : live.isHostAway ? t('{name} is reconnecting…', { name: live.hostName }) : t('{name} · {count} watching', { name: live.hostName, count: live.watching })}</T>
       </View>
-      <View style={{ paddingHorizontal: 14, height: 32, borderRadius: 16, backgroundColor: '#F5F5F7', justifyContent: 'center' }}><T bold size={13} tone="#000000">{t('Join')}</T></View>
+      <View style={{ paddingHorizontal: 14, height: 32, borderRadius: 16, backgroundColor: '#F5F5F7', justifyContent: 'center' }}><T bold size={13} tone="#000000">{t(isMine ? 'Back to live' : 'Join')}</T></View>
     </Pressable>
   );
 }
@@ -205,6 +205,11 @@ export function RoomLiveScreen({ room, first, close }: { room: string; first?: L
               {/* The stage: host and speakers. */}
               <View style={{ height: '42%', backgroundColor: '#0A0A0B', borderBottomWidth: 1, borderColor: '#1F2024' }}>
                 <StageVideo pass={live.video} sends={live.isHost || live.isOnStage} fallback={stageFallback} />
+                {!live.isHost && live.isHostAway && (
+                  <View style={[styles.row, { position: 'absolute', top: 10, alignSelf: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: '#000000B3' }]}>
+                    <AIWave size={4} tint={color.white} /><T bold size={12}>{t('{name} is reconnecting…', { name: live.host.name })}</T>
+                  </View>
+                )}
               </View>
               {/* Comments, newest at the bottom. */}
               <FlatList ref={list} data={comments} keyExtractor={(one) => one.id} style={{ flex: 1 }} contentContainerStyle={{ padding: 12, gap: 8 }}

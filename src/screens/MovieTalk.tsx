@@ -379,7 +379,7 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
           </View>
           {/* A live in this room: the red bar, to join. Without one, Go live. */}
           {isRoom && (live
-            ? <RoomLiveBar live={live} join={() => setOpenLive({})} />
+            ? <RoomLiveBar live={live} isMine={live.hostId === you} join={() => setOpenLive({})} />
             : !!me && status === 'live' && (
               <Pressable role="button" accessibilityLabel={t('Go live in this room')} onPress={() => setStartingLive(true)}
                 style={({ pressed }) => [styles.row, { gap: 8, alignSelf: 'flex-start', paddingHorizontal: 12, height: 32, borderRadius: 16, backgroundColor: pressed ? '#2C2C2E' : color.surface, borderWidth: 1, borderColor: color.edge }]}>
@@ -564,7 +564,7 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
         {!!isReading && <Policy page={isReading} close={() => setReading(undefined)} />}
         {isRoom && isStartingLive && (
           <StartLiveSheet room={path} close={() => setStartingLive(false)}
-            started={(first) => { setStartingLive(false); setLive({ topic: first.topic, hostName: first.host.name, watching: first.watching, startedAt: first.startedAt }); setOpenLive({ first }); }} />
+            started={(first) => { setStartingLive(false); setLive({ topic: first.topic, hostName: first.host.name, hostId: first.host.userId, watching: first.watching, startedAt: first.startedAt }); setOpenLive({ first }); }} />
         )}
         {isRoom && !!openLive && <RoomLiveScreen room={path} first={openLive.first} close={() => setOpenLive(undefined)} />}
         {isPickingSticker && <StickerPicker close={() => setPickingSticker(false)} sendSticker={(sticker) => void send({ sticker })} sendGif={(gif) => void send({ gif })} />}

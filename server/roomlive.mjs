@@ -13,6 +13,7 @@ import { liveKitToken } from './golive.mjs';
 
 export const roomLiveRules = { mostWatching: { plus: 50, pro: 500 }, mostSpeakers: 3, mostMinutes: 120, emptyMinutes: 5, aDay: 1, mostTopic: 80, mostComment: 150 };
 const SEEN_MS = 45_000; // someone who hasn't checked in for 45 seconds has left
+const HOST_BACK_MS = 3 * 60_000; // a host whose phone dropped has 3 minutes to come back to the same live
 const DAY = 86_400_000;
 const KEEP_COMMENTS = 200;
 const clean = (text, most) => (typeof text === 'string' ? text.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, most) : '');
@@ -54,7 +55,7 @@ export function makeRoomLive({ now = Date.now, livekit = {}, judge = async () =>
     const live = lives.get(room);
     if (!live) return undefined;
     if (now() >= live.endsAt) { end(room, 'time'); return undefined; }
-    if (now() - live.hostSeenAt > SEEN_MS) { end(room, 'host-left'); return undefined; }
+    if (now() - live.hostSeenAt > HOST_BACK_MS) { end(room, 'host-left'); return undefined; }
     // A speaker who left the live (closed the app, lost signal) frees their place on stage for someone else.
     for (const id of live.stage) if (!(now() - (live.viewers.get(id)?.seenAt ?? 0) < SEEN_MS)) live.stage.delete(id);
     for (const id of live.hands.keys()) if (!(now() - (live.viewers.get(id)?.seenAt ?? 0) < SEEN_MS)) live.hands.delete(id);
@@ -70,6 +71,8 @@ export function makeRoomLive({ now = Date.now, livekit = {}, judge = async () =>
     return {
       id: live.id, topic: live.topic, host: { userId: live.host, name: live.hostName }, startedAt: live.startedAt, endsAt: live.endsAt,
       isHost, isOnStage: live.stage.has(me), hasHand: live.hands.has(me), watching: watching.length,
+      // The host's phone dropped: the live waits for them, and viewers see they're reconnecting.
+      ...(now() - live.hostSeenAt > SEEN_MS && { isHostAway: true }),
       stage: [live.host, ...live.stage].map((id) => ({ userId: id, name: id === live.host ? live.hostName : live.viewers.get(id)?.name ?? 'Speaker' })),
       // The list of who's watching: hands raised first, for the host to choose from.
       people: watching.sort(([a], [b]) => Number(live.hands.has(b)) - Number(live.hands.has(a))).slice(0, 100)
@@ -196,7 +199,7 @@ export function makeRoomLive({ now = Date.now, livekit = {}, judge = async () =>
   return {
     handle,
     /** What a room shows at its top while a live is on. */
-    summaryOf: (room) => { const live = check(room); return live ? { topic: live.topic, hostName: live.hostName, watching: watchingOf(live).length, startedAt: live.startedAt } : undefined; },
+    summaryOf: (room) => { const live = check(room); return live ? { topic: live.topic, hostName: live.hostName, hostId: live.host, watching: watchingOf(live).length, startedAt: live.startedAt, ...(now() - live.hostSeenAt > SEEN_MS && { isHostAway: true }) } : undefined; },
     forget: (id) => { for (const [room, live] of lives) if (live.host === id) end(room, 'host'); hosted.delete(id); },
   };
 }

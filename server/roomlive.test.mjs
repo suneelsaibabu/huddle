@@ -53,7 +53,10 @@ test('cheap by design: 2 hours at most, ends when the host leaves, one a day, ru
   await post(`${L}/start`, 'ana', { topic: 'Movie talk' });
   await post(`${L}/watch`, 'ben');
   tick(50_000);
-  assert.equal((await post(`${L}/watch`, 'ben')).error, 'ended', 'the host stopped checking in');
+  assert.equal((await post(`${L}/watch`, 'ben')).live.isHostAway, true, 'the host’s phone dropped: the live waits');
+  assert.equal((await post(`${L}/watch`, 'ana')).live.isHost, true, 'the host comes back to the same live');
+  tick(190_000); await post(`${L}/watch`, 'ben');
+  assert.equal((await post(`${L}/watch`, 'ben')).error, 'ended', 'the host didn’t come back within 3 minutes');
   assert.equal((await post(`${L}/start`, 'ana', { topic: 'Again' })).error, 'host-limit');
   await post(`${L}/start`, 'ben', { topic: 'Long one' });
   for (let i = 0; i < 250; i += 1) { tick(30_000); await post(`${L}/watch`, 'ben'); await post(`${L}/watch`, 'cat'); }
