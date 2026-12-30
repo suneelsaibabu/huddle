@@ -38,6 +38,7 @@ const problemOf = (error?: string) => ({
   full: 'This live is full right now. Try again in a little while.',
   removed: 'The host removed you from this live.',
   ended: 'This live has ended.',
+  'video-paused': 'Live video is paused until next month. Try again then.',
 } as Record<string, string>)[error ?? ''] ?? 'Something went wrong. Try again.';
 
 /** The red bar at the top of a room while someone's live: the topic, the host, how many watch, and Join. */

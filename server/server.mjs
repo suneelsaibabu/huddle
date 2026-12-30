@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { makeTalk } from './talk.mjs';
 import { makeReview } from './review.mjs';
+import { makeVideoUse, textOwner } from './videouse.mjs';
 import { makeDealStats } from './dealStats.mjs';
 import { makeUsage } from './usage.mjs';
 import { makeReferrals } from './referrals.mjs';
@@ -21,15 +22,15 @@ const MAX_EVENTS = 10_000;
 const MAX_ROOMS = 200;
 const MAX_SEAT_BOOKS = 5_000;
 
-export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProxy = false, now = Date.now, talkHours, talkReportDays, giphyKey, gifFetcher, livekit, moviesKey, spotlightFetcher, charities, liveTestPurchases = process.env.HUDDLE_TEST_PURCHASES === '1' && process.env.HUDDLE_TEST_DATA === '1' } = {}) {
+export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProxy = false, now = Date.now, talkHours, talkReportDays, giphyKey, gifFetcher, livekit, videoUse, moviesKey, spotlightFetcher, charities, liveTestPurchases = process.env.HUDDLE_TEST_PURCHASES === '1' && process.env.HUDDLE_TEST_DATA === '1' } = {}) {
   const epoch = randomUUID(); // tells phones when a restart has wiped the rooms
   const rooms = new Map();
   // CineChat rooms and private chats: see talk.mjs. Only phones with a pass from Huddle's server may join; messages last
   // `talkHours`, reported ones `talkReportDays`. AI checks reported messages; the owner decides the rest on /review.
   const knows = (pass) => !!ai?.knowsPhone?.(pass);
-  const talk = makeTalk({ usage, referrals, now, waitMs, knows, keepHours: talkHours, reportDays: talkReportDays, judge: (words) => ai?.judgeTalk?.(words), checkMedia: (sent) => ai?.checkTalkMedia?.(sent), isNewPass: (pass) => (ai?.isNewPhone ? ai.isNewPhone(pass) && !(ai.isOwnerPass?.(pass)) : true), planOfPass: (pass) => ai?.planOfPhone?.(pass) ?? 'free', livekit, autoApprove: process.env.HUDDLE_AUTO_APPROVE === '1' && process.env.HUDDLE_TEST_DATA === '1', allowsTestPurchases: liveTestPurchases, moviesKey, spotlightFetcher, charities });
+  const talk = makeTalk({ usage, referrals, now, waitMs, knows, keepHours: talkHours, reportDays: talkReportDays, judge: (words) => ai?.judgeTalk?.(words), checkMedia: (sent) => ai?.checkTalkMedia?.(sent), isNewPass: (pass) => (ai?.isNewPhone ? ai.isNewPhone(pass) && !(ai.isOwnerPass?.(pass)) : true), planOfPass: (pass) => ai?.planOfPhone?.(pass) ?? 'free', isVideoPaused: () => !!videoUse?.isPaused(), livekit, autoApprove: process.env.HUDDLE_AUTO_APPROVE === '1' && process.env.HUDDLE_TEST_DATA === '1', allowsTestPurchases: liveTestPurchases, moviesKey, spotlightFetcher, charities });
   const ownerStats = makeOwnerStats({ isBehindProxy, password: process.env.HUDDLE_STATS_PASSWORD, usage, referrals, groups: ai?.groups, pages: ai?.pages, ads: ai?.adsReport, spending: ai?.spending });
-  const review = makeReview({ talk, isBehindProxy, dealStats: ai?.dealStats, spending: ai?.spending });
+  const review = makeReview({ talk, isBehindProxy, dealStats: ai?.dealStats, spending: ai?.spending, videoUse: videoUse?.report });
   const gifs = makeGifs({ key: giphyKey, knows, now, ...(gifFetcher && { fetcher: gifFetcher }) });
   // Who has which seat, by show or trip. Test version: kept in memory, so a restart frees every seat.
   const seatBooks = new Map();
@@ -207,6 +208,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // How long movie talk keeps messages, and reported ones, can be changed in server/.env.
   makeServer({ ai, usage, referrals, isBehindProxy: HUDDLE_BEHIND_PROXY === '1', talkHours: process.env.HUDDLE_TALK_HOURS, talkReportDays: process.env.HUDDLE_TALK_REPORT_DAYS, giphyKey: process.env.GIPHY_API_KEY, moviesKey: process.env.TMDB_API_KEY,
     livekit: { url: process.env.LIVEKIT_URL, key: process.env.LIVEKIT_API_KEY, secret: process.env.LIVEKIT_API_SECRET },
+    // Video minutes, counted so the owner gets a text at 70% and 90% of LiveKit's free minutes.
+    videoUse: makeVideoUse({ livekit: { url: process.env.LIVEKIT_URL, key: process.env.LIVEKIT_API_KEY, secret: process.env.LIVEKIT_API_SECRET },
+      freeMinutes: Number(process.env.LIVEKIT_FREE_MINUTES || 5000), file: fileURLToPath(new URL('./data/video-use.json', import.meta.url)),
+      alert: textOwner({ accountSid: process.env.TWILIO_ACCOUNT_SID, authToken: process.env.TWILIO_AUTH_TOKEN, from: process.env.TWILIO_FROM,
+        to: (process.env.HUDDLE_OWNER_PHONES ?? '').split(',').map((phone) => phone.trim()).filter(Boolean) }) }),
     charities: makeCharities({ key: process.env.EVERY_ORG_KEY, webhookToken: process.env.EVERY_ORG_WEBHOOK_TOKEN, isStaging: process.env.EVERY_ORG_STAGING === '1', allowsTest: testData,
       secret: webhookSecret(fileURLToPath(new URL('./data/charity-webhook-secret', import.meta.url))) }) }).listen(port, host, () => {
     console.log(`Huddle test server on http://${host}:${port}`);

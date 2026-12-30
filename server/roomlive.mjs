@@ -30,7 +30,7 @@ function adminToken({ key, secret, room, now }) {
  * `judge(words)` is AI's verdict on a topic or reported comment; `isNew(pass)` and `planOf(pass)` ('free', 'plus' or
  * 'pro') come from the AI server; `blockedUntil(me)` is the CineChat block; `report(one)` adds to the review page.
  */
-export function makeRoomLive({ now = Date.now, livekit = {}, judge = async () => undefined, isNew = () => false, planOf = () => 'free', blockedUntil = () => 0, report = () => {}, fetch: send = fetch } = {}) {
+export function makeRoomLive({ now = Date.now, livekit = {}, judge = async () => undefined, isNew = () => false, planOf = () => 'free', isVideoPaused = () => false, blockedUntil = () => 0, report = () => {}, fetch: send = fetch } = {}) {
   const lives = new Map(); // room → live
   const hosted = new Map(); // person → { day, count }
   const hasVideo = !!(livekit.url && livekit.key && livekit.secret);
@@ -95,6 +95,8 @@ export function makeRoomLive({ now = Date.now, livekit = {}, judge = async () =>
 
     if (action === 'start') {
       if (live) { reply(res, 409, { error: 'live-already' }); return true; }
+      // The month's free video minutes are used up: lives wait until next month instead of breaking.
+      if (isVideoPaused()) { reply(res, 503, { error: 'video-paused' }); return true; }
       const until = blockedUntil(me);
       if (until > now()) { reply(res, 403, { error: 'blocked', until }); return true; }
       if (isNew(phonePass)) { reply(res, 403, { error: 'too-new' }); return true; }

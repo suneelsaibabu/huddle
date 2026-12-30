@@ -8,7 +8,7 @@ const escape = (text) => String(text ?? '').replace(/[&<>"']/g, (letter) => `&#$
 const when = (at) => (at ? new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
 
 /** Answers /review and /review/decide, and says whether it did. */
-export function makeReview({ talk, isBehindProxy, dealStats, spending }) {
+export function makeReview({ talk, isBehindProxy, dealStats, spending, videoUse }) {
   // A new secret each start, written into the page: another website open in the same browser can't read it, so it can't press the buttons.
   const secret = randomUUID();
   return async (req, res, url, { bodyOf, reply }) => {
@@ -117,6 +117,7 @@ ${callReports || '<p class="note">No call reports yet.</p>'}
 <p class="note">Everyone's public profile photo. Reported ones are hidden at once and show first. Hide anything with nudity, a child alone, someone else, or contact details.</p>
 ${profilePhotos ? `<div class="photos">${profilePhotos}</div>` : '<p class="note">No profile photos yet.</p>'}
 ${spendingSection(spending?.())}
+${videoSection(videoUse?.())}
 ${dealsSection(dealStats)}
 <h1 style="margin-top:28px">Charity lives</h1>
 ${(() => {
@@ -161,6 +162,14 @@ function dealsSection(dealStats) {
 <h2>Categories</h2>${table(report.category, 'Category')}
 <h2>Countries</h2>${table(report.country, 'Country')}`;
   }).join('');
+}
+
+/** LiveKit video minutes this month, against the free amount. */
+function videoSection(use) {
+  if (!use?.hasVideo) return '';
+  const share = use.freeMinutes ? use.minutes / use.freeMinutes : 0;
+  return `<h1 style="margin-top:28px">Live video minutes</h1>
+<p class="note">${escape(use.month)}: <b>${use.minutes.toLocaleString('en-US')}</b> of ${use.freeMinutes.toLocaleString('en-US')} free LiveKit minutes (${Math.round(share * 100)}%)${share >= 1 ? ' · <b style="color:#ff6961">used up: new lives wait until next month</b>' : share >= 0.7 ? ' · <b style="color:#ffb340">getting close</b>' : ''}.</p>`;
 }
 
 /** What Huddle AI cost today, for the owner only. People in the app only ever see answers and searches left, never money. */

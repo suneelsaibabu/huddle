@@ -31,3 +31,5 @@ auto-renew on anything yearly so it doesn't charge again.
 | Google Play (only for Android) | Android app | $25 once |
 
 The keys each service needs are listed in `KEYS.md`.
+
+**LiveKit minutes:** the server counts video minutes every minute and texts the owner at 70%, 90% and 100% of the 5,000 free minutes a month (needs a Twilio number in TWILIO_FROM). At 100% new CineChat lives wait until next month. This month's count is on the /review page.
