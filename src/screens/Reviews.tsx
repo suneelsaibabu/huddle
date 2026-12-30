@@ -835,6 +835,8 @@ const ItemRow = memo(function ItemRow({ item, isLast, showsCategory }: { item: R
 function ItemView({ item }: { item: ReviewItem }) {
   const [isWriting, setWriting] = useState(false);
   const [posted, setPosted] = useState(false);
+  /** Post to Status shows what will be posted first; only Post there posts it. */
+  const [isPosting, setPosting] = useState(false);
   const [openReview, setOpenReview] = useState<string>();
   useEffect(() => { void app.summarizeReviews(item.id); }, [item.id, item.reviewCount]);
   const all = app.reviews.reviews.filter((review) => review.itemId === item.id);
@@ -921,7 +923,24 @@ function ItemView({ item }: { item: ReviewItem }) {
           <Pill label="Write a review" icon="compose" filled onPress={() => setWriting(true)} style={{ flex: 1 }} />
         </View>
       )}
-      <Pill label={posted ? 'Posted to your Status ✓' : 'Post to Status'} icon="status" disabled={posted} onPress={() => { app.postReviewItem(item.id); setPosted(true); }} />
+      <Pill label={posted ? 'Posted to your Status ✓' : 'Post to Status'} icon="status" disabled={posted} onPress={() => setPosting(true)} />
+      {isPosting && (
+        <Sheet title="Post to your Status?" close={() => setPosting(false)}>
+          <View style={[styles.row, { gap: 12 }]}>
+            {item.image ? <WebImage source={{ uri: item.image }} contentFit="cover" style={{ width: 72, height: 72, borderRadius: 14, backgroundColor: ui.card }} />
+              : <View style={{ width: 72, height: 72, borderRadius: 14, backgroundColor: ui.card }} />}
+            <View style={{ flex: 1, gap: 4 }}>
+              <T bold size={16} numberOfLines={2}>{item.title}</T>
+              {!!item.price && <T bold size={15} tone="#32D74B">{item.price}</T>}
+              <T size={13} tone={ui.second}>{t('Your friends see this in your Status for 24 hours.')}</T>
+            </View>
+          </View>
+          <View style={[styles.row, { gap: 10 }]}>
+            <Pill label="Cancel" onPress={() => setPosting(false)} style={{ flex: 1 }} />
+            <Pill label="Post" icon="status" filled onPress={() => { app.postReviewItem(item.id); setPosted(true); setPosting(false); }} style={{ flex: 1 }} />
+          </View>
+        </Sheet>
+      )}
       {/* Sends it to a friend as a message; booking stays on each business's own page. */}
       <SendTo label="Send to a friend" icon="share" isQuiet message={() => shareText(item)}
         pick={(session) => { app.countDeal(item, 'shared'); void session.perform({ type: 'message', text: shareText(item) }); app.leaveReviews(); app.openChat(session); }} />

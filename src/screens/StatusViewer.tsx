@@ -17,7 +17,8 @@ import { Icon } from '../ui/icons.tsx';
 import { Avatar, Button, PlainButton, T } from '../ui/kit.tsx';
 import { fontStyle } from '../ui/statusFonts.ts';
 import { color } from '../ui/theme.ts';
-import type { PostCard } from '../appModel.ts';
+import { app, type PostCard } from '../appModel.ts';
+import { reviewCategories, type ReviewCategory } from '../core/reviews.ts';
 
 export type StoryItem = { id: string; kind: 'text' | 'image' | 'video'; text?: string; uri?: string; /** A video's trim, look and sound. */ edit?: import('../postMedia.ts').VideoEdit; /** A text status's background. */ background?: string; time: string; url?: string; source?: string; card?: PostCard; font?: string };
 export type StoryPerson = { id: string; name: string; isMe?: boolean; items: StoryItem[] };
@@ -113,10 +114,12 @@ function Viewer({ people, start, close, remove }: ViewerProps) {
         </View>
 
         {/* Bottom: the words of a photo or video, and the article a story came from. */}
-        {(item.kind !== 'text' && item.text) || item.url ? (
+        {(item.kind !== 'text' && item.text) || item.url || item.card ? (
           <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 20, paddingBottom: insets.bottom + 20, gap: 12, backgroundColor: 'rgba(0, 0, 0, 0.45)' }}>
-            {item.kind !== 'text' && !!item.text && <T size={16} style={{ textAlign: 'center' }}>{item.text}</T>}
-            {!!item.url && <Button label="Open the article" icon="share" onPress={() => void Linking.openURL(item.url!).catch(() => {})} />}
+            {item.kind !== 'text' && !item.card && !!item.text && <T size={16} style={{ textAlign: 'center' }}>{item.text}</T>}
+            {/* A card from Reviews opens that item in Reviews, or its category when this phone doesn't have it. */}
+            {!!item.card && <Button label="See in Reviews" icon="star" onPress={() => { const { itemId, category } = item.card!; close(); app.openReviews(app.reviews.items.some((one) => one.id === itemId) ? itemId : undefined, reviewCategories.includes(category as ReviewCategory) ? category as ReviewCategory : undefined); }} />}
+            {!!item.url && !item.card && <Button label="Open the article" icon="share" onPress={() => void Linking.openURL(item.url!).catch(() => {})} />}
           </View>
         ) : null}
 
