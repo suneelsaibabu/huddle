@@ -35,7 +35,8 @@ A to-do list. Tick each box when it's done.
 ## 6. Before-launch fixes
 - [ ] Upgrade Twilio before the trial ends (2027-01-28), so sign-in codes keep working
 - [ ] TMDB: business plan ($149 a month), or keep Huddle's own film photos (in use now)
-- [ ] GIPHY key for GIF search (free), and ask GIPHY for a production key
+- [x] GIPHY key for GIF search (beta, 2026-12-30)
+- [ ] Ask GIPHY for a production key (free): developers.giphy.com → Dashboard → Upgrade to Production
 - [ ] Help & feedback in the app
 - [ ] LiveKit on Huddle's own server, so lives stay cheap
 - [ ] Child-safety (CSAM) scanning, before photos in CineChat rooms are turned on

@@ -15,7 +15,7 @@ Status: ✅ in `server/.env` · ⬜ not yet
 | `TICKETMASTER_KEY` | Real concerts, games, shows | developer.ticketmaster.com ("Consumer Key"), free | ⬜ |
 | `OPENAI_API_KEY` | Clear voice-to-text for the AI mic (full builds too; the phone's own is the fallback) | platform.openai.com → API keys. Restricted: Audio only. Monthly hard limit set on the key | ✅ on the live server 2026-12-29 (key `huddle-aws`) |
 | `TMDB_API_KEY` | Movie facts and director photos in CineChat Spotlight | themoviedb.org → Settings → API, free (credit TMDB) | ⬜ |
-| `GIPHY_API_KEY` | GIF search in chats | developers.giphy.com | ⬜ |
+| `GIPHY_API_KEY` | GIF search in chats | developers.giphy.com | ✅ beta key (100 searches an hour) |
 | `GOOGLE_SEARCH_KEY` + `GOOGLE_SEARCH_ID` | Web search answers for AI | Google Cloud (Custom Search API) + programmablesearchengine.google.com | ⬜ |
 | `LIVEKIT_URL` + `LIVEKIT_API_KEY` + `LIVEKIT_API_SECRET` | Live video: lives, Live Connect calls, dating video | cloud.livekit.io → project Huddle → Settings → API keys (the secret shows only once, when a key is made) | ✅ on the live server 2026-12-30 (key `huddle-server`); add with the `livekitkeys` helper or nano |
 | `RESEND_API_KEY` + `HUDDLE_OWNER_EMAIL` | Owner alerts by email: LiveKit free minutes at 70%, 90% and 100% | resend.com → API Keys (free plan). The owner email must be the Resend account's own email until a domain is added | ⬜ |
