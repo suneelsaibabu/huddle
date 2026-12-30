@@ -1,0 +1,8 @@
+#!/bin/bash
+# Saves the Twilio Auth Token into Huddle's settings without showing it.
+read -rs -p 'Paste the Twilio Auth Token now, then Enter: ' t; echo
+if ! printf %s "$t" | grep -qE '^[0-9a-f]{32}$'; then echo "That doesn't look like an Auth Token (32 letters and numbers). Copy it again from Twilio and rerun: twiliotoken"; exit 1; fi
+sed -i '/^TWILIO_AUTH_TOKEN=/d' /opt/huddle/server/.env
+printf 'TWILIO_AUTH_TOKEN=%s\n' "$t" >> /opt/huddle/server/.env
+unset t
+sudo systemctl restart huddle && echo saved
