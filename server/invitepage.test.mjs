@@ -27,3 +27,10 @@ test('contact and friend invites carry the Huddle card link', async () => {
   assert.match(smsInvite({ username: 'a', link: 'K7Q2' }, 'https://api.huddlechat.org/i/HU4K7Q2M'), /invite code K7Q2\)\.\nhttps:\/\/api\.huddlechat\.org\/i\/HU4K7Q2M$/);
   assert.match(friendInvite({ username: 'a', link: 'K7Q2' }, 'https://huddlechat.org'), /\nhttps:\/\/huddlechat\.org$/);
 });
+
+test('with store links set, phones go straight to their store; without, the page stays', () => {
+  const html = invitePage('HU4K7Q2M', { appStore: 'https://apps.apple.com/app/id1', playStore: 'https://play.google.com/store/apps/details?id=x' });
+  assert.match(html, /iPhone\|iPad\|iPod\/\.test\(ua\) \? "https:\/\/apps\.apple\.com\/app\/id1"/);
+  assert.match(html, /Android\/\.test\(ua\) \? "https:\/\/play\.google\.com/);
+  assert.match(invitePage('HU4K7Q2M', {}), /\? "" : \/Android\/\.test\(ua\) \? ""/);
+});

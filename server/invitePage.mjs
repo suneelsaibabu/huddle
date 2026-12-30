@@ -7,6 +7,7 @@ export const inviteCodePattern = /^HU[A-Z0-9]{6}$/;
 
 /** Store links, once Huddle is published: HUDDLE_APP_STORE_URL and HUDDLE_PLAY_STORE_URL. Until then, "Coming soon". */
 export function invitePage(code, { appStore, playStore, testFlight } = {}) {
+  // Links come from the server's .env, never from the visitor.
   const button = (label, link, isMain) => link
     ? `<a class="btn${isMain ? ' main' : ''}" href="${link}">${label}</a>`
     : `<span class="btn off">${label} · coming soon</span>`;
@@ -38,6 +39,13 @@ ${button('Get it on the App Store', appStore || testFlight)}
 ${button('Get it on Google Play', playStore)}
 <small>After you install Huddle, open You → Invite friends and paste the code. When you make your first purchase, you and your friend both get Huddle credit.</small>
 </main><script>
+// No Huddle on this phone: straight to its store, once Huddle is there. Chat apps' preview readers don't run this,
+// so the card still shows. The code is in the message too, to paste after installing.
+(() => {
+  const ua = navigator.userAgent;
+  const store = /iPhone|iPad|iPod/.test(ua) ? ${JSON.stringify(appStore || testFlight || '')} : /Android/.test(ua) ? ${JSON.stringify(playStore || '')} : '';
+  if (store) location.replace(store);
+})();
 document.getElementById('copy').onclick = async () => {
   try { await navigator.clipboard.writeText('${code}'); document.getElementById('copy').textContent = 'Copied'; } catch { document.getElementById('copy').textContent = 'Hold the code to copy it'; }
 };
