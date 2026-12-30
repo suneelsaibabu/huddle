@@ -1,6 +1,6 @@
 import { useScreenSize } from '../ui/screenSize.ts';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Animated, Image, Linking, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Animated, Image, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Modal } from '../ui/Modal.tsx';
 import type { LiveEvent } from '../core/events.ts';
 import { hotToday, itemsIn, pollIn, reviewCategories, type ReviewCategory, type ReviewItem } from '../core/reviews.ts';
@@ -67,9 +67,9 @@ export function Status() {
   useEffect(() => { app.dropOldPosts(); });
 
   const post = (value: string, source?: string, url?: string) => app.post(value, source, undefined, url);
-  const addMedia = async () => {
+  const addMedia = async (fromCamera = false) => {
     setMediaProblem(undefined);
-    const picked = await pickMedia();
+    const picked = await pickMedia(fromCamera);
     if (!picked) return;
     if ('problem' in picked) setMediaProblem(picked.problem);
     else setMedia(picked);
@@ -94,7 +94,7 @@ export function Status() {
   return (
     <Page title="Status">
       <People shown={shown} show={setShown} create={() => setChoosing(true)} />
-      {isChoosing && <CreateChooser close={() => setChoosing(false)} text={() => { setChoosing(false); setPreviewing(true); }} media={() => { setChoosing(false); void addMedia(); }} />}
+      {isChoosing && <CreateChooser close={() => setChoosing(false)} text={() => { setChoosing(false); setPreviewing(true); }} media={(fromCamera) => { setChoosing(false); void addMedia(fromCamera); }} />}
       {/* Post opens the status full screen, to pick a background and font and see it as friends will, then post it there. */}
       {isPreviewing && <TextStudio text={text} font={font} background={background} close={(next) => { setText(next.text); setFont(next.font); setBackground(next.background); setPreviewing(false); }}
         post={(next) => { app.post(next.text.trim(), undefined, undefined, undefined, next.font, next.background); setText(''); setFont(undefined); setBackground(undefined); setPreviewing(false); }} />}
@@ -187,23 +187,27 @@ function People({ shown, show, create }: { shown?: string; show: (id?: string) =
 }
 
 
-/** What the + on My status opens: a text status, or a photo or video. Drags down to close. */
-function CreateChooser({ close, text, media }: { close: () => void; text: () => void; media: () => void }) {
+/** What the + on My status opens: one row of round buttons, Text, Gallery or Camera. Drags down to close. */
+function CreateChooser({ close, text, media }: { close: () => void; text: () => void; media: (fromCamera: boolean) => void }) {
   const insets = useSafeAreaInsets();
-  const choices: { icon: IconName; name: string; about: string; pick: () => void }[] = [
-    { icon: 'compose', name: 'Text', about: 'Words on a background, with fonts and AI help', pick: text },
-    { icon: 'image', name: 'Photo or video', about: 'Filters, editing and a caption before you post', pick: media },
+  const choices: { icon?: IconName; name: string; pick: () => void }[] = [
+    { name: 'Text', pick: text },
+    { icon: 'image', name: 'Gallery', pick: () => media(false) },
+    { icon: 'camera', name: 'Camera', pick: () => media(true) },
   ];
   return (
-    <SwipeSheet close={close} header={<View style={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: 6 }}><T bold size={18}>{t('New status')}</T></View>}>
-      <View style={{ paddingHorizontal: 18, paddingBottom: insets.bottom + 16, gap: 10 }}>
+    <SwipeSheet close={close}>
+      <View style={[styles.row, { justifyContent: 'space-evenly', paddingTop: 14, paddingBottom: insets.bottom + 22 }]}>
         {choices.map((one) => (
-          <Pressable key={one.name} role="button" onPress={one.pick} style={({ pressed }) => [styles.box, styles.row, { padding: 14, gap: 12 }, pressed && { backgroundColor: color.raised }]}>
-            <View style={[styles.center, { width: 40, height: 40, borderRadius: 20, backgroundColor: color.surface }]}><Icon name={one.icon} size={18} color={color.white} /></View>
-            <View style={{ flex: 1, gap: 2 }}>
-              <T bold size={16}>{t(one.name)}</T>
-              <T size={13} tone={color.muted}>{t(one.about)}</T>
-            </View>
+          <Pressable key={one.name} role="button" accessibilityLabel={t(one.name)} onPress={one.pick} style={{ alignItems: 'center', gap: 8 }}>
+            {({ pressed }) => (
+              <>
+                <View style={[styles.center, { width: 84, height: 64, borderRadius: 32, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#2C2C2E' : color.surface }]}>
+                  {one.icon ? <Icon name={one.icon} size={24} color={color.white} /> : <T bold size={22}>Aa</T>}
+                </View>
+                <T bold size={14}>{t(one.name)}</T>
+              </>
+            )}
           </Pressable>
         ))}
       </View>
@@ -780,12 +784,14 @@ function StudioScreen({ text: startText, font: startFont, background: startBackg
             <T bold size={15} tone="#000000">{t('Post')}</T>
           </Pressable>
         </View>
-        {/* The words, as they'll look. They can still be changed here. */}
-        <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 28 }}>
+        {/* The words, as they'll look. They can still be changed here. Tapping anywhere else puts the keyboard away. */}
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+        <Pressable accessible={false} onPress={Keyboard.dismiss} style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 28 }}>
           <TextInput value={text} onChangeText={setText} multiline maxLength={140} keyboardAppearance="dark" accessibilityLabel={t('Post an update')} autoFocus={!startText}
             placeholder={t('Type a status')} placeholderTextColor={ink === '#FFFFFF' ? '#FFFFFF80' : '#11111466'}
             style={[{ textAlign: 'center', fontSize: font && font !== 'clean' ? 30 : 26, lineHeight: font && font !== 'clean' ? 40 : 36, fontWeight: font && font !== 'clean' ? 'normal' : '700', color: ink }, fontStyle(font), glowOn(background)]} />
-        </View>
+        </Pressable>
+        {/* The background and font bar rises above the keyboard, so a colour can be picked while typing. */}
         <View style={{ gap: 10, paddingTop: 12, paddingBottom: insets.bottom + 14, backgroundColor: '#000000B3' }}>
           <View style={[styles.row, { gap: 8, justifyContent: 'center' }]}>
             {(['background', 'font'] as const).map((one) => {
@@ -827,6 +833,7 @@ function StudioScreen({ text: startText, font: startFont, background: startBackg
           </ScrollView>
           {tab === 'background' && <T size={12} tone="#FFFFFFB3" style={{ textAlign: 'center' }}>{background ? t(backgroundOf(background)?.name ?? '') : t('No background')}</T>}
         </View>
+        </KeyboardAvoidingView>
       </View>
   );
 }

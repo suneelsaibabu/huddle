@@ -1,6 +1,6 @@
 // Photos and videos in a person's own Status posts. They're copied into the app, so they still show after a restart.
 import { File, Paths } from 'expo-file-system';
-import { launchImageLibraryAsync } from 'expo-image-picker';
+import { launchCameraAsync, launchImageLibraryAsync, requestCameraPermissionsAsync } from 'expo-image-picker';
 import { Platform } from 'react-native';
 import { maxVideoSeconds } from './core/ads.ts';
 import { makeID } from './core/room.ts';
@@ -16,11 +16,13 @@ const fileFor = (name: string) => new File(Paths.document, name);
 /** The app's folder can move after an update, so only the name is saved. */
 export const mediaURI = (media: Media) => (isWeb || media.file.includes(':') ? media.file : fileFor(media.file).uri);
 
-/** Lets the person pick one photo, or a video of up to 30 seconds. Returns nothing if they change their mind. */
-export async function pickMedia(): Promise<Media | { problem: string } | undefined> {
+/** Lets the person pick one photo, or a video of up to 30 seconds, or take one with the camera. Returns nothing if they change their mind. */
+export async function pickMedia(fromCamera = false): Promise<Media | { problem: string } | undefined> {
   const problem = { problem: 'Couldn’t open that. Try another photo or video.' };
   try {
-    const { assets } = await launchImageLibraryAsync({ mediaTypes: ['images', 'videos'], quality: 0.8 });
+    if (fromCamera && !isWeb && !(await requestCameraPermissionsAsync()).granted) return { problem: 'Huddle can’t use the camera. Turn it on in Settings → Huddle → Camera.' };
+    const options = { mediaTypes: ['images', 'videos'] as ('images' | 'videos')[], quality: 0.8, videoMaxDuration: maxVideoSeconds };
+    const { assets } = await (fromCamera ? launchCameraAsync(options) : launchImageLibraryAsync(options));
     if (!assets?.length) return undefined;
     const [{ uri, type, duration }] = assets;
     const kind = type === 'video' ? 'video' : 'image';
