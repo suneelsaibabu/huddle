@@ -101,9 +101,10 @@ export function Status() {
   return (
     <Page title="Status">
       <People shown={shown} show={setShown} create={() => setChoosing(true)} />
-      {isChoosing && <CreateChooser close={() => setChoosing(false)} text={() => { setChoosing(false); setPreviewing(true); }} media={(fromCamera) => { setChoosing(false); void addMedia(fromCamera); }}
+      {/* The phone won't open its photo picker while the sheet is still sliding away, so Gallery and Camera wait for it. */}
+      {isChoosing && <CreateChooser close={() => setChoosing(false)} text={() => { setChoosing(false); setPreviewing(true); }} media={(fromCamera) => { setChoosing(false); setTimeout(() => void addMedia(fromCamera), 500); }}
         music={app.music.on ? () => { setChoosing(false); setPickingSong(true); } : undefined} />}
-      {isPickingSong && <MusicPicker close={() => setPickingSong(false)} pick={(picked) => { setPickingSong(false); setSong(picked); setText(''); setPreviewing(true); }} />}
+      {isPickingSong && <MusicPicker close={() => setPickingSong(false)} pick={(picked) => { setPickingSong(false); setSong(picked); setText(''); setTimeout(() => setPreviewing(true), 450); }} />}
       {/* Post opens the status full screen, to pick a background and font and see it as friends will, then post it there. */}
       {isPreviewing && <TextStudio text={text} font={font} background={background} song={song} close={(next) => { setText(next.text); setFont(next.font); setBackground(next.background); setSong(next.song); setPreviewing(false); }}
         post={(next) => { app.post(next.text.trim(), undefined, undefined, undefined, next.font, next.background, next.song); setText(''); setFont(undefined); setBackground(undefined); setSong(undefined); setPreviewing(false); }} />}
