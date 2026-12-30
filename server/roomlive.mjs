@@ -30,7 +30,7 @@ function adminToken({ key, secret, room, now }) {
  * `judge(words)` is AI's verdict on a topic or reported comment; `isNew(pass)` and `planOf(pass)` ('free', 'plus' or
  * 'pro') come from the AI server; `blockedUntil(me)` is the CineChat block; `report(one)` adds to the review page.
  */
-export function makeRoomLive({ now = Date.now, livekit = {}, judge = async () => undefined, isNew = () => false, planOf = () => 'free', isVideoPaused = () => false, blockedUntil = () => 0, report = () => {}, fetch: send = fetch } = {}) {
+export function makeRoomLive({ now = Date.now, livekit = {}, judge = async () => undefined, isNew = () => false, planOf = () => 'free', isVideoPaused = () => false, isOwner = () => false, blockedUntil = () => 0, report = () => {}, fetch: send = fetch } = {}) {
   const lives = new Map(); // room → live
   const hosted = new Map(); // person → { day, count }
   const hasVideo = !!(livekit.url && livekit.key && livekit.secret);
@@ -107,7 +107,8 @@ export function makeRoomLive({ now = Date.now, livekit = {}, judge = async () =>
       if (plan !== 'plus' && plan !== 'pro') { reply(res, 402, { error: 'plus-only' }); return true; }
       const day = new Date(now()).toISOString().slice(0, 10);
       const today = hosted.get(me)?.day === day ? hosted.get(me) : { day, count: 0 };
-      if (today.count >= roomLiveRules.aDay) { reply(res, 429, { error: 'host-limit' }); return true; }
+      // The owner's numbers (HUDDLE_OWNER_PHONES) can start as many lives as they like, for testing.
+      if (today.count >= roomLiveRules.aDay && !isOwner(phonePass)) { reply(res, 429, { error: 'host-limit' }); return true; }
       // The topic is checked by AI first, like a message.
       let verdict;
       try { verdict = await judge(topic); } catch { verdict = undefined; }
