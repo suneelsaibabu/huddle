@@ -325,8 +325,10 @@ class AppModel {
       load<Profile>('profile'), load<LiveRoom>('liveRoom'), load<AIChoices>('ai'),
       load<Post[]>('posts'), load<Topic[]>('topics'), load<Record<string, ChatChoices>>('chatChoices'), load<Language>('language'), load<boolean>('hidesPreviews'), load<AIUse>('aiUse'), load<BusinessAccount>('businessAccount'), load<Group[]>('myGroups'), load<Ad[]>('myAds'), load<string[]>('follows'), load<AdChoices>('adChoices'), load<Record<string, SavedPlace>>('savedPlaces'),
     ]);
-    const [myBookings, bookingInbox, newsPlace] = await Promise.all([load<MyBooking[]>('myBookings'), load<InboxEntry[]>('bookingInbox'), load<NewsPlace>('newsPlace')]);
+    const [myBookings, bookingInbox, newsPlace, newsCache] = await Promise.all([load<MyBooking[]>('myBookings'), load<InboxEntry[]>('bookingInbox'), load<NewsPlace>('newsPlace'), load<Record<string, News>>('newsCache')]);
     this.newsPlace = newsPlace;
+    // The news saved last time shows straight away; it counts as old, so the latest is fetched quietly behind it.
+    for (const [key, news] of Object.entries(newsCache ?? {})) if (news?.stories?.length) this.news.set(key, { news, loadedAt: 0 });
     this.bookings.restore(myBookings ?? [], bookingInbox ?? []);
     this.ai = { ...this.ai, ...ai };
     this.usageSince = (await load<string>('usageSince')) ?? '';
@@ -489,7 +491,7 @@ class AppModel {
     this.topics = defaultTopics;
     this.tab = 'chats';
     this.ai = { privateIdeas: true };
-    ['profile', 'liveRoom', 'ai', 'posts', 'topics', 'chatChoices', 'hidesPreviews', 'businessAccount', 'otherBusinesses', 'myGroups', 'myAds', 'follows', 'adChoices', 'savedPlaces', 'callHistory', 'callChoices', 'contactNames', 'myBookings', 'bookingInbox', 'referral', 'savedDates', 'pendingWishes', 'newsPlace'].forEach((key) => save(key, undefined));
+    ['profile', 'liveRoom', 'ai', 'posts', 'topics', 'chatChoices', 'hidesPreviews', 'businessAccount', 'otherBusinesses', 'myGroups', 'myAds', 'follows', 'adChoices', 'savedPlaces', 'callHistory', 'callChoices', 'contactNames', 'myBookings', 'bookingInbox', 'referral', 'savedDates', 'pendingWishes', 'newsPlace', 'newsCache'].forEach((key) => save(key, undefined));
     this.changed();
   }
 
@@ -1233,7 +1235,20 @@ class AppModel {
   private news = new Map<string, { news?: News; problem?: string; loadedAt: number }>();
   private newsKey(topic: string, focus = '') { return `${topic.trim().toLowerCase()}|${this.language}|${focus.trim().toLowerCase()}|${(placeLabel(this.newsPlace) ?? '').toLowerCase()}|${this.newsCountry}`; }
   /** A Status card's news, or with `focus` the news on one of its filters, such as Fitness on Health. */
-  newsOn(topic: string, focus = '') { return this.news.get(this.newsKey(topic, focus)); }
+  newsOn(topic: string, focus = '') {
+    const exact = this.news.get(this.newsKey(topic, focus));
+    if (exact?.news || exact?.problem) return exact;
+    // Nothing yet for this exact card (a new city or language): the same topic's saved news, until the new one comes.
+    const start = `${topic.trim().toLowerCase()}|`;
+    const end = `|${focus.trim().toLowerCase()}|`;
+    for (const [key, one] of this.news) if (one.news?.stories.length && key.startsWith(start) && key.includes(end)) return { ...one, problem: undefined };
+    return exact;
+  }
+  /** The news last shown on each card, kept on the phone, newest 30 cards. */
+  private keepNewsCache() {
+    const kept = [...this.news].filter(([, one]) => one.news?.stories.length).sort(([, a], [, b]) => b.news!.at - a.news!.at).slice(0, 30);
+    save('newsCache', Object.fromEntries(kept.map(([key, one]) => [key, one.news!])));
+  }
 
   /**
    * Where the few local stories on each card are from: the city the phone is in, found once, or a city the person
@@ -1285,6 +1300,7 @@ class AppModel {
     this.changed();
     const loaded = await this.aiServer.news(topic, this.language, this.newsCountry, focus || undefined, this.newsWhere).then((news) => ({ news }), (error: Error) => ({ news: had?.news, problem: error.message }));
     this.news.set(key, { ...loaded, loadedAt: Date.now() });
+    if (!('problem' in loaded)) this.keepNewsCache();
     this.changed();
   }
   /** One story in a few points, or a card's news as one short read, in the person's language. */
