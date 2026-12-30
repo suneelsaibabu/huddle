@@ -2,11 +2,19 @@
 // plays while friends watch. The songs come from Apple Music through Huddle's server, which keeps Apple's key.
 // The full song opens in Apple Music or Spotify.
 
-export type Song = { id: string; title: string; artist: string; album?: string; artwork: string; preview: string; link: string; isExplicit?: boolean };
+export type Song = { id: string; title: string; artist: string; album?: string; artwork: string; preview: string; link: string; isExplicit?: boolean; /** On a status: no card shows, the song only plays. */ hidesCard?: boolean; /** Where its card sits on the status, from 0 to 1 across and down. */ at?: { x: number; y: number } };
 
 const isFrom = (value: unknown, hosts: string[]) => {
   try { const url = new URL(String(value)); return url.protocol === 'https:' && hosts.some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`)); } catch { return false; }
 };
+
+const placeOf = (at: unknown) => {
+  const { x, y } = (at ?? {}) as { x?: unknown; y?: unknown };
+  return typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y) ? { x: Math.min(0.95, Math.max(0.05, x)), y: Math.min(0.92, Math.max(0.08, y)) } : undefined;
+};
+
+/** Where a song's card sits when it hasn't been moved: low in the middle, clear of the words. */
+export const songCardAt = { x: 0.5, y: 0.68 };
 
 /** A song from the server or from a saved post, checked: only Apple's own picture, preview and page. */
 export function tidySong(value: unknown): Song | undefined {
@@ -14,7 +22,7 @@ export function tidySong(value: unknown): Song | undefined {
   if (!one || typeof one !== 'object') return undefined;
   const text = (item: unknown, most: number) => (typeof item === 'string' ? item.trim().slice(0, most) : '');
   const song: Song = { id: text(one.id, 40), title: text(one.title, 80), artist: text(one.artist, 80), artwork: text(one.artwork, 300), preview: text(one.preview, 400), link: text(one.link, 300),
-    ...(text(one.album, 80) && { album: text(one.album, 80) }), ...(one.isExplicit === true && { isExplicit: true }) };
+    ...(text(one.album, 80) && { album: text(one.album, 80) }), ...(one.isExplicit === true && { isExplicit: true }), ...(one.hidesCard === true && { hidesCard: true }), ...(placeOf(one.at) && { at: placeOf(one.at) }) };
   return song.id && song.title && song.artist && isFrom(song.artwork, ['mzstatic.com', 'apple.com']) && isFrom(song.preview, ['apple.com', 'mzstatic.com']) && isFrom(song.link, ['music.apple.com'])
     ? song : undefined;
 }

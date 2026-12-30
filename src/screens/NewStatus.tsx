@@ -22,7 +22,7 @@ import { color } from '../ui/theme.ts';
 import { app } from '../appModel.ts';
 import type { Song } from '../core/music.ts';
 import { MusicPicker } from './MusicPicker.tsx';
-import { SongSticker } from '../ui/SongSticker.tsx';
+import { SongLayer } from '../ui/SongSticker.tsx';
 import { useSong } from '../ui/songPlayer.ts';
 
 type Props = { media: Media; cancel: () => void; share: (caption: string, media: Media, song?: Song) => void; /** What was already typed in the status box, so words and picture go as one post. */ caption?: string };
@@ -95,7 +95,7 @@ function Composer({ media, cancel, share, caption: typed = '' }: Props) {
         {isVideo ? <VideoPreview uri={uri} edit={song ? { ...video, muted: true } : video} />
           : photo && tool === 'crop' ? <CropTool photo={photo} done={(cropped) => { change(cropped); setTool(undefined); }} />
           : photo ? <HoldToCompare photo={photo} /> : <View style={[StyleSheet.absoluteFill, styles.center]}><AIWave size={7} /></View>}
-        {song && tool !== 'crop' && <View pointerEvents="box-none" style={{ position: 'absolute', left: 16, right: 16, bottom: 16 }}><SongSticker song={song} remove={() => setSong(undefined)} onPress={() => setPickingSong(true)} /></View>}
+        {song && tool !== 'crop' && <SongLayer song={song} change={setSong} pick={() => setPickingSong(true)} />}
       </View>
       {isPickingSong && <MusicPicker close={() => setPickingSong(false)} pick={(picked) => { setSong(picked); setPickingSong(false); }} />}
 

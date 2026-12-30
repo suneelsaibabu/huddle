@@ -10,27 +10,38 @@ let playing: { url: string; player: Player } | undefined;
 
 /** Stops whatever song is playing. */
 export function stopSong() {
+  wanted = undefined;
   if (!playing) return;
   try { playing.player.pause(); playing.player.remove(); } catch { /* already gone */ }
   playing = undefined;
 }
 
-/** Plays the preview at `url` from the start, stopping any other song. It loops, so a long look keeps its music. */
+/** The song the person wants now, so a slow start doesn't play one they've moved past. */
+let wanted: string | undefined;
+
+/**
+ * Plays the preview at `url` from the start, stopping any other song. It loops, so a long look keeps its music.
+ * The phone's sound is set first to play even with the silent switch on, as songs on Status do in other apps.
+ */
 export function playSong(url: string) {
   if (!audio) return;
+  wanted = url;
   if (playing?.url === url) { try { playing.player.play(); } catch { /* gone */ } return; }
   stopSong();
-  try {
-    void audio.setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false }).catch(() => {});
-    const player = audio.createAudioPlayer({ uri: url });
-    player.loop = true;
-    player.play();
-    playing = { url, player };
-  } catch { playing = undefined; }
+  void audio.setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false, interruptionMode: 'duckOthers' }).catch(() => {}).then(() => {
+    if (wanted !== url || playing?.url === url) return;
+    try {
+      const player = audio.createAudioPlayer({ uri: url });
+      player.loop = true;
+      player.volume = 1;
+      player.play();
+      playing = { url, player };
+    } catch { playing = undefined; }
+  });
 }
 
 /** Pauses the song without forgetting where it was. */
-export function pauseSong() { try { playing?.player.pause(); } catch { /* gone */ } }
+export function pauseSong() { wanted = undefined; try { playing?.player.pause(); } catch { /* gone */ } }
 
 /** Plays a song while a screen shows it: paused when `paused`, stopped when the screen goes. */
 export function useSong(url: string | undefined, paused = false) {

@@ -14,3 +14,8 @@ test('a song keeps only Apple’s own picture, preview and page', () => {
 test('Open in Spotify searches for the song and artist', () => {
   assert.equal(spotifyLink(song), 'https://open.spotify.com/search/Naatu%20Naatu%20Rahul%20Sipligunj');
 });
+
+test('a song can be kept with its card off, so it only plays', () => {
+  assert.equal(tidySong({ ...song, hidesCard: true })?.hidesCard, true);
+  assert.equal(tidySong({ ...song, hidesCard: 'yes' })?.hidesCard, undefined);
+});

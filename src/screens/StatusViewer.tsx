@@ -19,8 +19,8 @@ import { fontStyle } from '../ui/statusFonts.ts';
 import { color } from '../ui/theme.ts';
 import { app, type PostCard } from '../appModel.ts';
 import { reviewCategories, type ReviewCategory } from '../core/reviews.ts';
-import { songStatusMs, spotifyLink, tidySong, type Song } from '../core/music.ts';
-import { SongSticker } from '../ui/SongSticker.tsx';
+import { songStatusMs, tidySong, type Song } from '../core/music.ts';
+import { SongLayer } from '../ui/SongSticker.tsx';
 import { useSong } from '../ui/songPlayer.ts';
 
 export type StoryItem = { id: string; kind: 'text' | 'image' | 'video'; text?: string; uri?: string; /** A video's trim, look and sound. */ edit?: import('../postMedia.ts').VideoEdit; /** A text status's background. */ background?: string; time: string; url?: string; source?: string; card?: PostCard; font?: string; /** A song on it: its preview plays while it shows. */ song?: Song };
@@ -112,7 +112,14 @@ function Viewer({ people, start, close, remove }: ViewerProps) {
             <Avatar name={person.name} isMe={person.isMe} size={36} />
             <View style={{ flex: 1 }}>
               <T bold size={15} style={shade}>{person.isMe ? t('My status') : person.name}</T>
-              <T size={12} tone={color.soft} style={shade}>{item.time}</T>
+              {/* The song, small under the name as in Instagram: tapping it opens the full song in Apple Music. */}
+              {song ? (
+                <Pressable role="link" accessibilityLabel={t('Open {song} in Apple Music', { song: song.title })} hitSlop={6} onPress={() => void Linking.openURL(song.link).catch(() => {})}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' }}>
+                  <Icon name="music" size={11} color={color.white} />
+                  <T size={12} numberOfLines={1} style={[shade, { flexShrink: 1 }]}>{song.title} · {song.artist}</T>
+                </Pressable>
+              ) : <T size={12} tone={color.soft} style={shade}>{item.time}</T>}
             </View>
             {person.isMe && <PlainButton icon="moreVertical" label="More options" tone={color.white} onPress={() => setShowsMenu(true)} style={backdrop} />}
             <PlainButton icon="close" label="Close" tone={color.white} onPress={close} style={backdrop} />
@@ -120,20 +127,11 @@ function Viewer({ people, start, close, remove }: ViewerProps) {
         </View>
 
         {/* Bottom: the words of a photo or video, and the article a story came from. */}
-        {/* The song's sticker sits over a photo, a video or words, as in Instagram. A song on its own shows big in the middle instead. */}
-        {song && !(item.kind === 'text' && !item.text) && (
-          <View pointerEvents="none" style={{ position: 'absolute', left: 20, right: 20, bottom: insets.bottom + (item.kind !== 'text' && item.text ? 190 : 150) }}><SongSticker song={song} /></View>
-        )}
-        {(item.kind !== 'text' && item.text) || item.url || item.card || song ? (
+        {/* The song's card sits where it was put, over a photo, a video or words, as in Instagram. */}
+        {song && !song.hidesCard && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { top: insets.top + 64, bottom: 170 }]}><SongLayer song={song} /></View>}
+        {(item.kind !== 'text' && item.text) || item.url || item.card ? (
           <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 20, paddingBottom: insets.bottom + 20, gap: 12, backgroundColor: 'rgba(0, 0, 0, 0.45)' }}>
             {item.kind !== 'text' && !item.card && !!item.text && <T size={16} style={{ textAlign: 'center' }}>{item.text}</T>}
-            {/* The full song is in Apple Music or Spotify. */}
-            {song && (
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <Button label="Open in Apple Music" icon="music" onPress={() => void Linking.openURL(song.link).catch(() => {})} style={{ flex: 1 }} />
-                <Button label="Open in Spotify" icon="music" onPress={() => void Linking.openURL(spotifyLink(song)).catch(() => {})} style={{ flex: 1 }} />
-              </View>
-            )}
             {/* A card from Reviews opens that item in Reviews, or its category when this phone doesn't have it. */}
             {!!item.card && <Button label="See in Reviews" icon="star" onPress={() => { const { itemId, category } = item.card!; close(); app.openReviews(app.reviews.items.some((one) => one.id === itemId) ? itemId : undefined, reviewCategories.includes(category as ReviewCategory) ? category as ReviewCategory : undefined); }} />}
             {!!item.url && !item.card && <Button label="Open the article" icon="share" onPress={() => void Linking.openURL(item.url!).catch(() => {})} />}
@@ -222,14 +220,6 @@ function StillContent({ item, paused, finished }: { item: StoryItem; paused: boo
     return <Image source={{ uri: item.uri }} accessibilityLabel={item.text || t('Photo')} resizeMode="contain" style={StyleSheet.absoluteFill} />;
   }
   if (item.card) return <CardContent card={item.card} />;
-  if (item.song && !item.text) {
-    return (
-      <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', padding: 32 }]}>
-        <StatusBackdrop id={item.background} fallback={color.surface} />
-        <SongSticker song={item.song} big />
-      </View>
-    );
-  }
   return (
     <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', padding: 32 }]}>
       <StatusBackdrop id={item.background} fallback={color.surface} />

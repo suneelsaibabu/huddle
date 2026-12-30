@@ -38,7 +38,7 @@ import { recall, remember } from '../ui/remember.ts';
 import { hasTestData } from '../testData.ts';
 import type { Song } from '../core/music.ts';
 import { MusicPicker } from './MusicPicker.tsx';
-import { SongSticker } from '../ui/SongSticker.tsx';
+import { SongLayer } from '../ui/SongSticker.tsx';
 import { useSong } from '../ui/songPlayer.ts';
 
 const friends = !hasTestData ? [] : [
@@ -103,7 +103,7 @@ export function Status() {
       <People shown={shown} show={setShown} create={() => setChoosing(true)} />
       {isChoosing && <CreateChooser close={() => setChoosing(false)} text={() => { setChoosing(false); setPreviewing(true); }} media={(fromCamera) => { setChoosing(false); void addMedia(fromCamera); }}
         music={app.music.on ? () => { setChoosing(false); setPickingSong(true); } : undefined} />}
-      {isPickingSong && <MusicPicker close={() => setPickingSong(false)} pick={(picked) => { setPickingSong(false); setSong(picked); setPreviewing(true); }} />}
+      {isPickingSong && <MusicPicker close={() => setPickingSong(false)} pick={(picked) => { setPickingSong(false); setSong(picked); setText(''); setPreviewing(true); }} />}
       {/* Post opens the status full screen, to pick a background and font and see it as friends will, then post it there. */}
       {isPreviewing && <TextStudio text={text} font={font} background={background} song={song} close={(next) => { setText(next.text); setFont(next.font); setBackground(next.background); setSong(next.song); setPreviewing(false); }}
         post={(next) => { app.post(next.text.trim(), undefined, undefined, undefined, next.font, next.background, next.song); setText(''); setFont(undefined); setBackground(undefined); setSong(undefined); setPreviewing(false); }} />}
@@ -788,6 +788,8 @@ function StudioScreen({ text: startText, font: startFont, background: startBackg
   return (
       <View style={{ flex: 1, backgroundColor: '#000000' }}>
         <StatusBackdrop id={background} fallback={color.surface} />
+        {/* The song's card, dragged anywhere on the status. */}
+        {song && <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { top: insets.top + 64, bottom: 170, zIndex: 1 }]}><SongLayer song={song} change={setSong} pick={() => setPickingSong(true)} /></View>}
         <View style={[styles.row, { position: 'absolute', left: 16, right: 16, top: insets.top + 10, zIndex: 2 }]}>
           <PlainButton icon="close" label="Back" tone="#FFFFFF" onPress={() => close({ text, font, background, song })} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#00000066' }} />
           <View style={{ flex: 1 }} />
@@ -806,11 +808,16 @@ function StudioScreen({ text: startText, font: startFont, background: startBackg
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <Pressable accessible={false} onPress={Keyboard.dismiss} style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 28, gap: 22 }}>
           {/* A song status on its own shows the big album picture; with words, the song is a sticker under them. */}
-          {song && !text.trim() && <SongSticker song={song} big remove={() => setSong(undefined)} />}
           <TextInput value={text} onChangeText={setText} multiline maxLength={140} keyboardAppearance="dark" accessibilityLabel={t('Post an update')} autoFocus={!startText && !startSong}
             placeholder={t(song ? 'Add words, if you like' : 'Type a status')} placeholderTextColor={ink === '#FFFFFF' ? '#FFFFFF80' : '#11111466'}
             style={[{ textAlign: 'center', fontSize: font && font !== 'clean' ? 30 : 26, lineHeight: font && font !== 'clean' ? 40 : 36, fontWeight: font && font !== 'clean' ? 'normal' : '700', color: ink }, fontStyle(font), glowOn(background)]} />
-          {song && !!text.trim() && <SongSticker song={song} remove={() => setSong(undefined)} />}
+          {/* With a song, the words can be cleared in one tap, keeping only the song. */}
+          {song && !!text.trim() && (
+            <Pressable role="button" accessibilityLabel={t('Clear words')} hitSlop={8} onPress={() => setText('')}
+              style={[styles.row, { gap: 6, alignSelf: 'center', height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: '#FFFFFF1F' }]}>
+              <Icon name="close" size={12} color="#FFFFFF" /><T bold size={13}>{t('Clear words')}</T>
+            </Pressable>
+          )}
         </Pressable>
         {isPickingSong && <MusicPicker close={() => setPickingSong(false)} pick={(picked) => { setSong(picked); setPickingSong(false); }} />}
         {/* The background and font bar rises above the keyboard, so a colour can be picked while typing. */}

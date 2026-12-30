@@ -58,8 +58,10 @@ export function MusicPicker({ close, pick }: { close: () => void; pick: (song: S
   };
   return (
     <SwipeSheet close={close} avoidsKeyboard style={{ height: height * 0.8 }} header={
-      <View style={{ gap: 10, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 6 }}>
-        <T bold size={18} style={{ textAlign: 'center' }}>{t('Add a song')}</T>
+      <T bold size={18} style={{ textAlign: 'center', paddingTop: 8, paddingBottom: 6 }}>{t('Add a song')}</T>
+    }>
+      {/* The search box sits below the part that drags the sheet down, so tapping it types. */}
+      <View style={{ paddingHorizontal: 16, paddingBottom: 6 }}>
         <View style={[styles.row, { gap: 8, paddingHorizontal: 12, height: 42, borderRadius: 21, backgroundColor: '#2C2C2E' }]}>
           <Icon name="search" size={16} color={color.faint} />
           <TextInput value={query} onChangeText={setQuery} placeholder={t('Search songs or artists')} placeholderTextColor={color.faint} keyboardAppearance="dark" returnKeyType="search"
@@ -67,7 +69,6 @@ export function MusicPicker({ close, pick }: { close: () => void; pick: (song: S
           {!!query && <Pressable role="button" accessibilityLabel={t('Clear search')} hitSlop={8} onPress={() => setQuery('')}><Icon name="close" size={15} color={color.soft} /></Pressable>}
         </View>
       </View>
-    }>
       {/* Scrolling or tapping the list puts the keyboard away. */}
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" onScrollBeginDrag={Keyboard.dismiss} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}>
         {!query && state === 'done' && !!songs.length && <T bold size={14} tone={color.soft} style={{ marginTop: 6, marginBottom: 4 }}>{t('Top songs')}</T>}
