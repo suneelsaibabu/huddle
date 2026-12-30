@@ -1,4 +1,4 @@
-import { useRef, type ComponentRef } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { MessageText } from '../ui/RichText.tsx';
 import { blocksOf } from '../core/richText.ts';
@@ -49,7 +49,19 @@ export function AskAI() {
     app.askAnywhere(text.trim());
   };
   // Speaking only types: what's heard stays in the box to check and send. Nothing is spoken back.
-  const voice = useVoice({ begin: () => {}, heard: (text) => aiChat.setDraft(text), submit: () => {} });
+  // What's already in the box stays; new words are added after it.
+  const before = useRef('');
+  const [showsVoiceTip, setShowsVoiceTip] = useState(false);
+  const voice = useVoice({
+    begin: () => {
+      before.current = aiChat.draft.trim();
+      // For 5 seconds: the mic uses today's clear voice time, so stop it when done.
+      setShowsVoiceTip(true);
+      setTimeout(() => setShowsVoiceTip(false), 5000);
+    },
+    heard: (text) => aiChat.setDraft(before.current ? `${before.current} ${text}` : text),
+    submit: () => {},
+  });
   if (app.talk && app.showsTalkView) return <TalkView talk={app.talk} />;
 
   return (
@@ -74,7 +86,8 @@ export function AskAI() {
         <View style={styles.row} aria-live="polite">
           <Icon name={voice.isListening ? 'mic' : 'lock'} size={13} color={color.soft} />
           <T bold size={12} tone={color.soft} style={{ flex: 1 }}>
-            {voice.isListening ? `${t('Listening…')}${isSampleVoice ? ` (${t('sample voice in this preview')})` : ''}` : t(voice.problem ?? 'Only you see this')}
+            {voice.isListening && showsVoiceTip ? t('Listening… Tap the mic to stop when you’re done. It uses today’s voice time.')
+              : voice.isListening ? `${t('Listening…')}${isSampleVoice ? ` (${t('sample voice in this preview')})` : ''}` : t(voice.problem ?? 'Only you see this')}
           </T>
         </View>
         {!!aiChat.editingID && (

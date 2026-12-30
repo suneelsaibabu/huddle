@@ -49,6 +49,14 @@ export function AskBox({ text: outside, setText: push, submit, voice }: { text: 
         style={{ borderRadius: 24, paddingHorizontal: 16, paddingVertical: 14, fontSize: 16, color: color.white }} />
       </NeonFrame>
       {/* Speak to type: dark gray, white while listening. Send, once there's a question, is white. The same in chats. */}
+      {/* With words in the box, the mic stays beside Send, so more can be said; what's heard is added on. */}
+      {!voice.isListening && !!text.trim() && (
+        <Pressable role="button" accessibilityLabel={t('Speak to add more')} accessibilityHint={t('Hold to change the language.')}
+          onPress={voice.start} onLongPress={() => setChoosing(true)}
+          style={({ pressed }) => [styles.center, { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#2C2C2E' : color.surface }]}>
+          <Icon name="wave" size={20} color={color.white} />
+        </Pressable>
+      )}
       {voice.isListening || !text.trim() ? (
         <Pressable role="button" accessibilityLabel={t(voice.isListening ? 'Stop listening' : 'Speak to type')} accessibilityHint={t('Hold to change the language.')}
           onPress={voice.isListening ? voice.stop : voice.start} onLongPress={() => { voice.stop(); setChoosing(true); }}
