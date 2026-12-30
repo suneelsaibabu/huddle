@@ -21,6 +21,7 @@ import { app, type PostCard } from '../appModel.ts';
 import { reviewCategories, type ReviewCategory } from '../core/reviews.ts';
 import { songStatusMs, tidySong, type Song } from '../core/music.ts';
 import { SongLayer } from '../ui/SongSticker.tsx';
+import { MusicPicker } from './MusicPicker.tsx';
 import { useSong } from '../ui/songPlayer.ts';
 
 export type StoryItem = { id: string; kind: 'text' | 'image' | 'video'; text?: string; uri?: string; /** A video's trim, look and sound. */ edit?: import('../postMedia.ts').VideoEdit; /** A text status's background. */ background?: string; time: string; url?: string; source?: string; card?: PostCard; font?: string; /** A song on it: its preview plays while it shows. */ song?: Song };
@@ -29,7 +30,7 @@ export type StoryPerson = { id: string; name: string; isMe?: boolean; items: Sto
 /** Photos and words stay this long. Videos play to their end, at most 30 seconds. */
 const stillMs = 5000;
 
-type ViewerProps = { people: StoryPerson[]; start: number; close: () => void; /** Deletes one of the person's own updates. */ remove: (id: string) => void };
+type ViewerProps = { people: StoryPerson[]; start: number; close: () => void; /** Deletes one of the person's own updates. */ remove: (id: string) => void; /** Starts the person's own status with a song picked from the song list. */ useSong?: (song: Song) => void };
 
 /** A modal covers the whole phone, notch included, so it measures the phone's own edges rather than the app's. */
 export function StatusViewer(props: ViewerProps) {
@@ -40,12 +41,14 @@ export function StatusViewer(props: ViewerProps) {
   );
 }
 
-function Viewer({ people, start, close, remove }: ViewerProps) {
+function Viewer({ people, start, close, remove, useSong: startWith }: ViewerProps) {
   const insets = useSafeAreaInsets();
   const [who, setWho] = useState(start);
   const [index, setIndex] = useState(0);
   const [isPaused, setPaused] = useState(false);
   const [showsMenu, setShowsMenu] = useState(false);
+  /** The song list, opened from a status's song: it starts with that song. */
+  const [songList, setSongList] = useState<string>();
   const person = people[who];
   const item = person?.items[Math.min(index, person.items.length - 1)];
 
@@ -87,7 +90,7 @@ function Viewer({ people, start, close, remove }: ViewerProps) {
     },
   }));
 
-  const paused = isPaused || showsMenu;
+  const paused = isPaused || showsMenu || songList !== undefined;
   // The song plays while its status shows, pauses with it, and stops when it moves on.
   const song = tidySong(item?.song);
   useSong(song?.preview, paused);
@@ -114,7 +117,7 @@ function Viewer({ people, start, close, remove }: ViewerProps) {
               <T bold size={15} style={shade}>{person.isMe ? t('My status') : person.name}</T>
               {/* The song, small under the name as in Instagram: tapping it opens the full song in Apple Music. */}
               {song ? (
-                <Pressable role="link" accessibilityLabel={t('Open {song} in Apple Music', { song: song.title })} hitSlop={6} onPress={() => void Linking.openURL(song.link).catch(() => {})}
+                <Pressable role="button" accessibilityLabel={t('{song} by {artist}', { song: song.title, artist: song.artist })} hitSlop={6} onPress={() => setSongList(`${song.title} ${song.artist}`)}
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' }}>
                   <Icon name="music" size={11} color={color.white} />
                   <T size={12} numberOfLines={1} style={[shade, { flexShrink: 1 }]}>{song.title} · {song.artist}</T>
@@ -137,6 +140,10 @@ function Viewer({ people, start, close, remove }: ViewerProps) {
             {!!item.url && !item.card && <Button label="Open the article" icon="share" onPress={() => void Linking.openURL(item.url!).catch(() => {})} />}
           </View>
         ) : null}
+
+        {songList !== undefined && (
+          <MusicPicker startQuery={songList} close={() => setSongList(undefined)} pick={(picked) => { setSongList(undefined); if (startWith) { close(); setTimeout(() => startWith(picked), 450); } }} />
+        )}
 
         {showsMenu && (
           <Pressable accessibilityLabel={t('Close')} onPress={() => setShowsMenu(false)} style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end', backgroundColor: 'rgba(0, 0, 0, 0.5)' }]}>

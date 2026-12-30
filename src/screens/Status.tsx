@@ -100,7 +100,7 @@ export function Status() {
 
   return (
     <Page title="Status">
-      <People shown={shown} show={setShown} create={() => setChoosing(true)} />
+      <People shown={shown} show={setShown} create={() => setChoosing(true)} useSong={(picked) => { setSong(picked); setText(''); setPreviewing(true); }} />
       {/* The phone won't open its photo picker while the sheet is still sliding away, so Gallery and Camera wait for it. */}
       {isChoosing && <CreateChooser close={() => setChoosing(false)} text={() => { setChoosing(false); setPreviewing(true); }} media={(fromCamera) => { setChoosing(false); setTimeout(() => void addMedia(fromCamera), 500); }}
         music={app.music.on ? () => { setChoosing(false); setPickingSong(true); } : undefined} />}
@@ -149,7 +149,7 @@ export function Status() {
 }
 
 /** Everyone's status in a row, then followed businesses. A person's updates open full screen; Huddle and businesses open below. */
-function People({ shown, show, create }: { shown?: string; show: (id?: string) => void; create: () => void }) {
+function People({ shown, show, create, useSong: startWith }: { shown?: string; show: (id?: string) => void; create: () => void; useSong: (song: Song) => void }) {
   const [viewing, setViewing] = useState<number>();
   const followed = app.businesses.filter(({ info }) => app.follows.includes(info.id)).map(({ info: { id, name } }) => ({ id, name, label: name.split(' ')[0], ads: app.adsBy(id) }));
   // Businesses' posts are in Business cards below, not in this row.
@@ -191,7 +191,7 @@ function People({ shown, show, create }: { shown?: string; show: (id?: string) =
         ))}
       </ScrollView>
       {business && <View style={[styles.box, { gap: 8, paddingHorizontal: 14 }]}><BusinessPosts ads={business.ads} /></View>}
-      {viewing !== undefined && <StatusViewer people={stories} start={viewing} close={() => setViewing(undefined)} remove={(id) => app.deletePost(id)} />}
+      {viewing !== undefined && <StatusViewer people={stories} start={viewing} close={() => setViewing(undefined)} remove={(id) => app.deletePost(id)} useSong={startWith} />}
     </View>
   );
 }

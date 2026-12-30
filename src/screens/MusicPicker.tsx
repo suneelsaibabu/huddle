@@ -45,9 +45,9 @@ function useSongSearch(query: string) {
   return { songs, state: !app.aiServer || !serverURL ? 'Songs need Huddle’s server, which isn’t connected right now.' : state };
 }
 
-export function MusicPicker({ close, pick }: { close: () => void; pick: (song: Song) => void }) {
+export function MusicPicker({ close, pick, startQuery = '' }: { close: () => void; pick: (song: Song) => void; /** What the search starts with, such as a song tapped on a friend's status. */ startQuery?: string }) {
   const { height } = useScreenSize();
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(startQuery);
   const [hearing, setHearing] = useState<string>();
   const { songs, state } = useSongSearch(query);
   // Closing stops the song being heard.
