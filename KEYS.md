@@ -13,7 +13,7 @@ Status: ✅ in `server/.env` · ⬜ not yet
 | `ANTHROPIC_API_KEY` | All Huddle AI | platform.claude.com → API keys. Set a monthly limit | ✅ |
 | `GOOGLE_PLACES_KEY` | Real places, restaurants, "near me" | Google Cloud → key limited to Places API (New) | ✅ |
 | `TICKETMASTER_KEY` | Real concerts, games, shows | developer.ticketmaster.com ("Consumer Key"), free | ⬜ |
-| `OPENAI_API_KEY` | Speech to text in Expo Go only (full builds don't need it) | platform.openai.com | ⬜ |
+| `OPENAI_API_KEY` | Clear voice-to-text for the AI mic (full builds too; the phone's own is the fallback) | platform.openai.com → API keys. Restricted: Audio only. Monthly hard limit set on the key | ✅ on the live server 2026-12-29 (key `huddle-aws`) |
 | `TMDB_API_KEY` | Movie facts and director photos in CineChat Spotlight | themoviedb.org → Settings → API, free (credit TMDB) | ⬜ |
 | `GIPHY_API_KEY` | GIF search in chats | developers.giphy.com | ⬜ |
 | `GOOGLE_SEARCH_KEY` + `GOOGLE_SEARCH_ID` | Web search answers for AI | Google Cloud (Custom Search API) + programmablesearchengine.google.com | ⬜ |

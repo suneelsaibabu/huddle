@@ -17,6 +17,7 @@ auto-renew on anything yearly so it doesn't charge again.
 | 7 | **Lightsail daily snapshots** of huddle-server (00:00 UTC) | Nightly backup copy of the whole server | Lightsail → huddle-server → Snapshots | About $0.05 per GB a month, only for changed data: roughly $1–3 a month | Monthly | 2026-12-29 | huddle-server → Snapshots → turn off automatic snapshots, then delete old ones |
 | 8 | **DNS record** `api.huddlechat.org` → 13.184.224.140 (Cloudflare, DNS only for now) | The address the app uses to reach the server | Cloudflare → huddlechat.org → DNS → Records | Free | — | 2026-12-29 | Delete the record |
 | 9 | **Twilio** (free trial, account login support@huddlechat.org) | Texts the 6-digit sign-in code (Twilio Verify) | console.twilio.com | Trial: free, about 40 codes, only to verified numbers, 30 days. After upgrade: about $0.05 a code, pay as you go, no monthly fee | Trial ends 2027-01-28; upgrade before launch | 2026-12-29 | Remove the 3 TWILIO_ lines from /opt/huddle/server/.env, then Twilio Console → Account → Close account |
+| 10 | **OpenAI** (API key `huddle-aws`, audio only) | Clear voice-to-text for the AI mic | platform.openai.com | About $0.006 a minute of speech. Key hard limit $10 a month while testing (raise before launch) | Prepaid credit, no subscription | 2026-12-29 | Remove OPENAI_API_KEY from /opt/huddle/server/.env (voice falls back to the iPhone's), then OpenAI → API keys → delete huddle-aws |
 
 ## Not switched on yet (added here when we do)
 
