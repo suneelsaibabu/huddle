@@ -79,7 +79,10 @@ export function makeOwnerStats({ isBehindProxy, usage, referrals, groups, pages,
 </style></head><body>
 <h1>How Huddle is doing</h1>
 <p class="note">Exact totals, for you only, from phones with “Help improve Huddle” on. No names, phone numbers, chats or places: each phone is counted with a code that changes every day.</p>
-${videoShare >= 0.7 ? `<div class="box" style="margin:12px 0;border-color:${videoShare >= 1 ? '#ff453a' : '#ff9f0a'}"><b style="color:${videoShare >= 1 ? '#ff6961' : '#ffb340'}">${videoShare >= 1 ? 'Free live video minutes are used up.' : 'Free live video minutes are running low.'}</b> ${number(video.minutes)} of ${number(video.freeMinutes)} used this month (${Math.round(videoShare * 100)}%).${videoShare >= 1 ? ' New lives wait until next month: add a paid LiveKit plan to keep video on.' : ''}</div>` : ''}
+${video?.hasVideo ? `<div class="box" style="margin:12px 0;${videoShare >= 0.7 ? `border-color:${videoShare >= 1 ? '#ff453a' : '#ff9f0a'}` : ''}">
+<p class="note" style="margin:0 0 4px">LiveKit live video · ${escape(video.month)}</p>
+<b style="font-size:28px;color:${videoShare >= 1 ? '#ff6961' : videoShare >= 0.7 ? '#ffb340' : '#30d158'}">${number(Math.max(0, video.freeMinutes - video.minutes))}</b> <span style="color:#aeaeb2">free minutes left this month</span>
+<p class="note" style="margin:6px 0 0">${number(video.minutes)} of ${number(video.freeMinutes)} used (${Math.round(videoShare * 100)}%). One person in a live or call for one minute uses one minute. ${videoShare >= 1 ? '<b style="color:#ff6961">Used up: new lives wait until next month. Add a paid LiveKit plan to keep video on.</b>' : videoShare >= 0.7 ? '<b style="color:#ffb340">Running low.</b>' : 'The count starts again on the 1st.'}</p></div>` : ''}
 <nav>${[7, 30, 90].map((one) => `<a href="/stats?days=${one}"${one === days ? ' style="font-weight:700;color:#fff"' : ''}>Last ${one} days</a>`).join('')}${isHere ? '<a href="/review">Reports and sign-ups →</a>' : ''}</nav>
 
 <h2>People</h2>
