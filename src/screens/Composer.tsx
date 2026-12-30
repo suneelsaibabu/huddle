@@ -1,8 +1,9 @@
+import { useScreenSize } from '../ui/screenSize.ts';
 import { app } from '../appModel.ts';
 import { answersLeft, leftText } from '../core/aiLimit.ts';
 import { t } from '../core/language.ts';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Pressable, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ChatSession } from '../core/session.ts';
 import { isSampleVoice } from '../voice';
@@ -31,7 +32,7 @@ export function Composer({ session, setTyping }: { session: ChatSession; setTypi
   const replying = session.replyingTo ? session.room.messages.find((message) => message.id === session.replyingTo) : undefined;
   // Starting a reply puts the cursor in the box.
   useEffect(() => { if (session.replyingTo) input.current?.focus(); }, [session.replyingTo]);
-  const tallest = Math.round(useWindowDimensions().height / 3);
+  const tallest = Math.round(useScreenSize().height / 3);
   // Fixing words is for a message to the friend, a few words long, while AI is set up.
   const canPolish = !isEmpty && !session.isAsking && !session.isChangingAnswer && text.trim().length > 3 && !!app.aiServer;
   const [isSendingDoc, setSendingDoc] = useState(false);

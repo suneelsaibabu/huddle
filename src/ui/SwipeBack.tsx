@@ -1,5 +1,6 @@
+import { useScreenSize } from './screenSize.ts';
 import type { ReactNode } from 'react';
-import { Keyboard, useWindowDimensions } from 'react-native';
+import { Keyboard } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -20,7 +21,7 @@ export function SwipeBack({ close, children, edgeOnly = false }: {
   children: ReactNode;
   edgeOnly?: boolean;
 }) {
-  const { width } = useWindowDimensions();
+  const { width } = useScreenSize();
   const shift = useSharedValue(0);
   // If going back only closed something over this page, such as a booking code, the page comes back into place.
   const finish = () => { close(); shift.value = 0; };

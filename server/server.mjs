@@ -22,7 +22,7 @@ const MAX_EVENTS = 10_000;
 const MAX_ROOMS = 200;
 const MAX_SEAT_BOOKS = 5_000;
 
-export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProxy = false, now = Date.now, talkHours, talkReportDays, giphyKey, gifFetcher, livekit, videoUse, moviesKey, spotlightFetcher, charities, liveTestPurchases = process.env.HUDDLE_TEST_PURCHASES === '1' && process.env.HUDDLE_TEST_DATA === '1' } = {}) {
+export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProxy = false, now = Date.now, talkHours, talkReportDays, giphyKey, gifFetcher, livekit, videoUse, webOrigins = ['http://localhost:8081'], moviesKey, spotlightFetcher, charities, liveTestPurchases = process.env.HUDDLE_TEST_PURCHASES === '1' && process.env.HUDDLE_TEST_DATA === '1' } = {}) {
   const epoch = randomUUID(); // tells phones when a restart has wiped the rooms
   const rooms = new Map();
   // CineChat rooms and private chats: see talk.mjs. Only phones with a pass from Huddle's server may join; messages last
@@ -75,6 +75,17 @@ export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProx
 
   return createServer(async (req, res) => {
     try {
+      // Huddle on the web (the local preview, later Huddle's own web address) may call the server. Only the listed
+      // addresses: sign-in is a token in the Authorization header, never a cookie, so other sites can't act for anyone.
+      const origin = req.headers.origin;
+      if (origin && webOrigins.includes(origin)) {
+        res.setHeader('access-control-allow-origin', origin);
+        res.setHeader('vary', 'Origin');
+        res.setHeader('access-control-allow-headers', 'authorization, content-type');
+        res.setHeader('access-control-allow-methods', 'GET, POST, PUT, DELETE, OPTIONS');
+        res.setHeader('access-control-max-age', '600');
+        if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
+      }
       const url = new URL(req.url, 'http://localhost');
       // The front page just says the server is up, so a browser visit doesn't look broken.
       if (url.pathname === '/' && req.method === 'GET') return reply(res, 200, { ok: true, name: 'Huddle server', site: 'https://huddlechat.org' });
@@ -209,6 +220,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   makeServer({ ai, usage, referrals, isBehindProxy: HUDDLE_BEHIND_PROXY === '1', talkHours: process.env.HUDDLE_TALK_HOURS, talkReportDays: process.env.HUDDLE_TALK_REPORT_DAYS, giphyKey: process.env.GIPHY_API_KEY, moviesKey: process.env.TMDB_API_KEY,
     livekit: { url: process.env.LIVEKIT_URL, key: process.env.LIVEKIT_API_KEY, secret: process.env.LIVEKIT_API_SECRET },
     // Video minutes, counted so the owner gets a text at 70% and 90% of LiveKit's free minutes.
+    webOrigins: (process.env.HUDDLE_WEB_ORIGINS || 'http://localhost:8081').split(',').map((origin) => origin.trim()).filter(Boolean),
     videoUse: makeVideoUse({ livekit: { url: process.env.LIVEKIT_URL, key: process.env.LIVEKIT_API_KEY, secret: process.env.LIVEKIT_API_SECRET },
       freeMinutes: Number(process.env.LIVEKIT_FREE_MINUTES || 5000), file: fileURLToPath(new URL('./data/video-use.json', import.meta.url)),
       alert: textOwner({ accountSid: process.env.TWILIO_ACCOUNT_SID, authToken: process.env.TWILIO_AUTH_TOKEN, from: process.env.TWILIO_FROM,

@@ -1,13 +1,14 @@
 // Status updates shown full screen, one at a time, as in other chat apps.
 // A bar for each update fills up; at the end it moves to the next update, then the next person, and closes after the last.
 // Tap the right side for next, the left for back, hold to pause, swipe down to close.
+import { useScreenSize } from '../ui/screenSize.ts';
 import { useEventListener } from 'expo';
 import { useVideoPlayer } from 'expo-video';
 import { PlayingVideo, useTrim } from './NewStatus.tsx';
 import { StatusBackdrop, glowOn, inkOn } from '../ui/statusBackgrounds.tsx';
 import { useEffect, useRef, useState } from 'react';
 import * as Haptics from 'expo-haptics';
-import { Animated, Easing, Image, Linking, Modal, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Image, Linking, Modal, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '../core/language.ts';
 import { maxVideoSeconds } from '../core/ads.ts';
@@ -226,7 +227,7 @@ function VideoContent({ item, paused, finished }: { item: StoryItem; paused: boo
 
 /** A deal or review shared from Reviews: a big photo, the price or the stars, and the words. */
 function CardContent({ card }: { card: PostCard }) {
-  const { width } = useWindowDimensions();
+  const { width } = useScreenSize();
   const side = Math.min(width - 48, 360);
   const stars = card.stars ?? (card.rating ? Math.round(card.rating) : 0);
   return (

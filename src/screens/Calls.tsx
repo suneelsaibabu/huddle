@@ -1,5 +1,6 @@
+import { useScreenSize } from '../ui/screenSize.ts';
 import { useEffect, useState } from 'react';
-import { Animated, PanResponder, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
+import { Animated, PanResponder, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { app, useApp } from '../appModel.ts';
@@ -237,7 +238,7 @@ export function Call({ session, name, isVideo, friend }: { session?: ChatSession
   }, []);
   const seconds = Math.max(0, Math.floor((now - (answeredAt ?? startedAt)) / 1000));
   const clock = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
-  const { height } = useWindowDimensions();
+  const { height } = useScreenSize();
   const isShort = height < 720;
   const face = height < 620 ? 72 : isShort ? 96 : 140;
 

@@ -1,5 +1,6 @@
+import { useScreenSize } from '../ui/screenSize.ts';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Animated, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { Animated, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import type { LiveEvent } from '../core/events.ts';
 import { hotToday, itemsIn, pollIn, reviewCategories, type ReviewCategory, type ReviewItem } from '../core/reviews.ts';
 import { BuyChip, DealPrice, Picture, PollBox, categoryIcons, tintOf } from './Reviews.tsx';
@@ -315,7 +316,7 @@ function TopicEditor({ close }: { close: () => void }) {
 /** What's trending in reviews, swiped to on Status. The Reviews chip opens the full screen. */
 function ReviewsCard() {
   const now = useNow(false);
-  const { width } = useWindowDimensions();
+  const { width } = useScreenSize();
   const hot = hotToday(app.reviews, now);
   useEffect(() => { void app.loadAllReviewItems('Deals'); void app.loadNearbyEvents(); }, []);
   // The newest from every category, taking turns, so one category doesn't fill the card.
@@ -702,7 +703,7 @@ function HeroShow({ items, width, hot }: { items: ReviewItem[]; width: number; h
   // The card takes each picture's own shape, so it fills the card with no empty sides: a tall poster makes a tall card.
   // Until a picture loads, movies are poster-shaped (2:3) and others a wide box. Past just over half the screen, the picture is trimmed a little.
   const [shapes, setShapes] = useState<Record<string, number>>({});
-  const screenHeight = useWindowDimensions().height;
+  const screenHeight = useScreenSize().height;
   const shape = (shown.image && shapes[shown.image]) || (shown.category === 'Movies' ? 2 / 3 : 16 / 10);
   // While sliding along the dots the card keeps its height, so nothing below it jumps up and down.
   const [heldHeight, setHeldHeight] = useState<number>();

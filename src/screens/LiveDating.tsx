@@ -2,12 +2,13 @@
 // you want to meet, and your matches; Start opens the date screen, which finds someone who fits both ways. Their
 // video is blurred for the first seconds. If both tap the heart, it's a match and a private chat opens for them.
 // No one is paid here: there are no paid calls in Dating.
+import { useScreenSize } from '../ui/screenSize.ts';
 import { BlurView } from 'expo-blur';
 import { File, Paths } from 'expo-file-system';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, TextInput, View, useWindowDimensions, type ImageStyle, type StyleProp } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, TextInput, View, type ImageStyle, type StyleProp } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { datingAges, datingBioLength, datingBlurSeconds, datingDistances, datingPhotoLimit, datingProblem, roughDistance, type DatingGender, type DatingPlace, type DatingProfile, type DatingScope, type DatingWant, type SeenPlace } from '../core/dating.ts';
@@ -534,7 +535,7 @@ function BioSheet({ text, close, ask }: { text: string; close: () => void; ask: 
 
 /** The photo slots: a big main one and two small ones, each 4:5. An empty one adds a photo. */
 function PhotoSlots({ slots, add, choose }: { slots: Slot[]; add: () => void; choose: (slot: Slot) => void }) {
-  const { width } = useWindowDimensions();
+  const { width } = useScreenSize();
   const gap = 10;
   const total = Math.min(width, 600) - 40;
   const small = (total - gap) / 3;
@@ -668,7 +669,7 @@ type DatingCard = { id: string; name: string; age: number; bio: string; country?
 /** Someone's full dating profile: every photo, their age, where they are, and their bio. Only matches and dates see it. */
 function DatingProfileSheet({ person, close, children }: { person: DatingCard; close: () => void; children?: ReactNode }) {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width } = useScreenSize();
   const size = width - 40;
   return (
     <SwipeSheet close={close} style={{ maxHeight: '92%' }}>
@@ -968,7 +969,7 @@ export function DatingDate() {
 
 /** Their photos, big, side by side to swipe through. Drag down to close. */
 function PhotoViewer({ photos, first, close }: { photos: string[]; first: number; close: () => void }) {
-  const { width } = useWindowDimensions();
+  const { width } = useScreenSize();
   const insets = useSafeAreaInsets();
   const size = width - 28;
   return (

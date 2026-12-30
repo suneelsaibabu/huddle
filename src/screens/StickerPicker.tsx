@@ -1,7 +1,8 @@
 // Stickers and GIFs, as in WhatsApp: a sheet from the bottom with a GIF search and Huddle's own stickers. Tapping one sends it.
+import { useScreenSize } from '../ui/screenSize.ts';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { app } from '../appModel.ts';
 import { t } from '../core/language.ts';
 import { stickerOf, stickers, tidyGif, type Gif } from '../core/stickers.ts';
@@ -76,7 +77,7 @@ function useGifSearch(query: string) {
 export function StickerPicker({ close, sendSticker, sendGif }: { close: () => void; sendSticker: (id: string) => void; sendGif: (gif: Gif) => void }) {
   const [tab, setTab] = useState<'stickers' | 'gifs'>('stickers');
   const [query, setQuery] = useState('');
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useScreenSize();
   const { gifs, state } = useGifSearch(tab === 'gifs' ? query : '');
   // The sheet's 1-point border takes 2 points of the width, and sizes are rounded down, so four stickers always fit a row.
   const inside = width - 2;

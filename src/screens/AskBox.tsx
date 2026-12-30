@@ -1,5 +1,6 @@
+import { useScreenSize } from '../ui/screenSize.ts';
 import { AIWave } from '../ui/AIWave.tsx';
-import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { app } from '../appModel.ts';
 import { mentionAt, withMention } from '../core/movieTalk.ts';
 import { t } from '../core/language.ts';
@@ -14,7 +15,7 @@ import { useState } from 'react';
 export function AskBox({ text: outside, setText: push, submit, voice }: { text: string; setText: (text: string) => void; submit: (text: string) => void; voice: ReturnType<typeof useVoice> }) {
   // Typing redraws only this box.
   const [text, setText] = useQuickText(outside, push);
-  const tallest = Math.round(useWindowDimensions().height / 3);
+  const tallest = Math.round(useScreenSize().height / 3);
   const [isChoosing, setChoosing] = useState(false);
   // Typing @ lists the friends to ask about, as in a group chat; tapping one puts @Name in the question.
   const tagging = mentionAt(text);

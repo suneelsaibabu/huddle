@@ -1,7 +1,8 @@
+import { useScreenSize } from './screenSize.ts';
 import { t } from '../core/language.ts';
 import { recall, remember } from './remember.ts';
 import { createContext, useContext, useEffect, useId, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Dimensions, Image, Keyboard, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions, type StyleProp, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
+import { Dimensions, Image, Keyboard, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
 import Animated, { useAnimatedKeyboard, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -75,7 +76,8 @@ export function GrowingInput({ value, shortest, tallest, style, ref, ...props }:
   const copy = value.endsWith('\n') || !value ? `${value} ` : value;
   return (
     <View style={{ height }}>
-      <Text aria-hidden onLayout={(event) => setMeasured(event.nativeEvent.layout.height)}
+      {/* pointerEvents none: on the web this hidden copy sits on top of the box and would catch the taps. */}
+      <Text aria-hidden pointerEvents="none" onLayout={(event) => setMeasured(event.nativeEvent.layout.height)}
         // The same line height as the box itself (the phone's own), so each new line adds exactly one line and the words stay centered.
         style={[layout, { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0, fontSize: style.fontSize }]}>{copy}</Text>
       <TextInput ref={ref} {...props} value={value} multiline scrollEnabled={measured > tallest}
@@ -119,7 +121,7 @@ export function KeyboardScreen({ children, style }: { children: ReactNode; style
  * It runs on the UI thread and listens across its whole width, edges included; a drag up or down is left to the list.
  */
 export function SwipePages({ onSwipe, enabled = true, children, style }: { onSwipe: (by: 1 | -1) => void; enabled?: boolean; children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const { width } = useWindowDimensions();
+  const { width } = useScreenSize();
   const shift = useSharedValue(0);
   const latest = useRef(onSwipe);
   useEffect(() => { latest.current = onSwipe; });

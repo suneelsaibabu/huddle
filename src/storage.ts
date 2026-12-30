@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
-/** The web version is only a preview: it can't reach Claude or a chat server. */
+/** Huddle in a web browser: it uses the same server, with the parts a browser can't do (maps, video, camera) left out. */
 export const isWebPreview = Platform.OS === 'web';
 
 export async function load<T>(key: string): Promise<T | undefined> {
@@ -24,7 +24,7 @@ export function save(key: string, value: unknown) {
 export const wipeAll = () => AsyncStorage.clear().catch(() => {});
 
 /** Where Huddle's server is, set when the app is built. Without it, Huddle AI stays on the phone. */
-export const serverURL = isWebPreview ? undefined : process.env.EXPO_PUBLIC_HUDDLE_SERVER || undefined;
+export const serverURL = process.env.EXPO_PUBLIC_HUDDLE_SERVER || undefined;
 
 const claudeKeyName = 'huddle.claude-api-key';
 const secureOptions = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
@@ -35,6 +35,7 @@ export const forgetClaudeKey = async () => { if (!isWebPreview) await SecureStor
 const passName = 'huddle.server-pass';
 /** Shows Huddle's server that it's the same phone, so signing out and in again doesn't reset the daily count. */
 export const serverPassStore = {
-  read: () => SecureStore.getItemAsync(passName, secureOptions).catch(() => null),
-  save: (pass: string) => SecureStore.setItemAsync(passName, pass, secureOptions),
+  // A browser has no keychain: there the pass is kept in the browser's own storage for this site.
+  read: () => (isWebPreview ? Promise.resolve(globalThis.localStorage?.getItem(passName) ?? null) : SecureStore.getItemAsync(passName, secureOptions).catch(() => null)),
+  save: (pass: string) => (isWebPreview ? Promise.resolve(globalThis.localStorage?.setItem(passName, pass)) : SecureStore.setItemAsync(passName, pass, secureOptions)),
 };

@@ -4,8 +4,9 @@
 // chair, our own caped hero, a car chase, a dance number, the credits), and fans' messages in CineChat's languages
 // rise from the seats in three lanes that never overlap. Every drawing is our own: no real film, character or person.
 // With Reduce Motion on, the clapperboard stands still and three messages rest over the seats.
+import { useScreenSize } from './screenSize.ts';
 import { useEffect, useState } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, cancelAnimation, interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Polygon, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Image } from 'expo-image';
@@ -54,7 +55,7 @@ export function CineChatBanner({ people = [], languages = [] }: { people?: Spotl
   const still = useReducedMotion();
   const lines = bannerLines(languages);
   // Edge to edge, so the banner is as wide as the screen.
-  const width = useWindowDimensions().width;
+  const width = useScreenSize().width;
   const height = width / (W / H);
   return (
     <View aria-hidden style={{ width: '100%', aspectRatio: W / H, overflow: 'hidden', backgroundColor: '#000' }}>

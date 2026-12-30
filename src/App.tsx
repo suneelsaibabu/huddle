@@ -1,4 +1,5 @@
 import { Inbox, RealChat, RealPage, Work } from './screens/RealBusiness.tsx';
+import { webWidth } from './ui/screenSize.ts';
 import { MyBookings } from './screens/MyBookings.tsx';
 import { t } from './core/language.ts';
 import { SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk/700Bold';
@@ -56,7 +57,7 @@ export default function App() {
     <SafeAreaProvider style={{ backgroundColor: color.black }}>
       <StatusBar style="light" />
       {/* On a wide screen the web preview keeps a phone's width. */}
-      <View style={{ flex: 1, width: '100%', maxWidth: Platform.OS === 'web' ? 460 : undefined, alignSelf: 'center' }}>
+      <View style={{ flex: 1, width: '100%', maxWidth: Platform.OS === 'web' ? webWidth : undefined, alignSelf: 'center' }}>
         {isLoaded && (fontsLoaded || fontProblem) ? <Page /> : null}
       </View>
     </SafeAreaProvider>

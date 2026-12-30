@@ -1,10 +1,11 @@
 // The Live tab, beside Chats: live places to talk with people. It opens on its categories, CineChat, Star Live and Live Connect,
 // and each opens as a page over it.
+import { useScreenSize } from '../ui/screenSize.ts';
 import { GoLiveButton, GoLiveSheet } from './LiveApply.tsx';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { useContext, useEffect, useMemo, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { t } from '../core/language.ts';
@@ -266,7 +267,7 @@ const postersOf = (language: string): ReviewItem[] => app.reviews.items
 export function CineChat() {
   const insets = useSafeAreaInsets();
   const barSpace = useContext(TabBarSpace);
-  const { width } = useWindowDimensions();
+  const { width } = useScreenSize();
   const counts = useRoomCounts();
   const [room, setRoom] = useState<string>();
   const [chat, setChat] = useState<PrivateChat>();

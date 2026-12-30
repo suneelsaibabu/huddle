@@ -1,5 +1,6 @@
 // Reviews: new movies, cars, phones, tech and products. A category's poll, what's trending and what's older; then an item's
 // rating, AI summary, reviews as cards (friends first, then most Helpful), and replies one level deep.
+import { useScreenSize } from '../ui/screenSize.ts';
 import { memo, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Image as WebImage } from 'expo-image';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
@@ -8,7 +9,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { MovieTalkRoom } from './MovieTalk.tsx';
 import { talkLanguages } from '../core/movieTalk.ts';
 import { recall, remember } from '../ui/remember.ts';
-import { RefreshControl, TextInput, Linking, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { RefreshControl, TextInput, Linking, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { localeOf, t } from '../core/language.ts';
@@ -621,7 +622,7 @@ const openItem = (item: ReviewItem) => { app.countDeal(item, 'opened'); app.open
  */
 function useSeen(item: ReviewItem) {
   const ref = useRef<ComponentRef<typeof View>>(null);
-  const screen = useWindowDimensions();
+  const screen = useScreenSize();
   useEffect(() => {
     let onScreenFor = 0;
     const timer = setInterval(() => ref.current?.measureInWindow((x, y, width, height) => {
@@ -727,7 +728,7 @@ export function Picture({ item, width, height = width, radius = 12, whole, zooma
 function FullPicture({ item, close }: { item: ReviewItem; close: () => void }) {
   // Swiping down pulls the picture with the finger and fades the screen; far or fast enough, it closes.
   const drop = useSharedValue(0);
-  const { height } = useWindowDimensions();
+  const { height } = useScreenSize();
   const swipe = usePanGesture({
     activeOffsetY: 10,
     failOffsetX: [-24, 24],
@@ -824,7 +825,7 @@ function ItemView({ item }: { item: ReviewItem }) {
   const most = Math.max(1, ...item.ratingBreakdown);
   const now = useNow(false);
   const design = designPollOf(app.reviews, item.id);
-  const screenWidth = useWindowDimensions().width;
+  const screenWidth = useScreenSize().width;
   // Not out yet: nobody can review it, but everyone can say how the design looks.
   if (isUpcoming(item, now)) {
     return (

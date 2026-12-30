@@ -1,3 +1,4 @@
+import { useScreenSize } from '../ui/screenSize.ts';
 import { sizeText } from '../groupFiles.ts';
 import { FileBadge, openFile } from './FileViewer';
 import { StickerArt, GifView } from './StickerPicker.tsx';
@@ -6,7 +7,7 @@ import { DictateButton } from './Dictate.tsx';
 import { localeOf, nameOf, t, translate, type Values } from '../core/language.ts';
 import { languageOf } from '../core/understand.ts';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Keyboard, Modal, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { columnWidths, segmentsOf, textOf, type Segment } from '../core/richText.ts';
 import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -46,7 +47,7 @@ export function Chat({ session }: { session: ChatSession }) {
   const insets = useSafeAreaInsets();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [, setTyping] = useState(false);
-  const { width } = useWindowDimensions();
+  const { width } = useScreenSize();
 
   useEffect(() => {
     session.setOpen(true);
