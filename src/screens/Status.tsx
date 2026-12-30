@@ -486,8 +486,10 @@ function News({ topic, post, isNear }: { topic: string; post: (text: string, sou
       {news && <T size={13} tone={color.muted}>{[t('Summarized by AI at {time}. It can make mistakes, so check the source.', { time: timeLabel(news.at) }), caution && t(caution)].filter(Boolean).join(' ')}</T>}
       <View aria-live="polite" style={{ gap: 10 }}>
         {!news && !problem && <View style={[styles.row, { gap: 10 }]}><AIWave size={6} /><T tone={color.soft}>{t('Getting the latest news…')}</T></View>}
-        {!!problem && <T tone={color.soft}>{t(problem)}</T>}
-        {!!problem && <Button small label="Try again" finish="graphite" onPress={() => void app.loadNews(topic, true, focus)} />}
+        {/* With news already saved, it stays on the card; only a small line says it's from earlier. */}
+        {!!problem && !!news?.stories.length && <T size={13} tone={color.muted}>{t('Showing earlier news. The latest comes back soon.')}</T>}
+        {!!problem && !news?.stories.length && <T tone={color.soft}>{t(problem)}</T>}
+        {!!problem && !news?.stories.length && <Button small label="Try again" finish="graphite" onPress={() => void app.loadNews(topic, true, focus)} />}
         {news && !news.stories.length && (
           <View style={{ gap: 10 }}>
             <T tone={color.soft}>{t('Nothing new on {topic} in the last month.', { topic: t(focus || topic) })}</T>

@@ -1245,13 +1245,14 @@ Also give up to 4 similar products people might like instead, each with its bran
     // A card from before the fuller, wider search is made again, and so is an empty one after half an hour.
     const isCurrent = kept && kept.version === newsVersion && (kept.stories.length > 0 || now() - kept.at < 30 * 60_000);
     if (isCurrent && now() - kept.at < newsLastsMs) return { card: kept };
-    const old = kept && now() - kept.at < 86_400_000 ? kept : undefined;
+    // When new news can't be written (AI's money for the day or the phone's new topics ran out), the last card stays, up to a week old.
+    const old = kept && kept.stories.length && now() - kept.at < 7 * 86_400_000 ? kept : undefined;
     if (now() - (failed.get(key) ?? -Infinity) < retryNewsMs) { if (old) return { card: old }; throw new Problem(502, 'news'); }
     if (!writing.has(key)) {
       const day = dayOf(now());
       if (asked.day !== day) asked = { day, phones: new Map() };
       const count = asked.phones.get(id) ?? 0;
-      if (!isFree(id) && (count >= newTopicsPerPhone)) throw new Problem(429, 'topics');
+      if (!isFree(id) && (count >= newTopicsPerPhone)) { if (old) return { card: old }; throw new Problem(429, 'topics'); }
       asked.phones.set(id, count + 1);
       writing.set(key, writeNews({ topic, focus, language, country, city, region, now: now() }, key).finally(() => writing.delete(key)));
     }
@@ -1275,7 +1276,7 @@ Also give up to 4 similar products people might like instead, each with its bran
         const message = await callClaude(haiku, { max_tokens: newsTokens, ...newsRequest(about), output_config: { effort: 'low' } }, (dollars) => { cost = dollars; costs(dollars); });
         if (message.stop_reason !== 'tool_use') throw new Error(message.stop_reason);
         const card = { at: about.now, stories: await withPictures(storiesFrom(message.content), get), related: relatedFrom(message.content), pictured: true, version: newsVersion };
-        for (const [name, { at }] of Object.entries(saved.news)) if (now() - at > 86_400_000) delete saved.news[name];
+        for (const [name, { at }] of Object.entries(saved.news)) if (now() - at > 7 * 86_400_000) delete saved.news[name];
         saved.news[key] = card;
         return card;
       } catch (error) {

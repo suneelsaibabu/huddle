@@ -314,6 +314,15 @@ test('news that fails waits before trying again, and older news stays', () => wi
   assert.deepEqual(await ana.server.news('Health', 'en'), good);
 }));
 
+test('when new news can\'t be written, news from days ago stays on the card', () => withAI({}, async ({ phone, reply, time }) => {
+  const ana = phone();
+  reply(newsReply([story('https://a.example/1')], [article('a.example', 1)]));
+  const good = await ana.server.news('Health', 'en');
+  time.now += 3 * 86_400_000;
+  reply({ status: 400 });
+  assert.deepEqual(await ana.server.news('Health', 'en'), good);
+}));
+
 test('news leaves half of the day\'s dollars for answers', () => withAI({ dailyDollars: 0.1 }, async ({ asked, phone, reply }) => {
   const ana = phone();
   reply(newsReply([], []));
