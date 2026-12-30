@@ -8,6 +8,12 @@
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_HUDDLE_SERVER": "https://api.huddlechat.org"
+      },
+      "android": {
+        "env": {
+          "GRADLE_OPTS": "-Dorg.gradle.jvmargs=\"-Xmx4g -XX:MaxMetaspaceSize=2g -Dfile.encoding=UTF-8\"",
+          "EXPO_PUBLIC_HUDDLE_SERVER": "https://api.huddlechat.org"
+        }
       }
     }
   },
