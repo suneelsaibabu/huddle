@@ -105,9 +105,12 @@ export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProx
     const most = bigBodies[pathname] ?? (/^\/talk\/chats\/[\w-]{8,80}\/media$/.test(pathname) ? 9 * 1024 * 1024 : MAX_BODY);
     for await (const chunk of req) {
       size += chunk.length;
-      if (size > most) { reply(res, 413, { error: 'That message is too long.' }); return undefined; }
-      chunks.push(chunk);
+      // Too long: the rest is read and dropped, so the answer reaches the sender instead of a cut connection. Far too
+      // long is cut off.
+      if (size > most + 2 * 1024 * 1024) break;
+      if (size <= most) chunks.push(chunk);
     }
+    if (size > most) { res.setHeader('connection', 'close'); reply(res, 413, { error: 'That message is too long.' }); return undefined; }
     try { return { json: JSON.parse(Buffer.concat(chunks)) }; } catch { return { json: undefined }; }
   };
 
