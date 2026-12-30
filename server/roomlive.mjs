@@ -55,6 +55,9 @@ export function makeRoomLive({ now = Date.now, livekit = {}, judge = async () =>
     if (!live) return undefined;
     if (now() >= live.endsAt) { end(room, 'time'); return undefined; }
     if (now() - live.hostSeenAt > SEEN_MS) { end(room, 'host-left'); return undefined; }
+    // A speaker who left the live (closed the app, lost signal) frees their place on stage for someone else.
+    for (const id of live.stage) if (!(now() - (live.viewers.get(id)?.seenAt ?? 0) < SEEN_MS)) live.stage.delete(id);
+    for (const id of live.hands.keys()) if (!(now() - (live.viewers.get(id)?.seenAt ?? 0) < SEEN_MS)) live.hands.delete(id);
     if (watchingOf(live).some(([id]) => id !== live.host)) live.lastWatchedAt = now();
     if (now() - live.lastWatchedAt > roomLiveRules.emptyMinutes * 60_000) { end(room, 'empty'); return undefined; }
     return live;

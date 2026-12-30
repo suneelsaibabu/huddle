@@ -68,3 +68,16 @@ test('new phones can’t host a live, and starting one needs Plus; watching is f
     assert.equal((await post(`${L}/watch`, 'ana')).live.mostWatching, 500);
   }, { planOf: (pass) => (pass.includes('pro') ? 'pro' : 'free') });
 });
+
+test('a speaker who drops out frees their place, so the host can approve someone else', () => withRooms(async ({ post, tick }) => {
+  await post(`${L}/start`, 'ana', { topic: 'Movie night' });
+  for (const fan of ['ben', 'cat', 'dev', 'eve']) await post(`${L}/watch`, fan);
+  const idOf = async (fan) => (await post(`${L}/watch`, 'ana')).live.people.find((one) => one.name === fan).userId;
+  for (const fan of ['ben', 'cat', 'dev']) await post(`${L}/stage`, 'ana', { userId: await idOf(fan), on: true });
+  const eve = await idOf('eve');
+  assert.equal((await post(`${L}/stage`, 'ana', { userId: eve, on: true })).error, 'stage-full');
+  tick(30_000); for (const fan of ['ana', 'cat', 'dev', 'eve']) await post(`${L}/watch`, fan);
+  tick(30_000); for (const fan of ['ana', 'cat', 'dev', 'eve']) await post(`${L}/watch`, fan);
+  // Ben closed the app a minute ago.
+  assert.equal((await post(`${L}/stage`, 'ana', { userId: eve, on: true })).status, 200);
+}));
