@@ -15,7 +15,7 @@ Everything the app still depends on before real businesses and customers can use
 | Push notifications | Owners and staff need an alert when a customer writes, and customers when the business answers | The real app build, Apple push key (APNs), Expo push service |
 | Privacy policy and terms | Apple requires them; businesses and staff need to know the rules | A lawyer, or a reviewed template, at a public web address |
 | Delete `assets/live/red-carpet.jpg` | It isn't licensed | Remove it, or buy a licence |
-| Music choice | No copyrighted music without a licence | Decide: royalty-free music, or none |
+| Music on Status | Songs come from Apple Music previews (built 2026-12-30), playing on photos, videos and words like Instagram. Apple's guideline 5.2.5 says previews shouldn't be used for entertainment, so App Review may object | Ask Apple Developer Support in writing before launch. If they say no: HUDDLE_MUSIC_ON_POSTS=0 (song statuses only), or licence music from labels (Feed.fm, T-Series, Saregama, Aditya Music) |
 
 ## Payments
 

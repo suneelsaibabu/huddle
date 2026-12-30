@@ -19,8 +19,13 @@ import { AIWave } from '../ui/AIWave.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { KeyboardScreen, PlainButton, RoundButton, T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
+import { app } from '../appModel.ts';
+import type { Song } from '../core/music.ts';
+import { MusicPicker } from './MusicPicker.tsx';
+import { SongSticker } from '../ui/SongSticker.tsx';
+import { useSong } from '../ui/songPlayer.ts';
 
-type Props = { media: Media; cancel: () => void; share: (caption: string, media: Media) => void; /** What was already typed in the status box, so words and picture go as one post. */ caption?: string };
+type Props = { media: Media; cancel: () => void; share: (caption: string, media: Media, song?: Song) => void; /** What was already typed in the status box, so words and picture go as one post. */ caption?: string };
 
 /** A modal covers the whole phone, notch included, so it measures the phone's own edges rather than the app's. */
 export function NewStatus(props: Props) {
@@ -41,6 +46,10 @@ function Composer({ media, cancel, share, caption: typed = '' }: Props) {
   const [tool, setTool] = useState<Tool>();
   const [isSaving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string>();
+  // A song on the photo or video, as in Instagram. It plays here as friends will hear it; a video with a song plays without its own sound.
+  const [song, setSong] = useState<Song>();
+  const [isPickingSong, setPickingSong] = useState(false);
+  useSong(song?.preview, isPickingSong);
   const uri = mediaURI(media);
   const isVideo = media.kind === 'video';
   // Every step, so each can be undone. A photo's steps are pictures in the cache until it's shared.
@@ -57,9 +66,9 @@ function Composer({ media, cancel, share, caption: typed = '' }: Props) {
     if (isSaving) return;
     setSaving(true); setProblem(undefined);
     try {
-      if (isVideo) share(caption.trim(), { ...media, edit: tidyVideoEdit(video) });
-      else if (!photo || !isEdited(photos)) share(caption.trim(), media);
-      else share(caption.trim(), await keepEditedPhoto(media, await renderPhoto(photo)));
+      if (isVideo) share(caption.trim(), { ...media, edit: tidyVideoEdit(video) }, song);
+      else if (!photo || !isEdited(photos)) share(caption.trim(), media, song);
+      else share(caption.trim(), await keepEditedPhoto(media, await renderPhoto(photo)), song);
     } catch {
       setProblem(t('Couldn’t save the edited photo. Try again.'));
     } finally {
@@ -83,10 +92,12 @@ function Composer({ media, cancel, share, caption: typed = '' }: Props) {
       </View>
 
       <View style={{ flex: 1 }}>
-        {isVideo ? <VideoPreview uri={uri} edit={video} />
+        {isVideo ? <VideoPreview uri={uri} edit={song ? { ...video, muted: true } : video} />
           : photo && tool === 'crop' ? <CropTool photo={photo} done={(cropped) => { change(cropped); setTool(undefined); }} />
           : photo ? <HoldToCompare photo={photo} /> : <View style={[StyleSheet.absoluteFill, styles.center]}><AIWave size={7} /></View>}
+        {song && tool !== 'crop' && <View pointerEvents="box-none" style={{ position: 'absolute', left: 16, right: 16, bottom: 16 }}><SongSticker song={song} remove={() => setSong(undefined)} onPress={() => setPickingSong(true)} /></View>}
       </View>
+      {isPickingSong && <MusicPicker close={() => setPickingSong(false)} pick={(picked) => { setSong(picked); setPickingSong(false); }} />}
 
       {tool === 'looks' && (
         <LookPicker picked={isVideo ? video.look ?? 'none' : photo?.look ?? 'none'} photo={isVideo ? undefined : photo}
@@ -110,7 +121,14 @@ function Composer({ media, cancel, share, caption: typed = '' }: Props) {
 
       {/* The tools: tap one to open it, again to close it. Crop has its own Done and Cancel. */}
       {tool !== 'crop' && (
-        <View style={[styles.row, { justifyContent: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8 }]}>
+        <View style={[styles.row, { justifyContent: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8, flexWrap: 'wrap' }]}>
+          {app.music.onPosts && (
+            <Pressable role="button" accessibilityLabel={t(song ? 'Change song' : 'Add a song')} onPress={() => { void Haptics.selectionAsync(); setTool(undefined); setPickingSong(true); }}
+              style={[styles.row, { gap: 6, height: 38, paddingHorizontal: 14, borderRadius: 19, borderWidth: 1, borderColor: song ? '#F5F5F7' : edge, backgroundColor: song ? '#F5F5F7' : 'transparent' }]}>
+              <Icon name="music" size={15} color={song ? '#000000' : color.white} />
+              <T bold size={13} tone={song ? '#000000' : color.white}>{t('Music')}</T>
+            </Pressable>
+          )}
           {tools.map((one) => {
             const isOn = tool === one.id;
             return (

@@ -16,6 +16,7 @@ import { makeUsage } from './usage.mjs';
 import { makeReferrals } from './referrals.mjs';
 import { makeOwnerStats } from './ownerStats.mjs';
 import { makeGifs } from './gifs.mjs';
+import { makeMusic } from './music.mjs';
 import { makeCharities, webhookSecret } from './charities.mjs';
 import { confirm, hold, isPerson, isSeatKey, isSeatName, maxSeatsAtOnce, newBook, release, viewFor } from '../src/core/seatHolds.ts';
 
@@ -27,7 +28,7 @@ const MAX_EVENTS = 10_000;
 const MAX_ROOMS = 200;
 const MAX_SEAT_BOOKS = 5_000;
 
-export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProxy = false, now = Date.now, talkHours, talkReportDays, giphyKey, gifFetcher, livekit, videoUse, ownerEmail, dataDir, webOrigins = ['http://localhost:8081'], moviesKey, spotlightFetcher, charities, liveTestPurchases = process.env.HUDDLE_TEST_PURCHASES === '1' && process.env.HUDDLE_TEST_DATA === '1' } = {}) {
+export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProxy = false, now = Date.now, talkHours, talkReportDays, giphyKey, gifFetcher, music: musicSetup, livekit, videoUse, ownerEmail, dataDir, webOrigins = ['http://localhost:8081'], moviesKey, spotlightFetcher, charities, liveTestPurchases = process.env.HUDDLE_TEST_PURCHASES === '1' && process.env.HUDDLE_TEST_DATA === '1' } = {}) {
   const epoch = randomUUID(); // tells phones when a restart has wiped the rooms
   const rooms = new Map();
   // CineChat rooms and private chats: see talk.mjs. Only phones with a pass from Huddle's server may join; messages last
@@ -67,6 +68,8 @@ export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProx
     aiCredit: { credit: Number(process.env.HUDDLE_AI_CREDIT_USD) || 0, since: /^\d{4}-\d{2}-\d{2}$/.test(process.env.HUDDLE_AI_CREDIT_SINCE ?? '') ? process.env.HUDDLE_AI_CREDIT_SINCE : undefined } });
   const review = makeReview({ talk, isBehindProxy, dealStats: ai?.dealStats, spending: ai?.spending, videoUse: videoUse?.report });
   const gifs = makeGifs({ key: giphyKey, knows, now, ...(gifFetcher && { fetcher: gifFetcher }) });
+  // Songs for Status, from Apple Music: off until the owner adds the MusicKit key.
+  const music = makeMusic({ knows, now, ...musicSetup });
   // Who has which seat, by show or trip. Test version: kept in memory, so a restart frees every seat.
   const seatBooks = new Map();
   const bookFor = (key, isMaking) => {
@@ -181,6 +184,7 @@ export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProx
       if ((url.pathname === '/stats' || url.pathname === '/stats/goals') && await ownerStats(req, res, url, { reply })) return;
       if (url.pathname.startsWith('/review') && await review(req, res, url, { bodyOf, reply })) return;
       if (url.pathname === '/gifs' && await gifs(req, res, url, { reply })) return;
+      if (url.pathname.startsWith('/music/') && await music(req, res, url, { reply })) return;
       const code = url.pathname.match(/^\/rooms\/([a-z0-9-]{4,40})\/events$/)?.[1];
       if (!code) return reply(res, 404, { error: 'Not found' });
 
@@ -256,6 +260,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   // How long movie talk keeps messages, and reported ones, can be changed in server/.env.
   makeServer({ ai, usage, referrals, isBehindProxy: HUDDLE_BEHIND_PROXY === '1', talkHours: process.env.HUDDLE_TALK_HOURS, talkReportDays: process.env.HUDDLE_TALK_REPORT_DAYS, giphyKey: process.env.GIPHY_API_KEY, moviesKey: process.env.TMDB_API_KEY,
+    music: { keyId: process.env.APPLE_MUSIC_KEY_ID, teamId: process.env.APPLE_TEAM_ID, keyFile: process.env.APPLE_MUSIC_KEY_FILE, onPosts: process.env.HUDDLE_MUSIC_ON_POSTS !== '0', log: console.log },
     livekit: { url: process.env.LIVEKIT_URL, key: process.env.LIVEKIT_API_KEY, secret: process.env.LIVEKIT_API_SECRET },
     dataDir: fileURLToPath(new URL('./data', import.meta.url)),
     ...(process.env.RESEND_API_KEY && process.env.HUDDLE_OWNER_EMAIL && { ownerEmail: emailOwner({ key: process.env.RESEND_API_KEY, to: process.env.HUDDLE_OWNER_EMAIL, from: process.env.RESEND_FROM || undefined, log: () => {} }) }),
@@ -272,7 +277,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       secret: webhookSecret(fileURLToPath(new URL('./data/charity-webhook-secret', import.meta.url))) }) }).listen(port, host, () => {
     console.log(`Huddle test server on http://${host}:${port}`);
     console.log(`Charity lives: ${process.env.EVERY_ORG_KEY ? `Every.org${process.env.EVERY_ORG_STAGING === '1' ? ' staging (test cards, no money moves)' : ''}, gifts confirmed ${process.env.EVERY_ORG_WEBHOOK_TOKEN ? 'by webhook (address on the review page)' : 'only after EVERY_ORG_WEBHOOK_TOKEN is set'}` : 'test mode, no EVERY_ORG_KEY'}.`);
-    console.log(`CineChat reports: open http://localhost:${port}/review on this computer. GIF search: ${process.env.GIPHY_API_KEY ? 'on' : 'off, no GIPHY_API_KEY'}. Live video: ${process.env.LIVEKIT_API_SECRET ? 'on' : 'off, no LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET'}. Owner alerts: ${process.env.RESEND_API_KEY && process.env.HUDDLE_OWNER_EMAIL ? 'email on' : 'email off, no RESEND_API_KEY and HUDDLE_OWNER_EMAIL'}.`);
+    console.log(`CineChat reports: open http://localhost:${port}/review on this computer. GIF search: ${process.env.GIPHY_API_KEY ? 'on' : 'off, no GIPHY_API_KEY'}. Songs: ${process.env.APPLE_MUSIC_KEY_ID && process.env.APPLE_TEAM_ID && process.env.APPLE_MUSIC_KEY_FILE ? 'on' : 'off, no APPLE_MUSIC_KEY_ID, APPLE_TEAM_ID and APPLE_MUSIC_KEY_FILE'}. Live video: ${process.env.LIVEKIT_API_SECRET ? 'on' : 'off, no LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET'}. Owner alerts: ${process.env.RESEND_API_KEY && process.env.HUDDLE_OWNER_EMAIL ? 'email on' : 'email off, no RESEND_API_KEY and HUDDLE_OWNER_EMAIL'}.`);
     console.log(ai ? `Huddle AI is on, up to $${Number(HUDDLE_AI_DAILY_USD || 2)} a day. Real places: ${GOOGLE_PLACES_KEY ? 'on' : 'off, no Google key'}. Real events: ${TICKETMASTER_KEY ? 'on' : 'off, no Ticketmaster key'}. Movie posters and trailers from TMDB: ${TMDB_API_KEY ? 'on' : 'off, no TMDB key'}. Google image search: ${GOOGLE_SEARCH_KEY && GOOGLE_SEARCH_ID ? 'on' : 'off, no GOOGLE_SEARCH_KEY and GOOGLE_SEARCH_ID'}. Clear voice-to-text: ${OPENAI_API_KEY ? 'on' : 'off, no OpenAI key'}. Test data: ${testData ? 'on (pretend businesses, on-screen codes)' : 'off'}.${HUDDLE_NO_LIMITS === '1' ? ' Testing (HUDDLE_NO_LIMITS=1): no answer limits, no daily dollar limit, test purchases on.' : ''}` : 'Huddle AI is off: server/.env has no ANTHROPIC_API_KEY.');
   });
 }

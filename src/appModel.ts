@@ -48,6 +48,7 @@ import { forgetClaudeKey, load, save, serverPassStore, serverURL, wipeAll } from
 import { deletePhoto, photoURI } from './postMedia.ts';
 import { showMyPhoto } from './ui/myPhoto.ts';
 import { deleteMedia, type Media } from './postMedia.ts';
+import type { Song } from './core/music.ts';
 
 export type Tab = 'chats' | 'live' | 'status' | 'calls' | 'ai' | 'you';
 /** `country` is where the person said they're from. It sets the prices they see. */
@@ -55,7 +56,7 @@ export type Profile = { id: string; name: string; phone: string; country?: strin
 export type LiveRoom = { server: string; code: string };
 /** A deal, release or review shared to Status: what it is, its photo, and the price or the stars given. */
 export type PostCard = { itemId: string; title: string; category: string; image?: string; price?: string; wasPrice?: string; store?: string; stars?: number; review?: string; rating?: number };
-export type Post = { id: string; text: string; at: number; source?: string; /** A photo or video, kept in the app's folder. */ media?: Media; /** The article a posted story came from. */ url?: string; card?: PostCard; /** A text status's font, from statusFonts. */ font?: string; /** A text status's background, from statusBackgrounds. */ background?: string };
+export type Post = { id: string; text: string; at: number; source?: string; /** A photo or video, kept in the app's folder. */ media?: Media; /** The article a posted story came from. */ url?: string; card?: PostCard; /** A song on it, as in Instagram: its preview plays while friends watch. */ song?: Song; /** A text status's font, from statusFonts. */ font?: string; /** A text status's background, from statusBackgrounds. */ background?: string };
 /** Kept on this phone. The friend isn't told. `mutedUntil: null` means always. */
 type ChatChoices = { mutedUntil?: number | null; isArchived?: boolean };
 type AIChoices = { /** Missing until the person chooses. */ readsChats?: boolean; privateIdeas: boolean; /** Counts, with no name, what's shown, opened and bought in Reviews. On unless turned off. */ helpsReviews?: boolean; /** Counts, with no name, which parts of Huddle are used. On unless turned off. */ helpsHuddle?: boolean };
@@ -1164,7 +1165,19 @@ class AppModel {
 
   // Status
 
-  post(text: string, source?: string, media?: Media, url?: string, font?: string, background?: string) { this.keepPosts([{ id: makeID(), text, source, at: Date.now(), ...(media && { media }), ...(url && { url }), ...(font && font !== 'clean' && { font }), ...(background && !media && { background }) }, ...this.posts]); }
+  post(text: string, source?: string, media?: Media, url?: string, font?: string, background?: string, song?: Song) { this.keepPosts([{ id: makeID(), text, source, at: Date.now(), ...(media && { media }), ...(url && { url }), ...(font && font !== 'clean' && { font }), ...(background && !media && { background }), ...(song && { song }) }, ...this.posts]); }
+  /** Whether Huddle's server has songs (Apple Music), and whether they can go on photos, videos and words or only on their own. */
+  music = { on: false, onPosts: false };
+  private hasAskedMusic = false;
+  async loadMusic() {
+    if (this.hasAskedMusic || !serverURL) return;
+    this.hasAskedMusic = true;
+    try {
+      const answer = await (await fetch(`${serverURL.replace(/\/+$/, '')}/music/on`)).json() as { on?: boolean; onPosts?: boolean };
+      this.music = { on: answer.on === true, onPosts: answer.on === true && answer.onPosts === true };
+      this.changed();
+    } catch { this.hasAskedMusic = false; }
+  }
   /** Shares a Reviews item to Status, with your own stars and words if you reviewed it. */
   postReviewItem(itemId: string) {
     const item = this.reviews.items.find((one) => one.id === itemId);

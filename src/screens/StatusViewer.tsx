@@ -19,8 +19,11 @@ import { fontStyle } from '../ui/statusFonts.ts';
 import { color } from '../ui/theme.ts';
 import { app, type PostCard } from '../appModel.ts';
 import { reviewCategories, type ReviewCategory } from '../core/reviews.ts';
+import { songStatusMs, spotifyLink, tidySong, type Song } from '../core/music.ts';
+import { SongSticker } from '../ui/SongSticker.tsx';
+import { useSong } from '../ui/songPlayer.ts';
 
-export type StoryItem = { id: string; kind: 'text' | 'image' | 'video'; text?: string; uri?: string; /** A video's trim, look and sound. */ edit?: import('../postMedia.ts').VideoEdit; /** A text status's background. */ background?: string; time: string; url?: string; source?: string; card?: PostCard; font?: string };
+export type StoryItem = { id: string; kind: 'text' | 'image' | 'video'; text?: string; uri?: string; /** A video's trim, look and sound. */ edit?: import('../postMedia.ts').VideoEdit; /** A text status's background. */ background?: string; time: string; url?: string; source?: string; card?: PostCard; font?: string; /** A song on it: its preview plays while it shows. */ song?: Song };
 export type StoryPerson = { id: string; name: string; isMe?: boolean; items: StoryItem[] };
 
 /** Photos and words stay this long. Videos play to their end, at most 30 seconds. */
@@ -84,12 +87,15 @@ function Viewer({ people, start, close, remove }: ViewerProps) {
     },
   }));
 
-  if (!person || !item) return null;
   const paused = isPaused || showsMenu;
+  // The song plays while its status shows, pauses with it, and stops when it moves on.
+  const song = tidySong(item?.song);
+  useSong(song?.preview, paused);
+  if (!person || !item) return null;
 
   return (
       <View style={{ flex: 1, backgroundColor: color.black }} {...swipe.panHandlers}>
-        <Content key={`${person.id}-${item.id}`} item={item} paused={paused} finished={next} />
+        <Content key={`${person.id}-${item.id}`} item={song ? { ...item, song } : { ...item, song: undefined }} paused={paused} finished={next} />
 
         {/* Tap left for back, right for next, hold anywhere to pause. */}
         <View style={[StyleSheet.absoluteFill, { flexDirection: 'row' }]}>
@@ -114,9 +120,20 @@ function Viewer({ people, start, close, remove }: ViewerProps) {
         </View>
 
         {/* Bottom: the words of a photo or video, and the article a story came from. */}
-        {(item.kind !== 'text' && item.text) || item.url || item.card ? (
+        {/* The song's sticker sits over a photo, a video or words, as in Instagram. A song on its own shows big in the middle instead. */}
+        {song && !(item.kind === 'text' && !item.text) && (
+          <View pointerEvents="none" style={{ position: 'absolute', left: 20, right: 20, bottom: insets.bottom + (item.kind !== 'text' && item.text ? 190 : 150) }}><SongSticker song={song} /></View>
+        )}
+        {(item.kind !== 'text' && item.text) || item.url || item.card || song ? (
           <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 20, paddingBottom: insets.bottom + 20, gap: 12, backgroundColor: 'rgba(0, 0, 0, 0.45)' }}>
             {item.kind !== 'text' && !item.card && !!item.text && <T size={16} style={{ textAlign: 'center' }}>{item.text}</T>}
+            {/* The full song is in Apple Music or Spotify. */}
+            {song && (
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <Button label="Open in Apple Music" icon="music" onPress={() => void Linking.openURL(song.link).catch(() => {})} style={{ flex: 1 }} />
+                <Button label="Open in Spotify" icon="music" onPress={() => void Linking.openURL(spotifyLink(song)).catch(() => {})} style={{ flex: 1 }} />
+              </View>
+            )}
             {/* A card from Reviews opens that item in Reviews, or its category when this phone doesn't have it. */}
             {!!item.card && <Button label="See in Reviews" icon="star" onPress={() => { const { itemId, category } = item.card!; close(); app.openReviews(app.reviews.items.some((one) => one.id === itemId) ? itemId : undefined, reviewCategories.includes(category as ReviewCategory) ? category as ReviewCategory : undefined); }} />}
             {!!item.url && !item.card && <Button label="Open the article" icon="share" onPress={() => void Linking.openURL(item.url!).catch(() => {})} />}
@@ -200,11 +217,19 @@ function useTimer(key: string, ms: number | undefined, paused: boolean, finished
 }
 
 function StillContent({ item, paused, finished }: { item: StoryItem; paused: boolean; finished: () => void }) {
-  useTimer(item.id, stillMs, paused, finished);
+  useTimer(item.id, item.song ? songStatusMs : stillMs, paused, finished);
   if (item.kind === 'image' && item.uri) {
     return <Image source={{ uri: item.uri }} accessibilityLabel={item.text || t('Photo')} resizeMode="contain" style={StyleSheet.absoluteFill} />;
   }
   if (item.card) return <CardContent card={item.card} />;
+  if (item.song && !item.text) {
+    return (
+      <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', padding: 32 }]}>
+        <StatusBackdrop id={item.background} fallback={color.surface} />
+        <SongSticker song={item.song} big />
+      </View>
+    );
+  }
   return (
     <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', padding: 32 }]}>
       <StatusBackdrop id={item.background} fallback={color.surface} />
@@ -217,7 +242,7 @@ function StillContent({ item, paused, finished }: { item: StoryItem; paused: boo
 function VideoContent({ item, paused, finished }: { item: StoryItem; paused: boolean; finished: () => void }) {
   const player = useVideoPlayer(item.uri!, (made) => { made.loop = false; made.timeUpdateEventInterval = 0.2; });
   const [seconds, setSeconds] = useState<number>();
-  const edit = item.edit ?? {};
+  const edit = { ...item.edit, ...(item.song && { muted: true }) };
   useEventListener(player, 'statusChange', ({ status }) => {
     // A trimmed video plays only its part.
     if (status === 'readyToPlay' && !seconds) setSeconds(Math.min((edit.end ?? player.duration ?? maxVideoSeconds) - (edit.start ?? 0) || maxVideoSeconds, maxVideoSeconds));
