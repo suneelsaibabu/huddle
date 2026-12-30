@@ -395,13 +395,20 @@ export function Page({ title, children }: { title: string; children: ReactNode }
 }
 
 /** The web draws the switched-on thumb with its own setting. */
-const webThumb = Platform.OS === 'web' ? { activeThumbColor: color.ink } : {};
+const webThumb = Platform.OS === 'web' ? { activeThumbColor: '#FFFFFF' } : {};
+/** Green when on, grey when off, with the word beside it, so it's clear at a glance. */
+export const switchOn = '#30D158';
 
-export function Choice({ label, name = label, value, onChange, isLast }: { label: string; name?: string; value: boolean; onChange: (value: boolean) => void; isLast?: boolean }) {
+export function Choice({ label, name = label, value, onChange, isLast, about }: { label: string; name?: string; value: boolean; onChange: (value: boolean) => void; isLast?: boolean;
+  /** A short line under the label saying what it does. */ about?: string }) {
   return (
-    <View style={[styles.row, { minHeight: 52, gap: 12, borderBottomWidth: isLast ? 0 : StyleSheet.hairlineWidth, borderColor: color.line }]}>
-      <T size={14} style={{ flex: 1 }}>{label}</T>
-      <Switch {...webThumb} accessibilityLabel={name} value={value} onValueChange={onChange} trackColor={{ true: color.soft, false: '#3A3C42' }} thumbColor={value ? color.ink : color.soft} />
+    <View style={[styles.row, { minHeight: 52, gap: 12, paddingVertical: about ? 10 : 0, borderBottomWidth: isLast ? 0 : StyleSheet.hairlineWidth, borderColor: color.line }]}>
+      <View style={{ flex: 1, gap: 3 }}>
+        <T size={14}>{label}</T>
+        {!!about && <T size={12} tone={color.muted} style={{ lineHeight: 16 }}>{about}</T>}
+      </View>
+      <T bold size={12} tone={value ? switchOn : color.faint} style={{ minWidth: 24, textAlign: 'right' }}>{t(value ? 'On' : 'Off')}</T>
+      <Switch {...webThumb} accessibilityLabel={name} value={value} onValueChange={onChange} trackColor={{ true: switchOn, false: '#3A3C42' }} thumbColor="#FFFFFF" ios_backgroundColor="#3A3C42" />
     </View>
   );
 }

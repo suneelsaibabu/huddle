@@ -54,10 +54,10 @@ export function Settings() {
 
         <Heading text="Chats" />
         <View style={[styles.box, { paddingVertical: 4 }]}>
-          <Choice label={t('Show messages in the chat list')} value={!app.hidesPreviews} onChange={(isShown) => app.setHidesPreviews(!isShown)} />
-          <Choice label={t('Translate messages into my language')} value={app.translatesChats} onChange={(isOn) => app.setTranslatesChats(isOn)} />
-          <Choice label={t('My messages on the left')} value={app.myMessagesLeft} onChange={(isOn) => app.setMyMessagesLeft(isOn)} />
-          <Choice isLast label={t('Drawings behind messages')} value={app.chatDoodles} onChange={(isOn) => app.setChatDoodles(isOn)} />
+          <Choice label={t('Show messages in the chat list')} about={t("Shows the last message under each chat's name. Off hides it, for privacy.")} value={!app.hidesPreviews} onChange={(isShown) => app.setHidesPreviews(!isShown)} />
+          <Choice label={t('Translate messages into my language')} about={t("Friends' messages in another language show in yours.")} value={app.translatesChats} onChange={(isOn) => app.setTranslatesChats(isOn)} />
+          <Choice label={t('My messages on the left')} about={t("Puts your own messages on the left side instead of the right.")} value={app.myMessagesLeft} onChange={(isOn) => app.setMyMessagesLeft(isOn)} />
+          <Choice isLast label={t('Drawings behind messages')} about={t("Light drawings in the chat background.")} value={app.chatDoodles} onChange={(isOn) => app.setChatDoodles(isOn)} />
         </View>
 
         <Heading text="Reviews" />
@@ -69,7 +69,7 @@ export function Settings() {
         <Heading text="Privacy" />
         <View style={[styles.box, { gap: 4, paddingVertical: 4, paddingBottom: 12 }]}>
           <Choice label={t('Help improve Huddle')} value={app.helpsHuddle} onChange={(helpsHuddle) => app.choose({ helpsHuddle })} />
-          {!!app.friends?.hasPhone && <Choice label={t('Let contacts find me on Huddle')} value={app.friends.isFindable !== false}
+          {!!app.friends?.hasPhone && <Choice label={t('Let contacts find me on Huddle')} about={t("People who have your number can see you're on Huddle.")} value={app.friends.isFindable !== false}
             onChange={(findable) => void app.aiServer?.setFindable(findable).then((next) => app.setFriends(next)).catch(() => {})} />}
           <T size={12} tone={color.muted}>{t('Counts how often parts of Huddle are used, like chats, Live and Reviews, with no name, number, messages or places. Only totals are kept, so Huddle knows what to improve.')}</T>
         </View>
@@ -112,8 +112,8 @@ export function Settings() {
 function AIControls() {
   return (
     <View style={[styles.box, { paddingVertical: 4 }]}>
-      <Choice label={t('Read recent messages when you ask')} value={app.readsChats} onChange={(readsChats) => app.choose({ readsChats })} />
-      <Choice label={t('Private reply and spelling ideas')} value={app.ai.privateIdeas} onChange={(privateIdeas) => app.choose({ privateIdeas })} />
+      <Choice label={t('Read recent messages when you ask')} about={t("When you ask AI about a chat, it can read the last messages to answer.")} value={app.readsChats} onChange={(readsChats) => app.choose({ readsChats })} />
+      <Choice label={t('Private reply and spelling ideas')} about={t("AI suggests replies and fixes spelling. Only you see them.")} value={app.ai.privateIdeas} onChange={(privateIdeas) => app.choose({ privateIdeas })} />
       <View style={[styles.row, { minHeight: 48 }]}>
         <T size={14} style={{ flex: 1 }}>{t('Book or pay')}</T>
         <Icon name="lock" size={13} color={color.soft} />
