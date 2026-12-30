@@ -86,3 +86,8 @@ Ticketmaster (events), OpenAI (speech to text in Expo Go only), TMDB (movie fact
 - Around 10,000 users, or when the server feels slow: move data to a managed database (Lightsail managed PostgreSQL, from about $15 a month, with its own backups).
 - Add a cache (Redis) only when running 2+ servers behind a load balancer.
 - The sample MariaDB and Redis that came with the Lightsail Node.js image are switched off (not deleted) on 2026-12-29; they were empty and unused.
+
+## CineChat media in rooms (before turning it on)
+- Photos, 30-second videos and voice notes work in **private chats only** (2026-12-29). Each is checked by AI first (Claude Haiku: a photo, or 3 frames from a clip read with ffmpeg on the server; a voice note's words), and kept 7 days in the server's memory.
+- Before rooms (strangers) get media: switch on child-safety scanning (Cloudflare CSAM Scanning Tool, free, or Microsoft PhotoDNA) and report what it finds as US law requires. Then show room media blurred until tapped for people you don't follow.
+- With many users: keep media in object storage (S3 or R2) instead of memory, so a restart doesn't lose it.

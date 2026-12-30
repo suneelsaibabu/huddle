@@ -16,7 +16,7 @@
 // - A reported message is checked by AI against the rules. If it breaks them, it's hidden for everyone and its writer
 //   can't write or send chat requests anywhere in CineChat for 24 hours; a second time within 90 days, for a week. Never
 //   for life. When AI can't say, the owner decides on the review page, which only this computer can open.
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { makeDating } from './dating.mjs';
 import { makeSpotlight } from './spotlight.mjs';
 import { makeGoLive } from './golive.mjs';
@@ -30,6 +30,18 @@ const MOST_TEXT = 500;
 const MOST_NAME = 40;
 const ONLINE_MS = 60_000; // someone who looked in the last minute counts as here
 const TYPING_MS = 6_000;
+// Photos, 30-second clips and voice notes, in private chats only for now. Each is checked before anyone sees it:
+// a photo by AI, a clip by AI looking at frames from it, a voice note turned into words and checked like a message.
+// What AI turns down is never shown, and counts as breaking the rules. They go after 7 days.
+export const talkMedia = {
+  photo: { mostBytes: 700_000, formats: ['jpg'] },
+  video: { mostBytes: 6_500_000, mostSeconds: 31, formats: ['mp4', 'mov'] },
+  voice: { mostBytes: 1_000_000, mostSeconds: 61, formats: ['m4a'] },
+};
+const MEDIA_DAYS = 7;
+const MEDIA_A_DAY = 60_000_000; // bytes one person may send in a day
+const MEDIA_IN_MEMORY = 400_000_000; // bytes kept at once, across everyone
+const isMediaID = (value) => typeof value === 'string' && /^[a-f0-9]{24}$/.test(value);
 const HIDDEN_AFTER = 3; // reports from different people that hide a message
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -62,7 +74,7 @@ const newChannel = () => ({ rev: 1, n: 1, messages: [], ids: new Set(), seen: ne
  * `keepHours` and `reportDays` say how long room messages, and reported ones, are kept.
  */
 /** `judge(words)` is AI's verdict on a reported message: 'breaks', 'fine', or undefined when it can't say. */
-export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, knows = () => false, keepHours = 3, reportDays = 7, judge = async () => undefined, livekit = {}, autoApprove = false, allowsTestPurchases = false, moviesKey, spotlightFetcher, charities } = {}) {
+export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, knows = () => false, keepHours = 3, reportDays = 7, judge = async () => undefined, checkMedia = async () => undefined, isNewPass = () => false, livekit = {}, autoApprove = false, allowsTestPurchases = false, moviesKey, spotlightFetcher, charities } = {}) {
   const epoch = randomUUID();
   const rooms = new Map();
   const threads = new Map(); // private chats, by id
@@ -70,6 +82,11 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
   const blocked = new Map(); // person → the people they blocked
   const asked = new Map(); // person → when they sent requests, for the hourly limit
   const held = []; // reported messages, out of sight
+  const media = new Map(); // mediaID → { kind, format, data, by, threadId, at }
+  const mediaSent = new Map(); // person → { day, bytes }
+  let mediaBytes = 0;
+  const dropMedia = (test) => { for (const [id, one] of media) if (test(one)) { media.delete(id); mediaBytes -= one.data.length * 0.75; } };
+  const tidyMedia = () => dropMedia((one) => now() - one.at > MEDIA_DAYS * DAY || !threads.has(one.threadId));
   const cases = new Map(); // reported messages, by id, with AI's verdict and what was done, for the review page
   const strikes = new Map(); // person → when their messages were found to break the rules
   const blockedUntil = new Map(); // person → when they can write again
@@ -115,6 +132,7 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
       n: message.n, rev: message.rev, id: message.id, userId: message.userId, name: message.name, text: isHidden ? '' : message.text, sentAt: message.sentAt,
       ...(isHidden && { isHidden: true }), ...(message.replyTo && !isHidden && { replyTo: message.replyTo }),
       ...(message.sticker && !isHidden && { sticker: message.sticker }), ...(message.gif && !isHidden && { gif: message.gif }),
+      ...(message.media && !isHidden && { media: { ...message.media, ...(!media.has(message.media.id) && { isGone: true }) } }),
       ...(Object.keys(reactions).length && { reactions, mine }),
     };
   };
@@ -131,7 +149,7 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
   };
 
   /** Reading, writing, reacting, typing and reporting, the same in a room and a private chat. */
-  const inChannel = async (req, res, url, { bodyOf, reply }, channel, me, name, action, lasts, roomName) => {
+  const inChannel = async (req, res, url, { bodyOf, reply, pass }, channel, me, name, action, lasts, roomName) => {
     tidy(channel, lasts);
     if (req.method === 'GET' && !action) {
       const after = Number(url.searchParams.get('after') ?? 0);
@@ -177,6 +195,41 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
       }
       return reply(res, 200, {});
     }
+    if (action === 'media') {
+      // Private chats only, until rooms have child-safety scanning. Not in someone's first day on Huddle.
+      if (!channel.thread) return reply(res, 403, { error: 'media-off' });
+      const until = blockedUntil.get(me) ?? 0;
+      if (until > now()) return reply(res, 403, { error: 'blocked', until });
+      if (isNewPass(pass)) return reply(res, 403, { error: 'too-new' });
+      const kind = Object.hasOwn(talkMedia, sent.kind) ? sent.kind : undefined;
+      const rules = kind && talkMedia[kind];
+      const data = typeof sent.data === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(sent.data) ? sent.data : '';
+      const bytes = Math.floor(data.length * 0.75);
+      const seconds = Number(sent.seconds);
+      if (!rules || !data || !rules.formats.includes(sent.format) || (rules.mostSeconds && !(seconds > 0 && seconds <= rules.mostSeconds))) return reply(res, 400, { error: 'Bad request' });
+      if (bytes > rules.mostBytes) return reply(res, 413, { error: 'too-big' });
+      const day = new Date(now()).toISOString().slice(0, 10);
+      const today = mediaSent.get(me)?.day === day ? mediaSent.get(me) : { day, bytes: 0 };
+      if (today.bytes + bytes > MEDIA_A_DAY) return reply(res, 429, { error: 'too-many' });
+      tidyMedia();
+      if (mediaBytes + bytes > MEDIA_IN_MEMORY) return reply(res, 507, { error: 'busy' });
+      today.bytes += bytes;
+      mediaSent.set(me, today);
+      if (mediaSent.size > 20_000) mediaSent.clear();
+      let verdict;
+      try { verdict = await checkMedia({ kind, format: sent.format, data }); } catch { verdict = undefined; }
+      // Nothing shows unless AI said it's fine.
+      if (verdict === 'breaks') {
+        const blockedTill = strike(me);
+        cases.set(`media-${randomUUID()}`, { id: `media-${now()}`, userId: me, name, text: `[${kind} turned down before it was shown]`, where: 'a private chat', sentAt: now(), reports: 0, verdict: 'breaks', status: 'blocked', until: blockedTill, at: now() });
+        return reply(res, 422, { error: 'not-allowed', until: blockedTill });
+      }
+      if (verdict !== 'fine') return reply(res, 503, { error: 'check-off' });
+      const mediaID = randomBytes(12).toString('hex');
+      media.set(mediaID, { kind, format: sent.format, data, by: me, threadId: channel.thread.id, at: now() });
+      mediaBytes += bytes;
+      return reply(res, 200, { mediaID });
+    }
     if (action === 'react') {
       const found = message(sent.messageId);
       if (!found || !talkReactions.includes(sent.emoji)) return reply(res, 400, { error: 'Bad request' });
@@ -194,14 +247,24 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
     const sticker = isSticker(sent.sticker) ? sent.sticker : undefined;
     const gif = sent.gif && isGifURL(sent.gif.url) && Number.isInteger(sent.gif.width) && Number.isInteger(sent.gif.height) && sent.gif.width > 0 && sent.gif.height > 0 && sent.gif.width < 4000 && sent.gif.height < 4000
       ? { url: sent.gif.url, width: sent.gif.width, height: sent.gif.height, ...(typeof sent.gif.title === 'string' && { title: cleanName(sent.gif.title).slice(0, 40) }) } : undefined;
-    if (!isId(sent.id) || !person || (!words && !sticker && !gif) || words.length > MOST_TEXT) return reply(res, 400, { error: 'Bad request' });
+    // A photo, clip or voice note this person uploaded to this chat, already checked.
+    const upload = channel.thread && isMediaID(sent.media?.id) ? media.get(sent.media.id) : undefined;
+    const attached = upload && upload.by === me && upload.threadId === channel.thread.id ? {
+      id: sent.media.id, kind: upload.kind,
+      ...(upload.kind !== 'voice' && Number.isInteger(sent.media.width) && Number.isInteger(sent.media.height) && sent.media.width > 0 && sent.media.height > 0 && sent.media.width < 10000 && sent.media.height < 10000 && { width: sent.media.width, height: sent.media.height }),
+      ...(Number(sent.media.seconds) > 0 && Number(sent.media.seconds) < 62 && { seconds: Math.round(Number(sent.media.seconds)) }),
+      // A voice note's waveform: up to 40 bars, each 0 to 1.
+      ...(upload.kind === 'voice' && Array.isArray(sent.media.bars) && sent.media.bars.length <= 40 && sent.media.bars.every((bar) => typeof bar === 'number' && bar >= 0 && bar <= 1) && { bars: sent.media.bars }),
+    } : undefined;
+    if (sent.media !== undefined && !attached) return reply(res, 400, { error: 'Bad request' });
+    if (!isId(sent.id) || !person || (!words && !sticker && !gif && !attached) || words.length > MOST_TEXT) return reply(res, 400, { error: 'Bad request' });
     if (channel.ids.has(sent.id)) return reply(res, 200, { you: me });
     const until = blockedUntil.get(me) ?? 0;
     if (until > now()) return reply(res, 403, { error: 'blocked', until });
     if (!mayPost(channel, me)) return reply(res, 429, { error: 'Slow down a little.' });
     const answering = isId(sent.replyTo) ? message(sent.replyTo) : undefined;
     channel.ids.add(sent.id);
-    const made = { n: channel.n++, id: sent.id, userId: me, name: person, text: words, sentAt: now(), ...(sticker && { sticker }), ...(gif && { gif }),
+    const made = { n: channel.n++, id: sent.id, userId: me, name: person, text: words, sentAt: now(), ...(sticker && { sticker }), ...(gif && { gif }), ...(attached && { media: attached }),
       ...(answering && { replyTo: { id: answering.id, name: answering.name, text: (answering.reports?.size ?? 0) >= HIDDEN_AFTER ? '' : answering.text.slice(0, 90) } }) };
     channel.messages.push(made);
     channel.typing.delete(me);
@@ -250,7 +313,7 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
       tidy(thread.channel, threadMs);
       const last = thread.channel.messages.at(-1);
       return { id: thread.id, withId: other, name: thread.names[other], room: thread.room, endsAt: thread.lastAt + threadMs, ...(thread.room === 'dating' && { photo: dating.mainPhotoOf(other), place: dating.placeOf(other, me) }),
-        ...(last && { last: { text: last.text, sentAt: last.sentAt, isMine: last.userId === me, ...(last.sticker && { kind: 'sticker' }), ...(last.gif && { kind: 'gif' }) } }), at: last?.sentAt ?? thread.at };
+        ...(last && { last: { text: last.text, sentAt: last.sentAt, isMine: last.userId === me, ...(last.sticker && { kind: 'sticker' }), ...(last.gif && { kind: 'gif' }), ...(last.media && { kind: last.media.kind }) } }), at: last?.sentAt ?? thread.at };
     }).sort((a, b) => b.at - a.at);
     return {
       epoch, you: me,
@@ -526,6 +589,7 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
         wake(room);
       }
       for (const [id, thread] of threads) if (thread.people.includes(me)) threads.delete(id);
+      dropMedia((one) => one.by === me || !threads.has(one.threadId));
       for (const [id, request] of requests) if (request.from === me || request.to === me) requests.delete(id);
       blocked.delete(me);
       asked.delete(me);
@@ -535,11 +599,21 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
 
     // A private chat: only its two people.
     dropQuiet();
-    const chatMatch = path.match(/^chats\/([\w-]{8,80})(?:\/(typing|report|react))?$/);
+    const chatMatch = path.match(/^chats\/([\w-]{8,80})(?:\/(typing|report|react|media))?$/);
+    const mediaMatch = path.match(/^chats\/([\w-]{8,80})\/media\/([a-f0-9]{24})$/);
+    if (mediaMatch && req.method === 'GET') {
+      // A photo, clip or voice note: only for the two people in the chat.
+      const thread = threads.get(mediaMatch[1]);
+      tidyMedia();
+      const one = media.get(mediaMatch[2]);
+      if (!thread || !thread.people.includes(me) || !one || one.threadId !== thread.id) { reply(res, 404, { error: 'gone' }); return true; }
+      reply(res, 200, { kind: one.kind, format: one.format, data: one.data });
+      return true;
+    }
     if (chatMatch) {
       const thread = threads.get(chatMatch[1]);
       if (!thread || !thread.people.includes(me)) { reply(res, 404, { error: 'This chat has ended.' }); return true; }
-      await inChannel(req, res, url, helpers, thread.channel, me, name, chatMatch[2], threadMs);
+      await inChannel(req, res, url, { ...helpers, pass }, thread.channel, me, name, chatMatch[2], threadMs);
       return true;
     }
 

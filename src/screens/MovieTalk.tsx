@@ -22,6 +22,11 @@ import { SwipeBack } from '../ui/SwipeBack.tsx';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { color } from '../ui/theme.ts';
 import { AIWave } from '../ui/AIWave.tsx';
+import { RoundButton } from '../ui/kit.tsx';
+import { clockOf } from '../core/room.ts';
+import { pickChatPhoto } from '../pictureFiles.ts';
+import { recordVoiceNote, type NoteRecording } from '../recorder';
+import { keepMedia, mediaProblem, pickClip, takePhoto, TalkMediaView } from './TalkMedia.tsx';
 
 /** Each room's name in its own script, and two colors for its artwork. */
 const look: Record<string, { name: string; from: string; to: string }> = {
@@ -63,6 +68,8 @@ export function Gradient({ from, to, radius, vertical }: { from: string; to: str
   );
 }
 
+/** The time now, for a message's id and time (kept out of the screen's drawing). */
+const clock = () => Date.now();
 export const talkURL = (path: string) => `${serverURL!.replace(/\/+$/, '')}/talk/${path}`;
 /**
  * Sends to CineChat with this phone's pass from Huddle's server; a pass the server forgot is renewed once. The profile name
@@ -159,6 +166,17 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
   const me = app.profile;
   const { messages, people, typing, online, status, you, keepHours, endsAt, blockedUntil, setBlockedUntil } = useChannel(path);
   const [isPickingSticker, setPickingSticker] = useState(false);
+  // Private chats: photos, 30-second videos and voice notes, each checked by AI before it's sent.
+  const [showsAdd, setShowsAdd] = useState(false);
+  const [note, setNote] = useState<NoteRecording>();
+  const recording = useRef<NoteRecording | undefined>(undefined);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!note) return;
+    const timer = setInterval(() => tick((n) => n + 1), 200);
+    return () => clearInterval(timer);
+  }, [note]);
+  useEffect(() => () => recording.current?.cancel(), []);
   const [now] = useState(Date.now);
   const isBlocked = !!blockedUntil && blockedUntil > now;
   // A private chat no one has written in for 28 days says it will soon be deleted.
@@ -203,12 +221,12 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
       void talkPost(`${path}/typing`, {}).catch(() => {});
     }
   };
-  const send = async (extra?: { sticker: string } | { gif: NonNullable<TalkMessage['gif']> }) => {
+  const send = async (extra?: { sticker: string } | { gif: NonNullable<TalkMessage['gif']> } | { media: NonNullable<TalkMessage['media']> }) => {
     const text = extra ? '' : talkText(draft);
     if ((!text && !extra) || !me) return;
     counter.current += 1;
     const answering = replyTo && { id: replyTo.id, name: replyTo.name, text: replyTo.text.slice(0, 90) };
-    const message: TalkMessage = { n: Number.MAX_SAFE_INTEGER, id: `${userId}-${Date.now().toString(36)}-${counter.current}`, userId, name: me.name, text: text ?? '', sentAt: Date.now(), ...(answering && { replyTo: answering }), ...extra };
+    const message: TalkMessage = { n: Number.MAX_SAFE_INTEGER, id: `${userId}-${clock().toString(36)}-${counter.current}`, userId, name: me.name, text: text ?? '', sentAt: clock(), ...(answering && { replyTo: answering }), ...extra };
     if (!extra) { setDraft(''); setBeforeFix(undefined); }
     setReplyTo(undefined);
     setProblem(undefined);
@@ -229,6 +247,58 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
       setProblem(error instanceof Error && error.message !== 'Network request failed' ? error.message : 'Not sent. Try again.');
     }
   };
+  /** Uploads a photo, clip or voice note to be checked, then sends it. While AI checks, it shows as "Checking…". */
+  const sendMedia = async (upload: { kind: 'photo' | 'video' | 'voice'; format: string; data: string; seconds?: number }, shown: Omit<NonNullable<TalkMessage['media']>, 'id' | 'kind'>) => {
+    if (!me) return;
+    setShowsAdd(false);
+    setProblem(undefined);
+    counter.current += 1;
+    const waiting: TalkMessage = { n: Number.MAX_SAFE_INTEGER, id: `${userId}-up-${clock().toString(36)}-${counter.current}`, userId, name: me.name, text: '', sentAt: clock(), media: { id: 'pending', kind: upload.kind } };
+    setPending((all) => [...all, waiting]);
+    list.current?.scrollToOffset({ offset: 0, animated: true });
+    try {
+      const response = await talkPost(`${path}/media`, upload);
+      const answer = (await response.json().catch(() => ({}))) as { mediaID?: string; error?: string; until?: number };
+      setPending((all) => all.filter((one) => one.id !== waiting.id));
+      if (!response.ok || !answer.mediaID) {
+        if (answer.until) setBlockedUntil(answer.until);
+        return setProblem(mediaProblem(response.status, answer.error));
+      }
+      keepMedia(answer.mediaID, upload.data);
+      await send({ media: { id: answer.mediaID, kind: upload.kind, ...shown } });
+    } catch {
+      setPending((all) => all.filter((one) => one.id !== waiting.id));
+      setProblem('Not sent. Try again.');
+    }
+  };
+  const addPhoto = async (from: 'library' | 'camera') => {
+    setShowsAdd(false);
+    const picked = from === 'camera' ? await takePhoto() : await pickChatPhoto();
+    if (picked && 'problem' in picked) setProblem(picked.problem);
+    else if (picked) await sendMedia({ kind: 'photo', format: 'jpg', data: picked.image }, { width: picked.width, height: picked.height });
+  };
+  const addClip = async (from: 'library' | 'camera') => {
+    setShowsAdd(false);
+    const picked = await pickClip(from);
+    if (picked && 'problem' in picked) setProblem(picked.problem);
+    else if (picked) await sendMedia({ kind: 'video', format: picked.format, data: picked.data, seconds: picked.seconds }, { width: picked.width, height: picked.height, seconds: picked.seconds });
+  };
+  const startNote = async () => {
+    setProblem(undefined);
+    setShowsAdd(false);
+    const started = await recordVoiceNote();
+    if ('problem' in started) return setProblem(started.problem);
+    recording.current = started;
+    setNote(started);
+  };
+  const sendNote = async () => {
+    const made = await note?.stop();
+    recording.current = undefined;
+    setNote(undefined);
+    if (made && 'problem' in made) setProblem(made.problem);
+    else if (made) await sendMedia({ kind: 'voice', format: 'm4a', data: made.audio, seconds: Math.max(1, Math.round(made.seconds)) }, { seconds: Math.max(1, Math.round(made.seconds)), bars: made.bars });
+  };
+  const cancelNote = () => { note?.cancel(); recording.current = undefined; setNote(undefined); };
   const fix = async () => {
     const text = draft;
     setFixing(true);
@@ -351,7 +421,7 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
               </View>
             )}
             renderItem={({ item, index }) => (
-              <Bubble message={item} isMine={item.userId === userId} first={startsGroup(shown, shown.length - 1 - index)} isPending={item.n === Number.MAX_SAFE_INTEGER}
+              <Bubble chatPath={path} message={item} isMine={item.userId === userId} first={startsGroup(shown, shown.length - 1 - index)} isPending={item.n === Number.MAX_SAFE_INTEGER}
                 namesMe={item.userId !== userId && mentions(item.text, me?.name)} hold={() => { if (!item.isHidden) setChosen(item); }}
                 openProfile={() => openProfile({ userId: item.userId, name: item.name })} react={(emoji) => react(item, emoji)} />
             )} />
@@ -385,7 +455,7 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
             <View style={[styles.row, { gap: 10, paddingLeft: 12, paddingRight: 4, paddingVertical: 6, borderRadius: 14, backgroundColor: '#1C1C1E', borderLeftWidth: 3, borderLeftColor: colorOfName(replyTo.userId) }]}>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <T bold size={12} tone={colorOfName(replyTo.userId)}>{replyTo.userId === userId ? t('Replying to yourself') : t('Replying to {name}', { name: replyTo.name })}</T>
-                <T size={13} tone={color.muted} numberOfLines={1}>{replyTo.text || t('Sticker or GIF')}</T>
+                <T size={13} tone={color.muted} numberOfLines={1}>{replyTo.text || (replyTo.media ? t(replyTo.media.kind === 'voice' ? 'Voice message' : replyTo.media.kind === 'video' ? 'Video' : 'Photo') : t('Sticker or GIF'))}</T>
               </View>
               <Pressable role="button" accessibilityLabel={t('Cancel reply')} hitSlop={8} onPress={() => setReplyTo(undefined)} style={[styles.center, { width: 36, height: 36 }]}>
                 <Icon name="close" size={16} color={color.soft} />
@@ -405,8 +475,37 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
                 <Pressable role="link" hitSlop={8} onPress={() => setReading('rules')}><T bold size={12} tone={color.accent}>{t('Community rules')}</T></Pressable>
               </View>
             )
-            : status === 'ended' ? <T size={13} tone={color.muted} style={{ textAlign: 'center', paddingVertical: 10 }}>{t('This chat has ended.')}</T> : (
+            : status === 'ended' ? <T size={13} tone={color.muted} style={{ textAlign: 'center', paddingVertical: 10 }}>{t('This chat has ended.')}</T>
+            : note ? (
+              // Recording a voice note: delete, the time and a moving wave, then send. Up to a minute.
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <RoundButton icon="trash" label="Delete voice note" onPress={cancelNote} />
+                <View style={[styles.row, { flex: 1, minWidth: 0, minHeight: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: color.surface, borderWidth: 1, borderColor: color.edge, gap: 10 }]} aria-live="polite">
+                  <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: color.danger }} />
+                  <T bold size={14} style={{ fontVariant: ['tabular-nums'] }}>{clockOf(note.seconds())}</T>
+                  <View style={[styles.row, { flex: 1, gap: 2, overflow: 'hidden', justifyContent: 'flex-end' }]} aria-hidden>
+                    {Array.from({ length: 24 }, (_, i) => <View key={i} style={{ width: 3, borderRadius: 2, height: 4 + Math.round(18 * (i === 23 ? note.level() : Math.abs(Math.sin((note.seconds() * 4 + i) * 1.7)) * note.level())), backgroundColor: color.soft }} />)}
+                  </View>
+                </View>
+                <RoundButton icon="send" label="Send voice note" finish="silver" onPress={() => void sendNote()} />
+              </View>
+            ) : (
+              <View style={{ gap: 8 }}>
+              {showsAdd && !isRoom && (
+                <View style={{ borderRadius: 22, borderWidth: 1, borderColor: '#FFFFFF1F', backgroundColor: '#0A0A0B', overflow: 'hidden' }}>
+                  {([['image', 'Photo', 'photo', 'library'], ['video', 'Video · up to 30 seconds', 'clip', 'library'],
+                    ['camera', 'Take a photo', 'photo', 'camera'], ['video', 'Record a video', 'clip', 'camera']] as const).map(([icon, label, kind, from], i) => (
+                    <Pressable key={label} role="button" onPress={() => void (kind === 'photo' ? addPhoto(from) : addClip(from))}
+                      style={({ pressed }) => [styles.row, { gap: 12, minHeight: 50, paddingHorizontal: 14, borderTopWidth: i ? 1 : 0, borderColor: '#FFFFFF14', backgroundColor: pressed ? '#1C1C1E' : undefined }]}>
+                      <Icon name={icon} size={18} color={color.white} />
+                      <T bold size={15}>{t(label)}</T>
+                    </Pressable>
+                  ))}
+                  <T size={11} tone={color.muted} style={{ paddingHorizontal: 14, paddingBottom: 10 }}>{t('AI checks each one before it’s sent. Nudity, violence and anything that breaks the rules isn’t shown.')}</T>
+                </View>
+              )}
               <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+                {!isRoom && <RoundButton icon={showsAdd ? 'close' : 'plus'} label={showsAdd ? 'Close' : 'Add a photo or video'} selected={showsAdd} onPress={() => setShowsAdd(!showsAdd)} />}
                 <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-end', borderRadius: 22, backgroundColor: color.surface, borderWidth: 1, borderColor: color.edge }}>
                   {/* Stickers and GIFs, at the box's left edge as in WhatsApp. */}
                   <Pressable role="button" accessibilityLabel={t('Stickers and GIFs')} hitSlop={4} onPress={() => setPickingSticker(true)}
@@ -427,10 +526,19 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
                     {({ pressed }) => isFixing ? <AIWave size={4} tint="#000000" /> : <Icon name="sparkle" size={17} color={pressed ? '#000000' : color.white} />}
                   </Pressable>
                 )}
+                {/* In a private chat with nothing typed: the mic records a voice note. */}
+                {!isRoom && !talkText(draft) ? (
+                  <Pressable role="button" accessibilityLabel={t('Record a voice note')} disabled={status === 'offline'} onPress={() => void startNote()}
+                    style={({ pressed }) => [styles.center, { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#2C2C2E' : color.surface }]}>
+                    <Icon name="mic" size={19} color={color.white} />
+                  </Pressable>
+                ) : (
                 <Pressable role="button" accessibilityLabel={t('Send')} disabled={!talkText(draft) || status === 'offline'} onPress={() => void send()}
                   style={({ pressed }) => [styles.center, { width: 44, height: 44, borderRadius: 22, backgroundColor: talkText(draft) ? (pressed ? '#C7C7CC' : '#F5F5F7') : '#2C2C2E' }]}>
                   <Icon name="send" size={18} color={talkText(draft) ? '#000000' : color.faint} />
                 </Pressable>
+                )}
+              </View>
               </View>
             )}
         </SafeAreaView>
@@ -480,8 +588,8 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
 }
 
 /** One message: the name over the first of a group, the message it answers, @names in color, and its reactions. */
-function Bubble({ message, isMine, first, isPending, namesMe, hold, openProfile, react }: {
-  message: TalkMessage; isMine: boolean; first: boolean; isPending: boolean; namesMe: boolean; hold: () => void; openProfile: () => void; react: (emoji: string) => void;
+function Bubble({ chatPath, message, isMine, first, isPending, namesMe, hold, openProfile, react }: {
+  chatPath: string; message: TalkMessage; isMine: boolean; first: boolean; isPending: boolean; namesMe: boolean; hold: () => void; openProfile: () => void; react: (emoji: string) => void;
 }) {
   const reactions = Object.entries(message.reactions ?? {});
   return (
@@ -505,6 +613,7 @@ function Bubble({ message, isMine, first, isPending, namesMe, hold, openProfile,
           )}
           {!message.isHidden && !!message.sticker && <StickerArt id={message.sticker} size={112} />}
           {!message.isHidden && !!message.gif && <GifView gif={message.gif} most={210} />}
+          {!message.isHidden && !!message.media && <TalkMediaView chatPath={chatPath} media={message.media} isMine={isMine} isPending={message.media.id === 'pending'} get={talkFetch} />}
           {message.isHidden
             ? <T size={14} tone={color.faint} style={{ fontStyle: 'italic' }}>{t('Hidden after reports')}</T>
             : !!message.text && <T size={15} selectable style={{ lineHeight: 20 }}>{mentionParts(message.text).map((part, i) => part.isMention

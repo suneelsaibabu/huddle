@@ -27,7 +27,7 @@ export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProx
   // CineChat rooms and private chats: see talk.mjs. Only phones with a pass from Huddle's server may join; messages last
   // `talkHours`, reported ones `talkReportDays`. AI checks reported messages; the owner decides the rest on /review.
   const knows = (pass) => !!ai?.knowsPhone?.(pass);
-  const talk = makeTalk({ usage, referrals, now, waitMs, knows, keepHours: talkHours, reportDays: talkReportDays, judge: (words) => ai?.judgeTalk?.(words), livekit, autoApprove: process.env.HUDDLE_AUTO_APPROVE === '1' && process.env.HUDDLE_TEST_DATA === '1', allowsTestPurchases: liveTestPurchases, moviesKey, spotlightFetcher, charities });
+  const talk = makeTalk({ usage, referrals, now, waitMs, knows, keepHours: talkHours, reportDays: talkReportDays, judge: (words) => ai?.judgeTalk?.(words), checkMedia: (sent) => ai?.checkTalkMedia?.(sent), isNewPass: (pass) => (ai?.isNewPhone ? ai.isNewPhone(pass) && !(ai.isOwnerPass?.(pass)) : true), livekit, autoApprove: process.env.HUDDLE_AUTO_APPROVE === '1' && process.env.HUDDLE_TEST_DATA === '1', allowsTestPurchases: liveTestPurchases, moviesKey, spotlightFetcher, charities });
   const ownerStats = makeOwnerStats({ isBehindProxy, password: process.env.HUDDLE_STATS_PASSWORD, usage, referrals, groups: ai?.groups, pages: ai?.pages, ads: ai?.adsReport, spending: ai?.spending });
   const review = makeReview({ talk, isBehindProxy, dealStats: ai?.dealStats, spending: ai?.spending });
   const gifs = makeGifs({ key: giphyKey, knows, now, ...(gifFetcher && { fetcher: gifFetcher }) });
@@ -61,7 +61,9 @@ export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProx
   const bodyOf = async (req, res) => {
     const chunks = [];
     let size = 0;
-    const most = bigBodies[new URL(req.url ?? '/', 'http://huddle').pathname] ?? MAX_BODY;
+    const pathname = new URL(req.url ?? '/', 'http://huddle').pathname;
+    // A CineChat photo, clip or voice note: up to a 6.5 MB clip, in base64.
+    const most = bigBodies[pathname] ?? (/^\/talk\/chats\/[\w-]{8,80}\/media$/.test(pathname) ? 9 * 1024 * 1024 : MAX_BODY);
     for await (const chunk of req) {
       size += chunk.length;
       if (size > most) { reply(res, 413, { error: 'That message is too long.' }); return undefined; }

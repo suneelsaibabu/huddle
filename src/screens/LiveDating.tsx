@@ -183,7 +183,7 @@ export function LiveDating() {
               <View style={{ flex: 1, minWidth: 0 }}>
                 <T bold size={16} numberOfLines={1}>{one.name}</T>
                 {!!one.place && <T size={12} tone={color.soft} numberOfLines={1}>{placeLine(one.place)}</T>}
-                <T size={14} tone={color.muted} numberOfLines={1}>{one.last ? `${one.last.isMine ? `${t('You')}: ` : ''}${one.last.kind === 'sticker' ? t('Sticker') : one.last.kind === 'gif' ? t('GIF') : one.last.text}` : t('Say hi to {name}', { name: one.name })}</T>
+                <T size={14} tone={color.muted} numberOfLines={1}>{one.last ? `${one.last.isMine ? `${t('You')}: ` : ''}${one.last.kind === 'sticker' ? t('Sticker') : one.last.kind === 'gif' ? t('GIF') : one.last.kind === 'photo' ? `📷 ${t('Photo')}` : one.last.kind === 'video' ? `🎬 ${t('Video')}` : one.last.kind === 'voice' ? `🎤 ${t('Voice message')}` : one.last.text}` : t('Say hi to {name}', { name: one.name })}</T>
               </View>
               <Icon name="next" size={16} color={color.faint} />
               {i < matches.length - 1 && <View pointerEvents="none" style={{ position: 'absolute', left: 58, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.hairline }} />}

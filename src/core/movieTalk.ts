@@ -10,15 +10,18 @@ export type TalkMessage = {
   /** The message it answers, quoted short. */ replyTo?: { id: string; name: string; text: string };
   /** How many added each emoji, and which ones this phone added. */ reactions?: Record<string, number>; mine?: string[];
   /** One of Huddle's stickers, or a GIF from GIPHY. */ sticker?: string; gif?: { url: string; width: number; height: number; title?: string };
+  /** A photo, clip or voice note in a private chat, checked by AI before it was shown. Its bytes are fetched on their own; after 7 days it's gone. */
+  media?: TalkMedia;
 };
 /** Someone in a room right now: only their profile name, and the room's id for them. */
+export type TalkMedia = { id: string; kind: 'photo' | 'video' | 'voice'; width?: number; height?: number; seconds?: number; bars?: number[]; isGone?: boolean };
 export type TalkPerson = { userId: string; name: string };
 /** A person's chat requests and private chats, from /talk/inbox. */
 export type TalkInbox = {
   epoch: string; you: string;
   incoming: { id: string; fromId: string; name: string; room: string; at: number }[];
   outgoing: { id: string; toId: string; name: string; room: string; status: 'waiting' | 'declined'; at: number }[];
-  chats: { id: string; withId: string; name: string; room: string; at: number; endsAt?: number; /** A dating match's main photo. */ photo?: string; /** Where a dating match lives, as this person sees it. */ place?: import('./dating.ts').SeenPlace; last?: { text: string; sentAt: number; isMine: boolean; kind?: 'sticker' | 'gif' } }[];
+  chats: { id: string; withId: string; name: string; room: string; at: number; endsAt?: number; /** A dating match's main photo. */ photo?: string; /** Where a dating match lives, as this person sees it. */ place?: import('./dating.ts').SeenPlace; last?: { text: string; sentAt: number; isMine: boolean; kind?: 'sticker' | 'gif' | TalkMedia['kind'] } }[];
 };
 /** The language of a room, such as Telugu for movies-telugu. */
 export const languageOfRoom = (room: string) => talkLanguages.find((language) => talkRoomOf(language) === room) ?? 'English';

@@ -365,7 +365,7 @@ export function CineChat() {
                       <T bold size={16} numberOfLines={1} style={{ flex: 1 }}>{one.name}</T>
                       <T size={12} tone={color.faint}>{new Date(one.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</T>
                     </View>
-                    <T size={14} tone={color.muted} numberOfLines={1}>{one.last ? `${one.last.isMine ? `${t('You')}: ` : ''}${one.last.kind === 'sticker' ? t('Sticker') : one.last.kind === 'gif' ? t('GIF') : one.last.text}` : t('Say hi to {name}', { name: one.name })}</T>
+                    <T size={14} tone={color.muted} numberOfLines={1}>{one.last ? `${one.last.isMine ? `${t('You')}: ` : ''}${one.last.kind === 'sticker' ? t('Sticker') : one.last.kind === 'gif' ? t('GIF') : one.last.kind === 'photo' ? `📷 ${t('Photo')}` : one.last.kind === 'video' ? `🎬 ${t('Video')}` : one.last.kind === 'voice' ? `🎤 ${t('Voice message')}` : one.last.text}` : t('Say hi to {name}', { name: one.name })}</T>
                   </View>
                 </Pressable>
               ))}

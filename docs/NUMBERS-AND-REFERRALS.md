@@ -99,3 +99,9 @@ While testing, first purchases are test purchases, so rewards are test credit to
 - Rough cost: a new person using 5 minutes a day for the 15 days costs about $0.45 once.
 - OpenAI key `huddle-aws`: audio only, $10 a month hard limit while testing. Raise to $100–200 before launch, from the testing week's real use.
 - Code: `clearVoice` in src/core/aiLimit.ts; the server checks it in hearSpeech (server/ai.mjs).
+
+## CineChat photos, videos and voice notes (2026-12-29)
+- Private chats only. Photos about 300 KB; videos up to 30 seconds and 6.5 MB; voice notes up to 60 seconds.
+- AI check before anything shows: about $0.001 a photo, $0.003 a video (3 frames), $0.006 a minute of voice. Inside the $2-a-day cap.
+- Up to 60 MB a day from one person. Nothing in someone's first day on Huddle. Kept 7 days.
+- Turned down by AI = never shown, and a strike (24 hours off CineChat; a week if again within 90 days).
