@@ -471,6 +471,21 @@ test('Footwear lists shoes and flip-flops from the person\'s own country\'s stor
   assert.match(ask, /up to 16/);
 }));
 
+test('a Reviews list is shared by everyone in the country, kept across restarts, and shown at once while it refreshes', () => withAI({}, async ({ asked, phone, reply, restart, time }) => {
+  const [ana, ben] = [phone(), phone()];
+  const item = { title: 'Pixel 12', brand: 'Google', releaseDate: '2026-12-01', about: 'A phone.', update: '', price: '', wasPrice: '', store: '', video: '', link: '', wikipediaTitle: '', page: 'https://store.google.com/pixel' };
+  reply({ content: [{ type: 'text', text: JSON.stringify({ items: [item] }) }] });
+  const [first, second] = await Promise.all([ana.server.reviewItems('Phones', { city: 'Frisco', country: 'US' }), ben.server.reviewItems('Phones', { city: 'Austin', country: 'US' })]);
+  const searches = asked.length;
+  assert.equal(first[0]?.title, 'Pixel 12');
+  assert.deepEqual(second.map((one) => one.title), ['Pixel 12'], 'two people at once share one search');
+  await restart();
+  assert.equal((await phone().server.reviewItems('Phones', { country: 'US' }))[0]?.title, 'Pixel 12');
+  assert.equal(asked.length, searches, 'after a restart the kept list is used, no new search');
+  time.now += 25 * 3_600_000;
+  assert.equal((await ana.server.reviewItems('Phones', { country: 'US' }))[0]?.title, 'Pixel 12', 'an old list shows at once while a new one is looked up');
+}));
+
 test('Footwear can be only men\'s or only women\'s', () => withAI({}, async ({ asked, phone, reply }) => {
   const ana = phone();
   reply({ content: [{ type: 'text', text: JSON.stringify({ items: [] }) }] });

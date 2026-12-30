@@ -1046,7 +1046,7 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
     // A product already listed in Reviews, opened to compare its prices: shared by everyone like the list itself, so it
     // doesn't use one of the person's web searches, and its name is taken as it is.
     const isListed = body.isListed === true && (listedProducts.has(query.toLowerCase())
-      || [...reviewItemsKept.values()].some((result) => result.items.some((item) => item.title.toLowerCase() === query.toLowerCase())));
+      || [...reviewItemsKept.values(), ...Object.values(saved.reviews ?? {}).map((one) => one.result)].some((result) => result.items.some((item) => item.title.toLowerCase() === query.toLowerCase())));
     const key = `${query.toLowerCase()}|${country}`;
     const kept = productsFound.get(key);
     if (kept && now() - kept.at < 6 * 3_600_000) return kept.value;
@@ -1095,7 +1095,7 @@ Also give up to 4 similar products people might like instead, each with its bran
   };
   /** How many items a search asks for: more for beauty, makeup and its deals, where people keep looking. */
   const manyOf = (category, brand) => (category === 'Movies' ? 10 : category === 'Beauty' || category === 'Footwear' || (category === 'Deals' && /^(beauty|skincare|fragrance|makeup)/i.test(brand)) ? 16 : 6);
-  const reviewItems = async (id, body) => {
+  const lookUpReviewItems = async (id, body) => {
     const category = Object.keys(reviewAsks).find((name) => name === body.category);
     if (!category) throw new Problem(400, 'request');
     const place = placeOf(body);
@@ -1161,6 +1161,41 @@ Also give up to 4 similar products people might like instead, each with its bran
       reviewItemsKept.set(key, result);
     }
     return result;
+  };
+  /** Searches running now, so everyone asking for the same list at once shares one search. */
+  const reviewsWorking = new Map();
+  /**
+   * A Reviews list, shared by everyone in the same country with the same category, brand and languages. It's kept on the
+   * server's disk, so it survives restarts. A list that's due for a fresh look still shows at once, while the new one is
+   * looked up in the background; only the very first person in a country waits.
+   */
+  const reviewItems = async (id, body) => {
+    const category = Object.keys(reviewAsks).find((name) => name === body.category);
+    if (!category) throw new Problem(400, 'request');
+    const brand = text(body.brand, 40);
+    const tastes = (Array.isArray(body.languages) ? body.languages : []).map((name) => text(name, 20)).filter((name) => /^[A-Za-z]{3,20}$/.test(name)).slice(0, 5);
+    const hours = { Deals: 6, Beauty: 12, Footwear: 12, Movies: 12, Music: 12 }[category] ?? 24;
+    const key = `${category}:${brand.toLowerCase()}:${placeOf(body)?.country || 'US'}:${category === 'Movies' && !brand ? tastes.join('+') : ''}`;
+    const shelf = (saved.reviews ??= {});
+    const kept = shelf[key];
+    if (kept && now() - kept.at < hours * 3_600_000) return kept.result;
+    const run = () => {
+      if (!reviewsWorking.has(key)) {
+        reviewsWorking.set(key, lookUpReviewItems(id, body).then((result) => {
+          if (result.items.length) {
+            shelf[key] = { at: now(), result };
+            // Lists unused for 3 days go, and at most 300 are kept.
+            for (const [name, one] of Object.entries(shelf)) if (now() - one.at > 3 * 86_400_000) delete shelf[name];
+            for (const name of Object.keys(shelf).sort((a, b) => shelf[a].at - shelf[b].at).slice(0, -300)) delete shelf[name];
+            keep();
+          }
+          return result;
+        }).finally(() => reviewsWorking.delete(key)));
+      }
+      return reviewsWorking.get(key);
+    };
+    if (kept) { run().catch(() => {}); return kept.result; }
+    return run();
   };
 
   /** Places from the web when Huddle has no Google key, in the same shape as Google's. */
