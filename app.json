@@ -48,6 +48,7 @@
     },
     "backgroundColor": "#000000",
     "plugins": [
+      "./plugins/withGradleMemory.js",
       "expo-secure-store",
       "expo-font",
       "expo-video",
