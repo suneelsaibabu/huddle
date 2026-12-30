@@ -328,7 +328,8 @@ class AppModel {
       load<Post[]>('posts'), load<Topic[]>('topics'), load<Record<string, ChatChoices>>('chatChoices'), load<Language>('language'), load<boolean>('hidesPreviews'), load<AIUse>('aiUse'), load<BusinessAccount>('businessAccount'), load<Group[]>('myGroups'), load<Ad[]>('myAds'), load<string[]>('follows'), load<AdChoices>('adChoices'), load<Record<string, SavedPlace>>('savedPlaces'),
     ]);
     const [myBookings, bookingInbox, newsPlace, newsCache] = await Promise.all([load<MyBooking[]>('myBookings'), load<InboxEntry[]>('bookingInbox'), load<NewsPlace>('newsPlace'), load<Record<string, News>>('newsCache')]);
-    this.newsPlace = newsPlace;
+    // A city typed in an older version is dropped: news follows where the phone really is.
+    this.newsPlace = newsPlace?.isPicked ? undefined : newsPlace;
     // The news saved last time shows straight away; it counts as old, so the latest is fetched quietly behind it.
     for (const [key, news] of Object.entries(newsCache ?? {})) if (news?.stories?.length) this.news.set(key, { news, loadedAt: 0 });
     this.bookings.restore(myBookings ?? [], bookingInbox ?? []);
@@ -1275,13 +1276,7 @@ class AppModel {
     const found = await roughPlace();
     this.isFindingNewsPlace = false;
     if (found) this.keepNewsPlace({ city: found.city, region: found.region, country: found.country });
-    else { this.newsPlaceProblem = 'Allow location for Huddle in your phone’s Settings, or type your city.'; this.changed(); }
-  }
-  /** A city typed by the person, for reading another place's news. Its country stays the one already known. */
-  pickNewsPlace(city: string, region?: string) {
-    const tidy = (value?: string) => value?.replace(/\s+/g, ' ').trim().slice(0, 60) || undefined;
-    if (!tidy(city)) return;
-    this.keepNewsPlace({ city: tidy(city)!, region: tidy(region), country: this.newsPlace?.country, isPicked: true });
+    else { this.newsPlaceProblem = 'Allow location for Huddle in your phone’s Settings, so news can include your city.'; this.changed(); }
   }
   private keepNewsPlace(place: NewsPlace) {
     this.newsPlace = place;
@@ -1293,8 +1288,8 @@ class AppModel {
 
   async loadNews(topic: string, isRetry = false, focus = '') {
     // The first time, the phone finds its city first, so the card has its few local stories. Without it, the country's and the world's.
-    // Each time the app opens it checks the city again, unless the person typed one; it waits only when there's none yet.
-    if (!this.hasLookedForNewsPlace && !this.newsPlace?.isPicked) { const finding = this.findNewsPlace(); if (!this.newsPlace) await finding; }
+    // Each time the app opens it checks the city again by itself; it waits only when there's none yet.
+    if (!this.hasLookedForNewsPlace) { const finding = this.findNewsPlace(); if (!this.newsPlace) await finding; }
     const key = this.newsKey(topic, focus);
     const had = this.news.get(key);
     if (!this.aiServer || (had && !isRetry && Date.now() - had.loadedAt < 30 * 60_000)) return;
