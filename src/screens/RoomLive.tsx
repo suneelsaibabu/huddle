@@ -229,7 +229,7 @@ export function RoomLiveScreen({ room, first, close }: { room: string; first?: L
                 {!live.isHost && (live.isOnStage
                   ? <Button small label="Leave stage" finish="graphite" onPress={() => void act('stage', { userId: '', on: false, self: true })} />
                   : (
-                    <Pressable role="button" accessibilityLabel={t(live.hasHand ? 'Lower hand' : 'Raise hand to speak')} onPress={() => { void Haptics.selectionAsync(); void act('hand', { up: !live.hasHand }); }}
+                    <Pressable role="button" accessibilityLabel={t(live.hasHand ? 'Cancel request to talk' : 'Request to talk')} onPress={() => { void Haptics.selectionAsync(); void act('hand', { up: !live.hasHand }); }}
                       style={({ pressed }) => [styles.center, { width: 44, height: 44, borderRadius: 22, backgroundColor: live.hasHand ? '#FFD60A' : pressed ? '#2C2C2E' : color.surface, borderWidth: 1, borderColor: color.edge }]}>
                       <T size={20}>✋</T>
                     </Pressable>
@@ -260,7 +260,7 @@ function WatchingSheet({ live, close, act }: { live: LiveView; close: () => void
     <SwipeSheet close={close} style={{ maxHeight: '75%', paddingBottom: 30 }} header={
       <View style={{ paddingHorizontal: 18, paddingVertical: 12 }}>
         <T bold size={18}>{t('{count} watching', { count: live.watching })}</T>
-        <T size={12} tone={color.muted}>{t(live.isHost ? 'Raised hands first. Bring up to 3 people on stage.' : 'Up to {count} can watch this live.', { count: live.mostWatching })}</T>
+        <T size={12} tone={color.muted}>{t(live.isHost ? 'Requests to talk show first. Approve up to 3 people.' : 'Up to {count} can watch this live.', { count: live.mostWatching })}</T>
       </View>
     }>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 12, gap: 2 }}>
@@ -270,11 +270,11 @@ function WatchingSheet({ live, close, act }: { live: LiveView; close: () => void
             <Avatar name={one.name} size={38} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <T bold size={15} numberOfLines={1}>{one.name}</T>
-              {(one.hasHand || one.isOnStage) && <T size={12} tone={one.isOnStage ? '#30D158' : '#FFD60A'}>{t(one.isOnStage ? 'On stage' : '✋ Wants to speak')}</T>}
+              {(one.hasHand || one.isOnStage) && <T size={12} tone={one.isOnStage ? '#30D158' : '#FFD60A'}>{t(one.isOnStage ? 'On stage' : '✋ Requested to talk')}</T>}
             </View>
             {live.isHost && (one.isOnStage
               ? <Button small finish="graphite" label="Take off stage" onPress={() => act('stage', { userId: one.userId, on: false })} />
-              : <Button small label="Bring on stage" disabled={stageFull} onPress={() => act('stage', { userId: one.userId, on: true })} />)}
+              : <Button small label="Approve" disabled={stageFull} onPress={() => act('stage', { userId: one.userId, on: true })} />)}
             {live.isHost && (
               <Pressable role="button" accessibilityLabel={t('Remove {name} from this live', { name: one.name })} hitSlop={6} onPress={() => act('remove', { userId: one.userId })} style={[styles.center, { width: 34, height: 34 }]}>
                 <Icon name="close" size={16} color={color.dangerText} />
