@@ -1,5 +1,6 @@
-// Turns speech into text with the phone's own recognizer, only while the person is talking to AI.
-// Expo Go has no recognizer, so there it records instead and Huddle's server turns the recording into text.
+// Turns speech into text, only while the person is talking to AI. Huddle's server does it when it can: it hears accents
+// and mixed languages far better than the phone. The phone's own recognizer is the fallback, and is used while the phone
+// itself is speaking, because only it can cancel the phone's own voice.
 import { Platform } from 'react-native';
 import { localeOf, type Language } from './core/language.ts';
 import { requireOptionalNativeModule } from 'expo-modules-core';
@@ -25,11 +26,22 @@ export type ListenOptions = {
 
 export const isSampleVoice = false;
 
+/** Set once the server says it has no speech-to-text, so the phone's own recognizer takes over until the app restarts. */
+let isServerEarOff = false;
+const serverEar = (transcribe: Transcribe): Transcribe => async (audio, format) => {
+  try { return await transcribe(audio, format); } catch (error) {
+    if ((error as { code?: string }).code === 'hear-off' && recognizer) { isServerEarOff = true; throw new Error('Clearer speech-to-text isn’t on yet. Tap the microphone again to use the phone’s own.'); }
+    throw error;
+  }
+};
+
 /** Whether talking can interrupt the phone's own voice. iPhones cancel their own voice from the microphone; on Android it's off until tried on real phones. */
 export const hearsOverSpeech = () => !!recognizer && Platform.OS === 'ios';
 
 export function listen(language: Language, events: VoiceEvents, _sample?: string, options: ListenOptions = {}): Voice {
-  if (!recognizer && options.transcribe && canRecord()) return recordSpeech(events, options.transcribe);
+  // The server, unless the phone is speaking over the person or the server has no speech-to-text.
+  const usesServer = !!options.transcribe && canRecord() && (!recognizer || (!options.overSpeech && !isServerEarOff));
+  if (usesServer) return recordSpeech(events, serverEar(options.transcribe!));
   const { heard, done } = events;
   let isOver = false;
   let isStarted = false;
