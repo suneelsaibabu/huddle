@@ -1,3 +1,4 @@
+import { AIWave } from '../ui/AIWave.tsx';
 import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { app } from '../appModel.ts';
 import { mentionAt, withMention } from '../core/movieTalk.ts';
@@ -62,7 +63,8 @@ export function AskBox({ text: outside, setText: push, submit, voice }: { text: 
           onPress={voice.isListening ? voice.stop : voice.start} onLongPress={() => { voice.stop(); setChoosing(true); }}
           style={({ pressed }) => [styles.center, { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: voice.isListening ? '#F5F5F7' : color.edge,
             backgroundColor: voice.isListening ? (pressed ? '#D1D1D6' : '#F5F5F7') : pressed ? '#2C2C2E' : color.surface }]}>
-          <Icon name="wave" size={20} color={voice.isListening ? '#000000' : color.white} />
+          {/* Waving dots while it listens, the same dots as AI thinking. */}
+          {voice.isListening ? <AIWave size={5} tint="#000000" /> : <Icon name="wave" size={20} color={color.white} />}
         </Pressable>
       ) : (
         <Pressable role="button" accessibilityLabel={t('Ask AI')} onPress={() => submit(text)}
