@@ -34,3 +34,8 @@ test('with store links set, phones go straight to their store; without, the page
   assert.match(html, /Android\/\.test\(ua\) \? "https:\/\/play\.google\.com/);
   assert.match(invitePage('HU4K7Q2M', {}), /\? "" : \/Android\/\.test\(ua\) \? ""/);
 });
+
+test("Apple's link file names Huddle's App Store app and only invite links", async () => {
+  const { appleAppSite } = await import('./invitePage.mjs');
+  assert.deepEqual(appleAppSite.applinks.details[0], { appIDs: ['QP5Q98DBQX.org.huddlechat.app'], components: [{ '/': '/i/*' }] });
+});

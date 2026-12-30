@@ -9,10 +9,19 @@
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.example.huddle"
+      "bundleIdentifier": "org.huddlechat.app",
+      "associatedDomains": [
+        "applinks:api.huddlechat.org"
+      ],
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "NSCameraUsageDescription": "Huddle uses the camera for photos you send, and for video in lives and calls when you turn it on."
+      }
     },
     "android": {
-      "package": "com.example.huddle",
+      "package": "org.huddlechat.app",
       "adaptiveIcon": {
         "backgroundColor": "#000000",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -33,21 +42,21 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Huddle listens only while you talk to AI."
+          "microphonePermission": "Huddle uses the microphone for voice notes, calls, lives and when you talk to AI."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Huddle uses only the video you pick for your ad.",
-          "cameraPermission": false,
-          "microphonePermission": "Huddle listens only while you talk to AI."
+          "photosPermission": "Huddle uses only the photos and videos you pick to send.",
+          "cameraPermission": "Huddle uses the camera for photos you send, and for video in lives and calls when you turn it on.",
+          "microphonePermission": "Huddle uses the microphone for voice notes, calls, lives and when you talk to AI."
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Huddle uses your location while you share a ride, to show friends how far away you are, and when you ask for places near you.",
+          "locationWhenInUsePermission": "Huddle uses your location only when you share it in a chat or ask for places near you.",
           "locationAlwaysAndWhenInUsePermission": false,
           "locationAlwaysPermission": false,
           "motionUsagePermission": false,
@@ -57,7 +66,7 @@
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "Huddle listens only while you talk to AI.",
+          "microphonePermission": "Huddle uses the microphone for voice notes, calls, lives and when you talk to AI.",
           "speechRecognitionPermission": "Huddle turns what you say to AI into text."
         }
       ],
@@ -68,7 +77,8 @@
         {
           "contactsPermission": "Huddle checks which of your contacts are on Huddle, so you can add them. Your contacts are never saved."
         }
-      ]
+      ],
+      "expo-asset"
     ]
   }
 }

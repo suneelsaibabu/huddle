@@ -51,8 +51,16 @@ document.getElementById('copy').onclick = async () => {
 </script></body></html>`;
 }
 
-/** Answers /i/<code>, /i/card.png and /i/card-icon.png. Returns false for anything else. */
+// Apple's universal links: invite links open Huddle when it's installed. Team ID and bundle ID of the App Store app.
+export const appleAppSite = { applinks: { details: [{ appIDs: ['QP5Q98DBQX.org.huddlechat.app'], components: [{ '/': '/i/*' }] }] } };
+
+/** Answers /i/<code>, /i/card.png and /i/card-icon.png, and Apple's link file. Returns false for anything else. */
 export function inviteRoute(url, res, stores) {
+  if (url.pathname === '/.well-known/apple-app-site-association') {
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'public, max-age=3600' });
+    res.end(JSON.stringify(appleAppSite));
+    return true;
+  }
   if (url.pathname === '/i/card.png' || url.pathname === '/i/card-icon.png') {
     res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' });
     res.end(url.pathname === '/i/card.png' ? card : icon);
