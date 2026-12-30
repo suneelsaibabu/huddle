@@ -144,10 +144,9 @@ export function RoomLiveScreen({ room, first, close }: { room: string; first?: L
     setDraft('');
     await act('comment', { text });
   };
-  // The first tap asks; a second tap within 4 seconds ends it, so a stray tap doesn't end the live.
+  // End asks first, so a stray tap doesn't end the live.
   const [isEnding, setEnding] = useState(false);
-  useEffect(() => { if (!isEnding) return undefined; const timer = setTimeout(() => setEnding(false), 4000); return () => clearTimeout(timer); }, [isEnding]);
-  const end = async () => { if (!isEnding) { setEnding(true); return; } await act('end'); close(); };
+  const end = async () => { setEnding(false); await act('end'); close(); };
   const share = () => void Share.share({ message: t('Join my live on Huddle CineChat: “{topic}”. Get Huddle at https://huddlechat.org', { topic: live?.topic ?? '' }) }).catch(() => {});
 
   const stageFallback = (
@@ -191,9 +190,9 @@ export function RoomLiveScreen({ room, first, close }: { room: string; first?: L
               <Icon name="share" size={19} color={color.white} />
             </Pressable>
             {live?.isHost && (
-              <Pressable role="button" accessibilityLabel={t('End live')} onPress={() => void end()}
+              <Pressable role="button" accessibilityLabel={t('End live')} onPress={() => setEnding(true)}
                 style={({ pressed }) => [styles.center, { paddingHorizontal: 12, height: 32, borderRadius: 16, backgroundColor: pressed ? '#B3261E' : red }]}>
-                <T bold size={13} tone="#FFFFFF">{t(isEnding ? 'Tap again to end' : 'End')}</T>
+                <T bold size={13} tone="#FFFFFF">{t('End')}</T>
               </Pressable>
             )}
           </View>
@@ -252,6 +251,19 @@ export function RoomLiveScreen({ room, first, close }: { room: string; first?: L
             </>
           )}
         </SafeAreaView>
+        {isEnding && (
+          <SwipeSheet close={() => setEnding(false)} style={{ paddingBottom: 30 }} header={
+            <View style={{ paddingHorizontal: 18, paddingVertical: 12 }}><T bold size={20}>{t('Do you want to end the live?')}</T></View>
+          }>
+            <View style={{ paddingHorizontal: 18, gap: 12 }}>
+              <T size={14} tone={color.soft}>{t('Everyone watching leaves. If you end it by mistake, you can start it again until its 2 hours are up.')}</T>
+              <Pressable role="button" onPress={() => void end()} style={({ pressed }) => [styles.center, { height: 50, borderRadius: 25, backgroundColor: pressed ? '#B3261E' : red }]}>
+                <T bold size={16} tone="#FFFFFF">{t('End live')}</T>
+              </Pressable>
+              <Button label="Keep going" finish="graphite" onPress={() => setEnding(false)} />
+            </View>
+          </SwipeSheet>
+        )}
         {showsPeople && !!live && (
           <WatchingSheet live={live} close={() => setShowsPeople(false)} act={(action, body) => void act(action, body)} />
         )}

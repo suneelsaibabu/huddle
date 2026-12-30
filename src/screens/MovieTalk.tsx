@@ -383,7 +383,7 @@ export function MovieTalkRoom(props: { language: string; close: () => void } | {
             ? <RoomLiveBar live={live} isMine={live.hostId === you} join={() => setOpenLive({})} />
             : !!me && status === 'live' && (
               <Pressable role="button" accessibilityLabel={t('Go live in this room')} onPress={() => setStartingLive(true)}
-                style={({ pressed }) => [styles.row, { gap: 8, alignSelf: 'flex-start', paddingHorizontal: 12, height: 32, borderRadius: 16, backgroundColor: pressed ? '#2C2C2E' : color.surface, borderWidth: 1, borderColor: color.edge }]}>
+                style={({ pressed }) => [styles.row, { gap: 8, alignSelf: 'flex-end', paddingHorizontal: 12, height: 32, borderRadius: 16, backgroundColor: pressed ? '#2C2C2E' : color.surface, borderWidth: 1, borderColor: color.edge }]}>
                 <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#FF3B30' }} />
                 <T bold size={13}>{t('Go live')}</T>
               </Pressable>
