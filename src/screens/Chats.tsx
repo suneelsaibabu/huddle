@@ -31,7 +31,8 @@ const filters = {
 type ChatFilter = keyof typeof filters;
 /** Businesses and groups have their own boxes in place of the chats. */
 type Filter = ChatFilter | 'Updates' | 'Businesses' | 'Groups';
-const filterNames: Filter[] = ['All', 'Unread', 'Updates', 'Businesses', 'Groups'];
+// Groups sit in All with every other chat, so they need no filter of their own.
+const filterNames: Filter[] = ['All', 'Unread', 'Updates', 'Businesses'];
 
 // Chats are a plain list, as in the design and other chat apps: no box around them, a thin line between rows.
 const box = { marginHorizontal: 0 } as const;
@@ -77,9 +78,12 @@ export function Chats() {
               <Title size={24}>{t('Archived')}</Title>
             </View>
           ) : <Title tone={color.brand}>Huddle</Title>}
+          <View style={[styles.row, { gap: 10 }]}>
+          <RoundButton icon="together" label="Create a group" onPress={() => app.openGroupPage({ name: 'create' })} />
           <View>
             <RoundButton icon="compose" label="New chat" finish="silver" onPress={() => app.openGroupPage({ name: 'new-chat' })} />
             {!!app.friends?.incoming.length && <View pointerEvents="none" style={[styles.center, { position: 'absolute', top: -2, right: -2, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: color.danger }]}><T bold size={11}>{String(app.friends.incoming.length)}</T></View>}
+          </View>
           </View>
         </View>
         <View style={[styles.row, { height: 46, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: color.line, backgroundColor: color.field }]}>
@@ -125,8 +129,8 @@ export function Chats() {
           )}
           {!app.showsArchived && filter === 'All' && (!query || t('Message yourself').toLowerCase().includes(query.toLowerCase()) || 'you'.startsWith(query.toLowerCase())) && <SelfRow />}
           {!app.showsArchived && (filter === 'All' || filter === 'Unread') && <PageChatRows query={query} onlyUnread={filter === 'Unread'} />}
-          {/* Chats with friends, newest first. Groups have their own filter. */}
-          {!app.showsArchived && (filter === 'All' || filter === 'Unread') && app.myGroups.filter((group) => group.isDirect && !group.isSelf && (filter === 'All' || !!group.unread) && (!query || group.name.toLowerCase().includes(query.toLowerCase())))
+          {/* Chats with friends and groups together, newest first, as in other chat apps. Groups also have their own filter. */}
+          {!app.showsArchived && (filter === 'All' || filter === 'Unread') && app.myGroups.filter((group) => !group.isSelf && (filter === 'All' || !!group.unread) && (!query || group.name.toLowerCase().includes(query.toLowerCase())))
             .map((group) => <GroupRow key={group.id} group={group} />)}
           {visible.map((session) => <Row key={session.id} session={session} showOptions={() => setOptionsFor(session)} />)}
           {!visible.length && !app.pageChats.length && !app.myGroups.some((group) => group.isDirect) && !app.aiServer && !command && <T tone={color.muted} style={{ textAlign: 'center', paddingVertical: 32 }}>{t('No chats here')}</T>}

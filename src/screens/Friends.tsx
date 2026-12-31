@@ -102,11 +102,16 @@ export function NewChat({ go, swap }: { go: (page: GroupPage) => void; swap: (pa
       <Header title={t(isPicking ? 'New group' : 'New chat')} detail={isPicking ? t('Pick friends to add') : undefined} />
       <TextInput accessibilityLabel={t('Search friends')} placeholder={t('Search friends')} placeholderTextColor={color.faint} value={query} onChangeText={setQuery}
         autoCapitalize="none" autoCorrect={false} keyboardAppearance="dark" style={search} />
-      {!isPicking && (
+      {!isPicking && (<>
         <View style={[styles.row, { gap: 8 }]}>
           <Button small label="Add a friend" icon="plus" onPress={() => go({ name: 'add-friend' })} style={{ flex: 1 }} />
           <Button small label="New group" icon="together" finish="graphite" disabled={!friends.friends.length} onPress={() => { setPicking(true); setPicked([]); }} style={{ flex: 1 }} />
         </View>
+        <View style={[styles.row, { gap: 8 }]}>
+          <Button small label="Find groups" icon="search" finish="graphite" onPress={() => go({ name: 'find' })} style={{ flex: 1 }} />
+          <Button small label="Join with a code" finish="graphite" onPress={() => go({ name: 'join' })} style={{ flex: 1 }} />
+        </View>
+      </>
       )}
       {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
 
