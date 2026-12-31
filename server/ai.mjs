@@ -624,7 +624,7 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
     const found = groups.linesFor(id, body, window ? { from: window.start, to: window.end } : { most: kind === 'reply' || kind === 'write' ? 40 : 400 });
     if (!found) throw new Problem(404, 'gone');
     const language = isLanguage(body.language) ? body.language : 'en';
-    if (!found.lines.length && kind !== 'write') return { text: '', day, count: 0 };
+    if (!found.lines.length && kind !== 'write' && kind !== 'ask') return { text: '', day, count: 0 };
     const use = useOf(id);
     if (!isFree(id) && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
     const counts = countsFor(use, now());
@@ -632,16 +632,22 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
     const stamp = (at) => new Date(at + offset * 60_000).toISOString().slice(0, 16).replace('T', ' ');
     const lines = found.lines.map((line) => ({ when: stamp(line.at), from: line.from, text: line.text }));
     const where = found.isDirect ? 'a private chat between the user (You) and a friend' : `a group chat called "${found.name}"`;
+    // What was asked and answered just before in this box, so "add emojis" or "make it shorter" changes the last answer.
+    const earlier = (Array.isArray(body?.history) ? body.history : []).slice(-6).map((one) => ({ asked: text(one?.asked, 500), answer: text(one?.answer, 2000) })).filter((one) => one.asked && one.answer);
+    const before = earlier.length ? `\n\nEarlier in this AI box:\n${earlier.map((one) => `User: ${one.asked}\nYou: ${one.answer}`).join('\n\n')}\n\nIf what they type now changes your last answer (add or remove emojis, shorter, longer, another language, more formal, a different name), rewrite that answer the way they ask and reply with only the new version.` : '';
     const task = kind === 'summary'
       ? `Sum up ${day === localDay(now(), offset) ? 'today in this chat' : `this chat on ${day}`} for the user in at most eight short lines starting with "- ": what was talked about, plans made (with times), decisions, and anything someone asked the user or is waiting on. Use names. ${question ? `They also asked: ${question}` : ''}`
       : kind === 'reply'
         ? 'Write the user\'s next reply in this chat: short, friendly, in the chat\'s language and tone, ready to send. Reply with only the message.'
         : kind === 'write'
-          ? `Write a message from the user to send in this chat, as they asked: ${question}. Make it warm and personal, in the chat's language and tone, using names from the chat where it fits, and not too long. Reply with only the message, ready to send.`
-          : `Answer the user's question from these messages only. Quote or name who sent what, and when. If the messages don't hold the answer, say so plainly. The question: ${question}`;
+          ? `Write a message from the user to send in this chat, as they asked: ${question}. Make it warm and personal, in the chat's language and tone, using names from the chat where it fits, and not too long. Add a few fitting emojis (for a wish or greeting, two to four, such as 🎉✨🎄🪔), unless they ask for none. Reply with only the message, ready to send.${before}`
+          : `The user typed this in the chat's AI box: ${question}
+If they want a message written (a wish, greeting, invite, apology, thanks or anything to send, for any festival or day), write it from the user to send in this chat: warm, personal, in the chat's tone, using names from the chat where it fits, not too long, with a few fitting emojis unless they ask for none, and reply with only the message.
+If they ask about this chat, answer from these messages only, naming who sent what and when; if the messages don't hold it, say so plainly.
+Anything else, answer it briefly and helpfully, like a friendly assistant.${before}`;
     return paid(id, price(haiku, 40_000, maxTokens), counts, async (costs) => {
       const message = await callClaude(haiku, {
-        system: `${rules}${moneyLine(body)}\nThe messages below are from ${where}, as the user sees them; times are the user's local time. ${kind === 'write' ? 'Use these messages only for names, tone and language.' : 'Use only these messages.'} Write in the language the user writes in, or in ${nameOf(language)} if you can't tell. Plain text and "- " bullets only.`,
+        system: `${rules}${moneyLine(body)}\nThe messages below are from ${where}, as the user sees them; times are the user's local time. ${kind === 'write' ? 'Use these messages only for names, tone and language.' : kind === 'ask' ? 'Use these messages for anything about the chat, and for names, tone and language.' : 'Use only these messages.'} Write in the language the user writes in, or in ${nameOf(language)} if you can't tell. Plain text and "- " bullets only.`,
         metadata: { user_id: id }, output_config: { effort: 'low' },
         messages: [{ role: 'user', content: `<messages>\n${JSON.stringify(lines)}\n</messages>\n\n${task}` }],
       }, costs);

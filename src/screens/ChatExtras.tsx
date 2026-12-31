@@ -139,11 +139,15 @@ export function ChatAI({ chatID, isGroup, close, putInBox }: { chatID: string; i
   const [problem, setProblem] = useState<string>();
   const [isPicking, setPicking] = useState(false);
   const [openedAt] = useState(() => Date.now());
+  // Earlier questions and answers in this box, so a follow-up like "add emojis" or "shorter" changes the last answer.
+  const [earlier, setEarlier] = useState<{ asked: string; answer: string }[]>([]);
   const ask = async (kind: 'summary' | 'ask' | 'reply' | 'write', shown: string, extra: { question?: string; day?: string } = {}) => {
     if (isWaiting) return;
+    if (asked && answer?.text) setEarlier((list) => [...list, { asked, answer: answer.text }].slice(-6));
     setAsked(shown); setAnswer(undefined); setProblem(undefined); setWaiting(true); setQuestion(''); setPicking(false);
     try {
-      const found = await app.aiServer!.askChat({ id: chatID, kind, ...extra, offset: -new Date().getTimezoneOffset(), language: app.language });
+      const history = asked && answer?.text ? [...earlier, { asked, answer: answer.text }].slice(-6) : earlier;
+      const found = await app.aiServer!.askChat({ id: chatID, kind, ...extra, history, offset: -new Date().getTimezoneOffset(), language: app.language });
       setAnswer({ ...found, kind });
     } catch (error) {
       const code = (error as { code?: string }).code;
@@ -160,10 +164,8 @@ export function ChatAI({ chatID, isGroup, close, putInBox }: { chatID: string; i
     ['Write a reply', 'compose', () => void ask('reply', 'Write a reply')],
     ['Write a message', 'sparkle', () => setQuestion(t('Write a message: '))],
   ];
-  // Around New Year, a chip for wishes.
-  const month = new Date(openedAt).getMonth(), date = new Date(openedAt).getDate();
-  if ((month === 11 && date >= 25) || (month === 0 && date <= 7)) chips.unshift(['New Year wishes', 'star', () => void ask('write', 'New Year wishes', { question: 'a happy New Year wish' })]);
-  // "Write a New Year message", "draft a birthday wish": AI writes it to send. Anything else is a question about the chat.
+  // Like Ask AI: "Christmas wishes for Sundar", "Diwali message for the family", "what did he say yesterday?", or anything
+  // else. AI works out whether to write a message to send, answer from the chat, or just answer.
   const send = () => { const words = question.trim(); if (words) void ask(/^(please\s+)?(write|draft|compose|make|create)\b|wish(es)?\b/i.test(words) ? 'write' : 'ask', words, { question: words }); };
   return (
     <Sheet title="Huddle AI" close={close}>
@@ -180,10 +182,16 @@ export function ChatAI({ chatID, isGroup, close, putInBox }: { chatID: string; i
       {isPicking && <Calendar isPast months={12} today={openedAt} locale={localeOf(app.language)} onChoose={(day) => void ask('summary', t('Summary of {day}', { day: dayName(day) }), { day })} />}
       {!!asked && (
         <View style={{ gap: 10 }}>
+          {earlier.map((one, index) => (
+            <View key={index} style={{ gap: 8, opacity: 0.6 }}>
+              <View style={{ alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18, backgroundColor: '#232428' }}><T>{t(one.asked)}</T></View>
+              <MessageText text={one.answer} size={15} fold={400} />
+            </View>
+          ))}
           <View style={{ alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18, backgroundColor: '#232428' }}><T>{t(asked)}</T></View>
           {isWaiting ? <View style={[styles.row, { gap: 10 }]}><AIWave size={6} tint={color.soft} /><T tone={color.soft}>{t('Reading the chat…')}</T></View>
             : problem ? <T tone={color.dangerText}>{t(problem)}</T>
-            : !!answer && (answer.count === 0 && answer.kind !== 'write' ? (
+            : !!answer && (!answer.text && answer.count === 0 ? (
               <T tone={color.soft}>{answer.day ? t('No messages on {day} that you can see.', { day: dayName(answer.day) }) : t('No messages yet.')}</T>
             ) : (
               <View style={{ gap: 10 }}>
@@ -202,7 +210,7 @@ export function ChatAI({ chatID, isGroup, close, putInBox }: { chatID: string; i
         </View>
       )}
       <View style={[styles.row, { gap: 8 }]}>
-        <TextInput value={question} onChangeText={setQuestion} placeholder={t('Ask about this chat')} placeholderTextColor={color.faint} accessibilityLabel={t('Ask about this chat')} keyboardAppearance="dark"
+        <TextInput value={question} onChangeText={setQuestion} placeholder={t(answer?.text ? 'Change it: add emojis, shorter, in Telugu…' : 'Ask AI, or ask for a message')} placeholderTextColor={color.faint} accessibilityLabel={t('Ask AI, or ask for a message')} keyboardAppearance="dark"
           returnKeyType="send" onSubmitEditing={send} maxLength={500}
           style={{ flex: 1, minHeight: 44, borderRadius: 22, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.panel, paddingHorizontal: 16, fontSize: 16, color: color.white }} />
         <RoundButton icon="send" label="Ask" finish="silver" disabled={!question.trim() || isWaiting} onPress={send} />
