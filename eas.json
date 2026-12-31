@@ -15,6 +15,17 @@
           "EXPO_PUBLIC_HUDDLE_SERVER": "https://api.huddlechat.org"
         }
       }
+    },
+    "phone": {
+      "extends": "production",
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk",
+        "env": {
+          "GRADLE_OPTS": "-Dorg.gradle.jvmargs=\"-Xmx3g -XX:MaxMetaspaceSize=2g -Dfile.encoding=UTF-8\" -Dorg.gradle.workers.max=1",
+          "EXPO_PUBLIC_HUDDLE_SERVER": "https://api.huddlechat.org"
+        }
+      }
     }
   },
   "submit": {
