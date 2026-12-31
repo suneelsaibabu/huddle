@@ -93,6 +93,17 @@ export async function pickProfilePhoto(): Promise<{ file: string } | { problem: 
   }
 }
 
+/** Whether the profile picture's file is still on this phone (a new install or phone starts without it). */
+export const hasPhotoFile = (file: string) => { try { return isWeb || file.includes(':') || fileFor(file).exists; } catch { return false; } };
+/** Saves a picture from Huddle's server as the profile picture's file, and answers its name. */
+export async function savePhotoFrom(url: string, headers: Record<string, string>) {
+  const response = await fetch(url, { headers });
+  if (!response.ok) return undefined;
+  const name = `profile-${makeID()}.jpg`;
+  fileFor(name).write(new Uint8Array(await response.arrayBuffer()));
+  return name;
+}
+
 /** Where a saved profile picture is now. */
 export const photoURI = (file: string) => (isWeb || file.includes(':') ? file : fileFor(file).uri);
 export function deletePhoto(file: string) {

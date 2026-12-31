@@ -2,7 +2,7 @@
 // public ones: this sends them to Huddle's server whenever they change, with the rest of the profile (about,
 // interests, languages, city, who can see it) kept as it is there. The phone number never leaves the phone here.
 import { app } from './appModel.ts';
-import { photoURI } from './postMedia.ts';
+import { hasPhotoFile, photoURI, savePhotoFrom } from './postMedia.ts';
 import { load, save, serverURL } from './storage.ts';
 
 export type PublicProfile = { name: string; bio: string; city?: string; country?: string; interests: string[]; languages: string[]; visibility: 'everyone' | 'followers' | 'me'; photo?: string };
@@ -28,6 +28,12 @@ async function send(changes?: Partial<PublicProfile>): Promise<string | undefine
   try {
     const answer = (await (await talkFetch('people/me?peek=1')).json()) as { profile: PublicProfile | null };
     const now = answer.profile ?? { name: me.name, bio: '', interests: [], languages: [], country: me.country, visibility: 'everyone' as const };
+    // On a new phone or a new install the picture's file is gone, but Huddle's server still has it: bring it back.
+    if ((!me.photo || !hasPhotoFile(me.photo)) && now.photo) {
+      const { talkURL } = await import('./screens/MovieTalk.tsx');
+      const name = await savePhotoFrom(talkURL(`people/photo/${now.photo}`), { authorization: `Bearer ${await app.aiServer.talkPass(false)}` }).catch(() => undefined);
+      if (name) { save('huddle.publicPhoto', { file: name, id: now.photo }); app.setProfilePhoto(name); return undefined; }
+    }
     // The photo: sent again only when it's a new one, or the server no longer has the one sent before.
     let photo: string | undefined;
     if (me.photo) {

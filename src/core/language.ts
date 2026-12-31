@@ -3049,6 +3049,8 @@ export const words: Record<string, [te: string, hi: string, es: string, it: stri
   'Swipe down to do it too': ['కిందకు స్వైప్ చేసినా అవుతుంది', 'नीचे स्वाइप करके भी कर सकते हैं', 'También deslizando hacia abajo', 'Anche scorrendo in giù'],
   'Back to the call with {name}': ['{name}తో కాల్‌కు తిరిగి వెళ్లండి', '{name} के साथ कॉल पर लौटें', 'Volver a la llamada con {name}', 'Torna alla chiamata con {name}'],
   'Couldn’t send that. Try again.': ['పంపలేకపోయాం. మళ్లీ ప్రయత్నించండి.', 'भेज नहीं पाए। फिर कोशिश करें।', 'No se pudo enviar. Inténtalo de nuevo.', 'Impossibile inviare. Riprova.'],
+  'See your profile picture': ['మీ ప్రొఫైల్ ఫోటో చూడండి', 'अपनी प्रोफ़ाइल फ़ोटो देखें', 'Ver tu foto de perfil', 'Vedi la tua foto profilo'],
+  'Your profile picture': ['మీ ప్రొఫైల్ ఫోటో', 'आपकी प्रोफ़ाइल फ़ोटो', 'Tu foto de perfil', 'La tua foto profilo'],
   'Speak to type': ['మాట్లాడి టైప్ చేయండి', 'बोलकर लिखें', 'Habla para escribir', 'Parla per scrivere'],
   'Turns what you say into text to check before sending.': ['మీరు చెప్పింది పంపే ముందు చూసుకునేలా టెక్స్ట్‌గా మారుస్తుంది.', 'आपकी बात को भेजने से पहले जांचने के लिए लिखित में बदलता है।', 'Convierte lo que dices en texto para revisarlo antes de enviar.', 'Trasforma ciò che dici in testo da controllare prima di inviare.'],
   'Type, or tap the mic and speak. Your words appear in the box to check before sending.': ['టైప్ చేయండి, లేదా మైక్ నొక్కి మాట్లాడండి. పంపే ముందు మీ మాటలు బాక్స్‌లో కనిపిస్తాయి.', 'लिखें, या माइक दबाकर बोलें। भेजने से पहले आपके शब्द बॉक्स में दिखेंगे।', 'Escribe, o toca el micro y habla. Tus palabras aparecen para revisarlas antes de enviar.', 'Scrivi, o tocca il microfono e parla. Le parole appaiono da controllare prima di inviare.'],
