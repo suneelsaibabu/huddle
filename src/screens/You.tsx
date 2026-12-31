@@ -32,9 +32,12 @@ export function You() {
       <View style={[styles.row, { gap: 12 }]}>
         <Pressable role="button" accessibilityLabel={t(app.profile?.photo ? 'Change your profile picture' : 'Add a profile picture')} onPress={() => void changePhoto()}>
           <Avatar name={app.profile?.name ?? ''} isMe size={64} />
-          <View style={[styles.center, { position: 'absolute', right: -2, bottom: -2, width: 24, height: 24, borderRadius: 12, backgroundColor: color.white, borderWidth: 2, borderColor: color.black }]}>
-            <Icon name={app.profile?.photo ? 'image' : 'plus'} size={12} color={color.ink} />
-          </View>
+          {/* Only a + until there's a picture; with one, just the picture. */}
+          {!app.profile?.photo && (
+            <View style={[styles.center, { position: 'absolute', right: -2, bottom: -2, width: 24, height: 24, borderRadius: 12, backgroundColor: color.white, borderWidth: 2, borderColor: color.black }]}>
+              <Icon name="plus" size={12} color={color.ink} />
+            </View>
+          )}
         </Pressable>
         <View style={{ flex: 1 }}>
           <T bold size={17}>{app.profile?.name}</T>

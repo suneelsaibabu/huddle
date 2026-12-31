@@ -376,15 +376,29 @@ export const TabBarSpace = createContext(0);
 /** Something on a page, such as sliding along dots, can hold the page from scrolling up and down while the finger is down. */
 export const ScrollHold = createContext<(isHeld: boolean) => void>(() => {});
 
+/** Tapping a tab's button scrolls its page to the top, as in Instagram. */
+const toTop = new Map<string, () => void>();
+export function scrollPageToTop(title: string) { remember(`page:${title}`, 0); toTop.get(title)?.(); }
+/** Lets `scrollPageToTop(name)` scroll this list to the top. */
+export function useScrollToTop(name: string, scroller: { current: { scrollTo: (to: { y: number; animated: boolean }) => void } | null }) {
+  useEffect(() => {
+    const go = () => scroller.current?.scrollTo({ y: 0, animated: true });
+    toTop.set(name, go);
+    return () => { if (toTop.get(name) === go) toTop.delete(name); };
+  }, [name, scroller]);
+}
+
 export function Page({ title, children }: { title: string; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const barSpace = useContext(TabBarSpace);
   const [isHeld, setHeld] = useState(false);
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  useScrollToTop(title, scroller);
   return (
     <ScrollHold.Provider value={setHeld}>
     <View style={{ flex: 1 }}>
       {/* Back on this page, it opens where it was scrolled to. */}
-      <ScrollView scrollEnabled={!isHeld} keyboardDismissMode={dismissMode} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: insets.top + 16, paddingBottom: barSpace + 20, gap: 16 }}
+      <ScrollView ref={scroller} scrollEnabled={!isHeld} keyboardDismissMode={dismissMode} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: insets.top + 16, paddingBottom: barSpace + 20, gap: 16 }}
         contentOffset={{ x: 0, y: recall(`page:${title}`) }} scrollEventThrottle={64} onScroll={(event) => remember(`page:${title}`, event.nativeEvent.contentOffset.y)}>
         <Title>{t(title)}</Title>
         {children}

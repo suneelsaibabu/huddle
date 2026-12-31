@@ -47,7 +47,7 @@ import { CineChat, Live, useLiveInbox } from './screens/Live.tsx';
 import { You } from './screens/You.tsx';
 import { GoLiveSetup } from './screens/GoLiveSetup.tsx';
 import { Icon, type IconName } from './ui/icons.tsx';
-import { T, TabBarSpace, styles } from './ui/kit.tsx';
+import { T, TabBarSpace, scrollPageToTop, styles } from './ui/kit.tsx';
 import { color } from './ui/theme.ts';
 
 export default function App() {
@@ -205,7 +205,8 @@ function Screens() {
             const isActive = tab.id === app.tab;
             const tone = isActive ? color.accent : color.label2;
             return (
-              <Pressable key={tab.id} role="tab" aria-selected={isActive} onPress={() => app.set({ tab: tab.id })}
+              <Pressable key={tab.id} role="tab" aria-selected={isActive} onPress={() => { // Tapping Chats, Status or Calls goes to the top of it, as in Instagram and WhatsApp.
+                if (tab.id === 'status' || tab.id === 'chats' || tab.id === 'calls') scrollPageToTop({ status: 'Status', chats: 'Chats', calls: 'Calls' }[tab.id]); app.set({ tab: tab.id }); }}
                 style={[styles.center, { flex: 1, minHeight: 52, gap: 2, borderRadius: 30 }, isActive && { backgroundColor: 'rgba(10, 132, 255, 0.16)' }]}>
                 <View>
                   <Icon name={tab.icon} color={tone} />

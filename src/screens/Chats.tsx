@@ -21,7 +21,7 @@ import { GroupRow } from './Groups.tsx';
 import { isBusinessMatch } from './FindBusinesses.tsx';
 import { AINote, ChatOptions } from './ChatOptions.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
-import { Avatar, Button, Metal, PlainButton, PrivateBox, RoundButton, SwipePages, T, TabBarSpace, Title, Wallpaper, styles, dismissMode } from '../ui/kit.tsx';
+import { Avatar, Button, Metal, PlainButton, PrivateBox, RoundButton, SwipePages, T, TabBarSpace, Title, Wallpaper, styles, dismissMode, useScrollToTop } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
 const filters = {
@@ -40,6 +40,8 @@ const tallBox = { flexGrow: 1, minHeight: 240 } as const;
 export function Chats() {
   const insets = useSafeAreaInsets();
   const barSpace = useContext(TabBarSpace);
+  const listScroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  useScrollToTop('Chats', listScroll);
   const [filter, setFilter] = useState<Filter>('All');
   // Real posts from businesses this phone follows, from Huddle's server, when Updates is open.
   const [updates, setUpdates] = useState<Update[]>([]);
@@ -66,7 +68,7 @@ export function Chats() {
   return (
     <View style={{ flex: 1 }}>
       <Wallpaper />
-      <ScrollView keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 16, paddingBottom: barSpace + 24, paddingHorizontal: 20, gap: 14 }}>
+      <ScrollView ref={listScroll} keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 16, paddingBottom: barSpace + 24, paddingHorizontal: 20, gap: 14 }}>
         <View style={[styles.row, { justifyContent: 'space-between' }]}>
           {app.showsArchived ? (
             <View style={[styles.row, { gap: 12 }]}>

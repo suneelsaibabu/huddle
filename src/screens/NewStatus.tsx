@@ -6,14 +6,14 @@ import * as Haptics from 'expo-haptics';
 import { useEventListener } from 'expo';
 import { useVideoPlayer, VideoView, type VideoThumbnail } from 'expo-video';
 import { Image } from 'expo-image';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { PanResponder, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Modal } from '../ui/Modal.tsx';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { statusVideoSeconds } from '../core/ads.ts';
 import { t } from '../core/language.ts';
-import { lookOf, tidyTrim, type LookId } from '../core/photoLooks.ts';
+import { lookOf, looks, tidyTrim, type LookId } from '../core/photoLooks.ts';
 import { AdjustTool, CropTool, Drag, HoldToCompare, LookPicker, Slider, edge, isEdited, renderPhoto, usePhotoSteps } from './PhotoEditor.tsx';
 import { mediaURI, deleteMedia, keepEditedPhoto, type Media, type VideoEdit } from '../postMedia.ts';
 import { AIWave } from '../ui/AIWave.tsx';
@@ -67,6 +67,23 @@ function Composer({ media, cancel, share, caption: typed = '' }: Props) {
   const [videos, setVideos] = useState<VideoEdit[]>([{}]);
   const hasMeasured = useRef(false);
   const video = videos[videos.length - 1]!;
+  const pickedLook: LookId = isVideo ? video.look ?? 'none' : photo?.look ?? 'none';
+  const pickLook = (look: LookId) => (isVideo ? setVideos((before) => [...before, { ...video, look }]) : change({ look, strength: 1 }));
+  // With Filters open, a swipe across the picture goes to the next filter (left) or the one before (right), as in Instagram.
+  const lookNow = useRef({ isOn: false, picked: pickedLook, pick: pickLook });
+  useEffect(() => { lookNow.current = { isOn: tool === 'looks', picked: pickedLook, pick: pickLook }; });
+  // eslint-disable-next-line react-hooks/refs
+  const lookSwipe = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_, move) => lookNow.current.isOn && Math.abs(move.dx) > 18 && Math.abs(move.dx) > Math.abs(move.dy) * 2,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderRelease: (_, move) => {
+      if (Math.abs(move.dx) < 40) return;
+      const { picked, pick } = lookNow.current;
+      const at = looks.findIndex((one) => one.id === picked);
+      const next = looks[Math.min(looks.length - 1, Math.max(0, at + (move.dx < 0 ? 1 : -1)))];
+      if (next && next.id !== picked) { void Haptics.selectionAsync(); pick(next.id); }
+    },
+  }), []);
   const canUndo = isVideo ? videos.length > 1 : steps.canUndo;
   const undo = () => { if (isVideo) { void Haptics.selectionAsync(); setVideos((before) => before.slice(0, -1)); } else steps.undo(); };
   // Cancelling throws the copied file away, so nothing is left behind.
@@ -101,7 +118,7 @@ function Composer({ media, cancel, share, caption: typed = '' }: Props) {
         </Pressable>
       </View>
 
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1 }} {...lookSwipe.panHandlers}>
         {isVideo ? <VideoPreview uri={uri} edit={song ? { ...video, muted: true } : video} measured={(seconds) => {
             // A video longer than a minute keeps its first minute, as in Instagram, and Trim opens to move them.
             if (seconds <= statusVideoSeconds + 0.5 || hasMeasured.current) return;
@@ -136,8 +153,7 @@ function Composer({ media, cancel, share, caption: typed = '' }: Props) {
       {isPickingSong && <MusicPicker close={() => setPickingSong(false)} pick={(picked) => { setSong(picked); setPickingSong(false); }} />}
 
       {tool === 'looks' && (
-        <LookPicker picked={isVideo ? video.look ?? 'none' : photo?.look ?? 'none'} photo={isVideo ? undefined : photo} frame={frame}
-          pick={(look) => (isVideo ? setVideos((before) => [...before, { ...video, look }]) : change({ look, strength: 1 }))} />
+        <LookPicker picked={pickedLook} photo={isVideo ? undefined : photo} frame={frame} pick={pickLook} />
       )}
       {tool === 'looks' && !isVideo && photo && photo.look !== 'none' && (
         <Slider label={t('Strength')} value={photo.strength} low={0} high={1} change={(strength, isFirst) => changeNow({ strength }, isFirst)} />
