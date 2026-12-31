@@ -676,7 +676,7 @@ export function PollBox({ poll, compact }: { poll: ReviewPoll; /** Inside anothe
           </Pressable>
         );
       })}
-      <T size={13} tone={ui.second}>{t(hasVoted ? '{count} votes · You voted' : '{count} votes · tap to vote', { count: poll.votes.reduce((sum, count) => sum + count, 0).toLocaleString(localeOf(app.language)) })}</T>
+      <T size={13} tone={ui.second}>{t(hasVoted ? 'You voted' : 'Tap to vote')}</T>
     </View>
   );
 }
