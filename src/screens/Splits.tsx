@@ -223,7 +223,7 @@ export function SplitsPage({ id, draft: firstDraft, history: isHistory }: { id: 
       setAsked('');
     } catch (error) { setProblem(problemText(error)); } finally { setAsking(false); setHeard(''); }
   };
-  const voice = useVoice({ begin: () => { setAsked(''); setHeard(''); }, heard: setHeard, submit: (words) => void ask(words) });
+  const voice = useVoice({ begin: () => { setAsked(''); setHeard(''); }, heard: setHeard, submit: (words) => void ask(words), live: false });
   const photo = async (from: 'camera' | 'photos') => {
     const picked = await pickBillPhoto(from);
     if (!picked) return;
@@ -616,7 +616,7 @@ function BillSheet({ id, view, start, close, done }: { id: string; view: SplitsV
       setSaid('');
     } catch (error) { setProblem(problemText(error)); } finally { setAsking(false); }
   };
-  const voice = useVoice({ begin: () => setSaid(''), heard: setSaid, submit: (words) => void change(words) });
+  const voice = useVoice({ begin: () => setSaid(''), heard: setSaid, submit: (words) => void change(words), live: false });
   const toggle = (list: string[], key: string) => (list.includes(key) ? list.filter((one) => one !== key) : [...list, key]);
   const addGuest = () => {
     const name = guestName.trim().slice(0, 40);

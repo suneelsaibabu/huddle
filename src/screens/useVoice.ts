@@ -4,7 +4,8 @@ import { app } from '../appModel.ts';
 import { listen, type Voice } from '../voice';
 
 /** Listens for one request to AI. `submit` gets it only if something was heard. */
-export function useVoice({ begin, heard, submit }: { begin(): void; heard(text: string): void; submit(text: string): void }) {
+/** `live: false` records and lets Huddle's server write it down, which hears accents and mixed languages better; words come when you stop. */
+export function useVoice({ begin, heard, submit, live = true }: { begin(): void; heard(text: string): void; submit(text: string): void; live?: boolean }) {
   const voice = useRef<Voice | undefined>(undefined);
   const [isListening, setListening] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -30,7 +31,7 @@ export function useVoice({ begin, heard, submit }: { begin(): void; heard(text: 
         if (text) submit(text);
         else setProblem(issue);
       },
-    }, undefined, { live: true, transcribe: app.speechTranscribe });
+    }, undefined, { live: live || !app.speechTranscribe, transcribe: app.speechTranscribe });
   };
   return { isListening, problem, start, stop: () => voice.current?.stop(), clearProblem: () => setProblem(undefined) };
 }
