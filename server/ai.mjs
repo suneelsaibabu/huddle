@@ -25,6 +25,7 @@ import { moreLanguages } from '../src/core/moreLanguages.ts';
 import { makeTranslator } from './words.mjs';
 import { bytesPerSecond, longestSeconds, pricePerMinute } from './hear.mjs';
 import { said } from './push.mjs';
+import { productOf } from './catalog.mjs';
 import { videoFrames } from './frames.mjs';
 
 /** Dollars for a million tokens in and out. */
@@ -296,14 +297,11 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
     return result;
   };
   const sms = makeSMS({ ...twilio, allowsTestCodes: testData, now });
-  /** At most 5 codes an hour to one phone and to one number, so nobody can flood a number with texts. */
-  const codeTimes = new Map();
-  const mayText = (key) => { const recent = (codeTimes.get(key) ?? []).filter((at) => now() - at < 3_600_000); if (recent.length >= 5) return false; codeTimes.set(key, [...recent, now()]); return true; };
+  // No Huddle limit on codes: Twilio Verify keeps its own per-number limit and fraud guard.
   const numberHash = (phone) => createHash('sha256').update(phone).digest('hex');
   const sendCode = async (id, body) => {
     const phone = phoneOf(body?.phone);
     if (!phone) throw new Problem(400, 'phone');
-    if (!mayText(id) || !mayText(phone)) throw new Problem(429, 'too-many');
     try {
       const sent = await sms.send(phone);
       // Sign-in codes sent this month, for the owner's services list: Twilio charges for each one once upgraded.
@@ -311,7 +309,7 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
       saved.codesSent = saved.codesSent?.month === month ? saved.codesSent : { month, count: 0 };
       if (sms.isReal) { saved.codesSent.count += 1; keep(); }
       return { ...sent, isReal: sms.isReal };
-    } catch { throw new Problem(502, 'sms'); }
+    } catch (error) { console.log(`Sign-in code not sent: Twilio ${error?.status ?? ''} ${error?.twilioCode ?? error?.message ?? ''}`); throw new Problem(502, 'sms'); }
   };
   /**
    * Deletes the account everywhere this server keeps it: friends, groups and direct chats, files, calls, business
@@ -1538,6 +1536,8 @@ Also give up to 4 similar products people might like instead, each with its bran
       const paidIn = ledgerOf().paidIn;
       paidIn.buys += 1;
       if (prices.currency === 'USD') paidIn.dollars += amount; else paidIn.otherCurrency += 1;
+      // On the owner's Money and Prices & sales tabs too, in US dollars only.
+      if (prices.currency === 'USD' && amount > 0) usage?.record(id, { quiet: true, events: {}, money: [{ kind: 'huddlePlus', product: productOf(purchase), cents: Math.round(amount * 100), isTest: true }] });
       use.bought = (use.bought ?? 0) + 1;
     }
     saved.phones[id] = use;
