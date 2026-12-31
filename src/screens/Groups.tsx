@@ -26,6 +26,8 @@ import { ChatAI, ForwardSheet, MessageMenu, PhotoViewer, Ticks, isOnlyEmoji, lin
 import { StickerPicker, GifView } from './StickerPicker.tsx';
 import { stickerOf } from '../core/stickers.ts';
 import { EditInPlace } from './Chat.tsx';
+import { listen, type Voice } from '../voice';
+import type { Language } from '../core/language.ts';
 
 const myName = () => app.profile?.name ?? '';
 const number = (value: number) => value.toLocaleString(localeOf(app.language));
@@ -554,6 +556,20 @@ function Composer({ send, placeholder, text, setText }: {
   const [showsStickers, setShowsStickers] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [isPolishing, setPolishing] = useState(false);
+  // Speak to type: the words appear in the box as they're said, added after anything already typed. Nothing is sent until Send.
+  const voice = useRef<Voice | undefined>(undefined);
+  const [isListening, setListening] = useState(false);
+  useEffect(() => () => voice.current?.cancel(), []);
+  const speak = () => {
+    if (voice.current) { voice.current.stop(); return; }
+    const before = text.trim();
+    setProblem(undefined); setShowsAdd(false); setListening(true);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    voice.current = listen((app.speechLanguage ?? app.language) as Language, {
+      heard: (words) => setText([before, words].filter(Boolean).join(' ')),
+      done: (issue) => { voice.current = undefined; setListening(false); void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); if (issue && issue !== 'quiet') setProblem(issue); },
+    }, undefined, { live: true, transcribe: app.speechTranscribe });
+  };
   const go = async (picture?: string, file?: { name: string; data: string }, gif?: GroupMessage['gif'], words = text.trim()) => {
     if ((!words && !picture && !file && !gif) || isSending) return;
     setSending(true); setProblem(undefined);
@@ -603,8 +619,18 @@ function Composer({ send, placeholder, text, setText }: {
             </Pressable>
           )}
         </View>
-        <RoundButton icon="send" label="Send" finish="silver" disabled={!text.trim() || isSending} onPress={() => void go()} />
+        {isListening ? (
+          <Pressable role="button" accessibilityLabel={t('Stop listening')} onPress={speak}
+            style={({ pressed }) => [styles.center, { width: 44, height: 44, borderRadius: 22, backgroundColor: pressed ? '#D1D1D6' : '#F5F5F7' }]}>
+            <AIWave size={4} tint="#000000" />
+          </Pressable>
+        ) : text.trim() ? (
+          <RoundButton icon="send" label="Send" finish="silver" disabled={isSending} onPress={() => void go()} />
+        ) : (
+          <RoundButton icon="mic" label="Speak to type" onPress={speak} disabled={isSending} />
+        )}
       </View>
+      {isListening && <T size={12} tone={color.muted} style={{ paddingHorizontal: 4 }}>{t('Listening… tap the dots when you’re done, then Send.')}</T>}
       {showsStickers && (
         <StickerPicker close={() => setShowsStickers(false)}
           sendSticker={(sticker) => { const one = stickerOf(sticker); if (one) void go(undefined, undefined, undefined, one.emoji); }}
