@@ -36,7 +36,7 @@ const privacy: Section[] = [
     'Only when you allow it: to find places near you, or to share your location with a friend you choose. Live sharing stops when its time ends or you tap Stop sharing.',
   ] },
   { title: 'What Huddle doesn’t do', points: [
-    'Huddle doesn’t sell your information, and doesn’t show your phone number to people in CineChat.',
+    'Huddle never sells or shares your personal information, and doesn’t show your phone number to people in CineChat. It may share combined, anonymous numbers that can’t identify anyone, such as poll totals for a city.',
   ] },
   { title: 'Your choices', points: [
     'You can turn off location, the microphone and photos in your phone’s settings at any time.',
