@@ -85,7 +85,9 @@ export function SongLayer({ song, change, pick }: { song: Song; /** Missing when
   // eslint-disable-next-line react-hooks/refs
   const [pan] = useState(() => PanResponder.create({
     // A tap still reaches the card's buttons; only a real move drags it.
-    onMoveShouldSetPanResponder: (_e, { dx, dy }) => !!latest.current.change && Math.abs(dx) + Math.abs(dy) > 6,
+    // It takes the finger from the card's own buttons once it moves, or a press on the card would never drag it.
+    onMoveShouldSetPanResponderCapture: (_e, { dx, dy }) => !!latest.current.change && Math.abs(dx) + Math.abs(dy) > 6,
+    onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: () => { start.current = latest.current.at; },
     onPanResponderMove: (_e, { dx, dy }) => {
       const { box: size } = latest.current;

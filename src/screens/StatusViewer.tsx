@@ -23,8 +23,10 @@ import { songStatusMs, tidySong, type Song } from '../core/music.ts';
 import { SongLayer } from '../ui/SongSticker.tsx';
 import { MusicPicker } from './MusicPicker.tsx';
 import { setSongMuted, useSong } from '../ui/songPlayer.ts';
+import { tidyAllWords, type PostWords } from '../core/postWords.ts';
+import { WordsLayer } from '../ui/PostWords.tsx';
 
-export type StoryItem = { id: string; kind: 'text' | 'image' | 'video'; text?: string; uri?: string; /** A video's trim, look and sound. */ edit?: import('../postMedia.ts').VideoEdit; /** A text status's background. */ background?: string; time: string; url?: string; source?: string; card?: PostCard; font?: string; /** A song on it: its preview plays while it shows. */ song?: Song };
+export type StoryItem = { id: string; kind: 'text' | 'image' | 'video'; text?: string; uri?: string; /** A video's trim, look and sound. */ edit?: import('../postMedia.ts').VideoEdit; /** A text status's background. */ background?: string; time: string; url?: string; source?: string; card?: PostCard; font?: string; /** A song on it: its preview plays while it shows. */ song?: Song; /** Words on a photo or video, where they were put. */ words?: PostWords[] };
 export type StoryPerson = { id: string; name: string; isMe?: boolean; items: StoryItem[] };
 
 /** Photos and words stay this long. Videos play to their end, at most 30 seconds. */
@@ -155,6 +157,7 @@ function Viewer({ people, start, close, remove, useSong: startWith }: ViewerProp
 
         {/* Bottom: the words of a photo or video, and the article a story came from. */}
         {/* The song's card sits where it was put, over a photo, a video or words, as in Instagram. */}
+        {item.kind !== 'text' && !!item.words?.length && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { top: insets.top + 64, bottom: 170 }]}><WordsLayer words={tidyAllWords(item.words)} /></View>}
         {song && !song.hidesCard && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { top: insets.top + 64, bottom: 170 }]}><SongLayer song={song} /></View>}
         {(item.kind !== 'text' && item.text) || item.url || item.card ? (
           <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 20, paddingBottom: insets.bottom + 20, gap: 12, backgroundColor: 'rgba(0, 0, 0, 0.45)' }}>

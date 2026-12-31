@@ -110,7 +110,7 @@ export function Status() {
         post={(next) => { app.post(next.text.trim(), undefined, undefined, undefined, next.font, next.background, next.song); setText(''); setFont(undefined); setBackground(undefined); setSong(undefined); setPreviewing(false); }} />}
       {!!mediaProblem && <T size={13} tone={color.dangerText}>{t(mediaProblem)}</T>}
       {/* Words typed in the box go with the photo or video as its caption, as one post. */}
-      {media && <NewStatus media={media} caption={text.trim()} cancel={() => setMedia(undefined)} share={(caption, edited, picked) => { app.post(caption, undefined, edited, undefined, undefined, undefined, picked); setMedia(undefined); setText(''); setFont(undefined); }} />}
+      {media && <NewStatus media={media} caption={text.trim()} cancel={() => setMedia(undefined)} share={(caption, edited, picked, words) => { app.post(caption, undefined, edited, undefined, undefined, undefined, picked, words); setMedia(undefined); setText(''); setFont(undefined); }} />}
       <T bold size={20} style={{ marginTop: 4 }}>{t('Business cards')}</T>
       {/* Before any business posts, the section says so plainly instead of vanishing. */}
       {!cards.length && !app.adPosted && (
@@ -157,7 +157,7 @@ function People({ shown, show, create, useSong: startWith }: { shown?: string; s
   const business = businesses.find((item) => item.id === shown);
   // Oldest first, as in other apps, so updates play in the order they were posted.
   const mine: StoryPerson = { id: me, name: app.profile?.name ?? '', isMe: true, items: [...app.posts].reverse().map((item) => ({
-    id: item.id, kind: item.media?.kind ?? 'text', text: item.text, uri: item.media && mediaURI(item.media), edit: item.media?.edit, time: timeLabel(item.at), url: item.url, source: item.source, card: item.card, font: item.font, background: item.background, song: item.song,
+    id: item.id, kind: item.media?.kind ?? 'text', text: item.text, uri: item.media && mediaURI(item.media), edit: item.media?.edit, time: timeLabel(item.at), url: item.url, source: item.source, card: item.card, font: item.font, background: item.background, song: item.song, words: item.words,
   })) };
   // Huddle's own status: short tips about the app, full screen like everyone else's. Business videos are in Business cards.
   const huddleStory: StoryPerson = { id: huddle, name: 'Huddle', items: huddleTips.map((tip, i) => ({ id: `huddle-${i}`, kind: 'text' as const, text: t(tip.text), background: tip.background, time: t('Huddle') })) };

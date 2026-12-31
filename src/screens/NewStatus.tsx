@@ -24,8 +24,10 @@ import type { Song } from '../core/music.ts';
 import { MusicPicker } from './MusicPicker.tsx';
 import { SongLayer } from '../ui/SongSticker.tsx';
 import { useSong } from '../ui/songPlayer.ts';
+import { wordsMost, type PostWords } from '../core/postWords.ts';
+import { WordsEditor, WordsLayer } from '../ui/PostWords.tsx';
 
-type Props = { media: Media; cancel: () => void; share: (caption: string, media: Media, song?: Song) => void; /** What was already typed in the status box, so words and picture go as one post. */ caption?: string };
+type Props = { media: Media; cancel: () => void; share: (caption: string, media: Media, song?: Song, words?: PostWords[]) => void; /** What was already typed in the status box, so words and picture go as one post. */ caption?: string };
 
 /** A modal covers the whole phone, notch included, so it measures the phone's own edges rather than the app's. */
 export function NewStatus(props: Props) {
@@ -50,6 +52,10 @@ function Composer({ media, cancel, share, caption: typed = '' }: Props) {
   const [song, setSong] = useState<Song>();
   const [isPickingSong, setPickingSong] = useState(false);
   useSong(song?.preview, isPickingSong);
+  // Words on the picture, as in Instagram: 'new' while typing a new piece, or the id of the one being changed.
+  const [words, setWords] = useState<PostWords[]>([]);
+  const [editing, setEditing] = useState<string>();
+  const shared = () => (words.length ? words : undefined);
   const uri = mediaURI(media);
   const isVideo = media.kind === 'video';
   // Every step, so each can be undone. A photo's steps are pictures in the cache until it's shared.
@@ -66,9 +72,9 @@ function Composer({ media, cancel, share, caption: typed = '' }: Props) {
     if (isSaving) return;
     setSaving(true); setProblem(undefined);
     try {
-      if (isVideo) share(caption.trim(), { ...media, edit: tidyVideoEdit(video) }, song);
-      else if (!photo || !isEdited(photos)) share(caption.trim(), media, song);
-      else share(caption.trim(), await keepEditedPhoto(media, await renderPhoto(photo)), song);
+      if (isVideo) share(caption.trim(), { ...media, edit: tidyVideoEdit(video) }, song, shared());
+      else if (!photo || !isEdited(photos)) share(caption.trim(), media, song, shared());
+      else share(caption.trim(), await keepEditedPhoto(media, await renderPhoto(photo)), song, shared());
     } catch {
       setProblem(t('Couldn’t save the edited photo. Try again.'));
     } finally {
@@ -96,7 +102,14 @@ function Composer({ media, cancel, share, caption: typed = '' }: Props) {
           : photo && tool === 'crop' ? <CropTool photo={photo} done={(cropped) => { change(cropped); setTool(undefined); }} />
           : photo ? <HoldToCompare photo={photo} /> : <View style={[StyleSheet.absoluteFill, styles.center]}><AIWave size={7} /></View>}
         {song && tool !== 'crop' && <SongLayer song={song} change={setSong} pick={() => setPickingSong(true)} />}
+        {tool !== 'crop' && !!words.length && <WordsLayer words={words} change={setWords} edit={setEditing} />}
       </View>
+      {editing !== undefined && (
+        <WordsEditor start={words.find((one) => one.id === editing)} done={(piece) => {
+          setWords((before) => (editing === 'new' ? (piece ? [...before, piece].slice(0, wordsMost) : before) : piece ? before.map((one) => (one.id === editing ? piece : one)) : before.filter((one) => one.id !== editing)));
+          setEditing(undefined);
+        }} />
+      )}
       {isPickingSong && <MusicPicker close={() => setPickingSong(false)} pick={(picked) => { setSong(picked); setPickingSong(false); }} />}
 
       {tool === 'looks' && (
@@ -122,6 +135,12 @@ function Composer({ media, cancel, share, caption: typed = '' }: Props) {
       {/* The tools: tap one to open it, again to close it. Crop has its own Done and Cancel. */}
       {tool !== 'crop' && (
         <View style={[styles.row, { justifyContent: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8, flexWrap: 'wrap' }]}>
+          {/* Words on the picture, as in Instagram. */}
+          <Pressable role="button" accessibilityLabel={t('Add words on the picture')} disabled={words.length >= wordsMost} onPress={() => { void Haptics.selectionAsync(); setTool(undefined); setEditing('new'); }}
+            style={[styles.row, { gap: 6, height: 38, paddingHorizontal: 14, borderRadius: 19, borderWidth: 1, borderColor: edge, opacity: words.length >= wordsMost ? 0.4 : 1 }]}>
+            <T bold size={15}>Aa</T>
+            <T bold size={13}>{t('Text')}</T>
+          </Pressable>
           {app.music.onPosts && (
             <Pressable role="button" accessibilityLabel={t(song ? 'Change song' : 'Add a song')} onPress={() => { void Haptics.selectionAsync(); setTool(undefined); setPickingSong(true); }}
               style={[styles.row, { gap: 6, height: 38, paddingHorizontal: 14, borderRadius: 19, borderWidth: 1, borderColor: song ? '#F5F5F7' : edge, backgroundColor: song ? '#F5F5F7' : 'transparent' }]}>
