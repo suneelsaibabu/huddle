@@ -14,6 +14,7 @@ import { liveFollowID, liveLanguages, type StarField } from '../core/liveConnect
 import { flagOf } from '../core/movieTalk.ts';
 import { photoURI, pickProfilePhoto } from '../postMedia.ts';
 import { PhotoViewer } from './ChatExtras.tsx';
+import { myPhoto } from '../ui/myPhoto.ts';
 import { syncPublicProfile } from '../profileSync.ts';
 import { serverURL } from '../storage.ts';
 import { Icon } from '../ui/icons.tsx';
@@ -281,6 +282,8 @@ export function MyProfilePage() {
 
   if (isEditing) return <EditProfile saved={saved ?? undefined} close={() => (saved ? setEditing(false) : app.set({ livePage: undefined }))} done={() => { setEditing(false); setTurn((one) => one + 1); }} />;
   const name = app.profile?.name ?? saved?.name ?? '';
+  // The picture the avatar shows: this phone's own, else the one on your profile.
+  const shownPhoto = myPhoto() ?? (app.profile?.photo ? photoURI(app.profile.photo) : undefined);
   return (
     <View style={{ flex: 1, backgroundColor: color.black }}>
       <View style={[styles.row, { gap: 6, paddingTop: insets.top + 6, paddingHorizontal: 10, paddingBottom: 8 }]}>
@@ -293,10 +296,10 @@ export function MyProfilePage() {
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 40, gap: 16 }}>
         {!isConnected() && <T size={13} tone={color.muted}>{t('Profiles need Huddle’s server, which isn’t connected right now.')}</T>}
         <View style={{ alignItems: 'center', gap: 8, paddingTop: 6 }}>
-          <Pressable role="button" accessibilityLabel={t('See photo')} disabled={!app.profile?.photo} onPress={() => setSeesPhoto(true)}>
+          <Pressable role="button" accessibilityLabel={t('See photo')} disabled={!shownPhoto} onPress={() => setSeesPhoto(true)}>
             <Avatar name={name} isMe size={92} />
           </Pressable>
-          {seesPhoto && !!app.profile?.photo && <PhotoViewer uri={photoURI(app.profile.photo)} close={() => setSeesPhoto(false)} />}
+          {seesPhoto && !!shownPhoto && <PhotoViewer uri={shownPhoto} close={() => setSeesPhoto(false)} />}
           <T bold size={22}>{name}</T>
           {me && (
             <View style={[styles.row, { gap: 26 }]}>

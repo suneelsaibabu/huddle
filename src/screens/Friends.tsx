@@ -17,6 +17,7 @@ import { pickAdPhoto } from '../pictureFiles.ts';
 import { AIWave } from '../ui/AIWave.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, Button, Field, T, styles } from '../ui/kit.tsx';
+import { PhotoViewer } from './ChatExtras.tsx';
 import { color } from '../ui/theme.ts';
 import { Header } from './Groups.tsx';
 import { Sheet } from './Sheet.tsx';
@@ -43,11 +44,24 @@ const named = (one: Friend): Friend => ({ ...one, huddleName: one.name, name: ap
 
 const search = { minHeight: 46, borderRadius: 23, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.panel, paddingHorizontal: 16, fontSize: 16, color: color.white } as const;
 
+/** A friend's face; when they have a photo, tapping it opens it full size. */
+function FriendFace({ friend }: { friend: Friend }) {
+  const [sees, setSees] = useState(false);
+  const photo = friend.username ? app.photoOf(friend.username) : undefined;
+  if (!photo) return <Avatar name={friend.name} size={44} />;
+  return (
+    <>
+      <Pressable role="button" accessibilityLabel={t('See photo')} hitSlop={4} onPress={() => setSees(true)}><Avatar name={friend.name} size={44} photo={photo} /></Pressable>
+      {sees && <PhotoViewer uri={photo} close={() => setSees(false)} />}
+    </>
+  );
+}
+
 function PersonRow({ friend, detail, onPress, onLongPress, right }: { friend: Friend; detail?: string; onPress?: () => void; onLongPress?: () => void; right?: React.ReactNode }) {
   return (
     <Pressable role="button" accessibilityLabel={friend.name} disabled={!onPress && !onLongPress} onPress={onPress} onLongPress={onLongPress}
       style={({ pressed }) => [styles.row, { gap: 12, minHeight: 64, opacity: pressed ? 0.7 : 1, borderBottomWidth: 1, borderColor: color.line }]}>
-      <Avatar name={friend.name} size={44} />
+      <FriendFace friend={friend} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <T bold size={16} numberOfLines={1}>{friend.name}</T>
         <T size={13} tone={color.muted} numberOfLines={1}>{detail ?? (friend.name !== friend.huddleName && friend.huddleName ? friend.huddleName : t('On Huddle'))}</T>

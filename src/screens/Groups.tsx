@@ -24,6 +24,7 @@ import { AskPrediction, GroupGames } from './GroupGames.tsx';
 import { partyGames, StartRound } from './PartyGames.tsx';
 import { ChromeRound, LeaveWithBalance, MySplitsPage, SplitOffer, SplitsPage } from './Splits.tsx';
 import { moneyOf, spotExpense, type SplitsView } from '../core/splits.ts';
+import { myPhoto } from '../ui/myPhoto.ts';
 import { ChatAI, ForwardSheet, MessageMenu, PhotoViewer, Ticks, isOnlyEmoji, lineOf, presenceOf, readBlue } from './ChatExtras.tsx';
 import { StickerPicker, GifView } from './StickerPicker.tsx';
 import { stickerOf } from '../core/stickers.ts';
@@ -404,7 +405,7 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
       <Wallpaper doodles />
       <View style={{ paddingTop: insets.top + 4, paddingLeft: 4, paddingRight: 12, paddingBottom: 8, backgroundColor: 'rgba(0, 0, 0, 0.55)', borderBottomWidth: 1, borderColor: '#1F2024', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <PlainButton icon="back" label="Back" onPress={() => app.groupBack()} />
-        <Pressable role="button" disabled={!isMember || group?.isSelf} accessibilityLabel={`${group?.name ?? ''}. ${t(group?.isDirect ? 'Contact info' : 'Group info')}`} onPress={() => go({ name: 'info', id })} style={[styles.row, { flex: 1, minWidth: 0, minHeight: 48, gap: 10 }]}>
+        <Pressable role="button" disabled={!isMember || (group?.isSelf && !myPhoto())} accessibilityLabel={`${group?.name ?? ''}. ${t(group?.isSelf ? 'See photo' : group?.isDirect ? 'Contact info' : 'Group info')}`} onPress={() => (group?.isSelf ? setViewing(myPhoto()) : go({ name: 'info', id }))} style={[styles.row, { flex: 1, minWidth: 0, minHeight: 48, gap: 10 }]}>
           {group && <GroupPicture group={group} size={38} />}
           <View style={{ flex: 1, minWidth: 0 }}>
             <T bold size={16} numberOfLines={1}>{group?.name ?? ''}</T>
@@ -779,6 +780,9 @@ const AddRow = ({ icon, label, detail, onPress, first }: { icon: 'image' | 'doc'
 function ContactInfo({ id, group, other, messages, act, go }: { id: string; group: Group; other?: GroupMember; messages: GroupMessage[]; act: (work: () => Promise<unknown>) => Promise<void>; go: (page: GroupPage) => void }) {
   const named = app.namedGroup(group);
   const [viewing, setViewing] = useState<string>();
+  // The picture shown at the top, full size: yours in your own chat, the friend's, or the group's.
+  const own = named.isSelf ? myPhoto() : named.isDirect ? named.photo : named.picture;
+  const shownPhoto = own ? (own.startsWith('data:') || own.startsWith('file:') || own.startsWith('http') ? own : `data:image/jpeg;base64,${own}`) : named.isDirect ? app.photoOf(named.withUsername) : undefined;
   const [summary, setSummary] = useState<string>();
   const [isSumming, setSumming] = useState(false);
   const [note, setNote] = useState<string>();
@@ -793,7 +797,7 @@ function ContactInfo({ id, group, other, messages, act, go }: { id: string; grou
     <Scroll>
       <Header title={t('Contact info')} />
       <View style={{ alignItems: 'center', gap: 6 }}>
-        <Pressable role="button" accessibilityLabel={t('See photo')} disabled={!(named.photo ?? named.picture)} onPress={() => { const shown = named.isDirect ? named.photo : named.picture; if (shown) setViewing(`data:image/jpeg;base64,${shown}`); }}>
+        <Pressable role="button" accessibilityLabel={t('See photo')} disabled={!shownPhoto} onPress={() => { if (shownPhoto) setViewing(shownPhoto); }}>
           <GroupPicture group={named} size={110} />
         </Pressable>
         <T bold size={24} numberOfLines={1}>{named.name}</T>
