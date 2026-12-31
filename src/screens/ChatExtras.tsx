@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { Animated, Image, Modal, PanResponder, Pressable, ScrollView, TextInput, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import type { Group, GroupMessage, MessageStatus } from '../core/groups.ts';
 import { localeOf, t } from '../core/language.ts';
@@ -213,28 +213,36 @@ export function ChatAI({ chatID, isGroup, close, putInBox }: { chatID: string; i
 }
 
 /** A photo across the whole screen: swipe it up or down, or tap ✕, to close. */
-export function PhotoViewer({ uri, close, children }: { uri: string; close: () => void; children?: ReactNode }) {
-  const insets = useSafeAreaInsets();
+export function PhotoViewer({ uri, close, children, headers }: { uri: string; close: () => void; children?: ReactNode; /** For a picture on Huddle's server that needs your pass. */ headers?: Record<string, string> }) {
+  // A Modal is its own window, where the safe area can read as zero: the phone's own numbers keep ✕ below the clock.
+  const seen = useSafeAreaInsets();
+  const insets = { top: Math.max(seen.top, initialWindowMetrics?.insets.top ?? 0, 44), bottom: Math.max(seen.bottom, initialWindowMetrics?.insets.bottom ?? 0) };
   const [moved] = useState(() => new Animated.Value(0));
   const [pan] = useState(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_, move) => Math.abs(move.dy) > 8 && Math.abs(move.dy) > Math.abs(move.dx),
+    // Captured, so the picture itself never keeps the swipe from closing it.
+    onMoveShouldSetPanResponderCapture: (_, move) => Math.abs(move.dy) > 8 && Math.abs(move.dy) > Math.abs(move.dx),
+    onPanResponderTerminationRequest: () => false,
     onPanResponderMove: (_, move) => moved.setValue(move.dy),
     onPanResponderRelease: (_, move) => {
       if (Math.abs(move.dy) > 110 || Math.abs(move.vy) > 0.9) Animated.timing(moved, { toValue: Math.sign(move.dy || 1) * 900, duration: 180, useNativeDriver: true }).start(close);
       else Animated.spring(moved, { toValue: 0, useNativeDriver: true }).start();
     },
+    onPanResponderTerminate: () => Animated.spring(moved, { toValue: 0, useNativeDriver: true }).start(),
   }));
   const fade = moved.interpolate({ inputRange: [-400, 0, 400], outputRange: [0.2, 1, 0.2] });
   return (
     <Modal transparent animationType="fade" onRequestClose={close}>
       <Animated.View style={{ flex: 1, backgroundColor: '#000', opacity: fade }}>
         <Animated.View {...pan.panHandlers} style={{ flex: 1, transform: [{ translateY: moved }] }}>
-          <Image source={{ uri }} style={{ flex: 1 }} resizeMode="contain" accessibilityLabel={t('Photo')} />
+          <Pressable accessibilityLabel={t('Close')} onPress={close} style={{ flex: 1 }}>
+            <Image source={{ uri, ...(headers && { headers }) }} style={{ flex: 1 }} resizeMode="contain" accessibilityLabel={t('Photo')} />
+          </Pressable>
         </Animated.View>
         <View style={{ position: 'absolute', top: insets.top + 8, right: 12 }}><RoundButton icon="close" label="Close" onPress={close} /></View>
+
         <View style={{ position: 'absolute', bottom: insets.bottom + 14, left: 0, right: 0, alignItems: 'center', gap: 14 }}>
           {children}
-          <T size={12} tone={color.faint}>{t('Swipe up or down to close')}</T>
+          <T size={12} tone={color.faint}>{t('Tap or swipe to close')}</T>
         </View>
       </Animated.View>
     </Modal>

@@ -34,9 +34,14 @@ export function You() {
       {/* Your picture, big, with Change and Remove. Tap anywhere or swipe down to close. */}
       {showsPhoto && !!app.profile?.photo && (
         <PhotoViewer uri={photoURI(app.profile.photo)} close={() => setShowsPhoto(false)}>
-          <View style={[styles.row, { gap: 12 }]}>
-            <Button label="Change picture" icon="image" onPress={() => { setShowsPhoto(false); void changePhoto(); }} />
-            <Button label="Remove" finish="graphite" onPress={() => { setShowsPhoto(false); app.setProfilePhoto(undefined); }} />
+          <View style={[styles.row, { gap: 10 }]}>
+            {([['image', 'Change', () => { setShowsPhoto(false); void changePhoto(); }], ['trash', 'Remove', () => { setShowsPhoto(false); app.setProfilePhoto(undefined); }]] as const).map(([icon, label, onPress]) => (
+              <Pressable key={label} role="button" onPress={onPress}
+                style={({ pressed }) => [styles.row, { gap: 7, height: 38, paddingHorizontal: 16, borderRadius: 19, borderWidth: 1, borderColor: '#FFFFFF2E', backgroundColor: pressed ? '#FFFFFF2E' : '#FFFFFF14' }]}>
+                <Icon name={icon} size={16} color={icon === 'trash' ? '#FF8A7A' : color.white} />
+                <T bold size={14} tone={icon === 'trash' ? '#FF8A7A' : color.white}>{t(label)}</T>
+              </Pressable>
+            ))}
           </View>
         </PhotoViewer>
       )}

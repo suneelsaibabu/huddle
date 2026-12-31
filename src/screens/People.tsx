@@ -12,7 +12,8 @@ import { app, useApp } from '../appModel.ts';
 import { t } from '../core/language.ts';
 import { liveFollowID, liveLanguages, type StarField } from '../core/liveConnect.ts';
 import { flagOf } from '../core/movieTalk.ts';
-import { pickProfilePhoto } from '../postMedia.ts';
+import { photoURI, pickProfilePhoto } from '../postMedia.ts';
+import { PhotoViewer } from './ChatExtras.tsx';
 import { syncPublicProfile } from '../profileSync.ts';
 import { serverURL } from '../storage.ts';
 import { Icon } from '../ui/icons.tsx';
@@ -150,6 +151,8 @@ export function PersonSheet({ id, name, close, note }: { id: string; name: strin
   const { person } = usePerson(id);
   const followers = useShownFollowers(person);
   const [isReporting, setReporting] = useState(false);
+  const headers = usePhotoHeaders();
+  const [seesPhoto, setSeesPhoto] = useState(false);
   const [done, setDone] = useState<string>();
   const shown = person?.name ?? name;
   const leave = (how: 'block' | 'report', why?: string) => {
@@ -174,7 +177,10 @@ export function PersonSheet({ id, name, close, note }: { id: string; name: strin
         ) : (
           <>
             <View style={[styles.row, { gap: 14 }]}>
-              <PersonPhoto photo={person?.photo} name={shown} size={68} isLive={person?.isLive} />
+              <Pressable role="button" accessibilityLabel={t('See photo')} disabled={!person?.photo || !headers} onPress={() => setSeesPhoto(true)}>
+                <PersonPhoto photo={person?.photo} name={shown} size={68} isLive={person?.isLive} />
+              </Pressable>
+              {seesPhoto && !!person?.photo && !!headers && <PhotoViewer uri={talkURL(`people/photo/${person.photo}`)} headers={headers} close={() => setSeesPhoto(false)} />}
               <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
                 <View style={[styles.row, { gap: 5 }]}>
                   <T bold size={20} numberOfLines={1} style={{ flexShrink: 1 }}>{shown}</T>
@@ -248,6 +254,7 @@ export function MyProfilePage() {
   const [me, setMe] = useState<PersonView>();
   const [fresh, setFresh] = useState<(PersonInList & { at: number })[]>([]);
   const [isEditing, setEditing] = useState(false);
+  const [seesPhoto, setSeesPhoto] = useState(false);
   const [tab, setTab] = useState<'followers' | 'following'>('followers');
   const [list, setList] = useState<PersonInList[]>();
   const [turn, setTurn] = useState(0);
@@ -286,7 +293,10 @@ export function MyProfilePage() {
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 40, gap: 16 }}>
         {!isConnected() && <T size={13} tone={color.muted}>{t('Profiles need Huddle’s server, which isn’t connected right now.')}</T>}
         <View style={{ alignItems: 'center', gap: 8, paddingTop: 6 }}>
-          <Avatar name={name} isMe size={92} />
+          <Pressable role="button" accessibilityLabel={t('See photo')} disabled={!app.profile?.photo} onPress={() => setSeesPhoto(true)}>
+            <Avatar name={name} isMe size={92} />
+          </Pressable>
+          {seesPhoto && !!app.profile?.photo && <PhotoViewer uri={photoURI(app.profile.photo)} close={() => setSeesPhoto(false)} />}
           <T bold size={22}>{name}</T>
           {me && (
             <View style={[styles.row, { gap: 26 }]}>
