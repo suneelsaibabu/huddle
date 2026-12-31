@@ -254,6 +254,9 @@ function boardOf(id: string, isFresh = false) {
 // Each answer gets its own bright colour and letter, so the card reads like a game at a glance.
 const funColors = ['#FF5C8A', '#FFB020', '#22C55E', '#38BDF8', '#A78BFA', '#F472B6'];
 
+/** Keeps a fresh board for the chat's other cards; gives the time now. */
+function keepBoard(id: string, board: PredictionBoard) { const at = Date.now(); boards.set(id, { at, board: Promise.resolve(board) }); return at; }
+
 /** A Prediction question posted in a chat, as a bright game card: "Prediction for today", tap an answer to guess. */
 export function PredictionCard({ chatID, questionID }: { chatID: string; questionID: string }) {
   const [one, setOne] = useState<Prediction | null>();
@@ -269,9 +272,8 @@ export function PredictionCard({ chatID, questionID }: { chatID: string; questio
   const act = async (work: () => Promise<PredictionBoard>) => {
     try {
       const board = await work();
-      boards.set(chatID, { at: Date.now(), board: Promise.resolve(board) });
       setOne(board.questions.find((item) => item.id === questionID) ?? null);
-      setNow(Date.now());
+      setNow(keepBoard(chatID, board));
     } catch { /* the card stays as it was */ }
   };
   const isAnswered = !!one && one.answer !== undefined;
