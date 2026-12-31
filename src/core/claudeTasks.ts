@@ -24,6 +24,8 @@ export const askPrompt = (question: string, history: ChatLine[], language: Langu
 The user asks: ${question}
 
 Pick the kind from what they want to do, not from the words they use. Most questions are kind answer.
+A greeting or small talk, such as hi or how are you, is kind answer: reply warmly in a sentence and say what you can help with. Kind chat with action help is only for asking how to mute or archive a chat.
+Never ask them to rephrase or say more first. If what they want is unclear, give your best useful answer right away, such as a short, complete example program when they ask for code in a language, then offer in a few words to change it.
 If they want to see what's playing, showtimes, or to get movie tickets, set kind to movie_search, set movie to the title they want or "any", and leave answer empty. The app does the search itself. A movie's reviews, rating, story, cast, box office, songs, OTT release or whether it's worth watching is kind answer: search the web and say what critics and audiences say, with the ratings.
 If they want an Uber, taxi or ride, set kind to ride and fill pickup and dropoff with the places they name, or leave either empty if they don't say. If the ride is for someone else, set rider to who they are, such as Dad, otherwise leave it empty. Set country to the country the ride is in if they name it or a city there; otherwise leave it empty. Never invent an address. The app gives them Uber's own link; Huddle can't book or pay for it.
 If they want to order food or find somewhere to eat, set kind to place, what to the food or kind of restaurant (such as pizza or restaurants) and near to the area they name, or leave near empty. A recipe, a menu, calories, or a review of a restaurant or dish is kind answer.
@@ -59,6 +61,8 @@ export function answerFrom(output: AskOutput, _question: string, _language: Lang
   const region = findCountry(output.country)?.id;
   if (output.kind === 'place' && output.what.trim()) return { kind: 'places', ask: { what: output.what.trim(), near: output.near.trim() } };
   if (output.kind === 'event' && output.what.trim()) return { kind: 'events', ask: { what: output.what.trim(), near: output.near.trim(), ...(isRealDay(output.from) && { from: output.from, to: isRealDay(output.to) && output.to >= output.from ? output.to : output.from }) } };
+  // "How do I mute…" help only when they asked about muting or archiving; a plain "hi" gets the answer written.
+  if (output.kind === 'chat' && output.action === 'help' && !/mute|archiv/i.test(_question) && output.answer.trim()) return { kind: 'text', text: output.answer };
   if (output.kind === 'chat') return { kind: 'command', command: { action: output.action, name: output.name, length: output.length } };
   if (output.kind === 'ride') return { kind: 'ride', trip: { pickup: output.pickup, dropoff: output.dropoff, ...(output.rider && { rider: output.rider }), ...(region && { region }) } };
   // The app finds real showtimes for what was asked.

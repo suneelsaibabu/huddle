@@ -85,8 +85,10 @@ export function listen(language: Language, events: VoiceEvents, _sample?: string
     const said = words();
     if (!polish || !recording || !said) { dropRecording(recording); done(problem, isQuiet ? 'quiet' : undefined); return; }
     // The live words stay while the server makes the cleaner ones; if it can't, they're kept as they are.
+    // It waits at most 2.5 seconds, so the button never looks stuck; a slow server just keeps the live words.
     const file = recording;
-    void cleaner(file, polish).then((clean) => { if (clean) heard(clean); }, () => {}).finally(() => { dropRecording(file); done(undefined); });
+    const slow = new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 2500));
+    void Promise.race([cleaner(file, polish).catch(() => undefined), slow]).then((clean) => { if (clean) heard(clean); }).finally(() => { dropRecording(file); done(undefined); });
   };
 
   const start = async () => {
