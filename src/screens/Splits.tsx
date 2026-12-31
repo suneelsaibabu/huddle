@@ -380,7 +380,8 @@ export function SplitsPage({ id, draft: firstDraft, history: isHistory }: { id: 
   ), view.canChange && (
     <View style={[styles.row, { gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: insets.bottom + 10, borderTopWidth: 1, borderColor: ink.line, backgroundColor: '#000000' }]}>
       <Pill label="Add expense" icon="plus" size={15} height={48} radius={16} flex disabled={isAsking} onPress={() => setBill({})} />
-      <Pill label="Scan a bill" finish="graphite" icon="scan" iconOnly height={48} radius={16} disabled={isAsking} hint="Hold to pick a photo instead" onPress={() => void photo('camera')} onLongPress={() => void photo('photos')} style={{ width: 48, paddingHorizontal: 0 }} />
+      <Pill label="Upload" finish="graphite" icon="image" size={14} height={48} radius={16} disabled={isAsking} hint="Pick a bill photo from your Photos" onPress={() => void photo('photos')} />
+      <Pill label="Take a photo of a bill" finish="graphite" icon="camera" iconOnly height={48} radius={16} disabled={isAsking} onPress={() => void photo('camera')} style={{ width: 48, paddingHorizontal: 0 }} />
     </View>
   ));
 }
