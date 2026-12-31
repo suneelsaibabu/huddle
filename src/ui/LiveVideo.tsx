@@ -52,7 +52,7 @@ export function LiveVideo({ pass, sends, isSolo, fallback, style, canSwap = true
   );
 }
 
-function Tracks({ kit, sends, isSolo, fallback, canSwap, over }: { kit: NonNullable<typeof loaded>; sends: boolean; isSolo?: boolean; fallback: ReactNode; canSwap: boolean; over?: ReactNode }) {
+function Tracks({ kit, sends, isSolo, fallback, canSwap, over, onlyTheirs }: { kit: NonNullable<typeof loaded>; sends: boolean; isSolo?: boolean; fallback: ReactNode; canSwap: boolean; over?: ReactNode; /** Only the other person's camera, as in a call made small. */ onlyTheirs?: boolean }) {
   const tracks = kit.native.useTracks([kit.client.Track.Source.Camera]);
   const { VideoTrack, isTrackReference } = kit.native;
   const theirs = tracks.find((track) => isTrackReference(track) && !track.participant.isLocal);
@@ -80,6 +80,7 @@ function Tracks({ kit, sends, isSolo, fallback, canSwap, over }: { kit: NonNulla
       <Icon name="flipCamera" size={20} color="#FFFFFF" />
     </Pressable>
   );
+  if (onlyTheirs) return <View style={{ flex: 1 }}>{big}</View>;
   return (
     <View style={{ flex: 1 }}>
       {(isSolo || isSwapped) && mine && isTrackReference(mine) ? <VideoTrack trackRef={mine} objectFit="cover" mirror={isMirrored} style={{ flex: 1 }} /> : big}
@@ -100,7 +101,8 @@ function Tracks({ kit, sends, isSolo, fallback, canSwap, over }: { kit: NonNulla
  * A call between two friends: sound always, cameras on a video call. The mic, camera and loudspeaker follow the call
  * screen's buttons. Voice calls start on the earpiece and video calls on the loudspeaker, as on other phones.
  */
-export function CallRoom({ pass, isVideo, isMuted, isCameraOff, isSpeakerOn, fallback, connected }: {
+export function CallRoom({ pass, isVideo, isMuted, isCameraOff, isSpeakerOn, fallback, connected, isSmall = false }: {
+  /** Made small: only their camera shows. */ isSmall?: boolean;
   pass?: VideoPass | null; isVideo: boolean; isMuted: boolean; isCameraOff: boolean; isSpeakerOn: boolean; fallback: ReactNode; /** Says when the other person's sound has arrived. */ connected?: (isConnected: boolean) => void;
 }) {
   const kit = liveKit();
@@ -130,7 +132,7 @@ export function CallRoom({ pass, isVideo, isMuted, isCameraOff, isSpeakerOn, fal
     <View style={{ flex: 1 }}>
       <LiveKitRoom serverUrl={pass.url} token={pass.token} connect audio video={isVideo && !isCameraOff} options={{ adaptiveStream: true, dynacast: true }}>
         <CallControls kit={kit} isMuted={isMuted} isCameraOff={!isVideo || isCameraOff} connected={connected} />
-        {isVideo ? <Tracks kit={kit} sends={!isCameraOff} fallback={fallback} canSwap /> : fallback}
+        {isVideo ? <Tracks kit={kit} sends={!isCameraOff} fallback={fallback} canSwap onlyTheirs={isSmall} /> : fallback}
       </LiveKitRoom>
     </View>
   );

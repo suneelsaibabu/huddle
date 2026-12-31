@@ -300,7 +300,7 @@ export function Call({ session, name, isVideo, friend }: { session?: ChatSession
       {/* The real call: sound, and on a video call their camera across the screen, under the buttons. It stays connected when made small. */}
       {!!friend && state === 'live' && !!media && (
         <View pointerEvents={isSmall ? 'none' : 'auto'} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-          <CallRoom pass={media} isVideo={isVideo} isMuted={isMuted} isCameraOff={isCameraOff} isSpeakerOn={isSpeakerOn} fallback={null} connected={setConnected} />
+          <CallRoom pass={media} isVideo={isVideo} isMuted={isMuted} isCameraOff={isCameraOff} isSpeakerOn={isSpeakerOn} fallback={null} connected={setConnected} isSmall={isSmall} />
         </View>
       )}
       {isSmall ? (
