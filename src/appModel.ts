@@ -449,8 +449,9 @@ class AppModel {
     save('profile', profile);
     this.followCountry(country ?? countryOf(phone)?.id);
     this.begin(profile);
-    // A new sign-in asks for notifications too: start() only did it for someone already signed in.
-    void this.startPush();
+    // A new sign-in asks for location (nearby places, showtimes, Reviews for their area), then notifications:
+    // start() only asked someone already signed in. One question at a time.
+    void roughPlace().finally(() => void this.startPush());
     this.changed();
   }
 
@@ -1803,7 +1804,7 @@ class AppModel {
     this.loadingReviews.add(name);
     this.changed();
     try {
-      const found = await this.aiServer.reviewItems(category, await roughPlace(), brand, this.tasteLanguages);
+      const found = await this.aiServer.reviewItems(category, await roughPlace(), brand, this.tasteLanguages, this.profile?.country);
       if (found.length) {
         this.keepReviews(await this.reviewSource.addWebItems(category, found, Date.now(), category === 'Movies' ? brand : undefined, brand));
         this.reviewLookups[name] = Date.now();

@@ -678,7 +678,7 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
         metadata: { user_id: id },
         output_config: { effort: 'low', format: { type: 'json_schema', schema } },
         tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: searches, allowed_callers: ['direct'],
-          ...(place?.city && { user_location: { type: 'approximate', city: place.city, ...(place.region && { region: place.region }), ...(place.country && { country: place.country }) } }) }],
+          ...((place?.city || place?.country) && { user_location: { type: 'approximate', ...(place.city && { city: place.city }), ...(place.region && { region: place.region }), ...(place.country && { country: place.country }) } }) }],
         messages: [{ role: 'user', content: prompt }],
       }, costs);
       try {
@@ -695,6 +695,8 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
     const city = text(place.city, 60);
     return city ? { city, region: text(place.region, 60), country: /^[A-Z]{2}$/.test(place.country ?? '') ? place.country : '', postalCode: text(place.postalCode, 12) } : undefined;
   };
+  // Reviews follow the person's country: the phone's city when location is on, else the country they picked at sign-in.
+  const reviewPlaceOf = (body) => placeOf(body) ?? (/^[A-Z]{2}$/.test(body.country ?? '') ? { city: '', region: '', country: body.country, postalCode: '' } : undefined);
   const whereOf = (near, place) => near || (place ? [place.city, place.region, place.postalCode].filter(Boolean).join(', ') : '');
 
   /** Movies playing near the person on a day, with real theaters, showtimes and ticket links, from the web. */
@@ -1116,7 +1118,7 @@ Also give up to 4 similar products people might like instead, each with its bran
   const lookUpReviewItems = async (id, body) => {
     const category = Object.keys(reviewAsks).find((name) => name === body.category);
     if (!category) throw new Problem(400, 'request');
-    const place = placeOf(body);
+    const place = reviewPlaceOf(body);
     const brand = text(body.brand, 40);
     // The person's languages, such as Telugu and English: movies in those languages are mixed in.
     const tastes = (Array.isArray(body.languages) ? body.languages : []).map((name) => text(name, 20)).filter((name) => /^[A-Za-z]{3,20}$/.test(name)).slice(0, 5);
@@ -1193,7 +1195,7 @@ Also give up to 4 similar products people might like instead, each with its bran
     const brand = text(body.brand, 40);
     const tastes = (Array.isArray(body.languages) ? body.languages : []).map((name) => text(name, 20)).filter((name) => /^[A-Za-z]{3,20}$/.test(name)).slice(0, 5);
     const hours = { Deals: 6, Beauty: 12, Footwear: 12, Movies: 12, Music: 12 }[category] ?? 24;
-    const key = `${category}:${brand.toLowerCase()}:${placeOf(body)?.country || 'US'}:${category === 'Movies' && !brand ? tastes.join('+') : ''}`;
+    const key = `${category}:${brand.toLowerCase()}:${reviewPlaceOf(body)?.country || 'US'}:${category === 'Movies' && !brand ? tastes.join('+') : ''}`;
     const shelf = (saved.reviews ??= {});
     const kept = shelf[key];
     if (kept && now() - kept.at < hours * 3_600_000) return kept.result;

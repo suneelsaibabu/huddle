@@ -301,8 +301,8 @@ export class AIServer {
   async productSearch(query: string, place?: RoughPlace, isListed = false): Promise<ProductFound> {
     return this.call('reviews/product', 'POST', { query, place, ...(isListed && { isListed }) }, isListed) as Promise<ProductFound>;
   }
-  async reviewItems(category: string, place?: RoughPlace, brand?: string, languages?: string[]): Promise<WebItem[]> {
-    const found = await this.call('reviews/items', 'POST', { category, place, brand, languages }, true) as { items?: WebItem[] };
+  async reviewItems(category: string, place?: RoughPlace, brand?: string, languages?: string[], country?: string): Promise<WebItem[]> {
+    const found = await this.call('reviews/items', 'POST', { category, place, brand, languages, country }, true) as { items?: WebItem[] };
     return Array.isArray(found.items) ? found.items : [];
   }
 
