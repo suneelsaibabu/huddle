@@ -7,7 +7,7 @@ import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
 import Animated, { useAnimatedKeyboard, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, G, LinearGradient, Path, Pattern, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, G, LinearGradient, Path, Pattern, Rect, Stop } from 'react-native-svg';
 import { Icon, iconPaths, type IconName } from './icons.tsx';
 import { myPhoto } from './myPhoto.ts';
 import { color } from './theme.ts';
@@ -349,43 +349,41 @@ const tilts = [-14, 10, 0, 16, -8, 6, -18];
  */
 export function Wallpaper({ doodles }: { doodles?: boolean }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
-  // A soft night sky: deep blue-gray at the top fading to black, with two faint glows of light, so the screen isn't
-  // flat black but the messages still stand out.
+  // Dark gray, with small line drawings close together all over it, as in WhatsApp's dark chats: drawn only a little
+  // lighter than the background, so the messages always stand out.
   return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: color.wallpaper, pointerEvents: 'none' }]} aria-hidden>
-      <Svg width="100%" height="100%">
-        <Defs>
-          <LinearGradient id={`${id}sky`} x1="0" y1="0" x2="0.35" y2="1">
-            <Stop offset="0" stopColor="#141826" />
-            <Stop offset="0.45" stopColor="#090A0F" />
-            <Stop offset="1" stopColor="#0D0F16" />
-          </LinearGradient>
-          <RadialGradient id={`${id}glowA`} cx="85%" cy="8%" r="55%">
-            <Stop offset="0" stopColor="#5B5FD6" stopOpacity="0.16" />
-            <Stop offset="1" stopColor="#5B5FD6" stopOpacity="0" />
-          </RadialGradient>
-          <RadialGradient id={`${id}glowB`} cx="10%" cy="92%" r="50%">
-            <Stop offset="0" stopColor="#2BB5A0" stopOpacity="0.09" />
-            <Stop offset="1" stopColor="#2BB5A0" stopOpacity="0" />
-          </RadialGradient>
-          {doodles && (
-            <Pattern id={id} width={290} height={300} patternUnits="userSpaceOnUse">
-              {doodleRows.flatMap((row, y) => row.map((name, x) => (
-                <G key={`${x}-${y}`} transform={`translate(${14 + 58 * x + 29 * (y % 2)} ${25 + 50 * y}) rotate(${tilts[(y * 5 + x) % tilts.length]}) scale(0.78) translate(-12 -12)`}>
-                  <Path d={iconPaths[name]} fill="none" stroke="#FFFFFF" strokeOpacity={0.055} strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" />
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: '#0B0B0C', pointerEvents: 'none' }]} aria-hidden>
+      {doodles && (
+        <Svg width="100%" height="100%">
+          <Defs>
+            <Pattern id={id} width={doodleTile} height={doodleTile} patternUnits="userSpaceOnUse">
+              {doodleSpots.map((spot, i) => (
+                <G key={i} transform={`translate(${spot.x} ${spot.y}) rotate(${spot.tilt}) scale(${spot.scale}) translate(-12 -12)`}>
+                  <Path d={iconPaths[spot.name]} fill="none" stroke="#FFFFFF" strokeOpacity={0.075} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
                 </G>
-              )))}
+              ))}
             </Pattern>
-          )}
-        </Defs>
-        <Rect width="100%" height="100%" fill={`url(#${id}sky)`} />
-        <Rect width="100%" height="100%" fill={`url(#${id}glowA)`} />
-        <Rect width="100%" height="100%" fill={`url(#${id}glowB)`} />
-        {doodles && <Rect width="100%" height="100%" fill={`url(#${id})`} />}
-      </Svg>
+          </Defs>
+          <Rect width="100%" height="100%" fill={`url(#${id})`} />
+        </Svg>
+      )}
     </View>
   );
 }
+/** The drawings: Huddle's own icons, many kinds, close together, each turned and sized a little differently. */
+const doodleTile = 312;
+const doodleSpots = (() => {
+  const names = [...new Set([...doodleRows.flat(), ...(Object.keys(iconPaths) as IconName[])])];
+  const spots: { name: IconName; x: number; y: number; tilt: number; scale: number }[] = [];
+  const step = 39;
+  for (let row = 0; row < doodleTile / step; row += 1) {
+    for (let col = 0; col < doodleTile / step; col += 1) {
+      const n = row * 8 + col;
+      spots.push({ name: names[(n * 7 + row * 3) % names.length]!, x: col * step + (row % 2 ? step / 2 : 0) + 6, y: row * step + 18, tilt: tilts[n % tilts.length]!, scale: 0.62 + ((n * 5) % 4) * 0.07 });
+    }
+  }
+  return spots;
+})();
 
 /** A tab's scrolling page with a large title. */
 /** How much of the bottom the see-through tab bar covers, so a list can scroll clear of it. */

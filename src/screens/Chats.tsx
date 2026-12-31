@@ -67,7 +67,7 @@ export function Chats() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Wallpaper />
+      <Wallpaper doodles />
       <ScrollView ref={listScroll} keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 16, paddingBottom: barSpace + 24, paddingHorizontal: 20, gap: 14 }}>
         <View style={[styles.row, { justifyContent: 'space-between' }]}>
           {app.showsArchived ? (
