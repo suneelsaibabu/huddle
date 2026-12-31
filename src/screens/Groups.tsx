@@ -21,7 +21,6 @@ import { Calendar } from '../ui/Calendar.tsx';
 import { Sheet } from './Sheet.tsx';
 import { AddFriend, NameGroup, NewChat } from './Friends.tsx';
 import { AskPrediction, GroupGames } from './GroupGames.tsx';
-import { chatSummaryAsk } from '../core/aiChat.ts';
 import { ChatAI, ForwardSheet, MessageMenu, PhotoViewer, Ticks, isOnlyEmoji, lineOf, presenceOf, readBlue } from './ChatExtras.tsx';
 import { StickerPicker, GifView } from './StickerPicker.tsx';
 import { stickerOf } from '../core/stickers.ts';
@@ -460,7 +459,7 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
           unsend={() => void change(picked, 'unsend')} hide={() => void change(picked, 'hide')} report={() => void report(picked)} adminDelete={() => void remove(picked)} />
       )}
       {forwarding && <ForwardSheet fromID={id} close={() => setForwarding(undefined)} pick={(to) => forwardTo(to, forwarding)} />}
-      {showsAI && <ChatAI messages={messages} close={() => setShowsAI(false)} putInBox={setDraft} />}
+      {showsAI && <ChatAI chatID={id} isGroup={!group?.isDirect} close={() => setShowsAI(false)} putInBox={setDraft} />}
       {viewing && <PhotoViewer uri={viewing} close={() => setViewing(undefined)} />}
     </KeyboardScreen>
   );
@@ -739,7 +738,7 @@ function ContactInfo({ id, group, other, messages, act, go }: { id: string; grou
   const call = (isVideo: boolean) => void app.callFriend({ chat: id }, named.name, isVideo).then((wrong) => wrong && setNote(t(wrong)));
   const sumUp = async () => {
     setSumming(true);
-    try { setSummary(await app.askAboutChat(chatSummaryAsk(), messages.filter((one) => !one.isUnsent).map((one) => ({ isMe: one.isMine, name: one.name, text: lineOf(one) })))); } catch { setSummary(t('AI couldn’t answer this time. Try again.')); } finally { setSumming(false); }
+    try { const found = await app.aiServer!.askChat({ id, kind: 'summary', offset: -new Date().getTimezoneOffset(), language: app.language }); setSummary(found.count ? found.text : t('No messages today yet.')); } catch { setSummary(t('AI couldn’t answer this time. Try again.')); } finally { setSumming(false); }
   };
   return (
     <Scroll>
@@ -761,7 +760,7 @@ function ContactInfo({ id, group, other, messages, act, go }: { id: string; grou
       {!!note && <T size={13} tone={color.dangerText}>{note}</T>}
       {(isSumming || summary) && (
         <View style={[styles.box, { padding: 14, gap: 8 }]}>
-          <T bold size={15}>{t('Summary')}</T>
+          <T bold size={15}>{t('Today’s summary')}</T>
           {isSumming ? <AIWave size={5} /> : <T size={14} tone={color.soft}>{summary}</T>}
         </View>
       )}

@@ -398,6 +398,21 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
       }
       return { group: inside(chat, id), messages: welcome(chat, id) };
     },
+    /**
+     * The messages this person can see, for Huddle AI in the chat: only from when they joined, never ones deleted, hidden
+     * by a report or an admin, hidden for themselves, or from someone they blocked. `from` and `to` limit them to a time.
+     */
+    linesFor(id, body, { from = 0, to = Infinity, most = 400 } = {}) {
+      const group = groupOf(body?.id);
+      const me = group && memberOf(group, id);
+      if (!me) return undefined;
+      const since = Math.max(me.joinedAt ?? 0, from);
+      const lines = group.messages
+        .filter((one) => one.at >= since && one.at < to && !one.isHidden && !one.isUnsent && !me.blocks?.includes(one.from) && !me.hides?.includes(one.id))
+        .slice(-most)
+        .map((one) => ({ at: one.at, from: one.from === id ? 'You' : nameOf(group, one.from), text: summary(one).slice(0, 600) }));
+      return { lines, isDirect: !!group.isDirect, name: group.isDirect ? undefined : group.name };
+    },
     /** Who gets a notification for a new message: members who haven't muted the chat or blocked the sender. */
     alertFor(groupID, from) {
       const group = groupOf(groupID);

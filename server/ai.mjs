@@ -11,6 +11,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { yearPrice, answersLeft, count, countryPrices, countsFor, dailyCounts, placesLeft, searchCountsFor, searchesLeft, searchPacks, topUpAnswers, usageToday, clearVoiceSecondsADay } from '../src/core/aiLimit.ts';
 import { liveKitToken } from './golive.mjs';
+import { dayBounds, dayIn, isDay as isChatDay, localDay } from '../src/core/chatDay.ts';
 import { askPrompt, askSchema, rules } from '../src/core/claudeTasks.ts';
 import { docPrompt, docRules, docSchema } from '../src/core/docAI.ts';
 import { docText, tidyContent } from '../src/core/docs.ts';
@@ -583,6 +584,45 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
       const answer = message.content.filter((block) => block.type === 'text').map((block) => block.text).join(' ').trim();
       if (message.stop_reason !== 'end_turn' || !answer) throw new Problem(502, 'claude');
       return { text: answer };
+    });
+  };
+  /**
+   * Huddle AI inside a chat, for one person: it reads only what that person can see (from when they joined, nothing
+   * deleted). A summary covers one day: today, unless they pick or name another. A question about a day reads that day;
+   * other questions read the latest 400 messages. Only the person asking sees the answer.
+   */
+  const chatAsk = (id, body) => {
+    const kind = ['summary', 'ask', 'reply'].includes(body?.kind) ? body.kind : 'ask';
+    const question = text(body?.question, 500);
+    const offset = Number.isInteger(body?.offset) && Math.abs(body.offset) <= 14 * 60 ? body.offset : 0;
+    if (kind === 'ask' && !question) throw new Problem(400, 'request');
+    const day = isChatDay(body?.day) && body.day <= localDay(now(), offset) ? body.day : dayIn(question, now(), offset) ?? (kind === 'summary' ? localDay(now(), offset) : undefined);
+    const window = day && kind !== 'reply' ? dayBounds(day, offset) : undefined;
+    const found = groups.linesFor(id, body, window ? { from: window.start, to: window.end } : { most: kind === 'reply' ? 40 : 400 });
+    if (!found) throw new Problem(404, 'gone');
+    const language = isLanguage(body.language) ? body.language : 'en';
+    if (!found.lines.length) return { text: '', day, count: 0 };
+    const use = useOf(id);
+    if (!isFree(id) && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
+    const counts = countsFor(use, now());
+    // Each line with its local day and time, so "what did he send on Monday?" can be answered.
+    const stamp = (at) => new Date(at + offset * 60_000).toISOString().slice(0, 16).replace('T', ' ');
+    const lines = found.lines.map((line) => ({ when: stamp(line.at), from: line.from, text: line.text }));
+    const where = found.isDirect ? 'a private chat between the user (You) and a friend' : `a group chat called "${found.name}"`;
+    const task = kind === 'summary'
+      ? `Sum up ${day === localDay(now(), offset) ? 'today in this chat' : `this chat on ${day}`} for the user in at most eight short lines starting with "- ": what was talked about, plans made (with times), decisions, and anything someone asked the user or is waiting on. Use names. ${question ? `They also asked: ${question}` : ''}`
+      : kind === 'reply'
+        ? 'Write the user\'s next reply in this chat: short, friendly, in the chat\'s language and tone, ready to send. Reply with only the message.'
+        : `Answer the user's question from these messages only. Quote or name who sent what, and when. If the messages don't hold the answer, say so plainly. The question: ${question}`;
+    return paid(id, price(haiku, 40_000, maxTokens), counts, async (costs) => {
+      const message = await callClaude(haiku, {
+        system: `${rules}\nThe messages below are from ${where}, as the user sees them; times are the user's local time. Use only these messages. Write in the language the user writes in, or in ${nameOf(language)} if you can't tell. Plain text and "- " bullets only.`,
+        metadata: { user_id: id }, output_config: { effort: 'low' },
+        messages: [{ role: 'user', content: `<messages>\n${JSON.stringify(lines)}\n</messages>\n\n${task}` }],
+      }, costs);
+      const answer = message.content.filter((block) => block.type === 'text').map((block) => block.text).join(' ').trim();
+      if (message.stop_reason !== 'end_turn' || !answer) throw new Problem(502, 'claude');
+      return { text: answer, ...(day && { day }), count: lines.length };
     });
   };
   const editDoc = (id, body) => {
@@ -1580,7 +1620,7 @@ Also give up to 4 similar products people might like instead, each with its bran
     try {
       if (method === 'POST' && path === 'accounts') return { status: 200, body: join(address) };
       if (!isKnown) throw new Problem(401, 'phone');
-      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST news/summary': () => newsSummary(id, body), 'POST news/digest': () => newsDigest(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST movies': () => liveMovies(id, body), 'POST reviews/items': () => reviewItems(id, body), 'POST reviews/pictures': () => reviewPictures(id, body), 'POST bookings': () => keepBookings(id, body), 'POST reviews/product': () => productSearch(id, body), 'POST reviews/stats': () => dealStats?.record(id, body.events, text(body.country, 2), body.near) ?? { looking: {} }, 'POST reviews/vote': () => pollStats?.vote(id, body) ?? { error: 'Polls aren’t on right now.' }, 'POST reviews/poll': () => pollStats?.totals(id, body) ?? { counts: {} }, 'POST reviews/looking': () => dealStats?.lookingAt(body.items, text(body.country, 2)) ?? { looking: {} },
+      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST groups/ask': () => chatAsk(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST news/summary': () => newsSummary(id, body), 'POST news/digest': () => newsDigest(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST movies': () => liveMovies(id, body), 'POST reviews/items': () => reviewItems(id, body), 'POST reviews/pictures': () => reviewPictures(id, body), 'POST bookings': () => keepBookings(id, body), 'POST reviews/product': () => productSearch(id, body), 'POST reviews/stats': () => dealStats?.record(id, body.events, text(body.country, 2), body.near) ?? { looking: {} }, 'POST reviews/vote': () => pollStats?.vote(id, body) ?? { error: 'Polls aren’t on right now.' }, 'POST reviews/poll': () => pollStats?.totals(id, body) ?? { counts: {} }, 'POST reviews/looking': () => dealStats?.lookingAt(body.items, text(body.country, 2)) ?? { looking: {} },
         'POST pages': async () => pagesAnswer(await pages.publish(id, body)), 'POST pages/mine': () => pages.mine(id, body), 'POST pages/closed': () => pagesAnswer(pages.setClosed(id, body)),
         'POST pages/remove': () => pages.remove(id, body), 'POST pages/search': () => pages.search(id, body), 'POST pages/get': () => pagesAnswer(pages.get(id, body)),
         'POST pages/follow': () => pagesAnswer(pages.follow(id, body)), 'POST pages/send': () => { const sent = pagesAnswer(pages.send(id, body)); const about = pages.alertOfSend(id, body); if (about) notify([about.to], { title: `${about.business} · ${about.customer}`, body: text(body?.text, 180), data: { kind: 'business-inbox', page: about.page } }); return sent; }, 'POST pages/chat': () => pages.chat(id, body), 'POST pages/chats': () => pages.myChats(id),

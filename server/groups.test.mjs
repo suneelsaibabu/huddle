@@ -178,3 +178,23 @@ test('voice notes: the sound is kept apart and loads on tap', () => {
   groups.change('ana', { id: group.id, message: sent.id, action: 'unsend' });
   assert.equal(groups.file('ben', { id: group.id, message: sent.id }).problem, 'gone');
 });
+
+test('chat AI reads only what the member can see: since they joined, nothing deleted or hidden', () => {
+  let at = 1_000_000;
+  const groups = made({ now: () => at });
+  const { group } = groups.create('ana', { name: 'Trip', kind: 'Sports and fitness', about: 'x', myName: 'Ana' });
+  groups.send('ana', { id: group.id, text: 'before Ben joined' });
+  at += 1000;
+  groups.join('ben', { id: group.id, myName: 'Ben' });
+  at += 1000;
+  groups.send('ana', { id: group.id, text: 'Friday 7pm?' });
+  const [gone] = groups.send('ana', { id: group.id, text: 'oops' }).messages.slice(-1);
+  groups.change('ana', { id: group.id, message: gone.id, action: 'unsend' });
+  const [mine] = groups.send('ben', { id: group.id, text: 'hidden for me' }).messages.slice(-1);
+  groups.change('ben', { id: group.id, message: mine.id, action: 'hide' });
+  groups.send('ben', { id: group.id, text: 'Yes!' });
+  assert.deepEqual(groups.linesFor('ben', { id: group.id }).lines.map((line) => [line.from, line.text]), [['Ana', 'Friday 7pm?'], ['You', 'Yes!']]);
+  assert.equal(groups.linesFor('ana', { id: group.id }).lines.length, 4, 'Ana was there from the start');
+  assert.equal(groups.linesFor('ben', { id: group.id }, { from: at + 1 }).lines.length, 0, 'only the asked time');
+  assert.equal(groups.linesFor('cal', { id: group.id }), undefined, 'not a member');
+});

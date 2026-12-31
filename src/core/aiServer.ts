@@ -222,6 +222,8 @@ export class AIServer {
   async sendToGroup(body: { id: string; text: string; picture?: string; file?: { name: string; data: string }; replyTo?: string; gif?: { url: string; width: number; height: number }; voice?: { audio: string; seconds: number; bars: number[] }; isForwarded?: boolean }): Promise<GroupChat> { return this.call('groups/send', 'POST', body, true); }
   /** Edit or unsend my message, react to any (the same emoji again takes it back), or hide one just for me. */
   async changeGroupMessage(body: { id: string; message: string; action: 'edit' | 'unsend' | 'react' | 'hide'; text?: string; emoji?: string }): Promise<GroupChat> { return this.call('groups/change', 'POST', body, true); }
+  /** Huddle AI in a chat, for me alone: a day's summary (today unless I pick one), a question, or a reply to send. */
+  async askChat(body: { id: string; kind: 'summary' | 'ask' | 'reply'; question?: string; day?: string; offset: number; language: string }): Promise<{ text: string; day?: string; count: number }> { return this.call('groups/ask', 'POST', body, true); }
   async groupPrivacy(body: { hidesSeen?: boolean; hidesReads?: boolean }): Promise<{ ok: true }> { return this.call('groups/privacy', 'POST', body, true); }
   /** Documents in private chats, kept on Huddle's server. */
   async putFile(name: string, data: string): Promise<{ fileID: string; name: string; size: number }> { return (await this.call('files/put', 'POST', { name, data }, true) as { file: { fileID: string; name: string; size: number } }).file; }

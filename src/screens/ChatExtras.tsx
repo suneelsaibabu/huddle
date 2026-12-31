@@ -7,8 +7,8 @@ import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
 import type { Group, GroupMessage, MessageStatus } from '../core/groups.ts';
-import { catchUpAsk, chatSummaryAsk } from '../core/aiChat.ts';
-import { t } from '../core/language.ts';
+import { localeOf, t } from '../core/language.ts';
+import { Calendar } from '../ui/Calendar.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { AIWave } from '../ui/AIWave.tsx';
 import { RoundButton, T, styles } from '../ui/kit.tsx';
@@ -127,56 +127,82 @@ export function ForwardSheet({ fromID, close, pick }: { fromID: string; close: (
   );
 }
 
-/** Huddle AI inside the chat: catch up, sum up, write a reply, or ask anything about it. Only this person sees it. */
-export function ChatAI({ messages, close, putInBox }: { messages: GroupMessage[]; close: () => void; putInBox: (text: string) => void }) {
+/**
+ * Huddle AI inside a chat, for this person alone. Huddle's server reads only the messages they can see (from when they
+ * joined, nothing deleted). A summary covers one day: today, or the day they pick or name ("what did we say on Monday?").
+ */
+export function ChatAI({ chatID, isGroup, close, putInBox }: { chatID: string; isGroup: boolean; close: () => void; putInBox: (text: string) => void }) {
   const [question, setQuestion] = useState('');
   const [asked, setAsked] = useState<string>();
-  const [answer, setAnswer] = useState<string>();
+  const [answer, setAnswer] = useState<{ text: string; day?: string; count: number; kind: 'summary' | 'ask' | 'reply' }>();
   const [isWaiting, setWaiting] = useState(false);
-  const lines = messages.filter((one) => !one.isUnsent && (one.text || one.gif || one.file || one.picture)).map((one) => ({ isMe: one.isMine, name: one.name, text: lineOf(one) }));
-  const unread = Math.min(30, Math.max(5, lines.length));
-  const ask = async (words: string, shown: string) => {
+  const [problem, setProblem] = useState<string>();
+  const [isPicking, setPicking] = useState(false);
+  const [openedAt] = useState(() => Date.now());
+  const ask = async (kind: 'summary' | 'ask' | 'reply', shown: string, extra: { question?: string; day?: string } = {}) => {
     if (isWaiting) return;
-    setAsked(shown); setAnswer(undefined); setWaiting(true); setQuestion('');
-    try { setAnswer(await app.askAboutChat(words, lines)); } catch (error) { setAnswer(error instanceof Error ? t(error.message) : t('AI couldn’t answer this time. Try again.')); } finally { setWaiting(false); }
+    setAsked(shown); setAnswer(undefined); setProblem(undefined); setWaiting(true); setQuestion(''); setPicking(false);
+    try {
+      const found = await app.aiServer!.askChat({ id: chatID, kind, ...extra, offset: -new Date().getTimezoneOffset(), language: app.language });
+      setAnswer({ ...found, kind });
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      setProblem(code === 'limit' ? 'Today’s free AI answers are used up. They come back tomorrow.' : 'AI couldn’t answer this time. Try again.');
+    } finally { setWaiting(false); }
   };
-  const replyAsk = 'Write my next reply in this chat: short, friendly, in the chat’s language and tone, ready to send. Reply with only the message.';
+  const dayName = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(localeOf(app.language), { weekday: 'short', month: 'short', day: 'numeric' });
+  const todayKey = new Date(openedAt - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+  const yesterdayKey = new Date(openedAt - 86_400_000 - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+  const chips: [string, IconName, () => void][] = [
+    ['Today’s summary', 'doc', () => void ask('summary', 'Today’s summary', { day: todayKey })],
+    ['Yesterday', 'undo', () => void ask('summary', 'Yesterday’s summary', { day: yesterdayKey })],
+    ['Pick a date', 'ticket', () => setPicking(!isPicking)],
+    ['Write a reply', 'compose', () => void ask('reply', 'Write a reply')],
+  ];
+  const send = () => { const words = question.trim(); if (words) void ask('ask', words, { question: words }); };
   return (
     <Sheet title="Huddle AI" close={close}>
-      <T size={13} tone={color.muted}>{t('Only you see what you ask and what AI answers.')}</T>
+      <T size={13} tone={color.muted}>{t(isGroup ? 'Only you see what you ask. AI reads only the messages you can see in this group.' : 'Only you see what you ask and what AI answers.')}</T>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
-        {([['Catch me up', 'chats', catchUpAsk(unread)], ['Sum up the chat', 'doc', chatSummaryAsk()], ['Write a reply', 'compose', replyAsk]] as [string, IconName, string][]).map(([label, icon, words]) => (
-          <Pressable key={label} role="button" onPress={() => void ask(words, label)} disabled={!lines.length}
-            style={({ pressed }) => [styles.row, { gap: 6, height: 38, paddingHorizontal: 14, borderRadius: 19, borderWidth: 1, borderColor: '#FFFFFF17', backgroundColor: pressed ? '#262628' : '#151517', opacity: lines.length ? 1 : 0.5 }]}>
+        {chips.map(([label, icon, onPress]) => (
+          <Pressable key={label} role="button" onPress={onPress} disabled={isWaiting}
+            style={({ pressed }) => [styles.row, { gap: 6, height: 38, paddingHorizontal: 14, borderRadius: 19, borderWidth: 1, borderColor: label === 'Pick a date' && isPicking ? color.white : '#FFFFFF17', backgroundColor: pressed ? '#262628' : '#151517' }]}>
             <Icon name={icon} size={14} color={color.soft} />
             <T bold size={14}>{t(label)}</T>
           </Pressable>
         ))}
       </ScrollView>
+      {isPicking && <Calendar isPast months={12} today={openedAt} locale={localeOf(app.language)} onChoose={(day) => void ask('summary', t('Summary of {day}', { day: dayName(day) }), { day })} />}
       {!!asked && (
         <View style={{ gap: 10 }}>
           <View style={{ alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18, backgroundColor: '#232428' }}><T>{t(asked)}</T></View>
-          {isWaiting ? <View style={[styles.row, { gap: 10 }]}><AIWave size={6} tint={color.soft} /><T tone={color.soft}>{t('Looking…')}</T></View> : !!answer && (
-            <View style={{ gap: 10 }}>
-              <MessageText text={answer} size={16} fold={1200} />
-              <View style={[styles.row, { gap: 8 }]}>
-                <Pressable role="button" onPress={() => { putInBox(answer); close(); }} style={({ pressed }) => [styles.row, { gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: pressed ? '#D1D1D6' : color.white }]}>
-                  <Icon name="compose" size={14} color={color.ink} /><T bold size={14} tone={color.ink}>{t('Use in message')}</T>
-                </Pressable>
-                <Pressable role="button" accessibilityLabel={t('Copy')} onPress={() => void Clipboard.setStringAsync(answer)} style={({ pressed }) => [styles.center, { width: 36, height: 36, borderRadius: 18, backgroundColor: pressed ? '#262628' : '#151517' }]}>
-                  <Icon name="copy" size={15} color={color.soft} />
-                </Pressable>
+          {isWaiting ? <View style={[styles.row, { gap: 10 }]}><AIWave size={6} tint={color.soft} /><T tone={color.soft}>{t('Reading the chat…')}</T></View>
+            : problem ? <T tone={color.dangerText}>{t(problem)}</T>
+            : !!answer && (answer.count === 0 ? (
+              <T tone={color.soft}>{answer.day ? t('No messages on {day} that you can see.', { day: dayName(answer.day) }) : t('No messages yet.')}</T>
+            ) : (
+              <View style={{ gap: 10 }}>
+                {!!answer.day && answer.kind !== 'reply' && <T size={12} tone={color.muted}>{t('{day} · {count} messages', { day: dayName(answer.day), count: answer.count })}</T>}
+                <MessageText text={answer.text} size={16} fold={1600} />
+                <View style={[styles.row, { gap: 8 }]}>
+                  <Pressable role="button" onPress={() => { putInBox(answer.text); close(); }} style={({ pressed }) => [styles.row, { gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: pressed ? '#D1D1D6' : color.white }]}>
+                    <Icon name="compose" size={14} color={color.ink} /><T bold size={14} tone={color.ink}>{t(answer.kind === 'reply' ? 'Use as my reply' : 'Put in message box')}</T>
+                  </Pressable>
+                  <Pressable role="button" accessibilityLabel={t('Copy')} onPress={() => void Clipboard.setStringAsync(answer.text)} style={({ pressed }) => [styles.center, { width: 36, height: 36, borderRadius: 18, backgroundColor: pressed ? '#262628' : '#151517' }]}>
+                    <Icon name="copy" size={15} color={color.soft} />
+                  </Pressable>
+                </View>
               </View>
-            </View>
-          )}
+            ))}
         </View>
       )}
       <View style={[styles.row, { gap: 8 }]}>
         <TextInput value={question} onChangeText={setQuestion} placeholder={t('Ask about this chat')} placeholderTextColor={color.faint} accessibilityLabel={t('Ask about this chat')} keyboardAppearance="dark"
-          returnKeyType="send" onSubmitEditing={() => question.trim() && void ask(question.trim(), question.trim())} maxLength={500}
+          returnKeyType="send" onSubmitEditing={send} maxLength={500}
           style={{ flex: 1, minHeight: 44, borderRadius: 22, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.panel, paddingHorizontal: 16, fontSize: 16, color: color.white }} />
-        <RoundButton icon="send" label="Ask" finish="silver" disabled={!question.trim() || isWaiting} onPress={() => void ask(question.trim(), question.trim())} />
+        <RoundButton icon="send" label="Ask" finish="silver" disabled={!question.trim() || isWaiting} onPress={send} />
       </View>
+      {!asked && <T size={12} tone={color.faint}>{t(isGroup ? 'Try: What did Ravi say on Monday? · Did anyone ask me something today? · Where are we meeting?' : 'Try: What did they send on Dec 28? · What was the last thing they said? · Did I promise anything?')}</T>}
     </Sheet>
   );
 }
