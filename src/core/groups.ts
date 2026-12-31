@@ -29,7 +29,8 @@ export const isTravel = (kind: GroupKind) => kind === 'Travel companions';
 export type Group = {
   id: string; name: string; kind: GroupKind; about: string; city?: string; picture?: string; isPublic: boolean; members: number | 'new';
   /** Only for members. */ isMember?: boolean; role?: 'admin' | 'member'; invite?: string; isMuted?: boolean; unread?: number; at?: number;
-  last?: { text: string; name: string; at: number };
+  last?: { text: string; name: string; at: number; /** My own last message's ticks. */ status?: MessageStatus };
+  /** In a chat between two people: the other is in Huddle now, or when they last were. */ isOnline?: boolean; lastSeen?: number;
   /** A private chat between two members, such as about a trip. */ isDirect?: boolean;
   /** Message yourself: only you are in it. */ isSelf?: boolean;
   /** In a chat between two friends: the other person's hidden handle, to show them with your contact's name. */ withUsername?: string;
@@ -38,7 +39,12 @@ export type GroupMessage = {
   id: string; from: string; name: string; isMine: boolean; at: number; text?: string; picture?: string; isAdmin?: boolean;
   /** A shared document: its name and size. Opening it loads it. */ file?: { name: string; size: number };
   reply?: { id: string; name: string; text: string };
+  /** A GIF from GIPHY. */ gif?: { url: string; width: number; height: number };
+  isEdited?: boolean; isForwarded?: boolean; /** Unsent by the sender: shows "This message was deleted". */ isUnsent?: boolean;
+  reactions?: { emoji: string; count: number; isMine?: boolean }[];
+  /** Only on my own messages: one tick sent, two delivered, two blue read. */ status?: MessageStatus;
 };
+export type MessageStatus = 'sent' | 'delivered' | 'read';
 export type GroupMember = { code: string; name: string; role: 'admin' | 'member'; isMe?: boolean; isBlocked?: boolean };
 export const tripTags = ['Looking for a companion', 'Happy to help an elder', 'First trip'] as const;
 export type TripTag = (typeof tripTags)[number];

@@ -19,7 +19,7 @@ import { AirlineChat, flightBooking } from './core/airline.ts';
 import { Bookings, bookingAskIn, isProposal, type InboxEntry, type MyBooking } from './core/bookings.ts';
 import { useSyncExternalStore } from 'react';
 import type { Region } from './core/countries.ts';
-import { AIChat, fitStatus, polishAsk, statusAsk } from './core/aiChat.ts';
+import { AIChat, fitStatus, polishAsk, rewriteAsk, statusAsk } from './core/aiChat.ts';
 import { pageBody, type MyPageChat, type PublicPage, type Who, type WorkPlace } from './core/pages.ts';
 import { huddleAssistant, localAnswer, withFinders, type Answer } from './core/assistant.ts';
 import { answersLeft, count, countryOf, countsFor, pricesIn, searchPacks, topUpAnswers, usageToday, type AIUse, type CountryPrices, type Period, type SearchPack } from './core/aiLimit.ts';
@@ -127,6 +127,20 @@ class AppModel {
     this.sessionSettings.answered?.(answer);
     const fixed = answer.kind === 'text' ? answer.text.trim().replace(/^<message>\s*|\s*<\/message>$/g, '') : '';
     return fixed || undefined;
+  }
+  /** AI's fixed or changed version of a chat message, or nothing if it couldn't. With no `how`, it fixes spelling and grammar. */
+  async rewriteText(text: string, how?: string): Promise<string | undefined> {
+    const answer = await this.sessionSettings.assistant().ask(how?.trim() ? rewriteAsk(text, how.trim()) : polishAsk(text), [], this.language);
+    this.sessionSettings.answered?.(answer);
+    const fixed = answer.kind === 'text' ? answer.text.trim().replace(/^<message>\s*|\s*<\/message>$/g, '') : '';
+    return fixed || undefined;
+  }
+  /** Asks AI about a chat, privately: only this person sees the answer. `lines` are the chat's latest messages. */
+  async askAboutChat(question: string, lines: { isMe: boolean; name: string; text: string }[]): Promise<string> {
+    const history = lines.slice(-60).map((line) => ({ isMe: line.isMe, text: line.isMe ? line.text : `${line.name}: ${line.text}` }));
+    const answer = await this.sessionSettings.assistant().ask(question, history, this.language);
+    this.sessionSettings.answered?.(answer);
+    return answer.kind === 'text' ? answer.text.trim() : t('AI couldn’t answer that here. Try asking another way.');
   }
   /** Writes or changes a business's text with AI, such as an ad or its About. Nothing is saved or sent until it's used. */
   async writeText(kind: import('./core/writeAsk.ts').WriteKind, how: string, typed: string, business: { name?: string; kind?: string }): Promise<string | undefined> {

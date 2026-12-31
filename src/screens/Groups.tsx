@@ -21,6 +21,11 @@ import { Calendar } from '../ui/Calendar.tsx';
 import { Sheet } from './Sheet.tsx';
 import { AddFriend, NameGroup, NewChat } from './Friends.tsx';
 import { AskPrediction, GroupGames } from './GroupGames.tsx';
+import { chatSummaryAsk } from '../core/aiChat.ts';
+import { ChatAI, ForwardSheet, MessageMenu, PhotoViewer, Ticks, isOnlyEmoji, lineOf, presenceOf, readBlue } from './ChatExtras.tsx';
+import { StickerPicker, GifView } from './StickerPicker.tsx';
+import { stickerOf } from '../core/stickers.ts';
+import { EditInPlace } from './Chat.tsx';
 
 const myName = () => app.profile?.name ?? '';
 const number = (value: number) => value.toLocaleString(localeOf(app.language));
@@ -113,15 +118,19 @@ export function GroupRow({ group }: { group: Group }) {
   return (
     <Pressable role="button" accessibilityLabel={`${group.name}. ${group.unread ? t('{count} new', { count: group.unread }) : ''}`} onPress={() => app.openGroupPage({ name: 'chat', id: group.id })}
       style={({ pressed }) => [styles.row, styles.divider, { gap: 12, paddingVertical: 10, opacity: pressed ? 0.7 : 1 }]}>
-      <GroupPicture group={group} size={52} />
+      <View>
+        <GroupPicture group={group} size={52} />
+        {group.isOnline && <View accessibilityLabel={t('online')} style={{ position: 'absolute', right: 0, bottom: 1, width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: color.black, backgroundColor: '#34C759' }} />}
+      </View>
       <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
         <View style={[styles.row, { gap: 6 }]}>
           <T bold size={16} numberOfLines={1} style={{ flex: 1 }}>{group.name}</T>
           {!!last && <T size={12} tone={group.unread ? color.white : color.faint}>{isToday ? timeOf(last.at) : new Date(last.at).toLocaleDateString(localeOf(app.language), { month: 'short', day: 'numeric' })}</T>}
         </View>
         <View style={[styles.row, { gap: 6 }]}>
-          <T size={14} tone={color.muted} numberOfLines={1} style={{ flex: 1 }}>
-            {last ? `${last.name ? `${last.name}: ` : `${t('You')}: `}${last.text}` : group.isDirect ? t(group.about) : t('{kind} · {members}', { kind: t(group.kind), members: membersText(group) })}
+          {!!last && !last.name && <Ticks status={last.status} size={13} />}
+          <T size={14} tone={group.isOnline && !last ? readBlue : color.muted} numberOfLines={1} style={{ flex: 1 }}>
+            {last ? `${last.name ? (group.isDirect ? '' : `${last.name}: `) : last.status ? '' : `${t('You')}: `}${t(last.text)}` : group.isDirect ? t(group.about) : t('{kind} · {members}', { kind: t(group.kind), members: membersText(group) })}
           </T>
           {group.isMuted && <Icon name="muted" size={14} color={color.faint} />}
           {!!group.unread && (
@@ -313,8 +322,22 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
   const [replyTo, setReplyTo] = useState<GroupMessage>();
   const [picked, setPicked] = useState<GroupMessage>();
   const [note, setNote] = useState<string>();
+  const [forwarding, setForwarding] = useState<GroupMessage>();
+  const [editingID, setEditingID] = useState<string>();
+  const [showsAI, setShowsAI] = useState(false);
+  const [viewing, setViewing] = useState<string>();
+  const [draft, setDraft] = useState('');
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const isMember = chat !== undefined;
+  const change = async (message: GroupMessage, action: 'edit' | 'unsend' | 'react' | 'hide', extra: { text?: string; emoji?: string } = {}) => {
+    setPicked(undefined);
+    try { setChat(await app.aiServer!.changeGroupMessage({ id, message: message.id, action, ...extra })); } catch (error) { setNote(problemOf(error)); }
+  };
+  const forwardTo = async (to: Group, message: GroupMessage) => {
+    const file = message.file ? { name: message.file.name, data: (await app.aiServer!.groupFile(id, message.id)).data } : undefined;
+    await app.aiServer!.sendToGroup({ id: to.id, text: message.text ?? '', isForwarded: true, ...(message.picture && { picture: message.picture }), ...(message.gif && { gif: message.gif }), ...(file && { file }) });
+    void app.loadGroups();
+  };
   usePoll(async () => {
     try { setChat(await app.aiServer!.groupMessages(id, myName())); setProblem(undefined); } catch (error) {
       if ((error as { code?: string }).code === 'gone' && !isMember) {
@@ -325,9 +348,9 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
   }, [id], isMember ? 3000 : 60_000);
   const shownGroup = chat?.group ?? preview;
   const group = shownGroup && app.namedGroup(shownGroup);
-  const send = async (text: string, picture?: string, file?: { name: string; data: string }) => {
+  const send = async (text: string, picture?: string, file?: { name: string; data: string }, gif?: GroupMessage['gif']) => {
     try {
-      setChat(await app.aiServer!.sendToGroup({ id, text, ...(picture && { picture }), ...(file && { file }), ...(replyTo && { replyTo: replyTo.id }) }));
+      setChat(await app.aiServer!.sendToGroup({ id, text, ...(picture && { picture }), ...(file && { file }), ...(gif && { gif }), ...(replyTo && { replyTo: replyTo.id }) }));
       setReplyTo(undefined); setProblem(undefined);
     } catch (error) { setProblem(problemOf(error)); throw error; }
   };
@@ -350,13 +373,14 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
     <KeyboardScreen style={{ backgroundColor: color.black }}>
       <View style={{ paddingTop: insets.top + 4, paddingLeft: 4, paddingRight: 12, paddingBottom: 8, backgroundColor: color.black, borderBottomWidth: 1, borderColor: '#1F2024', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <PlainButton icon="back" label="Back" onPress={() => app.groupBack()} />
-        <Pressable role="button" disabled={!isMember || group?.isDirect} accessibilityLabel={`${group?.name ?? ''}. ${t('Group info')}`} onPress={() => go({ name: 'info', id })} style={[styles.row, { flex: 1, minWidth: 0, minHeight: 48, gap: 10 }]}>
+        <Pressable role="button" disabled={!isMember || group?.isSelf} accessibilityLabel={`${group?.name ?? ''}. ${t(group?.isDirect ? 'Contact info' : 'Group info')}`} onPress={() => go({ name: 'info', id })} style={[styles.row, { flex: 1, minWidth: 0, minHeight: 48, gap: 10 }]}>
           {group && <GroupPicture group={group} size={38} />}
           <View style={{ flex: 1, minWidth: 0 }}>
             <T bold size={16} numberOfLines={1}>{group?.name ?? ''}</T>
-            {!!group && <T size={12} tone={color.muted} numberOfLines={1}>{group.isSelf ? t('Only you see this chat') : group.isDirect ? t('Private chat · {about}', { about: group.about }) : isMember ? `${membersText(group)} · ${t('tap for group info')}` : `${t(group.kind)} · ${membersText(group)}`}</T>}
+            {!!group && <T size={12} tone={color.muted} numberOfLines={1}>{group.isSelf ? t('Only you see this chat') : group.isDirect ? (presenceOf(group) ?? t('tap for contact info')) : isMember ? `${membersText(group)} · ${t('tap for group info')}` : `${t(group.kind)} · ${membersText(group)}`}</T>}
           </View>
         </Pressable>
+        {isMember && !!group && <PlainButton icon="sparkle" label="Huddle AI" onPress={() => setShowsAI(true)} style={{ minWidth: 40 }} />}
         {isMember && !!group && isTravel(group.kind) && !group.isDirect && <Button small label="Trips" icon="car" finish="graphite" onPress={() => go({ name: 'trips', id })} />}
         {isMember && !!group && !group.isDirect && <Button small label="Games" icon="star" finish="graphite" onPress={() => go({ name: 'games', id })} />}
         {/* A chat between two friends can call: friends only, the server checks. */}
@@ -393,8 +417,15 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
               return (
                 <View key={message.id} style={{ gap: 6 }}>
                   {isNewDay && <T size={12} tone={color.faint} style={{ alignSelf: 'center', paddingVertical: 6 }}>{dayOf(message.at)}</T>}
+                  {editingID === message.id ? (
+                    <EditInPlace text={message.text ?? ''} cancel={() => setEditingID(undefined)} scrollTo={(y) => scroll.current?.scrollTo({ y, animated: true })}
+                      rewrite={(words, how) => app.rewriteText(words, how).catch(() => undefined)}
+                      save={(words) => { setEditingID(undefined); if (words.trim() && words.trim() !== message.text) void change(message, 'edit', { text: words.trim() }); }} />
+                  ) : (
                   <Bubble message={message} showsName={!group.isDirect && !isSameSender} onLongPress={() => { void Haptics.selectionAsync(); setPicked(message); }}
+                    react={(emoji) => void change(message, 'react', { emoji })} viewPhoto={setViewing}
                     openFile={async () => { if (!message.file) return; const failed = await openFile(`group-${message.id}`, message.file.name, async () => (await app.aiServer!.groupFile(id, message.id)).data); if (failed) setNote(t(failed)); }} />
+                  )}
                 </View>
               );
             })}
@@ -414,73 +445,119 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
             </View>
           )}
           {!!problem && <T size={13} tone={color.dangerText} style={{ paddingHorizontal: 14 }}>{t(problem)}</T>}
-          <Composer send={send} placeholder={t(group?.isDirect ? 'Message' : 'Message the group')} />
+          <Composer send={send} text={draft} setText={setDraft} placeholder={t(group?.isDirect ? 'Message' : 'Message the group')} />
         </View>
       )}
       {picked && (
-        <Sheet title={picked.isMine ? 'Your message' : picked.name} close={() => setPicked(undefined)}>
-          <T size={14} tone={color.soft} numberOfLines={3}>{picked.text || picked.file?.name || t('Photo')}</T>
-          <Button label="Reply" icon="reply" finish="graphite" onPress={() => { setReplyTo(picked); setPicked(undefined); }} />
-          {!picked.isMine && <Button label="Report" icon="flag" finish="graphite" onPress={() => void report(picked)} />}
-          {chat?.group.role === 'admin' && !group?.isDirect && <Button label="Delete for everyone" icon="trash" finish="graphite" onPress={() => void remove(picked)} />}
-        </Sheet>
+        <MessageMenu message={picked} canAdminDelete={chat?.group.role === 'admin' && !group?.isDirect} close={() => setPicked(undefined)}
+          react={(emoji) => void change(picked, 'react', { emoji })} reply={() => { setReplyTo(picked); setPicked(undefined); }}
+          forward={() => { setForwarding(picked); setPicked(undefined); }} edit={() => { setEditingID(picked.id); setPicked(undefined); }}
+          unsend={() => void change(picked, 'unsend')} hide={() => void change(picked, 'hide')} report={() => void report(picked)} adminDelete={() => void remove(picked)} />
       )}
+      {forwarding && <ForwardSheet fromID={id} close={() => setForwarding(undefined)} pick={(to) => forwardTo(to, forwarding)} />}
+      {showsAI && <ChatAI messages={messages} close={() => setShowsAI(false)} putInBox={setDraft} />}
+      {viewing && <PhotoViewer uri={viewing} close={() => setViewing(undefined)} />}
     </KeyboardScreen>
   );
 }
 
-function Bubble({ message, showsName, onLongPress, openFile }: { message: GroupMessage; showsName: boolean; onLongPress: () => void; openFile: () => Promise<void> }) {
+function Bubble({ message, showsName, onLongPress, openFile, react, viewPhoto }: {
+  message: GroupMessage; showsName: boolean; onLongPress: () => void; openFile: () => Promise<void>; react: (emoji: string) => void; viewPhoto: (uri: string) => void;
+}) {
   const isMine = message.isMine;
+  const isBig = !message.reply && !message.isUnsent && isOnlyEmoji(message.text) && !message.picture && !message.file && !message.gif;
+  const isBare = isBig || (!!message.gif && !message.text && !message.reply);
+  const lastTap = useRef(0);
+  // Double-tap a message to like it, as in other chat apps.
+  const tap = () => { const at = Date.now(); if (at - lastTap.current < 300 && !message.isUnsent) { void Haptics.selectionAsync(); react(message.reactions?.some((one) => one.isMine && one.emoji === '❤️') ? '' : '❤️'); } lastTap.current = at; };
+  const time = (
+    <View style={[styles.row, { gap: 4, alignSelf: 'flex-end' }]}>
+      {message.isEdited && <T size={11} tone={color.faint}>{t('edited')}</T>}
+      <T size={11} tone={isMine ? color.soft : color.faint}>{timeOf(message.at)}</T>
+      {isMine && !message.isUnsent && <Ticks status={message.status} size={12} />}
+    </View>
+  );
   return (
-    <Pressable onLongPress={onLongPress} delayLongPress={350} accessibilityHint={t('Long-press to reply or report')}
-      style={{ alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: '84%', flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
-      {!isMine && (showsName ? <Avatar name={message.name} size={28} /> : <View style={{ width: 28 }} />)}
-      <View style={{
-        flexShrink: 1, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1, gap: 4, overflow: 'hidden',
-        borderBottomRightRadius: isMine ? 4 : 16, borderBottomLeftRadius: isMine ? 16 : 4,
-        borderColor: isMine ? color.mineLine : color.theirsLine, backgroundColor: isMine ? color.mine : color.theirs,
-      }}>
-        <Metal finish={isMine ? 'bubble' : 'theirs'} />
-        {!isMine && showsName && (
-          <View style={[styles.row, { gap: 6 }]}>
-            <T bold size={13} tone={colorOf(message.from)}>{message.name}</T>
-            {message.isAdmin && <T size={11} tone={color.muted}>{t('Admin')}</T>}
-          </View>
-        )}
-        {message.reply && (
-          <View style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: '#00000044', borderLeftWidth: 3, borderLeftColor: colorOf(message.reply.id) }}>
-            <T bold size={12} tone={color.soft}>{message.reply.name}</T>
-            <T size={13} tone={color.soft} numberOfLines={2}>{message.reply.text}</T>
-          </View>
-        )}
-        {message.picture && <Image source={{ uri: `data:image/jpeg;base64,${message.picture}` }} accessibilityLabel={t('Photo from {name}', { name: message.name })} style={{ width: 220, height: 220, borderRadius: 10 }} />}
-        {message.file && (
-          <Pressable role="button" accessibilityLabel={t('Open {name}', { name: message.file.name })} onPress={() => void openFile()} onLongPress={onLongPress}
-            style={({ pressed }) => [styles.row, { gap: 10, padding: 10, borderRadius: 12, backgroundColor: '#00000044', opacity: pressed ? 0.7 : 1, minWidth: 200 }]}>
-            <FileBadge name={message.file.name} />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <T bold size={14} numberOfLines={2}>{message.file.name}</T>
-              <T size={12} tone={color.soft}>{sizeText(message.file.size)} · {t('Tap to open')}</T>
+    <View style={{ alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: '84%', marginBottom: message.reactions?.length ? 14 : 0 }}>
+      <Pressable onPress={tap} onLongPress={onLongPress} delayLongPress={350} accessibilityHint={t('Long-press for more, double-tap to like')}
+        style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
+        {!isMine && (showsName ? <Avatar name={message.name} size={28} /> : <View style={{ width: 28 }} />)}
+        <View style={isBare ? { gap: 4 } : {
+          flexShrink: 1, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, borderWidth: 1, gap: 4, overflow: 'hidden',
+          borderBottomRightRadius: isMine ? 5 : 18, borderBottomLeftRadius: isMine ? 18 : 5,
+          borderColor: isMine ? color.mineLine : color.theirsLine, backgroundColor: isMine ? color.mine : color.theirs,
+        }}>
+          {!isBare && <Metal finish={isMine ? 'bubble' : 'theirs'} />}
+          {!isMine && showsName && (
+            <View style={[styles.row, { gap: 6 }]}>
+              <T bold size={13} tone={colorOf(message.from)}>{message.name}</T>
+              {message.isAdmin && <T size={11} tone={color.muted}>{t('Admin')}</T>}
             </View>
-          </Pressable>
-        )}
-        {!!message.text && <T size={16}>{message.text}</T>}
-        <T size={11} tone={isMine ? color.soft : color.faint} style={{ alignSelf: 'flex-end' }}>{timeOf(message.at)}</T>
-      </View>
-    </Pressable>
+          )}
+          {message.isForwarded && !message.isUnsent && (
+            <View style={[styles.row, { gap: 4 }]}><Icon name="forward" size={11} color={color.faint} /><T size={12} tone={color.faint} style={{ fontStyle: 'italic' }}>{t('Forwarded')}</T></View>
+          )}
+          {message.isUnsent ? (
+            <View style={[styles.row, { gap: 6 }]}><Icon name="eyeOff" size={13} color={color.faint} /><T size={15} tone={color.faint} style={{ fontStyle: 'italic' }}>{t(isMine ? 'You deleted this message' : 'This message was deleted')}</T></View>
+          ) : (
+            <>
+              {message.reply && (
+                <View style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: '#00000044', borderLeftWidth: 3, borderLeftColor: colorOf(message.reply.id) }}>
+                  <T bold size={12} tone={color.soft}>{message.reply.name}</T>
+                  <T size={13} tone={color.soft} numberOfLines={2}>{message.reply.text}</T>
+                </View>
+              )}
+              {message.picture && (
+                <Pressable role="button" accessibilityLabel={t('Photo from {name}', { name: message.name })} onPress={() => viewPhoto(`data:image/jpeg;base64,${message.picture}`)} onLongPress={onLongPress}>
+                  <Image source={{ uri: `data:image/jpeg;base64,${message.picture}` }} style={{ width: 230, height: 230, borderRadius: 12 }} />
+                </Pressable>
+              )}
+              {message.gif && <GifView gif={message.gif} most={230} />}
+              {message.file && (
+                <Pressable role="button" accessibilityLabel={t('Open {name}', { name: message.file.name })} onPress={() => void openFile()} onLongPress={onLongPress}
+                  style={({ pressed }) => [styles.row, { gap: 10, padding: 10, borderRadius: 12, backgroundColor: '#00000044', opacity: pressed ? 0.7 : 1, minWidth: 200 }]}>
+                  <FileBadge name={message.file.name} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <T bold size={14} numberOfLines={2}>{message.file.name}</T>
+                    <T size={12} tone={color.soft}>{sizeText(message.file.size)} · {t('Tap to open')}</T>
+                  </View>
+                </Pressable>
+              )}
+              {!!message.text && (isBig ? <T size={48} style={{ lineHeight: 58 }}>{message.text}</T> : <T size={16} style={{ lineHeight: 22 }}>{message.text}</T>)}
+            </>
+          )}
+          {time}
+        </View>
+      </Pressable>
+      {/* Reactions sit on the bubble's lower edge; tap one to add yours or take it back. */}
+      {!!message.reactions?.length && (
+        <View style={[styles.row, { position: 'absolute', bottom: -14, [isMine ? 'right' : 'left']: isMine ? 10 : 46, gap: 4 }]}>
+          {message.reactions.map((one) => (
+            <Pressable key={one.emoji} role="button" accessibilityLabel={t('{emoji} {count}', { emoji: one.emoji, count: String(one.count) })} onPress={() => react(one.isMine ? '' : one.emoji)}
+              style={[styles.row, { gap: 3, height: 26, paddingHorizontal: 7, borderRadius: 13, borderWidth: 1, borderColor: one.isMine ? readBlue : '#FFFFFF24', backgroundColor: '#1E1F22' }]}>
+              <T size={14} style={{ lineHeight: 18 }}>{one.emoji}</T>
+              {one.count > 1 && <T bold size={12} tone={color.soft}>{one.count}</T>}
+            </Pressable>
+          ))}
+        </View>
+      )}
+    </View>
   );
 }
 
-/** Like the main chat's: + opens Photo and Document, then the box and Send. */
-function Composer({ send, placeholder }: { send: (text: string, picture?: string, file?: { name: string; data: string }) => Promise<void>; placeholder: string }) {
-  const [text, setText] = useState('');
+/** Like the main chat's: + opens Photo, Document and GIFs; the smile opens stickers; then the box and Send. */
+function Composer({ send, placeholder, text, setText }: {
+  send: (text: string, picture?: string, file?: { name: string; data: string }, gif?: GroupMessage['gif']) => Promise<void>; placeholder: string; text: string; setText: (text: string) => void;
+}) {
   const [isSending, setSending] = useState(false);
   const [showsAdd, setShowsAdd] = useState(false);
+  const [showsStickers, setShowsStickers] = useState(false);
   const [problem, setProblem] = useState<string>();
-  const go = async (picture?: string, file?: { name: string; data: string }) => {
-    if ((!text.trim() && !picture && !file) || isSending) return;
+  const [isPolishing, setPolishing] = useState(false);
+  const go = async (picture?: string, file?: { name: string; data: string }, gif?: GroupMessage['gif'], words = text.trim()) => {
+    if ((!words && !picture && !file && !gif) || isSending) return;
     setSending(true); setProblem(undefined);
-    try { await send(text.trim(), picture, file); setText(''); } catch { /* shown above */ } finally { setSending(false); }
+    try { await send(gif ? '' : words, picture, file, gif); if (!gif && words === text.trim()) setText(''); } catch { /* shown above */ } finally { setSending(false); }
   };
   const photo = async () => {
     setShowsAdd(false);
@@ -494,27 +571,50 @@ function Composer({ send, placeholder }: { send: (text: string, picture?: string
     if (!picked) return;
     if ('problem' in picked) setProblem(picked.problem); else void go(undefined, picked);
   };
+  // AI fixes the spelling and grammar of what's typed, in place; nothing is sent.
+  const polish = async () => {
+    if (!text.trim() || isPolishing) return;
+    setPolishing(true);
+    try { const fixed = await app.rewriteText(text.trim()); if (fixed) setText(fixed); } catch { setProblem('AI couldn’t change it this time.'); } finally { setPolishing(false); }
+  };
   return (
     <View style={{ gap: 8, paddingHorizontal: 12 }}>
       {showsAdd && (
         <View style={{ borderRadius: 24, borderWidth: 1, borderColor: '#FFFFFF1F', backgroundColor: '#0A0A0B', overflow: 'hidden' }}>
           <AddRow first icon="image" label="Photo" onPress={() => void photo()} />
           <AddRow icon="doc" label="Document" onPress={() => void document()} />
+          <AddRow icon="smile" label="GIFs and stickers" onPress={() => { setShowsAdd(false); setShowsStickers(true); }} />
         </View>
       )}
       {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
-      {isSending && <View style={[styles.row, { gap: 8 }]}><AIWave size={4} /><T size={12} tone={color.muted}>{t('Sending…')}</T></View>}
+      {(isSending || isPolishing) && <View style={[styles.row, { gap: 8 }]}><AIWave size={4} /><T size={12} tone={color.muted}>{t(isPolishing ? 'Huddle AI is fixing it…' : 'Sending…')}</T></View>}
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
-        <RoundButton icon={showsAdd ? 'close' : 'plus'} label={showsAdd ? 'Close' : 'Add a photo or document'} selected={showsAdd} onPress={() => setShowsAdd(!showsAdd)} disabled={isSending} />
-        <TextInput accessibilityLabel={t('Message')} placeholder={placeholder} placeholderTextColor={color.faint} value={text} onChangeText={setText} onFocus={() => setShowsAdd(false)} multiline maxLength={2000}
-          keyboardAppearance="dark" style={{ flex: 1, minWidth: 0, minHeight: 44, maxHeight: 120, borderRadius: 22, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.panel, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10, fontSize: 16, color: color.white }} />
+        <RoundButton icon={showsAdd ? 'close' : 'plus'} label={showsAdd ? 'Close' : 'Add a photo, document or GIF'} selected={showsAdd} onPress={() => setShowsAdd(!showsAdd)} disabled={isSending} />
+        <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-end', borderRadius: 22, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.panel }}>
+          <TextInput accessibilityLabel={t('Message')} placeholder={placeholder} placeholderTextColor={color.faint} value={text} onChangeText={setText} onFocus={() => setShowsAdd(false)} multiline maxLength={2000}
+            keyboardAppearance="dark" style={{ flex: 1, minWidth: 0, minHeight: 44, maxHeight: 120, paddingLeft: 16, paddingRight: 4, paddingTop: 12, paddingBottom: 10, fontSize: 16, color: color.white }} />
+          {text.trim() ? (
+            <Pressable role="button" accessibilityLabel={t('Fix with AI')} hitSlop={6} onPress={() => void polish()} style={[styles.center, { width: 40, height: 44 }]}>
+              <Icon name="sparkle" size={18} color={color.soft} />
+            </Pressable>
+          ) : (
+            <Pressable role="button" accessibilityLabel={t('GIFs and stickers')} hitSlop={6} onPress={() => setShowsStickers(true)} style={[styles.center, { width: 40, height: 44 }]}>
+              <Icon name="smile" size={19} color={color.soft} />
+            </Pressable>
+          )}
+        </View>
         <RoundButton icon="send" label="Send" finish="silver" disabled={!text.trim() || isSending} onPress={() => void go()} />
       </View>
+      {showsStickers && (
+        <StickerPicker close={() => setShowsStickers(false)}
+          sendSticker={(sticker) => { const one = stickerOf(sticker); if (one) void go(undefined, undefined, undefined, one.emoji); }}
+          sendGif={(gif) => void go(undefined, undefined, { url: gif.url, width: gif.width, height: gif.height })} />
+      )}
     </View>
   );
 }
 
-const AddRow = ({ icon, label, detail, onPress, first }: { icon: 'image' | 'doc'; label: string; detail?: string; onPress: () => void; first?: boolean }) => (
+const AddRow = ({ icon, label, detail, onPress, first }: { icon: 'image' | 'doc' | 'smile'; label: string; detail?: string; onPress: () => void; first?: boolean }) => (
   <Pressable role="button" accessibilityLabel={t(label)} onPress={onPress}
     style={({ pressed }) => [styles.row, { gap: 14, minHeight: 56, paddingHorizontal: 16, paddingVertical: 8, borderTopWidth: first ? 0 : 1, borderColor: '#FFFFFF12', backgroundColor: pressed ? '#1C1C1E' : undefined }]}>
     <View style={[styles.center, { width: 34, height: 34, borderRadius: 11, backgroundColor: '#151517', borderWidth: 1, borderColor: '#FFFFFF17' }]}><Icon name={icon} size={17} color={color.white} /></View>
@@ -525,6 +625,80 @@ const AddRow = ({ icon, label, detail, onPress, first }: { icon: 'image' | 'doc'
   </Pressable>
 );
 
+/** A friend's page, from tapping their name at the top of a chat: their photo (tap for full screen), online or last seen, calls, AI's summary, and what was shared. */
+function ContactInfo({ id, group, other, messages, act, go }: { id: string; group: Group; other?: GroupMember; messages: GroupMessage[]; act: (work: () => Promise<unknown>) => Promise<void>; go: (page: GroupPage) => void }) {
+  const named = app.namedGroup(group);
+  const [viewing, setViewing] = useState<string>();
+  const [summary, setSummary] = useState<string>();
+  const [isSumming, setSumming] = useState(false);
+  const [note, setNote] = useState<string>();
+  const photos = messages.filter((one) => one.picture && !one.isUnsent).reverse();
+  const docs = messages.filter((one) => one.file && !one.isUnsent).reverse();
+  const call = (isVideo: boolean) => void app.callFriend({ chat: id }, named.name, isVideo).then((wrong) => wrong && setNote(t(wrong)));
+  const sumUp = async () => {
+    setSumming(true);
+    try { setSummary(await app.askAboutChat(chatSummaryAsk(), messages.filter((one) => !one.isUnsent).map((one) => ({ isMe: one.isMine, name: one.name, text: lineOf(one) })))); } catch { setSummary(t('AI couldn’t answer this time. Try again.')); } finally { setSumming(false); }
+  };
+  return (
+    <Scroll>
+      <Header title={t('Contact info')} />
+      <View style={{ alignItems: 'center', gap: 6 }}>
+        <Pressable role="button" accessibilityLabel={t('See photo')} disabled={!named.picture} onPress={() => named.picture && setViewing(`data:image/jpeg;base64,${named.picture}`)}>
+          <GroupPicture group={named} size={110} />
+        </Pressable>
+        <T bold size={24} numberOfLines={1}>{named.name}</T>
+        {!!presenceOf(group) && <T size={14} tone={group.isOnline ? readBlue : color.muted}>{presenceOf(group)}</T>}
+      </View>
+      <View style={[styles.row, { gap: 10 }]}>
+        {([['phone', 'Audio', () => call(false)], ['video', 'Video', () => call(true)], ['sparkle', 'Summary', () => void sumUp()]] as const).map(([icon, label, onPress]) => (
+          <Pressable key={label} role="button" onPress={onPress} style={({ pressed }) => [styles.center, { flex: 1, gap: 6, height: 72, borderRadius: 16, borderWidth: 1, borderColor: '#FFFFFF17', backgroundColor: pressed ? '#262628' : '#151517' }]}>
+            <Icon name={icon} size={20} color={color.white} /><T bold size={13}>{t(label)}</T>
+          </Pressable>
+        ))}
+      </View>
+      {!!note && <T size={13} tone={color.dangerText}>{note}</T>}
+      {(isSumming || summary) && (
+        <View style={[styles.box, { padding: 14, gap: 8 }]}>
+          <T bold size={15}>{t('Summary')}</T>
+          {isSumming ? <AIWave size={5} /> : <T size={14} tone={color.soft}>{summary}</T>}
+        </View>
+      )}
+      {!!photos.length && (
+        <View style={{ gap: 8 }}>
+          <T bold size={15}>{t('Photos')}</T>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+            {photos.slice(0, 30).map((one) => (
+              <Pressable key={one.id} role="button" accessibilityLabel={t('Photo')} onPress={() => setViewing(`data:image/jpeg;base64,${one.picture}`)}>
+                <Image source={{ uri: `data:image/jpeg;base64,${one.picture}` }} style={{ width: 86, height: 86, borderRadius: 10 }} />
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      )}
+      {!!docs.length && (
+        <View style={{ gap: 6 }}>
+          <T bold size={15}>{t('Documents')}</T>
+          {docs.slice(0, 20).map((one) => (
+            <Pressable key={one.id} role="button" onPress={() => void openFile(`group-${one.id}`, one.file!.name, async () => (await app.aiServer!.groupFile(id, one.id)).data).then((failed) => failed && setNote(t(failed)))}
+              style={({ pressed }) => [styles.row, { gap: 10, padding: 10, borderRadius: 12, backgroundColor: pressed ? '#262628' : '#151517' }]}>
+              <FileBadge name={one.file!.name} /><T bold size={14} numberOfLines={1} style={{ flex: 1 }}>{one.file!.name}</T>
+            </Pressable>
+          ))}
+        </View>
+      )}
+      <View style={[styles.box, { padding: 4 }]}>
+        <Choice label={t('Mute notifications')} value={!!group.isMuted} onChange={(isMuted) => void act(() => app.aiServer!.groupChoose({ id, isMuted }))} />
+      </View>
+      {!!other && (
+        <Button label={other.isBlocked ? 'Unblock' : 'Block'} finish="graphite" icon="flag"
+          onPress={() => void act(() => app.aiServer!.groupChoose({ id, ...(other.isBlocked ? { unblock: other.code } : { block: other.code }) }))} />
+      )}
+      <Button label="Back to the chat" finish="graphite" onPress={() => app.groupBack()} />
+      {viewing && <PhotoViewer uri={viewing} close={() => setViewing(undefined)} />}
+    </Scroll>
+  );
+}
+
 /** About the group, its members, the invite code, mute, and leaving. Admins can edit it and manage members. */
 function GroupInfo({ id, go }: { id: string; go: (page: GroupPage) => void }) {
   const [group, setGroup] = useState<Group>();
@@ -533,10 +707,11 @@ function GroupInfo({ id, go }: { id: string; go: (page: GroupPage) => void }) {
   const [isEditing, setEditing] = useState(false);
   const [isLeaving, setLeaving] = useState(false);
   const [problem, setProblem] = useState<string>();
+  const [shared, setShared] = useState<GroupMessage[]>([]);
   const load = async () => {
     try {
       const [chat, list] = await Promise.all([app.aiServer!.groupMessages(id, myName()), app.aiServer!.groupMembers(id)]);
-      setGroup(chat.group); setMembers(list);
+      setGroup(chat.group); setMembers(list); setShared(chat.messages);
     } catch (error) { setProblem(problemOf(error)); }
   };
   // Loaded once when it opens, and again after each change.
@@ -550,6 +725,7 @@ function GroupInfo({ id, go }: { id: string; go: (page: GroupPage) => void }) {
     try { await app.aiServer!.leaveGroup(id); app.closeGroups(); } catch (error) { setProblem(problemOf(error)); }
   };
   if (!group) return <Scroll><Header title={t('Group info')} />{problem ? <T tone={color.dangerText}>{t(problem)}</T> : <AIWave />}</Scroll>;
+  if (group.isDirect) return <ContactInfo group={group} other={members?.find((one) => !one.isMe)} messages={shared} act={act} go={go} id={id} />;
   if (isEditing) return <Scroll><EditGroup group={group} done={(next) => { setEditing(false); if (next) setGroup(next); }} /></Scroll>;
   return (
     <Scroll>

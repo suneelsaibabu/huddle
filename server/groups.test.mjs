@@ -111,3 +111,55 @@ test('message yourself: one chat with only you, the same each time, no one else 
   assert.notEqual(groups.selfChat('other', 'Kim').group.id, first.group.id);
   assert.equal(groups.get('other', { id: first.group.id }).problem, 'gone');
 });
+
+test('ticks: sent, then delivered once their app checks, then read once they open the chat', () => {
+  let at = 1_000_000;
+  const groups = made({ now: () => at });
+  const { group } = groups.create('ana', { name: 'Two of us', kind: 'Sports and fitness', about: 'x', myName: 'Ana' });
+  groups.join('ben', { id: group.id, myName: 'Ben' });
+  const mine = () => groups.messages('ana', { id: group.id }).messages.at(-1);
+  groups.send('ana', { id: group.id, text: 'Hi' });
+  assert.equal(mine().status, 'sent');
+  groups.mine('ben');
+  assert.equal(mine().status, 'delivered');
+  groups.messages('ben', { id: group.id });
+  assert.equal(mine().status, 'read');
+  assert.equal(groups.messages('ben', { id: group.id }).messages.at(-1).status, undefined, 'only on your own messages');
+  groups.privacy('ben', { hidesReads: true });
+  groups.send('ana', { id: group.id, text: 'Again' });
+  groups.messages('ben', { id: group.id });
+  assert.equal(mine().status, 'delivered', 'read ticks off: delivered only');
+});
+
+test('edit, unsend, react and hide for me', () => {
+  let at = 1_000_000;
+  const groups = made({ now: () => at });
+  const { group } = groups.create('ana', { name: 'Edits', kind: 'Sports and fitness', about: 'x', myName: 'Ana' });
+  groups.join('ben', { id: group.id, myName: 'Ben' });
+  const [message] = groups.send('ana', { id: group.id, text: 'Helo' }).messages.slice(-1);
+  assert.equal(groups.change('ben', { id: group.id, message: message.id, action: 'edit', text: 'Not mine' }).problem, 'request');
+  const edited = groups.change('ana', { id: group.id, message: message.id, action: 'edit', text: 'Hello' }).messages.at(-1);
+  assert.deepEqual([edited.text, edited.isEdited], ['Hello', true]);
+  const reacted = groups.change('ben', { id: group.id, message: message.id, action: 'react', emoji: '❤️' }).messages.at(-1);
+  assert.deepEqual(reacted.reactions, [{ emoji: '❤️', count: 1, isMine: true }]);
+  assert.equal(groups.change('ben', { id: group.id, message: message.id, action: 'react', emoji: '❤️' }).messages.at(-1).reactions, undefined, 'again takes it back');
+  assert.equal(groups.change('ben', { id: group.id, message: message.id, action: 'react', emoji: 'abc' }).problem, 'request');
+  groups.change('ben', { id: group.id, message: message.id, action: 'hide' });
+  assert.equal(groups.messages('ben', { id: group.id }).messages.some((one) => one.id === message.id), false, 'hidden for Ben');
+  assert.equal(groups.messages('ana', { id: group.id }).messages.some((one) => one.id === message.id), true, 'still there for Ana');
+  const gone = groups.change('ana', { id: group.id, message: message.id, action: 'unsend' }).messages.at(-1);
+  assert.deepEqual([gone.isUnsent, gone.text], [true, undefined]);
+  at += 2 * 86_400_000;
+  const [late] = groups.send('ana', { id: group.id, text: 'old' }).messages.slice(-1);
+  at += 2 * 86_400_000;
+  assert.equal(groups.change('ana', { id: group.id, message: late.id, action: 'edit', text: 'new' }).problem, 'request', 'edits for 24 hours');
+});
+
+test('GIFs from GIPHY only, and forwarded messages say so', () => {
+  const groups = made();
+  const { group } = groups.create('ana', { name: 'Gifs', kind: 'Sports and fitness', about: 'x', myName: 'Ana' });
+  const gif = { url: 'https://media1.giphy.com/media/abc/giphy.gif', width: 200, height: 150 };
+  assert.deepEqual(groups.send('ana', { id: group.id, gif }).messages.at(-1).gif, gif);
+  assert.equal(groups.send('ana', { id: group.id, gif: { ...gif, url: 'https://evil.example/x.gif' } }).problem, 'request');
+  assert.equal(groups.send('ana', { id: group.id, text: 'fwd', isForwarded: true }).messages.at(-1).isForwarded, true);
+});

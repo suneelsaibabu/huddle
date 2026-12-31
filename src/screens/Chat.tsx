@@ -308,7 +308,7 @@ function SeenLine({ session, message }: { session: ChatSession; message: ChatMes
 const seenBlue = '#53BDFF';
 
 /** One's own message edited right in the chat: its words in a big box, and each table cell in its own box. */
-function EditInPlace({ text, save, cancel, scrollTo, rewrite }: { text: string; save: (text: string) => void; cancel: () => void; scrollTo: (y: number) => void;
+export function EditInPlace({ text, save, cancel, scrollTo, rewrite }: { text: string; save: (text: string) => void; cancel: () => void; scrollTo: (y: number) => void;
   rewrite: (text: string, how?: string) => Promise<string | undefined> }) {
   const [parts, setParts] = useState(() => segmentsOf(text));
   // AI can fix the words, or change them as asked; Undo puts back what was there.

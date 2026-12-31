@@ -3,6 +3,7 @@
 // person who makes a group is its admin, and can make others admins. Reported messages are checked by AI. Travel
 // groups also have Trips, where members post when and where they travel, such as to help an elder on the same flight,
 // and can message each other privately. Kept in a file across restarts. People are known by the AI server's id.
+import { isGifURL } from './talk.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -47,6 +48,22 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
   const timer = file ? setInterval(save, 10_000) : undefined;
   timer?.unref?.();
   const changed = () => { isDirty = true; };
+  // When each person last had Huddle open, from its calls here: online while the app is open and checking, last seen after.
+  const lastActive = new Map();
+  const onlineFor = 45_000;
+  const wasActive = (id) => { lastActive.set(id, now()); if (lastActive.size > 50_000) lastActive.clear(); };
+  /** Emoji reactions: one short emoji each, no letters. */
+  const isEmoji = (value) => typeof value === 'string' && value.length > 0 && value.length <= 8 && /\p{Extended_Pictographic}/u.test(value) && !/[\p{L}\p{N}<>]/u.test(value);
+  const gifOf = (gif) => (gif && isGifURL(gif.url) && Number.isInteger(gif.width) && Number.isInteger(gif.height) && gif.width > 0 && gif.height > 0 && gif.width < 4000 && gif.height < 4000
+    ? { url: gif.url, width: gif.width, height: gif.height } : undefined);
+  const summary = (one) => (one.isUnsent ? 'Message deleted' : one.text ? one.text : one.gif ? 'GIF' : one.file ? `📄 ${one.file.name}` : '📷');
+  /** For my own message: read once everyone else opened the chat after it, delivered once their app got it. */
+  const statusOf = (group, one) => {
+    const others = Object.keys(group.members).filter((who) => who !== one.from);
+    if (!others.length) return undefined;
+    if (others.every((who) => (group.members[who].seen ?? 0) >= one.seq && !group.members[who].hidesReads)) return 'read';
+    return others.every((who) => (group.members[who].got ?? 0) >= one.seq) ? 'delivered' : 'sent';
+  };
 
   /** What others see of a person in a group: a code made for that group only, so no one can follow them between groups. */
   const codeOf = (group, id) => createHash('sha256').update(`${saved.secret}|${group.id}|${id}`).digest('base64url').slice(0, 10);
@@ -72,25 +89,33 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
   /** As a member sees it: exact members, their role, the invite code for admins, and what's new. */
   const inside = (group, id) => {
     const me = memberOf(group, id);
-    const shown = group.messages.filter((one) => !one.isHidden && !me.blocks?.includes(one.from));
+    const shown = group.messages.filter((one) => !one.isHidden && !me.blocks?.includes(one.from) && !me.hides?.includes(one.id));
     const last = shown.at(-1);
     const other = group.isDirect ? Object.keys(group.members).find((one) => one !== id) : undefined;
     return {
       ...outside(group), members: count(group), role: me.role, isMember: true, ...(me.isMuted && { isMuted: true }),
       ...(group.isDirect && { name: other ? nameOf(group, other) : group.name, about: group.about, ...(other && usernameOf(other) && { withUsername: usernameOf(other) }) }),
+      ...(group.isDirect && other && !group.members[other]?.hidesSeen && !me.hidesSeen && lastActive.has(other) && (now() - lastActive.get(other) < onlineFor ? { isOnline: true } : { lastSeen: lastActive.get(other) })),
       ...((me.role === 'admin' || group.isPublic) && !group.isDirect && { invite: group.invite }),
-      ...(last && { last: { text: last.text ? last.text.slice(0, 120) : last.file ? `📄 ${last.file.name}` : '📷', name: last.from === id ? '' : nameOf(group, last.from), at: last.at } }),
+      ...(last && { last: { text: summary(last).slice(0, 120), ...(last.from === id && !last.isUnsent && statusOf(group, last) && { status: statusOf(group, last) }), name: last.from === id ? '' : nameOf(group, last.from), at: last.at } }),
       unread: shown.filter((one) => (one.seq ?? 0) > (me.seen ?? 0) && one.from !== id).length, at: last?.at ?? group.createdAt,
     };
   };
-  const messageView = (group, one, id) => ({
+  const reactionsOf = (one, id) => {
+    const counts = {};
+    for (const [who, emoji] of Object.entries(one.reactions ?? {})) { counts[emoji] ??= { emoji, count: 0 }; counts[emoji].count += 1; if (who === id) counts[emoji].isMine = true; }
+    return Object.values(counts);
+  };
+  const messageView = (group, one, id) => one.isUnsent ? { id: one.id, from: codeOf(group, one.from), name: nameOf(group, one.from), isMine: one.from === id, at: one.at, isUnsent: true } : ({
     id: one.id, from: codeOf(group, one.from), name: nameOf(group, one.from), isMine: one.from === id, at: one.at,
-    ...(one.text && { text: one.text }), ...(one.picture && { picture: one.picture }), ...(one.file && { file: one.file }), ...(isAdmin(group, one.from) && !group.isDirect && { isAdmin: true }),
-    ...(one.replyTo && (() => { const to = group.messages.find((message) => message.id === one.replyTo); return to && !to.isHidden ? { reply: { id: to.id, name: nameOf(group, to.from), text: (to.text || (to.file ? `📄 ${to.file.name}` : '📷')).slice(0, 100) } } : {}; })()),
+    ...(one.text && { text: one.text }), ...(one.picture && { picture: one.picture }), ...(one.file && { file: one.file }), ...(one.gif && { gif: one.gif }),
+    ...(one.editedAt && { isEdited: true }), ...(one.isForwarded && { isForwarded: true }), ...(one.reactions && Object.keys(one.reactions).length && { reactions: reactionsOf(one, id) }),
+    ...(one.from === id && statusOf(group, one) && { status: statusOf(group, one) }), ...(isAdmin(group, one.from) && !group.isDirect && { isAdmin: true }),
+    ...(one.replyTo && (() => { const to = group.messages.find((message) => message.id === one.replyTo); return to && !to.isHidden ? { reply: { id: to.id, name: nameOf(group, to.from), text: summary(to).slice(0, 100) } } : {}; })()),
   });
   const welcome = (group, id) => {
     const me = memberOf(group, id);
-    return group.messages.filter((one) => !one.isHidden && !me.blocks?.includes(one.from)).slice(-200).map((one) => messageView(group, one, id));
+    return group.messages.filter((one) => !one.isHidden && !me.blocks?.includes(one.from) && !me.hides?.includes(one.id)).slice(-200).map((one) => messageView(group, one, id));
   };
   const newGroup = (fields) => {
     const group = { id: `group-${newID()}`, invite: `G${randomBytes(4).toString('hex').toUpperCase()}`, createdAt: now(), members: {}, messages: [], trips: [], ...fields };
@@ -130,7 +155,13 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
     },
     /** The person's groups and private trip chats, newest message first. */
     mine(id) {
-      const groups = Object.values(saved.groups).filter((group) => memberOf(group, id)).map((group) => { tidy(group); return inside(group, id); });
+      wasActive(id);
+      // Huddle got everything up to now, so the senders see two ticks.
+      const groups = Object.values(saved.groups).filter((group) => memberOf(group, id)).map((group) => {
+        tidy(group); const me = memberOf(group, id);
+        if ((me.got ?? 0) < (group.seq ?? 0)) { me.got = group.seq; changed(); }
+        return inside(group, id);
+      });
       return { groups: groups.sort((a, b) => b.at - a.at) };
     },
     get(id, body) {
@@ -174,6 +205,8 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
       const name = clean(body.myName, 40);
       if (name && name !== me.name) me.name = name;
       me.seen = group.seq ?? 0;
+      me.got = group.seq ?? 0;
+      wasActive(id);
       changed();
       return { group: inside(group, id), messages: welcome(group, id) };
     },
@@ -183,12 +216,14 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
       const text = clean(body?.text, mostText);
       const picture = body?.picture;
       const file = body?.file === undefined ? undefined : fileOf(body.file);
-      if (!me || (!text && !picture && !file) || (picture !== undefined && !isPicture(picture)) || (body?.file !== undefined && !file)) return { problem: 'request' };
+      const gif = body?.gif === undefined ? undefined : gifOf(body.gif);
+      if (body?.gif !== undefined && !gif) return { problem: 'request' };
+      if (!me || (!text && !picture && !file && !gif) || (picture !== undefined && !isPicture(picture)) || (body?.file !== undefined && !file)) return { problem: 'request' };
       const recent = group.messages.filter((one) => one.from === id && one.at > now() - 60_000).length;
       if (recent >= mostMessagesAMinute) return { problem: 'too-fast' };
       const replyTo = group.messages.some((one) => one.id === body.replyTo) ? body.replyTo : undefined;
       group.seq = (group.seq ?? 0) + 1;
-      const message = { id: newID(), seq: group.seq, from: id, text, ...(picture && { picture }), ...(file && { file }), ...(replyTo && { replyTo }), at: now() };
+      const message = { id: newID(), seq: group.seq, from: id, text, ...(picture && { picture }), ...(file && { file }), ...(gif && { gif }), ...(replyTo && { replyTo }), ...(body.isForwarded === true && { isForwarded: true }), at: now() };
       group.messages = [...group.messages, message].slice(-mostMessages);
       if (file) {
         group.files = { ...group.files, [message.id]: body.file.data };
@@ -198,6 +233,47 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
       me.seen = group.seq ?? 0;
       changed();
       return { group: inside(group, id), messages: welcome(group, id) };
+    },
+    /**
+     * Change one message: edit or unsend your own, react with an emoji (again to take it back), or hide any for yourself.
+     * Edits are for 24 hours, like other chat apps; unsending leaves "Message deleted" for everyone.
+     */
+    change(id, body) {
+      const group = groupOf(body?.id);
+      const me = group && memberOf(group, id);
+      const message = me && group.messages.find((one) => one.id === body.message && !one.isHidden);
+      if (!message) return { problem: 'gone' };
+      const isMine = message.from === id;
+      if (body.action === 'edit') {
+        const text = clean(body.text, mostText);
+        if (!isMine || message.isUnsent || !text || now() - message.at > day) return { problem: 'request' };
+        message.text = text; message.editedAt = now();
+      } else if (body.action === 'unsend') {
+        if (!isMine) return { problem: 'request' };
+        message.isUnsent = true;
+        for (const key of ['text', 'picture', 'file', 'gif', 'reactions', 'replyTo']) delete message[key];
+        if (group.files) delete group.files[message.id];
+      } else if (body.action === 'react') {
+        if (message.isUnsent || (body.emoji !== '' && !isEmoji(body.emoji))) return { problem: 'request' };
+        const reactions = { ...message.reactions };
+        if (!body.emoji || reactions[id] === body.emoji) delete reactions[id]; else reactions[id] = body.emoji;
+        message.reactions = reactions;
+      } else if (body.action === 'hide') {
+        me.hides = [...(me.hides ?? []).filter((one) => one !== message.id), message.id].slice(-2000);
+      } else return { problem: 'request' };
+      changed();
+      return { group: inside(group, id), messages: welcome(group, id) };
+    },
+    /** Privacy: hide your last seen and online, or your read ticks; hiding yours hides theirs from you, as in WhatsApp. */
+    privacy(id, body) {
+      for (const group of Object.values(saved.groups)) {
+        const me = memberOf(group, id);
+        if (!me) continue;
+        if (typeof body?.hidesSeen === 'boolean') me.hidesSeen = body.hidesSeen;
+        if (typeof body?.hidesReads === 'boolean') me.hidesReads = body.hidesReads;
+      }
+      changed();
+      return { ok: true };
     },
     /** A shared document's contents, for a member to open. */
     file(id, body) {
