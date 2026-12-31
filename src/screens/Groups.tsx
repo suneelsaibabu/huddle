@@ -694,7 +694,7 @@ function Composer({ send, sendVoice, placeholder, text, setText }: {
                 style={({ pressed }) => [styles.center, { width: 44, height: 44, borderRadius: 22, backgroundColor: pressed ? '#D1D1D6' : '#F5F5F7' }]}>
                 <AIWave size={4} tint="#000000" />
               </Pressable>
-            ) : <RoundButton icon="aiVoice" label="Speak to type" onPress={speak} disabled={isSending} />}
+            ) : <RoundButton icon="wave" label="Speak to type" onPress={speak} disabled={isSending} />}
           </>
         )}
         {/* Send once there are words; otherwise the mic: hold it to record a voice note, let go to send. */}
