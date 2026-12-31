@@ -77,7 +77,7 @@ export function Chats() {
               <RoundButton icon="back" label="Back to all chats" onPress={() => app.set({ showsArchived: false, note: undefined })} />
               <Title size={24}>{t('Archived')}</Title>
             </View>
-          ) : <Title tone={color.brand}>Huddle</Title>}
+          ) : <Title tone={color.white}>Huddle</Title>}
           <View style={[styles.row, { gap: 10 }]}>
           <RoundButton icon="together" label="Create a group" onPress={() => app.openGroupPage({ name: 'create' })} />
           <View>
