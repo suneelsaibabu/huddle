@@ -134,12 +134,12 @@ export function ForwardSheet({ fromID, close, pick }: { fromID: string; close: (
 export function ChatAI({ chatID, isGroup, close, putInBox }: { chatID: string; isGroup: boolean; close: () => void; putInBox: (text: string) => void }) {
   const [question, setQuestion] = useState('');
   const [asked, setAsked] = useState<string>();
-  const [answer, setAnswer] = useState<{ text: string; day?: string; count: number; kind: 'summary' | 'ask' | 'reply' }>();
+  const [answer, setAnswer] = useState<{ text: string; day?: string; count: number; kind: 'summary' | 'ask' | 'reply' | 'write' }>();
   const [isWaiting, setWaiting] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [isPicking, setPicking] = useState(false);
   const [openedAt] = useState(() => Date.now());
-  const ask = async (kind: 'summary' | 'ask' | 'reply', shown: string, extra: { question?: string; day?: string } = {}) => {
+  const ask = async (kind: 'summary' | 'ask' | 'reply' | 'write', shown: string, extra: { question?: string; day?: string } = {}) => {
     if (isWaiting) return;
     setAsked(shown); setAnswer(undefined); setProblem(undefined); setWaiting(true); setQuestion(''); setPicking(false);
     try {
@@ -158,8 +158,13 @@ export function ChatAI({ chatID, isGroup, close, putInBox }: { chatID: string; i
     ['Yesterday', 'undo', () => void ask('summary', 'Yesterday’s summary', { day: yesterdayKey })],
     ['Pick a date', 'ticket', () => setPicking(!isPicking)],
     ['Write a reply', 'compose', () => void ask('reply', 'Write a reply')],
+    ['Write a message', 'sparkle', () => setQuestion(t('Write a message: '))],
   ];
-  const send = () => { const words = question.trim(); if (words) void ask('ask', words, { question: words }); };
+  // Around New Year, a chip for wishes.
+  const month = new Date(openedAt).getMonth(), date = new Date(openedAt).getDate();
+  if ((month === 11 && date >= 25) || (month === 0 && date <= 7)) chips.unshift(['New Year wishes', 'star', () => void ask('write', 'New Year wishes', { question: 'a happy New Year wish' })]);
+  // "Write a New Year message", "draft a birthday wish": AI writes it to send. Anything else is a question about the chat.
+  const send = () => { const words = question.trim(); if (words) void ask(/^(please\s+)?(write|draft|compose|make|create)\b|wish(es)?\b/i.test(words) ? 'write' : 'ask', words, { question: words }); };
   return (
     <Sheet title="Huddle AI" close={close}>
       <T size={13} tone={color.muted}>{t(isGroup ? 'Only you see what you ask. AI reads only the messages you can see in this group.' : 'Only you see what you ask and what AI answers.')}</T>
@@ -178,7 +183,7 @@ export function ChatAI({ chatID, isGroup, close, putInBox }: { chatID: string; i
           <View style={{ alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18, backgroundColor: '#232428' }}><T>{t(asked)}</T></View>
           {isWaiting ? <View style={[styles.row, { gap: 10 }]}><AIWave size={6} tint={color.soft} /><T tone={color.soft}>{t('Reading the chat…')}</T></View>
             : problem ? <T tone={color.dangerText}>{t(problem)}</T>
-            : !!answer && (answer.count === 0 ? (
+            : !!answer && (answer.count === 0 && answer.kind !== 'write' ? (
               <T tone={color.soft}>{answer.day ? t('No messages on {day} that you can see.', { day: dayName(answer.day) }) : t('No messages yet.')}</T>
             ) : (
               <View style={{ gap: 10 }}>

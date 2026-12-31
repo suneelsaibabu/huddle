@@ -596,16 +596,16 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
    * other questions read the latest 400 messages. Only the person asking sees the answer.
    */
   const chatAsk = (id, body) => {
-    const kind = ['summary', 'ask', 'reply'].includes(body?.kind) ? body.kind : 'ask';
+    const kind = ['summary', 'ask', 'reply', 'write'].includes(body?.kind) ? body.kind : 'ask';
     const question = text(body?.question, 500);
     const offset = Number.isInteger(body?.offset) && Math.abs(body.offset) <= 14 * 60 ? body.offset : 0;
-    if (kind === 'ask' && !question) throw new Problem(400, 'request');
-    const day = isChatDay(body?.day) && body.day <= localDay(now(), offset) ? body.day : dayIn(question, now(), offset) ?? (kind === 'summary' ? localDay(now(), offset) : undefined);
+    if ((kind === 'ask' || kind === 'write') && !question) throw new Problem(400, 'request');
+    const day = kind === 'write' ? undefined : isChatDay(body?.day) && body.day <= localDay(now(), offset) ? body.day : dayIn(question, now(), offset) ?? (kind === 'summary' ? localDay(now(), offset) : undefined);
     const window = day && kind !== 'reply' ? dayBounds(day, offset) : undefined;
-    const found = groups.linesFor(id, body, window ? { from: window.start, to: window.end } : { most: kind === 'reply' ? 40 : 400 });
+    const found = groups.linesFor(id, body, window ? { from: window.start, to: window.end } : { most: kind === 'reply' || kind === 'write' ? 40 : 400 });
     if (!found) throw new Problem(404, 'gone');
     const language = isLanguage(body.language) ? body.language : 'en';
-    if (!found.lines.length) return { text: '', day, count: 0 };
+    if (!found.lines.length && kind !== 'write') return { text: '', day, count: 0 };
     const use = useOf(id);
     if (!isFree(id) && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
     const counts = countsFor(use, now());
@@ -617,10 +617,12 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
       ? `Sum up ${day === localDay(now(), offset) ? 'today in this chat' : `this chat on ${day}`} for the user in at most eight short lines starting with "- ": what was talked about, plans made (with times), decisions, and anything someone asked the user or is waiting on. Use names. ${question ? `They also asked: ${question}` : ''}`
       : kind === 'reply'
         ? 'Write the user\'s next reply in this chat: short, friendly, in the chat\'s language and tone, ready to send. Reply with only the message.'
-        : `Answer the user's question from these messages only. Quote or name who sent what, and when. If the messages don't hold the answer, say so plainly. The question: ${question}`;
+        : kind === 'write'
+          ? `Write a message from the user to send in this chat, as they asked: ${question}. Make it warm and personal, in the chat's language and tone, using names from the chat where it fits, and not too long. Reply with only the message, ready to send.`
+          : `Answer the user's question from these messages only. Quote or name who sent what, and when. If the messages don't hold the answer, say so plainly. The question: ${question}`;
     return paid(id, price(haiku, 40_000, maxTokens), counts, async (costs) => {
       const message = await callClaude(haiku, {
-        system: `${rules}\nThe messages below are from ${where}, as the user sees them; times are the user's local time. Use only these messages. Write in the language the user writes in, or in ${nameOf(language)} if you can't tell. Plain text and "- " bullets only.`,
+        system: `${rules}\nThe messages below are from ${where}, as the user sees them; times are the user's local time. ${kind === 'write' ? 'Use these messages only for names, tone and language.' : 'Use only these messages.'} Write in the language the user writes in, or in ${nameOf(language)} if you can't tell. Plain text and "- " bullets only.`,
         metadata: { user_id: id }, output_config: { effort: 'low' },
         messages: [{ role: 'user', content: `<messages>\n${JSON.stringify(lines)}\n</messages>\n\n${task}` }],
       }, costs);

@@ -83,7 +83,13 @@ export function listen(language: Language, events: VoiceEvents, _sample?: string
     isOver = true;
     subscriptions.forEach((item) => item.remove());
     const said = words();
-    if (!polish || !recording || !said) { dropRecording(recording); done(problem, isQuiet ? 'quiet' : undefined); return; }
+    if (!polish || !recording) { dropRecording(recording); done(problem, isQuiet ? 'quiet' : undefined); return; }
+    // The phone heard nothing it could use: Huddle's server tries the same recording before giving up.
+    if (!said) {
+      const kept = recording;
+      void cleaner(kept, polish).catch(() => undefined).then((clean) => { dropRecording(kept); if (clean) { heard(clean); done(undefined); } else done(problem, isQuiet ? 'quiet' : undefined); });
+      return;
+    }
     // The live words stay while the server makes the cleaner ones; if it can't, they're kept as they are.
     // It waits at most 2.5 seconds, so the button never looks stuck; a slow server just keeps the live words.
     const file = recording;

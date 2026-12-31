@@ -22,8 +22,8 @@ import { Sheet } from './Sheet.tsx';
 import { AddFriend, NameGroup, NewChat } from './Friends.tsx';
 import { AskPrediction, GroupGames } from './GroupGames.tsx';
 import { partyGames, StartRound } from './PartyGames.tsx';
-import { MySplitsPage, SplitOffer, SplitsPage } from './Splits.tsx';
-import { moneyOf, spotExpense } from '../core/splits.ts';
+import { ChromeRound, LeaveWithBalance, MySplitsPage, SplitOffer, SplitsPage } from './Splits.tsx';
+import { moneyOf, spotExpense, type SplitsView } from '../core/splits.ts';
 import { ChatAI, ForwardSheet, MessageMenu, PhotoViewer, Ticks, isOnlyEmoji, lineOf, presenceOf, readBlue } from './ChatExtras.tsx';
 import { StickerPicker, GifView } from './StickerPicker.tsx';
 import { stickerOf } from '../core/stickers.ts';
@@ -72,8 +72,8 @@ export function Groups() {
   if (page.name === 'trips') return <Trips key={key} id={page.id} go={go} />;
   if (page.name === 'trip') return <PostTrip key={key} id={page.id} />;
   if (page.name === 'games') return <Scroll key={key}><Header title={t('Games')} detail={t('Play with your group. Right guesses are points on this week’s board.')} /><GroupGames id={page.id} go={go} /></Scroll>;
-  if (page.name === 'splits') return <Scroll key={key}><Header title={t('Splits')} detail={app.myGroups.find((one) => one.id === page.id)?.name} /><SplitsPage id={page.id} draft={page.draft} /></Scroll>;
-  if (page.name === 'my-splits') return <Scroll key={key}><Header title={t('Splits')} detail={t('Who paid and who owes, across all your chats.')} /><MySplitsPage /></Scroll>;
+  if (page.name === 'splits') return <SplitsPage key={key} id={page.id} draft={page.draft} history={page.history} />;
+  if (page.name === 'my-splits') return <MySplitsPage key={key} />;
   if (page.name === 'party') return <Scroll key={key}><Header title={t(partyGames.find((one) => one.kind === page.kind)!.name)} /><StartRound id={page.id} kind={page.kind} /></Scroll>;
   if (page.name === 'predict') return <Scroll key={key}><Header title={t('Ask a question')} /><AskPrediction id={page.id} /></Scroll>;
   return (
@@ -410,7 +410,7 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
             {!!group && <T size={12} tone={color.muted} numberOfLines={1}>{group.isSelf ? t('Only you see this chat') : group.isDirect ? (presenceOf(group) ?? t('tap for contact info')) : isMember ? `${membersText(group)} · ${t('tap for group info')}` : `${t(group.kind)} · ${membersText(group)}`}</T>}
           </View>
         </Pressable>
-        {isMember && !!group && !group.isSelf && <PlainButton icon="receipt" label="Splits" onPress={() => go({ name: 'splits', id })} style={{ minWidth: 40 }} />}
+        {isMember && !!group && !group.isSelf && <ChromeRound icon="receipt" label="Splits" finish="chrome" size={38} onPress={() => go({ name: 'splits', id })} />}
         {isMember && !!group && <PlainButton icon="sparkle" label="Huddle AI" onPress={() => setShowsAI(true)} style={{ minWidth: 40 }} />}
         {isMember && !!group && isTravel(group.kind) && !group.isDirect && <Button small label="Trips" icon="car" finish="graphite" onPress={() => go({ name: 'trips', id })} />}
         {isMember && !!group && !group.isDirect && <Button small label="Games" icon="star" finish="graphite" onPress={() => go({ name: 'games', id })} />}
@@ -856,7 +856,7 @@ function GroupInfo({ id, go }: { id: string; go: (page: GroupPage) => void }) {
   const [isEditing, setEditing] = useState(false);
   const [isLeaving, setLeaving] = useState(false);
   // Shown before leaving: any balance in Splits, which stays after they leave.
-  const [splitBalance, setSplitBalance] = useState<{ balance: number; currency: string }>();
+  const [splitView, setSplitView] = useState<SplitsView>();
   const [problem, setProblem] = useState<string>();
   const [shared, setShared] = useState<GroupMessage[]>([]);
   const load = async () => {
@@ -916,18 +916,15 @@ function GroupInfo({ id, go }: { id: string; go: (page: GroupPage) => void }) {
         <View style={[styles.box, { padding: 14, gap: 10 }]}>
           <T bold size={15}>{t('Leave {name}?', { name: group.name })}</T>
           <T size={13} tone={color.muted}>{t(isAdmin ? 'If you’re the only admin, the member who joined first becomes admin.' : 'You can join again later if it’s public.')}</T>
-          {!!splitBalance?.balance && (
-            <View style={[styles.box, { padding: 12, gap: 4, borderColor: '#B8962E' }]}>
-              <T bold size={14}>{t(splitBalance.balance > 0 ? 'You’re still owed {amount} in Splits.' : 'You still owe {amount} in Splits.', { amount: moneyOf(Math.abs(splitBalance.balance), splitBalance.currency, localeOf(app.language)) })}</T>
-              <T size={12} tone={color.muted}>{t('Balances don’t go away when you leave. You can still see and settle them in You → Splits.')}</T>
-            </View>
+          {!!splitView?.debts.some((one) => one.from === splitView.me || one.to === splitView.me) && (
+            <LeaveWithBalance groupName={group.name} view={splitView} cancel={() => { setLeaving(false); setSplitView(undefined); }} leave={() => void leave()} settle={() => { setLeaving(false); setSplitView(undefined); go({ name: 'splits', id }); }} />
           )}
           <View style={styles.row}>
             <Button small label="Leave group" onPress={() => void leave()} style={{ flex: 1 }} />
             <Button small label="Cancel" finish="graphite" onPress={() => setLeaving(false)} />
           </View>
         </View>
-      ) : <Button label="Leave group" finish="graphite" onPress={() => { setLeaving(true); void app.aiServer!.splits(id).then((view) => setSplitBalance({ balance: view.balance, currency: view.currency }), () => {}); }} />}
+      ) : <Button label="Leave group" finish="graphite" onPress={() => { setLeaving(true); void app.aiServer!.splits(id).then(setSplitView, () => {}); }} />}
       {picked && (
         <Sheet title={picked.name} close={() => setPicked(undefined)}>
           <Button label="Message privately" icon="chats" finish="graphite" onPress={() => void act(async () => { const chat = await app.aiServer!.directChat(id, picked.code); void app.loadGroups(); go({ name: 'chat', id: chat.group.id }); })} />

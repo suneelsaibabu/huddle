@@ -76,6 +76,13 @@ export const iconPaths = {
   pin: `M12 21c-5-6-7-8.5-7-11.5a7 7 0 0114 0c0 3-2 5.5-7 11.5z${circle(12, 9.5, 2.5)}`,
   ticket: 'M3 7h18v3a2 2 0 000 4v3H3v-3a2 2 0 000-4zM14 7v2M14 11v2M14 15v2',
   tag: 'M3 12V4h8l10 10-8 8L3 12zM7.5 7.5h.01',
+  // For Splits: cash, a bank transfer, another way, a warning, history and scanning a bill.
+  cash: 'M2 6h20v12H2zM12 9.5a2.5 2.5 0 1 1 0 5a2.5 2.5 0 1 1 0-5',
+  bank: 'M3 10l9-6 9 6M5 10v8M19 10v8M9 10v8M15 10v8M3 20h18',
+  dots: 'M6 12h.01M12 12h.01M18 12h.01',
+  warning: 'M12 3l9.5 17h-19zM12 10v4M12 17.5v.5',
+  clock: 'M3 12a9 9 0 1 0 9-9a9 9 0 0 0-7 3.3M3 4v4h4M12 7v5l3 2',
+  scan: 'M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M12 9a3 3 0 1 1 0 6a3 3 0 1 1 0-6',
   // A bill with a torn edge, for Splits.
   receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6M9 16h3',
   // A curved arrow back, to answer a message, and one forward, to send it on.
