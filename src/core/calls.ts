@@ -1,6 +1,6 @@
 // Call history: real calls between friends only, from Huddle's server. Missed calls, favorites and the day groups.
 export type CallState = 'ringing' | 'live' | 'answered' | 'missed' | 'declined';
-export type CallRecord = { id: string; isVideo: boolean; at: number; isOutgoing: boolean; with: { username: string; name: string }; state: CallState; seconds?: number; /** Once answered: where to join for sound and video, and the pass in. */ media?: { url: string; token: string } };
+export type CallRecord = { id: string; isVideo: boolean; at: number; isOutgoing: boolean; with: { username: string; name: string; photo?: string }; state: CallState; seconds?: number; /** Once answered: where to join for sound and video, and the pass in. */ media?: { url: string; token: string } };
 export type CallFilter = 'All' | 'Missed' | 'Video' | 'Voice';
 export const callFilters: CallFilter[] = ['All', 'Missed', 'Video', 'Voice'];
 

@@ -246,3 +246,17 @@ test('party games: Most likely keeps votes secret, Two truths scores the lie, Wh
   groups.rounds('ben', { id });
   assert.deepEqual(groups.predictions('ana', { id }).board.map((row) => row.points), [2], 'points given once');
 });
+
+test('your own picture: the people you chat with see it, in the chat and the member list, until you remove it', () => {
+  const groups = made();
+  const { group } = groups.create('ana', { name: 'Trip', kind: 'Travel companions', myName: 'Ana' });
+  groups.join('ben', { id: group.id, myName: 'Ben' });
+  const ben = groups.members('ana', { id: group.id }).members.find((one) => one.name === 'Ben');
+  groups.direct('ana', { id: group.id, member: ben.code });
+  assert.deepEqual(groups.setPhoto('ben', { picture: 'not a picture' }), { problem: 'request' });
+  assert.deepEqual(groups.setPhoto('ben', { picture: '/9j/abc=' }), { ok: true });
+  assert.equal(groups.mine('ana').groups.find((one) => one.isDirect).photo, '/9j/abc=');
+  assert.equal(groups.members('ana', { id: group.id }).members.find((one) => one.name === 'Ben').photo, '/9j/abc=');
+  groups.setPhoto('ben', { picture: null });
+  assert.equal(groups.mine('ana').groups.find((one) => one.isDirect).photo, undefined);
+});

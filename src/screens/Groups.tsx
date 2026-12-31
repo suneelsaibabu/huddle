@@ -110,9 +110,9 @@ export function Header({ title, detail }: { title: string; detail?: string }) {
 }
 
 /** A group's picture, or its kind's icon in a circle. */
-export function GroupPicture({ group, size = 48 }: { group: Pick<Group, 'picture' | 'kind' | 'name' | 'isDirect' | 'isSelf'>; size?: number }) {
+export function GroupPicture({ group, size = 48 }: { group: Pick<Group, 'picture' | 'kind' | 'name' | 'isDirect' | 'isSelf' | 'photo'>; size?: number }) {
   if (group.isSelf) return <Avatar name={app.profile?.name ?? 'You'} isMe size={size} />;
-  if (group.isDirect) return <Avatar name={group.name} size={size} />;
+  if (group.isDirect) return <Avatar name={group.name} size={size} photo={group.photo ? `data:image/jpeg;base64,${group.photo}` : undefined} />;
   if (group.picture) return <Image source={{ uri: `data:image/jpeg;base64,${group.picture}` }} accessibilityLabel={t('{name} picture', { name: group.name })} style={{ width: size, height: size, borderRadius: size / 2 }} />;
   return (
     <View aria-hidden style={[styles.center, { width: size, height: size, borderRadius: size / 2, backgroundColor: color.raised, borderWidth: 1, borderColor: color.line }]}>
@@ -907,7 +907,7 @@ function GroupInfo({ id, go }: { id: string; go: (page: GroupPage) => void }) {
       <T bold size={15}>{t('Members ({count})', { count: number(members?.length ?? 0) })}</T>
       {!members ? <AIWave /> : members.map((member) => (
         <Pressable key={member.code} role="button" disabled={member.isMe} onPress={() => setPicked(member)} style={({ pressed }) => [styles.row, { gap: 12, paddingVertical: 6, opacity: pressed ? 0.7 : 1 }]}>
-          <Avatar name={member.name} size={40} isMe={member.isMe} />
+          <Avatar name={member.name} size={40} isMe={member.isMe} photo={member.photo ? `data:image/jpeg;base64,${member.photo}` : undefined} />
           <T size={15} style={{ flex: 1 }} numberOfLines={1}>{member.isMe ? t('You') : member.name}{member.isBlocked ? ` · ${t('Blocked')}` : ''}</T>
           {member.role === 'admin' && <T size={12} tone={color.soft} style={{ borderWidth: 1, borderColor: color.line, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2 }}>{t('Admin')}</T>}
         </Pressable>

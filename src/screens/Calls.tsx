@@ -16,6 +16,9 @@ import { CallRoom, canPlayVideo } from '../ui/LiveVideo.tsx';
 import { setOnCall } from '../voice';
 
 /** Real calls with friends: favorites, recent calls by day, missed calls, and a call back on each row. */
+/** A picture sent with a call, ready for an Avatar. */
+const photoIn = (person: { photo?: string }) => (person.photo ? `data:image/jpeg;base64,${person.photo}` : undefined);
+
 export function Calls() {
   useApp();
   const [filter, setFilter] = useState<CallFilter>('All');
@@ -58,7 +61,7 @@ export function Calls() {
             {favorites.map((one) => (
               <Pressable key={one.username} role="button" accessibilityLabel={t('Call {name}', { name: one.name })} onPress={() => ring(one, false)} onLongPress={() => setPerson(one)}
                 style={({ pressed }) => [{ alignItems: 'center', gap: 6, width: 64, opacity: pressed ? 0.7 : 1 }]}>
-                <Avatar name={one.name} size={56} />
+                <Avatar name={one.name} size={56} photo={app.photoOf(one.username)} />
                 <T size={12} numberOfLines={1}>{one.name.split(' ')[0]}</T>
               </Pressable>
             ))}
@@ -112,7 +115,7 @@ export function Calls() {
             </>
           ) : friends.map((one) => (
             <View key={one.username} style={[styles.row, { gap: 12, minHeight: 60, borderBottomWidth: 1, borderColor: color.line }]}>
-              <Avatar name={one.name} size={42} />
+              <Avatar name={one.name} size={42} photo={app.photoOf(one.username)} />
               <View style={{ flex: 1, minWidth: 0 }}><T bold size={16} numberOfLines={1}>{app.nameFor(one.username, one.name)}</T></View>
               <RoundButton icon="phone" label={t('Voice call {name}', { name: one.name })} onPress={() => { setPicksFriend(false); ring(one, false); }} />
               <RoundButton icon="video" label={t('Video call {name}', { name: one.name })} onPress={() => { setPicksFriend(false); ring(one, true); }} />
@@ -165,7 +168,7 @@ function CallRow({ call, open, callBack, remove }: { call: CallRecord; open: () 
       </Pressable>
       <Animated.View {...pan.panHandlers} style={{ transform: [{ translateX: shift }], backgroundColor: color.black }}>
         <Pressable role="button" accessibilityLabel={`${call.with.name}, ${t(callWords(call))}`} onPress={open} style={({ pressed }) => [styles.row, { gap: 12, minHeight: 66, opacity: pressed ? 0.7 : 1 }]}>
-          <Avatar name={call.with.name} size={44} />
+          <Avatar name={call.with.name} size={44} photo={photoIn(call.with) ?? app.photoOf(call.with.username)} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <T bold size={16} tone={missed ? color.dangerText : color.white} numberOfLines={1}>{call.with.name}</T>
             <View style={[styles.row, { gap: 5 }]}>
@@ -189,7 +192,7 @@ export function IncomingCall({ call }: { call: CallRecord }) {
   return (
     <View style={{ flex: 1, backgroundColor: color.black, paddingTop: insets.top + 60, paddingBottom: insets.bottom + 40, paddingHorizontal: 32, justifyContent: 'space-between' }}>
       <View style={{ alignItems: 'center', gap: 14 }}>
-        <Avatar name={call.with.name} size={120} />
+        <Avatar name={call.with.name} size={120} photo={photoIn(call.with) ?? app.photoOf(call.with.username)} />
         <Title>{call.with.name}</Title>
         <T tone={color.muted}>{t(call.isVideo ? 'Huddle video call' : 'Huddle voice call')}</T>
       </View>
@@ -210,7 +213,7 @@ export function IncomingCall({ call }: { call: CallRecord }) {
 
 /** A call screen. With a friend it is a real call through Huddle's server: it rings (the caller hears ringback), then
  *  sound and video go through LiveKit once they answer. Mute, camera and the loudspeaker work on the real call. */
-export function Call({ session, name, isVideo, friend }: { session?: ChatSession; name: string; isVideo: boolean; friend?: { callID: string; isOutgoing: boolean } }) {
+export function Call({ session, name, isVideo, friend }: { session?: ChatSession; name: string; isVideo: boolean; friend?: { callID: string; isOutgoing: boolean; username?: string } }) {
   const insets = useSafeAreaInsets();
   const [startedAt] = useState(Date.now);
   const [now, setNow] = useState(startedAt);
@@ -305,7 +308,7 @@ export function Call({ session, name, isVideo, friend }: { session?: ChatSession
             <View style={{ alignSelf: 'center', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: '#000000AA' }}><T bold size={11} style={{ fontVariant: ['tabular-nums'] }}>{clock}</T></View>
           ) : (
             <>
-              <Avatar name={name} size={40} />
+              <Avatar name={name} size={40} photo={app.photoOf(friend?.username)} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <T bold size={13} numberOfLines={1}>{name}</T>
                 <T size={12} tone="#30D158" style={{ fontVariant: ['tabular-nums'] }}>{state === 'ringing' ? t('Ringing…') : clock}</T>
@@ -334,7 +337,7 @@ export function Call({ session, name, isVideo, friend }: { session?: ChatSession
           {!isVideo && [1.8, 1.46, 1.2].map((scale) => scale * face).map((size) => (
             <View key={size} style={{ position: 'absolute', width: size, height: size, borderRadius: size / 2, borderWidth: 1.5, borderColor: color.line }} />
           ))}
-          <Avatar name={name} size={face} />
+          <Avatar name={name} size={face} photo={app.photoOf(friend?.username)} />
         </View>
         <Title>{name}</Title>
         <T tone={state === 'declined' || state === 'missed' ? color.dangerText : color.muted} style={{ fontVariant: ['tabular-nums'] }}>

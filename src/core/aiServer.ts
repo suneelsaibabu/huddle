@@ -215,6 +215,8 @@ export class AIServer {
   async updates(): Promise<Update[]> { return (await this.call('pages/updates', 'GET', undefined, true) as { updates: Update[] }).updates; }
   async chatWith(id: string): Promise<CustomerChat> { return this.call('pages/chat', 'POST', { id }, true); }
   // Community groups: see server/groups.mjs.
+  /** Your own small picture, which the people you chat with see; null removes it. */
+  async setMyPhoto(picture: string | null): Promise<{ ok: true }> { return this.call('me/photo', 'POST', { picture }, true); }
   async myGroups(): Promise<Group[]> { return (await this.call('groups/mine', 'GET', undefined, true) as { groups: Group[] }).groups; }
   async findGroups(query: string, kind?: GroupKind): Promise<Group[]> { return (await this.call('groups/find', 'POST', { query, kind }, true) as { groups: Group[] }).groups; }
   async createGroup(body: { name: string; kind: GroupKind; about: string; city?: string; isPublic: boolean; picture?: string; myName: string }): Promise<Group> { return (await this.call('groups/create', 'POST', body, true) as { group: Group }).group; }

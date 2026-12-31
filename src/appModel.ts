@@ -800,6 +800,11 @@ class AppModel {
     } catch { return 'Couldn\u2019t open Message yourself. Try again.'; }
   }
   get selfChat() { return this.myGroups.find((group) => group.isSelf); }
+  /** A friend's own picture, from your chat with them, ready for an Avatar. */
+  photoOf(username?: string) {
+    const photo = username ? this.myGroups.find((group) => group.isDirect && group.withUsername === username)?.photo : undefined;
+    return photo ? `data:image/jpeg;base64,${photo}` : undefined;
+  }
   openGroupPage(page: GroupPage) { this.groupPages = [...this.groupPages, page]; this.showsGroups = true; this.changed(); }
   /** One page back in Groups; past the first it closes Groups. */
   groupBack() {

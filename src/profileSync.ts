@@ -24,6 +24,7 @@ export function syncPublicProfile(changes?: Partial<PublicProfile>): Promise<str
 async function send(changes?: Partial<PublicProfile>): Promise<string | undefined> {
   const me = app.profile;
   if (!me || !serverURL || !app.aiServer) return 'Profiles need Huddle’s server, which isn’t connected right now.';
+  void sendChatPhoto();
   const { talkFetch } = await import('./screens/MovieTalk.tsx');
   try {
     const answer = (await (await talkFetch('people/me?peek=1')).json()) as { profile: PublicProfile | null };
@@ -61,4 +62,21 @@ async function sendPhoto(file: string, talkFetch: (path: string, init?: RequestI
   } catch {
     return undefined;
   }
+}
+
+/** A small copy of your picture for your chats, so friends see it in Chats, the chat, group members and calls. */
+async function sendChatPhoto() {
+  const me = app.profile;
+  if (!me || !app.aiServer) return;
+  const file = me.photo && hasPhotoFile(me.photo) ? me.photo : undefined;
+  const sent = await load<string>('huddle.chatPhoto');
+  if ((sent ?? '') === (file ?? '')) return;
+  try {
+    if (!file) { await app.aiServer.setMyPhoto(null); save('huddle.chatPhoto', undefined); return; }
+    const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
+    const made = await manipulateAsync(photoURI(file), [{ resize: { width: 240 } }], { compress: 0.6, format: SaveFormat.JPEG, base64: true });
+    if (!made.base64) return;
+    await app.aiServer.setMyPhoto(made.base64);
+    save('huddle.chatPhoto', file);
+  } catch { /* tried again next time the profile is sent */ }
 }

@@ -33,7 +33,7 @@ export type Group = {
   /** In a chat between two people: the other is in Huddle now, or when they last were. */ isOnline?: boolean; lastSeen?: number;
   /** A private chat between two members, such as about a trip. */ isDirect?: boolean;
   /** Message yourself: only you are in it. */ isSelf?: boolean;
-  /** In a chat between two friends: the other person's hidden handle, to show them with your contact's name. */ withUsername?: string;
+  /** In a chat between two friends: the other person's hidden handle, to show them with your contact's name. */ withUsername?: string; /** The other person's own picture (JPEG, base64). */ photo?: string;
 };
 export type GroupMessage = {
   id: string; from: string; name: string; isMine: boolean; at: number; text?: string; picture?: string; isAdmin?: boolean;
@@ -46,7 +46,7 @@ export type GroupMessage = {
   /** Only on my own messages: one tick sent, two delivered, two blue read. */ status?: MessageStatus;
 };
 export type MessageStatus = 'sent' | 'delivered' | 'read';
-export type GroupMember = { code: string; name: string; role: 'admin' | 'member'; isMe?: boolean; isBlocked?: boolean };
+export type GroupMember = { code: string; name: string; role: 'admin' | 'member'; isMe?: boolean; isBlocked?: boolean; photo?: string };
 export const tripTags = ['Looking for a companion', 'Happy to help an elder', 'First trip'] as const;
 export type TripTag = (typeof tripTags)[number];
 export type GroupTrip = { id: string; day: string; from: string; to: string; flight?: string; text: string; tag: TripTag; name: string; member: string; isMine?: boolean };

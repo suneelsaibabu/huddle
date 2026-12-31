@@ -36,7 +36,7 @@ const isDay = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test
 const newID = () => randomBytes(6).toString('hex');
 
 export function makeGroups({ usernameOf = () => undefined, file, now = Date.now, judge = async () => undefined } = {}) {
-  let saved = { secret: randomBytes(24).toString('hex'), groups: {}, invites: {}, made: {} };
+  let saved = { secret: randomBytes(24).toString('hex'), groups: {}, invites: {}, made: {}, photos: {} };
   if (file && existsSync(file)) { try { saved = { ...saved, ...JSON.parse(readFileSync(file, 'utf8')) }; } catch { /* starts again */ } }
   let isDirty = false;
   const save = () => {
@@ -49,6 +49,9 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
   const timer = file ? setInterval(save, 10_000) : undefined;
   timer?.unref?.();
   const changed = () => { isDirty = true; };
+  // Each person's own small profile picture (a JPEG in base64), shown to the people they chat with.
+  saved.photos ??= {};
+  const photoOf = (who) => saved.photos[who];
   // When each person last had Huddle open, from its calls here: online while the app is open and checking, last seen after.
   const lastActive = new Map();
   const onlineFor = 45_000;
@@ -99,7 +102,7 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
     const other = group.isDirect ? Object.keys(group.members).find((one) => one !== id) : undefined;
     return {
       ...outside(group), members: count(group), role: me.role, isMember: true, ...(me.isMuted && { isMuted: true }),
-      ...(group.isDirect && { name: other ? nameOf(group, other) : group.name, about: group.about, ...(other && usernameOf(other) && { withUsername: usernameOf(other) }) }),
+      ...(group.isDirect && { name: other ? nameOf(group, other) : group.name, about: group.about, ...(other && usernameOf(other) && { withUsername: usernameOf(other) }), ...(other && photoOf(other) && { photo: photoOf(other) }) }),
       ...(group.isDirect && other && !group.members[other]?.hidesSeen && !me.hidesSeen && lastActive.has(other) && (now() - lastActive.get(other) < onlineFor ? { isOnline: true } : { lastSeen: lastActive.get(other) })),
       ...((me.role === 'admin' || group.isPublic) && !group.isDirect && { invite: group.invite }),
       ...(last && { last: { text: summary(last).slice(0, 120), ...(last.from === id && !last.isUnsent && statusOf(group, last) && { status: statusOf(group, last) }), name: last.from === id ? '' : nameOf(group, last.from), at: last.at } }),
@@ -321,7 +324,7 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
     members(id, body) {
       const group = groupOf(body?.id);
       if (!group || !memberOf(group, id)) return { problem: 'gone' };
-      const list = Object.entries(group.members).map(([who, one]) => ({ code: codeOf(group, who), name: one.name, role: one.role, ...(who === id && { isMe: true }), ...(memberOf(group, id).blocks?.includes(who) && { isBlocked: true }) }));
+      const list = Object.entries(group.members).map(([who, one]) => ({ code: codeOf(group, who), name: one.name, role: one.role, ...(photoOf(who) && { photo: photoOf(who) }), ...(who === id && { isMe: true }), ...(memberOf(group, id).blocks?.includes(who) && { isBlocked: true }) }));
       return { members: list.sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name) : a.role === 'admin' ? -1 : 1)) };
     },
     /** For admins: change the name, about, city, picture or who can find it. */
@@ -683,7 +686,18 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
      * Deletes the account's part in groups: their messages and files go, direct chats with them go for both people,
      * and they leave every group (the longest member becomes admin; an empty group goes). Counted for the dashboard.
      */
+    /** Sets or removes the person's own picture, which the people they chat with see. */
+    setPhoto(id, body) {
+      const picture = body?.picture;
+      if (picture === null) delete saved.photos[id];
+      else if (typeof picture === 'string' && picture.length <= 60_000 && isPicture(picture)) saved.photos[id] = picture;
+      else return { problem: 'request' };
+      changed();
+      return { ok: true };
+    },
+    photoOf,
     forget(id) {
+      delete saved.photos[id];
       delete saved.made[id];
       for (const group of Object.values(saved.groups)) {
         for (const member of Object.values(group.members)) if (member.blocks?.includes(id)) member.blocks = member.blocks.filter((one) => one !== id);
