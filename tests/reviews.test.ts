@@ -59,14 +59,16 @@ test('the cleanup deletes old reviews and replies but keeps the final rating and
   assert.equal(addReview(later, { id: 'n', itemId: 'm-ember', userId: 'me', userName: 'Me', stars: 5, text: 'late', verified: false, createdAt: now }), later, 'no new reviews once archived');
 });
 
-test('poll votes count once per person and can change', () => {
+test('poll votes count once per person and can’t be changed', () => {
   const [poll] = sampleReviewData(now).polls;
   let next = voteIn(poll!, 'me', 1, now);
   next = voteIn(next, 'me', 1, now);
   assert.deepEqual(next.votes, [64, 32]);
   next = voteIn(next, 'me', 0, now);
-  assert.deepEqual(next.votes, [65, 31]);
-  assert.deepEqual(pollPercents(next), [68, 32]);
+  assert.deepEqual(next.votes, [64, 32], 'a second tap changes nothing');
+  assert.equal(next.voters.me, 1);
+  next = voteIn(next, 'you', 0, now);
+  assert.deepEqual(pollPercents(next), [67, 33]);
   assert.equal(voteIn(next, 'you', 0, next.endsAt), next, 'closed polls take no votes');
 });
 

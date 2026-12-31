@@ -224,10 +224,9 @@ export function repliesOf(data: ReviewData, reviewId: string) {
 
 export function voteIn(poll: ReviewPoll, person: string, option: number, now: number): ReviewPoll {
   if (now >= poll.endsAt || !(option >= 0 && option < (poll.choices ?? poll.options).length)) return poll;
-  const before = poll.voters[person];
-  if (before === option) return poll;
+  // A vote is final, as in Instagram polls: once picked, it can't be moved.
+  if (poll.voters[person] !== undefined) return poll;
   const votes = [...poll.votes];
-  if (before !== undefined) votes[before] = Math.max(0, votes[before]! - 1);
   votes[option] = (votes[option] ?? 0) + 1;
   return { ...poll, votes, voters: { ...poll.voters, [person]: option } };
 }

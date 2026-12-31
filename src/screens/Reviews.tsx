@@ -650,7 +650,9 @@ function Looking({ item, size = 12 }: { item: ReviewItem; size?: number }) {
 }
 
 export function PollBox({ poll, compact }: { poll: ReviewPoll; /** Inside another card, with no box of its own. */ compact?: boolean }) {
-  const mine = app.profile && poll.voters[app.profile.id];
+  const mine = app.profile ? poll.voters[app.profile.id] : undefined;
+  /** A vote is final: once picked, the poll only shows the results. */
+  const hasVoted = mine !== undefined;
   const percents = pollPercents(poll);
   const lead = Math.max(...percents) > 0 ? percents.indexOf(Math.max(...percents)) : -1;
   // A design poll picks from words; a category poll from items.
@@ -662,7 +664,7 @@ export function PollBox({ poll, compact }: { poll: ReviewPoll; /** Inside anothe
       {labels.map((label, i) => {
         const isMine = mine === i;
         return (
-          <Pressable key={label} role="radio" aria-checked={isMine} onPress={() => void app.voteReviewPoll(poll.id, i)}
+          <Pressable key={label} role="radio" aria-checked={isMine} disabled={hasVoted} onPress={() => void app.voteReviewPoll(poll.id, i)}
             style={{ height: compact ? 40 : 46, borderRadius: 12, backgroundColor: ui.raised, overflow: 'hidden', justifyContent: 'center' }}>
             <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: `${percents[i]}%`, borderRadius: 12,
               backgroundColor: isMine ? color.pollMine : i === lead ? color.pollLead : '#48484A' }} />
@@ -674,7 +676,7 @@ export function PollBox({ poll, compact }: { poll: ReviewPoll; /** Inside anothe
           </Pressable>
         );
       })}
-      <T size={13} tone={ui.second}>{t('{count} votes · tap to vote', { count: poll.votes.reduce((sum, count) => sum + count, 0).toLocaleString(localeOf(app.language)) })}</T>
+      <T size={13} tone={ui.second}>{t(hasVoted ? '{count} votes · You voted' : '{count} votes · tap to vote', { count: poll.votes.reduce((sum, count) => sum + count, 0).toLocaleString(localeOf(app.language)) })}</T>
     </View>
   );
 }
