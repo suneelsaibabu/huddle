@@ -92,6 +92,9 @@ export function Settings() {
         <View style={[styles.box, { paddingVertical: 4 }]}>
           <PolicyRow label="Privacy policy" onPress={() => setReading('privacy')} />
           <PolicyRow label="Community rules" onPress={() => setReading('rules')} />
+          <PolicyRow label="Terms of use" onPress={() => void Linking.openURL('https://huddlechat.org/terms')} />
+          <PolicyRow label="Help and support" onPress={() => void Linking.openURL('https://huddlechat.org/support')} />
+          <PolicyRow label="Email support" onPress={() => void Linking.openURL('mailto:support@huddlechat.org?subject=Huddle%20help')} />
           <PolicyRow label="Delete my CineChat data" onPress={() => setForgetting(true)} />
         </View>
         {/* Last on the page, in red, as Apple asks: deletes the whole account. */}
