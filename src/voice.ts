@@ -96,11 +96,9 @@ export function listen(language: Language, events: VoiceEvents, _sample?: string
       void cleaner(kept, polish).catch(() => undefined).then((clean) => { dropRecording(kept); if (clean) { heard(clean); done(undefined); } else done(problem, isQuiet ? 'quiet' : undefined); });
       return;
     }
-    // The live words stay while the server makes the cleaner ones; if it can't, they're kept as they are.
-    // It waits at most 2.5 seconds, so the button never looks stuck; a slow server just keeps the live words.
-    const file = recording;
-    const slow = new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 2500));
-    void Promise.race([cleaner(file, polish).catch(() => undefined), slow]).then((clean) => { if (clean) heard(clean); }).finally(() => { dropRecording(file); done(undefined); });
+    // The phone already wrote the words down as you spoke: they're kept and it stops at once, with no wait.
+    dropRecording(recording);
+    done(undefined);
   };
 
   const start = async () => {
@@ -144,7 +142,8 @@ export function listen(language: Language, events: VoiceEvents, _sample?: string
 
   return {
     // Letting go before listening began, such as to answer the permission question, just ends it.
-    stop: () => { if (isStarted) recognizer?.stop(); else finish(); },
+    // Stops at once: the phone's last words get a moment to arrive, never longer.
+    stop: () => { if (!isStarted) { finish(); return; } recognizer?.stop(); setTimeout(finish, 350); },
     cancel: () => {
       if (isOver) return;
       isOver = true;

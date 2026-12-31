@@ -164,7 +164,7 @@ export function ChatAI({ chatID, isGroup, close, putInBox }: { chatID: string; i
     ['Write a reply', 'compose', () => void ask('reply', 'Write a reply')],
     ['Write a message', 'sparkle', () => setQuestion(t('Write a message: '))],
   ];
-  // Like Ask AI: "Christmas wishes for Sundar", "Diwali message for the family", "what did he say yesterday?", or anything
+  // Like Ask AI: "Christmas wishes for Ravi", "Diwali message for the family", "what did he say yesterday?", or anything
   // else. AI works out whether to write a message to send, answer from the chat, or just answer.
   const send = () => { const words = question.trim(); if (words) void ask(/^(please\s+)?(write|draft|compose|make|create)\b|wish(es)?\b/i.test(words) ? 'write' : 'ask', words, { question: words }); };
   return (
