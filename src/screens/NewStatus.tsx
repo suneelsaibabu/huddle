@@ -4,13 +4,14 @@
 // plays, since Expo Go can't change a video file. Every change can be undone; Cancel throws them all away.
 import * as Haptics from 'expo-haptics';
 import { useEventListener } from 'expo';
-import { useVideoPlayer, VideoView } from 'expo-video';
+import { useVideoPlayer, VideoView, type VideoThumbnail } from 'expo-video';
+import { Image } from 'expo-image';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Modal } from '../ui/Modal.tsx';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { maxVideoSeconds } from '../core/ads.ts';
+import { statusVideoSeconds } from '../core/ads.ts';
 import { t } from '../core/language.ts';
 import { lookOf, tidyTrim, type LookId } from '../core/photoLooks.ts';
 import { AdjustTool, CropTool, Drag, HoldToCompare, LookPicker, Slider, edge, isEdited, renderPhoto, usePhotoSteps } from './PhotoEditor.tsx';
@@ -62,6 +63,7 @@ function Composer({ media, cancel, share, caption: typed = '' }: Props) {
   const steps = usePhotoSteps(isVideo ? '' : uri, setProblem);
   const { photos, photo, change, changeNow } = steps;
   const [videos, setVideos] = useState<VideoEdit[]>([{}]);
+  const hasMeasured = useRef(false);
   const video = videos[videos.length - 1]!;
   const canUndo = isVideo ? videos.length > 1 : steps.canUndo;
   const undo = () => { if (isVideo) { void Haptics.selectionAsync(); setVideos((before) => before.slice(0, -1)); } else steps.undo(); };
@@ -98,7 +100,13 @@ function Composer({ media, cancel, share, caption: typed = '' }: Props) {
       </View>
 
       <View style={{ flex: 1 }}>
-        {isVideo ? <VideoPreview uri={uri} edit={song ? { ...video, muted: true } : video} />
+        {isVideo ? <VideoPreview uri={uri} edit={song ? { ...video, muted: true } : video} measured={(seconds) => {
+            // A video longer than a minute keeps its first minute, as in Instagram, and Trim opens to move them.
+            if (seconds <= statusVideoSeconds + 0.5 || hasMeasured.current) return;
+            hasMeasured.current = true;
+            setVideos((before) => (before.length === 1 && before[0]!.end === undefined ? [{ ...before[0], ...tidyTrim(0, statusVideoSeconds, seconds, statusVideoSeconds) }] : before));
+            setTool('trim');
+          }} />
           : photo && tool === 'crop' ? <CropTool photo={photo} done={(cropped) => { change(cropped); setTool(undefined); }} />
           : photo ? <HoldToCompare photo={photo} /> : <View style={[StyleSheet.absoluteFill, styles.center]}><AIWave size={7} /></View>}
         {song && tool !== 'crop' && <SongLayer song={song} change={setSong} pick={() => setPickingSong(true)} />}
@@ -169,8 +177,9 @@ const tidyVideoEdit = (edit: VideoEdit): VideoEdit | undefined => {
 };
 
 /** A video looping between its trim, with its look over it and its sound on or off. */
-function VideoPreview({ uri, edit }: { uri: string; edit: VideoEdit }) {
+function VideoPreview({ uri, edit, measured }: { uri: string; edit: VideoEdit; /** Gets the video's length once it's known. */ measured?: (seconds: number) => void }) {
   const player = useVideoPlayer(uri, (made) => { made.loop = true; made.timeUpdateEventInterval = 0.2; made.play(); });
+  useEventListener(player, 'statusChange', ({ status }) => { if (status === 'readyToPlay' && player.duration) measured?.(player.duration); });
   useTrim(player, edit);
   return <PlayingVideo player={player} look={edit.look} />;
 }
@@ -196,41 +205,59 @@ export function PlayingVideo({ player, look }: { player: ReturnType<typeof useVi
   );
 }
 
-/** Pick the start and end of the clip, 30 seconds at most, on a bar the length of the video. */
+/**
+ * Pick the start and end of the clip, a minute at most, as in Instagram: a strip of frames from the video, with a white
+ * frame whose sides drag. Outside the frame is dimmed.
+ */
 function TrimTool({ uri, edit, change }: { uri: string; edit: VideoEdit; change: (next: VideoEdit, isFirst: boolean) => void }) {
   const [duration, setDuration] = useState(0);
+  const [frames, setFrames] = useState<VideoThumbnail[]>([]);
   const probe = useVideoPlayer(uri);
-  useEventListener(probe, 'statusChange', ({ status }) => { if (status === 'readyToPlay') setDuration(probe.duration); });
+  useEventListener(probe, 'statusChange', ({ status }) => {
+    if (status !== 'readyToPlay' || duration) return;
+    const length = probe.duration;
+    setDuration(length);
+    // Ten frames across the whole video, small so they come quickly.
+    const times = Array.from({ length: 10 }, (_, i) => (length * (i + 0.5)) / 10);
+    probe.generateThumbnailsAsync(times, { maxWidth: 120, maxHeight: 200 }).then(setFrames).catch(() => {});
+  });
   const [width, setWidth] = useState(0);
   const start = edit.start ?? 0;
-  const end = edit.end ?? Math.min(duration, maxVideoSeconds);
+  const end = edit.end ?? Math.min(duration, statusVideoSeconds);
   const from = useRef(0);
   const isFirst = useRef(true);
   const dragFrom = (side: 'start' | 'end') => { from.current = side === 'start' ? start : end; isFirst.current = true; };
   const dragTo = (side: 'start' | 'end', dx: number) => {
     if (!width || !duration) return;
     const seconds = from.current + (dx / width) * duration;
-    change(tidyTrim(side === 'start' ? seconds : start, side === 'end' ? seconds : end, duration, maxVideoSeconds), isFirst.current);
+    change(tidyTrim(side === 'start' ? seconds : start, side === 'end' ? seconds : end, duration, statusVideoSeconds), isFirst.current);
     isFirst.current = false;
   };
-  if (!duration) return <View style={[styles.center, { height: 70 }]}><AIWave size={5} /></View>;
+  if (!duration) return <View style={[styles.center, { height: 76 }]}><AIWave size={5} /></View>;
   const x = (seconds: number) => (seconds / duration) * width;
+  const handle = 16;
   return (
-    <View style={{ paddingHorizontal: 24, paddingVertical: 8, gap: 6 }}>
-      <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={{ height: 44, borderRadius: 10, backgroundColor: '#2C2C2E', justifyContent: 'center' }}>
+    <View style={{ paddingHorizontal: 20, paddingVertical: 8, gap: 8 }}>
+      <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={{ height: 56, borderRadius: 8, overflow: 'hidden', backgroundColor: '#2C2C2E' }}>
+        {/* The video's frames, side by side. */}
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { flexDirection: 'row' }]}>
+          {frames.map((frame, i) => <Image key={i} source={frame} contentFit="cover" style={{ flex: 1, height: '100%' }} />)}
+        </View>
         {width > 0 && (
           <>
-            <View pointerEvents="none" style={{ position: 'absolute', left: x(start), width: x(end) - x(start), top: 0, bottom: 0, borderRadius: 10, borderWidth: 3, borderColor: '#F5C451', backgroundColor: '#F5C45126' }} />
+            <View pointerEvents="none" style={{ position: 'absolute', left: 0, width: x(start), top: 0, bottom: 0, backgroundColor: '#000000A6' }} />
+            <View pointerEvents="none" style={{ position: 'absolute', left: x(end), right: 0, top: 0, bottom: 0, backgroundColor: '#000000A6' }} />
+            <View pointerEvents="none" style={{ position: 'absolute', left: x(start), width: x(end) - x(start), top: 0, bottom: 0, borderRadius: 8, borderTopWidth: 3, borderBottomWidth: 3, borderColor: '#FFFFFF' }} />
             {[start, end].map((seconds, i) => (
               <Drag key={i} start={() => dragFrom(i ? 'end' : 'start')} move={(dx) => dragTo(i ? 'end' : 'start', dx)} label={i ? t('End of the clip') : t('Start of the clip')}
-                style={{ position: 'absolute', left: x(seconds) - (i ? 18 : 0), width: 18, top: 0, bottom: 0, borderRadius: 6, backgroundColor: '#F5C451', alignItems: 'center', justifyContent: 'center' }}>
-                <View style={{ width: 3, height: 16, borderRadius: 2, backgroundColor: '#00000088' }} />
+                style={{ position: 'absolute', left: x(seconds) - (i ? handle : 0), width: handle, top: 0, bottom: 0, borderTopLeftRadius: i ? 0 : 8, borderBottomLeftRadius: i ? 0 : 8, borderTopRightRadius: i ? 8 : 0, borderBottomRightRadius: i ? 8 : 0, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
+                <View style={{ width: 3, height: 18, borderRadius: 2, backgroundColor: '#00000066' }} />
               </Drag>
             ))}
           </>
         )}
       </View>
-      <T size={12} tone={color.muted} style={{ textAlign: 'center' }}>{t('{start}s to {end}s · {length} seconds', { start: start.toFixed(1), end: end.toFixed(1), length: (end - start).toFixed(1) })}</T>
+      <T size={12} tone={color.muted} style={{ textAlign: 'center', fontVariant: ['tabular-nums'] }}>{t('{start}s to {end}s · {length} seconds', { start: start.toFixed(1), end: end.toFixed(1), length: (end - start).toFixed(1) })}</T>
     </View>
   );
 }

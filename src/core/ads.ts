@@ -42,6 +42,8 @@ export const adLengths = [{ views: 1000, days: 14, factor: 1 }, { views: 5000, d
 /** A video costs this many times a paid ad without one. */
 export const videoFactor = 2;
 export const maxVideoSeconds = 30;
+/** A video on a status plays up to a minute, as in Instagram; a longer one is trimmed to a minute of it. */
+export const statusVideoSeconds = 60;
 export type AdLength = (typeof adLengths)[number];
 /**
  * A promotion is bought by time: it runs this long from its start, which is now or a day and time the business picks.

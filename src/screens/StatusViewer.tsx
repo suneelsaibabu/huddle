@@ -12,7 +12,7 @@ import { Animated, Dimensions, Easing, Image, Linking, PanResponder, Pressable, 
 import { Modal } from '../ui/Modal.tsx';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '../core/language.ts';
-import { maxVideoSeconds } from '../core/ads.ts';
+import { statusVideoSeconds } from '../core/ads.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, Button, PlainButton, T, styles } from '../ui/kit.tsx';
 import { fontStyle } from '../ui/statusFonts.ts';
@@ -315,7 +315,7 @@ function VideoContent({ item, paused, finished }: { item: StoryItem; paused: boo
   const edit = { ...item.edit, ...(item.song && { muted: true }) };
   useEventListener(player, 'statusChange', ({ status }) => {
     // A trimmed video plays only its part.
-    if (status === 'readyToPlay' && !seconds) setSeconds(Math.min((edit.end ?? player.duration ?? maxVideoSeconds) - (edit.start ?? 0) || maxVideoSeconds, maxVideoSeconds));
+    if (status === 'readyToPlay' && !seconds) setSeconds(Math.min((edit.end ?? player.duration ?? statusVideoSeconds) - (edit.start ?? 0) || statusVideoSeconds, statusVideoSeconds));
     if (status === 'error') finished();
   });
   useTrim(player, edit);

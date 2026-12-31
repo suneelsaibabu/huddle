@@ -2,7 +2,7 @@
 import { File, Paths } from 'expo-file-system';
 import { launchCameraAsync, launchImageLibraryAsync, requestCameraPermissionsAsync } from 'expo-image-picker';
 import { Platform } from 'react-native';
-import { maxVideoSeconds } from './core/ads.ts';
+import { statusVideoSeconds } from './core/ads.ts';
 import { makeID } from './core/room.ts';
 
 /** How a video plays in Status: from `start` to `end` seconds, with a look over it, and maybe without its sound. */
@@ -16,20 +16,27 @@ const fileFor = (name: string) => new File(Paths.document, name);
 /** The app's folder can move after an update, so only the name is saved. */
 export const mediaURI = (media: Media) => (isWeb || media.file.includes(':') ? media.file : fileFor(media.file).uri);
 
-/** Lets the person pick one photo, or a video of up to 30 seconds, or take one with the camera. Returns nothing if they change their mind. */
+/**
+ * Lets the person pick one photo or video, or take one with the camera. Returns nothing if they change their mind. A long
+ * video is fine, as in Instagram: the editor keeps a minute of it, which can be moved with Trim.
+ */
+/** Longer videos are too big to keep on the phone for a status. */
+const longestPickedSeconds = 10 * 60;
+
 export async function pickMedia(fromCamera = false): Promise<Media | { problem: string } | undefined> {
   const problem = { problem: 'Couldn’t open that. Try another photo or video.' };
   try {
     if (fromCamera && !isWeb && !(await requestCameraPermissionsAsync()).granted) return { problem: 'Huddle can’t use the camera. Turn it on in Settings → Huddle → Camera.' };
-    const options = { mediaTypes: ['images', 'videos'] as ('images' | 'videos')[], quality: 0.8, videoMaxDuration: maxVideoSeconds };
-    const { assets } = await (fromCamera ? launchCameraAsync(options) : launchImageLibraryAsync(options));
+    const options = { mediaTypes: ['images', 'videos'] as ('images' | 'videos')[], quality: 0.8 };
+    // The camera stops at a minute; a video from the gallery can be any length and is trimmed after.
+    const { assets } = await (fromCamera ? launchCameraAsync({ ...options, videoMaxDuration: statusVideoSeconds }) : launchImageLibraryAsync(options));
     if (!assets?.length) return undefined;
     const [{ uri, type, duration }] = assets;
     const kind = type === 'video' ? 'video' : 'image';
     if (kind === 'video') {
       // Phones give milliseconds, browsers give seconds.
       const seconds = (duration ?? 0) / (isWeb ? 1 : 1000);
-      if (seconds > maxVideoSeconds + 0.5) return { problem: 'Pick a video of 30 seconds or less.' };
+      if (seconds > longestPickedSeconds) return { problem: 'Pick a video of 10 minutes or less.' };
     }
     if (isWeb) return { kind, file: uri };
     const name = `post-${makeID()}${uri.match(/\.\w+$/)?.[0] ?? (kind === 'video' ? '.mp4' : '.jpg')}`;
