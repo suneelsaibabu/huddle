@@ -34,7 +34,8 @@ export class SpeechGate {
       return this.state;
     }
     this.sawLevels = true;
-    this.room ??= level;
+    // The room starts no louder than a quiet room, so someone already talking when recording starts is still heard.
+    this.room ??= Math.min(level, quietestVoice + 5);
     const isLoud = level > Math.max(this.room + voiceAboveRoom, quietestVoice);
     // The room's own sound: the quietest it's been, drifting up slowly between words so a fan or traffic isn't taken for a voice.
     if (!isLoud) this.room = Math.min(level, this.room + 0.05 * (level - this.room));

@@ -236,6 +236,7 @@ test('a phone that records but can’t recognize speech hears when someone start
   assert.equal(run(Array(21).fill(-55)), 'nothing');
   assert.equal(run([...Array(10).fill(-35), ...Array(10).fill(-35)]), 'waiting', 'a steady noise isn’t a voice');
   assert.equal(run(Array(61).fill(undefined)), 'done', 'without levels it records a fixed stretch');
+  assert.equal(run([...voice, ...Array(6).fill(-54)]), 'done', 'someone already talking when recording starts is heard');
 });
 
 test('answers are short when the person is talking out loud', () => {
