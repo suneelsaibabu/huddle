@@ -68,8 +68,8 @@ export function Chats() {
 
   return (
     <View style={{ flex: 1 }}>
-      {/* The chat list stays plain: a soft charcoal, no drawings. The drawings are only inside a chat. */}
-      <View aria-hidden style={[StyleSheet.absoluteFill, { backgroundColor: '#141416', pointerEvents: 'none' }]} />
+      {/* The chat list stays plain: matte black like the other tabs, no drawings. The drawings are only inside a chat. */}
+      <View aria-hidden style={[StyleSheet.absoluteFill, { backgroundColor: color.black, pointerEvents: 'none' }]} />
       <ScrollView ref={listScroll} keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 16, paddingBottom: barSpace + 24, paddingHorizontal: 20, gap: 14 }}>
         <View style={[styles.row, { justifyContent: 'space-between' }]}>
           {app.showsArchived ? (
