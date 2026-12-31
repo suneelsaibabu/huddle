@@ -80,7 +80,7 @@ export function AskAI() {
         {!aiChat.turns.length && app.aiServer && (
           <T size={12} tone={color.muted}>{t('Questions Huddle can’t answer on this phone go to Claude, made by Anthropic.')}</T>
         )}
-        {aiChat.turns.map((turn) => <Turn key={turn.id} turn={turn} />)}
+        {aiChat.turns.map((turn, i) => <Turn key={turn.id} turn={turn} isLast={i === aiChat.turns.length - 1} />)}
       </ScrollView>
       <View style={{ paddingHorizontal: 12, paddingVertical: 10, gap: 6, backgroundColor: color.black, borderTopWidth: 1, borderColor: '#1F2024' }}>
         {/* Only while listening, or when the mic had a problem: AI is always only for you, so no note otherwise. */}
@@ -110,7 +110,7 @@ export function AskAI() {
 const bubble = { maxWidth: '82%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, gap: 8 } as const;
 const answerBox = { alignSelf: 'stretch', width: '100%', gap: 12, paddingHorizontal: 2, paddingTop: 4 } as const;
 
-function Turn({ turn }: { turn: AITurn }) {
+function Turn({ turn, isLast }: { turn: AITurn; isLast: boolean }) {
   const { id, question, language, answer, problem, changing } = turn;
   const { aiChat } = app;
   // An answer uses the language of its question.
@@ -144,7 +144,8 @@ function Turn({ turn }: { turn: AITurn }) {
               <SendTo label="Send to a friend" icon="forward" isRound isQuiet message={() => answer.text}
                 pick={(session) => { void session.perform({ type: 'sharedAnswer', text: answer.text }); app.openChat(session); }} />
             </View>
-            <ChangeAnswer changing={changing} change={(instruction) => void app.aiChat.refine(id, instruction)} editQuestion={() => app.aiChat.startEdit(id)} />
+            {/* The ways to change it sit only under the newest answer; older ones keep Copy and Send. */}
+            {(isLast || !!changing) && <ChangeAnswer changing={changing} change={(instruction) => void app.aiChat.refine(id, instruction)} editQuestion={() => app.aiChat.startEdit(id)} />}
           </>
         )}
         {answer?.kind === 'liveMovies' && <LiveMoviesCard found={answer.found} />}
