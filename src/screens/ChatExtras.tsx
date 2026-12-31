@@ -1,7 +1,7 @@
 // What a real chat between people has on top of words: ticks, online and last seen, the long-press menu (react, reply,
 // forward, copy, edit with AI, delete), forwarding to another chat, private AI about the chat, and full-screen photos.
 import { useState, type ReactNode } from 'react';
-import { Animated, Image, Modal, PanResponder, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,6 +15,9 @@ import { RoundButton, T, styles } from '../ui/kit.tsx';
 import { MessageText } from '../ui/RichText.tsx';
 import { color } from '../ui/theme.ts';
 import { Sheet } from './Sheet.tsx';
+import { ZoomPhoto } from '../ui/ZoomPhoto.tsx';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import Reanimated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { GroupPicture } from './Groups.tsx';
 
 /** A light blue that reads on the bubble, as read ticks do in other chat apps. */
@@ -225,34 +228,20 @@ export function PhotoViewer({ uri, close, children, headers }: { uri: string; cl
   // A Modal is its own window, where the safe area can read as zero: the phone's own numbers keep ✕ below the clock.
   const seen = useSafeAreaInsets();
   const insets = { top: Math.max(seen.top, initialWindowMetrics?.insets.top ?? 0, 44), bottom: Math.max(seen.bottom, initialWindowMetrics?.insets.bottom ?? 0) };
-  const [moved] = useState(() => new Animated.Value(0));
-  const [pan] = useState(() => PanResponder.create({
-    // Captured, so the picture itself never keeps the swipe from closing it.
-    onMoveShouldSetPanResponderCapture: (_, move) => Math.abs(move.dy) > 8 && Math.abs(move.dy) > Math.abs(move.dx),
-    onPanResponderTerminationRequest: () => false,
-    onPanResponderMove: (_, move) => moved.setValue(move.dy),
-    onPanResponderRelease: (_, move) => {
-      if (Math.abs(move.dy) > 110 || Math.abs(move.vy) > 0.9) Animated.timing(moved, { toValue: Math.sign(move.dy || 1) * 900, duration: 180, useNativeDriver: true }).start(close);
-      else Animated.spring(moved, { toValue: 0, useNativeDriver: true }).start();
-    },
-    onPanResponderTerminate: () => Animated.spring(moved, { toValue: 0, useNativeDriver: true }).start(),
-  }));
-  const fade = moved.interpolate({ inputRange: [-400, 0, 400], outputRange: [0.2, 1, 0.2] });
+  const fade = useSharedValue(1);
+  const dims = useAnimatedStyle(() => ({ opacity: fade.value }));
   return (
-    <Modal transparent animationType="fade" onRequestClose={close}>
-      <Animated.View style={{ flex: 1, backgroundColor: '#000', opacity: fade }}>
-        <Animated.View {...pan.panHandlers} style={{ flex: 1, transform: [{ translateY: moved }] }}>
-          <Pressable accessibilityLabel={t('Close')} onPress={close} style={{ flex: 1 }}>
-            <Image source={{ uri, ...(headers && { headers }) }} style={{ flex: 1 }} resizeMode="contain" accessibilityLabel={t('Photo')} />
-          </Pressable>
-        </Animated.View>
+    <Modal transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
+      <GestureHandlerRootView style={{ flex: 1, backgroundColor: 'transparent' }}>
+        <Reanimated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000' }, dims]} />
+        <ZoomPhoto uri={uri} headers={headers} close={close} fade={fade} />
         <View style={{ position: 'absolute', top: insets.top + 8, right: 12 }}><RoundButton icon="close" label="Close" onPress={close} /></View>
 
         <View style={{ position: 'absolute', bottom: insets.bottom + 14, left: 0, right: 0, alignItems: 'center', gap: 14 }}>
           {children}
-          <T size={12} tone={color.faint}>{t('Tap or swipe to close')}</T>
+          <T size={12} tone={color.faint}>{t('Pinch to zoom · tap or swipe to close')}</T>
         </View>
-      </Animated.View>
+      </GestureHandlerRootView>
     </Modal>
   );
 }

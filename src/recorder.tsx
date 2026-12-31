@@ -34,8 +34,10 @@ function Host({ audio }: { audio: Audio }) {
 }
 
 /** Records until the person pauses, then turns it into text. `stop` sends what's recorded so far, `cancel` throws it away. */
-export function recordSpeech({ heard, done }: EarEvents, transcribe: Transcribe): { stop: () => void; cancel: () => void } {
+/** `untilStopped` keeps recording through pauses until the person taps stop (up to 3 minutes), instead of ending at a silence. */
+export function recordSpeech({ heard, done }: EarEvents, transcribe: Transcribe, untilStopped = false): { stop: () => void; cancel: () => void } {
   const gate = new SpeechGate();
+  const startedAt = Date.now();
   let isOver = false;
   let isFinishing = false;
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -83,6 +85,7 @@ export function recordSpeech({ heard, done }: EarEvents, transcribe: Transcribe)
     recorder.record();
     timer = setInterval(() => {
       const state = gate.feed(recorder?.getStatus().metering, Date.now());
+      if (untilStopped) { if (Date.now() - startedAt > 180_000) void finish(true); return; }
       if (state === 'done') void finish(true);
       else if (state === 'nothing') void finish(false);
     }, 100);
@@ -92,7 +95,7 @@ export function recordSpeech({ heard, done }: EarEvents, transcribe: Transcribe)
   return {
     stop: () => {
       if (isOver || isFinishing) return;
-      if (timer) void finish(gate.state === 'talking' || gate.state === 'done');
+      if (timer) void finish(untilStopped || gate.state === 'talking' || gate.state === 'done');
       else end(undefined, true);
     },
     cancel: () => { if (isOver) return; isOver = true; void stopRecording(); },

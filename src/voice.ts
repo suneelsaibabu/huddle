@@ -29,6 +29,8 @@ export type ListenOptions = {
    * recognizer, so there the words come once the person stops.
    */
   live?: boolean;
+  /** Keeps listening through pauses until the person taps stop. */
+  untilStopped?: boolean;
 };
 
 export const isSampleVoice = false;
@@ -70,7 +72,7 @@ export function listen(language: Language, events: VoiceEvents, _sample?: string
   if (isOnCall) { setTimeout(() => events.done(onCallProblem), 0); return { stop: () => {}, cancel: () => {} }; }
   // The server, unless the phone is speaking over the person or the server has no speech-to-text.
   const usesServer = !!options.transcribe && canRecord() && (!recognizer || (!options.live && !options.overSpeech && !isServerEarOff));
-  if (usesServer) return recordSpeech(events, serverEar(options.transcribe!));
+  if (usesServer) return recordSpeech(events, serverEar(options.transcribe!), !!options.untilStopped);
   const { heard, done } = events;
   let isOver = false;
   let isStarted = false;
@@ -117,8 +119,8 @@ export function listen(language: Language, events: VoiceEvents, _sample?: string
       recognizer.addListener('result', ({ results, isFinal }) => {
         const said = results[0]?.transcript?.trim();
         if (!said) return;
-        if (options.live && isFinal) { settled = [settled, said].filter(Boolean).join(' '); saying = ''; } else saying = said;
-        heard(options.live ? words() : said);
+        if ((options.live || options.untilStopped) && isFinal) { settled = [settled, said].filter(Boolean).join(' '); saying = ''; } else saying = said;
+        heard(options.live || options.untilStopped ? words() : said);
       }),
       recognizer.addListener('audioend', ({ uri }) => { if (uri) recording = uri; }),
       recognizer.addListener('error', ({ error }) => {
@@ -128,7 +130,7 @@ export function listen(language: Language, events: VoiceEvents, _sample?: string
       recognizer.addListener('end', finish),
     ];
     recognizer.start({
-      lang: localeOf(language), interimResults: true, continuous: !!options.continuous || !!options.overSpeech || !!options.live,
+      lang: localeOf(language), interimResults: true, continuous: !!options.continuous || !!options.overSpeech || !!options.live || !!options.untilStopped,
       // Kept only for the cleaner version: 16 kHz, one channel, deleted right after.
       ...(polish && { recordingOptions: { persist: true, outputSampleRate: 16000, outputEncoding: 'pcmFormatInt16' as const } }),
       // Without voice processing, the microphone would hear the phone's own answer.
