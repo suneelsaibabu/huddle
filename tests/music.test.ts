@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spotifyLink, tidySong } from '../src/core/music.ts';
+import { savedSongsMost, spotifyLink, tidySong, toggleSavedSong } from '../src/core/music.ts';
 
 const song = { id: '1', title: 'Naatu Naatu', artist: 'Rahul Sipligunj', artwork: 'https://is1-ssl.mzstatic.com/a.jpg', preview: 'https://audio-ssl.itunes.apple.com/p.m4a', link: 'https://music.apple.com/in/song/1' };
 
@@ -18,4 +18,20 @@ test('Open in Spotify searches for the song and artist', () => {
 test('a song can be kept with its card off, so it only plays', () => {
   assert.equal(tidySong({ ...song, hidesCard: true })?.hidesCard, true);
   assert.equal(tidySong({ ...song, hidesCard: 'yes' })?.hidesCard, undefined);
+});
+
+test('a song is saved to the top, saved once, unsaved by tapping again, and kept without its card spot', () => {
+  const one = { id: '1', title: 'One', artist: 'A', artwork: 'https://is1-ssl.mzstatic.com/a.jpg', preview: 'https://audio-ssl.itunes.apple.com/a.m4a', link: 'https://music.apple.com/us/song/1', hidesCard: true, at: { x: 0.2, y: 0.3 } };
+  const two = { ...one, id: '2', title: 'Two' };
+  let saved = toggleSavedSong([], one);
+  assert.deepEqual(saved.map((song) => song.id), ['1']);
+  assert.equal(saved[0].hidesCard, undefined);
+  assert.equal(saved[0].at, undefined);
+  saved = toggleSavedSong(saved, two);
+  assert.deepEqual(saved.map((song) => song.id), ['2', '1']);
+  saved = toggleSavedSong(saved, one);
+  assert.deepEqual(saved.map((song) => song.id), ['2']);
+  const many = Array.from({ length: savedSongsMost }, (_, i) => ({ ...one, id: `m${i}` }));
+  assert.equal(toggleSavedSong(many, two).length, savedSongsMost);
+  assert.equal(toggleSavedSong(many, two)[0].id, '2');
 });

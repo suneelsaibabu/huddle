@@ -32,3 +32,12 @@ export const spotifyLink = (song: Pick<Song, 'title' | 'artist'>) => `https://op
 
 /** How long a status with a song plays, as in Instagram. */
 export const songStatusMs = 15_000;
+
+/** How many songs can be saved, newest first. */
+export const savedSongsMost = 200;
+/** Saves a song to the top of the saved list, or takes it off if it's there. Only the song is kept, not where its card sat. */
+export function toggleSavedSong(saved: Song[], song: Song): Song[] {
+  if (saved.some((one) => one.id === song.id)) return saved.filter((one) => one.id !== song.id);
+  const { hidesCard: _hides, at: _at, ...plain } = song;
+  return [plain, ...saved].slice(0, savedSongsMost);
+}

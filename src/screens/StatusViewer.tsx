@@ -17,7 +17,7 @@ import { Icon } from '../ui/icons.tsx';
 import { Avatar, Button, PlainButton, T } from '../ui/kit.tsx';
 import { fontStyle } from '../ui/statusFonts.ts';
 import { color } from '../ui/theme.ts';
-import { app, type PostCard } from '../appModel.ts';
+import { app, useApp, type PostCard } from '../appModel.ts';
 import { reviewCategories, type ReviewCategory } from '../core/reviews.ts';
 import { songStatusMs, tidySong, type Song } from '../core/music.ts';
 import { SongLayer } from '../ui/SongSticker.tsx';
@@ -42,6 +42,7 @@ export function StatusViewer(props: ViewerProps) {
 }
 
 function Viewer({ people, start, close, remove, useSong: startWith }: ViewerProps) {
+  useApp();
   const insets = useSafeAreaInsets();
   const [who, setWho] = useState(start);
   const [index, setIndex] = useState(0);
@@ -49,6 +50,9 @@ function Viewer({ people, start, close, remove, useSong: startWith }: ViewerProp
   const [showsMenu, setShowsMenu] = useState(false);
   /** The song list, opened from a status's song: it starts with that song. */
   const [songList, setSongList] = useState<string>();
+  /** A short "Saved" or "Removed" note after tapping the bookmark. */
+  const [savedNote, setSavedNote] = useState<string>();
+  useEffect(() => { if (!savedNote) return; const timer = setTimeout(() => setSavedNote(undefined), 1500); return () => clearTimeout(timer); }, [savedNote]);
   const person = people[who];
   const item = person?.items[Math.min(index, person.items.length - 1)];
 
@@ -115,13 +119,21 @@ function Viewer({ people, start, close, remove, useSong: startWith }: ViewerProp
             <Avatar name={person.name} isMe={person.isMe} size={36} />
             <View style={{ flex: 1 }}>
               <T bold size={15} style={shade}>{person.isMe ? t('My status') : person.name}</T>
-              {/* The song, small under the name as in Instagram: tapping it opens the full song in Apple Music. */}
+              {/* The song, small under the name as in Instagram: tapping it opens the song list; the bookmark saves it. */}
               {song ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                 <Pressable role="button" accessibilityLabel={t('{song} by {artist}', { song: song.title, artist: song.artist })} hitSlop={6} onPress={() => setSongList(`${song.title} ${song.artist}`)}
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' }}>
                   <Icon name="music" size={11} color={color.white} />
                   <T size={12} numberOfLines={1} style={[shade, { flexShrink: 1 }]}>{song.title} · {song.artist}</T>
                 </Pressable>
+                {!person.isMe && (
+                  <Pressable role="button" accessibilityLabel={t(app.isSongSaved(song.id) ? 'Unsave {song}' : 'Save {song}', { song: song.title })} hitSlop={10}
+                    onPress={() => setSavedNote(app.toggleSaveSong(song) ? 'Saved' : 'Removed from Saved')}>
+                    <Icon name="bookmark" size={15} color={color.white} filled={app.isSongSaved(song.id)} />
+                  </Pressable>
+                )}
+                </View>
               ) : <T size={12} tone={color.soft} style={shade}>{item.time}</T>}
             </View>
             {person.isMe && <PlainButton icon="moreVertical" label="More options" tone={color.white} onPress={() => setShowsMenu(true)} style={backdrop} />}
@@ -141,6 +153,12 @@ function Viewer({ people, start, close, remove, useSong: startWith }: ViewerProp
           </View>
         ) : null}
 
+        {!!savedNote && (
+          <View pointerEvents="none" style={{ position: 'absolute', top: insets.top + 96, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, backgroundColor: 'rgba(28, 28, 30, 0.92)' }}>
+            <Icon name="bookmark" size={14} color={color.white} filled={savedNote === 'Saved'} />
+            <T bold size={13}>{t(savedNote)}</T>
+          </View>
+        )}
         {songList !== undefined && (
           <MusicPicker startQuery={songList} close={() => setSongList(undefined)} pick={(picked) => { setSongList(undefined); if (startWith) { close(); setTimeout(() => startWith(picked), 450); } }} />
         )}

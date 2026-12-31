@@ -48,7 +48,7 @@ import { forgetClaudeKey, load, save, serverPassStore, serverURL, wipeAll } from
 import { deletePhoto, photoURI } from './postMedia.ts';
 import { showMyPhoto } from './ui/myPhoto.ts';
 import { deleteMedia, type Media } from './postMedia.ts';
-import type { Song } from './core/music.ts';
+import { tidySong, toggleSavedSong, type Song } from './core/music.ts';
 
 export type Tab = 'chats' | 'live' | 'status' | 'calls' | 'ai' | 'you';
 /** `country` is where the person said they're from. It sets the prices they see. */
@@ -356,6 +356,7 @@ class AppModel {
     this.myMessagesLeft = (await load<boolean>('myMessagesLeft.v2')) ?? false;
     this.speechLanguage = (await load<string>('speechLanguage')) ?? undefined;
     this.talkHidden = (await load<string[]>('talkHidden')) ?? [];
+    this.savedSongs = ((await load<unknown[]>('savedSongs')) ?? []).flatMap((one) => { const song = tidySong(one); return song ? [song] : []; });
     this.talkReported = (await load<string[]>('talkReported')) ?? [];
     this.talkAgreed = (await load<boolean>('talkAgreed')) ?? false;
     this.savedDates = (await load<SavedDate[]>('savedDates')) ?? [];
@@ -1169,6 +1170,16 @@ class AppModel {
   /** Whether Huddle's server has songs (Apple Music), and whether they can go on photos, videos and words or only on their own. */
   music = { on: false, onPosts: false };
   private hasAskedMusic = false;
+  /** Songs saved from friends' statuses or the song list, newest first. Kept on this phone. */
+  savedSongs: Song[] = [];
+  isSongSaved = (id: string) => this.savedSongs.some((one) => one.id === id);
+  /** Saves the song, or unsaves it if it's saved. Says whether it's saved now. */
+  toggleSaveSong(song: Song) {
+    this.savedSongs = toggleSavedSong(this.savedSongs, song);
+    save('savedSongs', this.savedSongs);
+    this.changed();
+    return this.isSongSaved(song.id);
+  }
   async loadMusic() {
     if (this.hasAskedMusic || !serverURL) return;
     this.hasAskedMusic = true;

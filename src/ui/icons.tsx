@@ -7,6 +7,8 @@ const circle = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 
 export const iconPaths = {
   logo: 'M4 5h11a2 2 0 012 2v6a2 2 0 01-2 2H9l-4 3v-3H4a2 2 0 01-2-2V7a2 2 0 012-2zM19 9h1a2 2 0 012 2v5a2 2 0 01-2 2h-1v2l-3-2',
   back: 'M15 18l-6-6 6-6',
+  /** Save, as in Instagram: a tag with a V cut in the bottom. Filled once saved. */
+  bookmark: 'M7.5 3h9A2.5 2.5 0 0119 5.5v14.2a.8.8 0 01-1.3.6L12 15l-5.7 5.3a.8.8 0 01-1.3-.6V5.5A2.5 2.5 0 017.5 3z',
   flipCamera: 'M4 8h3l2-3h6l2 3h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1zM8.5 12.5a3.5 3.5 0 016-2.2M15.5 13.5a3.5 3.5 0 01-6 2.2M14.5 8v2.5H12M9.5 18v-2.5H12',
   next: 'M9 6l6 6-6 6',
   up: 'M6 15l6-6 6 6',
@@ -87,12 +89,12 @@ export const iconPaths = {
 };
 export type IconName = keyof typeof iconPaths;
 
-export function Icon({ name, size = 22, color = '#FFFFFF' }: { name: IconName; size?: number; color?: string }) {
+export function Icon({ name, size = 22, color = '#FFFFFF', filled }: { name: IconName; size?: number; color?: string; /** Fills the shape, such as a saved bookmark. */ filled?: boolean }) {
   return (
     // The View keeps the icon above a button's gradient on the web.
     <View aria-hidden>
       <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-        <Path d={iconPaths[name]} stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d={iconPaths[name]} fill={filled ? color : 'none'} stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
       </Svg>
     </View>
   );
