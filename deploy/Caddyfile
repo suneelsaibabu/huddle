@@ -2,3 +2,15 @@ api.huddlechat.org {
 	encode gzip
 	reverse_proxy 127.0.0.1:8787
 }
+
+# Huddle's website: home, privacy, terms and support (the site/ folder).
+huddlechat.org {
+	encode gzip
+	root * /opt/huddle/site
+	try_files {path} {path}.html
+	file_server
+}
+
+www.huddlechat.org {
+	redir https://huddlechat.org{uri} permanent
+}

@@ -27,6 +27,8 @@ auto-renew on anything yearly so it doesn't charge again.
 
 **Apple push key for calls (2026-12-31):** the “Huddle calls” APNs key (Key ID 3JPC94MWL2) under the Apple Developer Program, so friend calls ring like phone calls. No extra cost. To stop: developer.apple.com → Keys → Huddle calls → Revoke, and remove the APNS_ lines from the server's .env.
 
+**Website online (2026-12-31):** DNS records `huddlechat.org` and `www.huddlechat.org` → 13.184.224.140 (Cloudflare, DNS only). Caddy on the server serves the `site/` folder at https://huddlechat.org (home, /privacy, /terms, /support); www redirects there. Free. To stop: delete the two DNS records and the site blocks in /etc/caddy/Caddyfile.
+
 ## Not switched on yet (added here when we do)
 
 | Service | What for | Expected cost |
