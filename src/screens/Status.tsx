@@ -39,6 +39,7 @@ import { hasTestData } from '../testData.ts';
 import type { Song } from '../core/music.ts';
 import { MusicPicker } from './MusicPicker.tsx';
 import { DictateButton } from './Dictate.tsx';
+import { BusinessPromo } from './BusinessPromo.tsx';
 import { SongPartBar, SongLayer } from '../ui/SongSticker.tsx';
 import { useSong } from '../ui/songPlayer.ts';
 
@@ -113,13 +114,8 @@ export function Status() {
       {/* Words typed in the box go with the photo or video as its caption, as one post. */}
       {media && <NewStatus media={media} caption={text.trim()} cancel={() => setMedia(undefined)} share={(caption, edited, picked, words) => { app.post(caption, undefined, edited, undefined, undefined, undefined, picked, words); setMedia(undefined); setText(''); setFont(undefined); }} />}
       <T bold size={20} style={{ marginTop: 4 }}>{t('Business cards')}</T>
-      {/* Before any business posts, the section says so plainly instead of vanishing. */}
-      {!cards.length && !app.adPosted && (
-        <View style={[styles.box, { paddingVertical: 20, alignItems: 'center', gap: 4 }]}>
-          <T bold size={15}>{t('No business cards yet')}</T>
-          <T size={13} tone={color.muted} style={{ textAlign: 'center' }}>{t('Offers and news from businesses near you and ones you follow show up here.')}</T>
-        </View>
-      )}
+      {/* Before any business posts, Huddle invites businesses here; it goes once real business cards show. */}
+      {!cards.length && !app.adPosted && <BusinessPromo />}
       {!!app.adPosted && (
         <View role="alert" style={[styles.box, styles.row, { gap: 10, padding: 14, borderColor: '#30D158', borderWidth: 1 }]}>
           <Icon name="check" size={18} color="#30D158" />
