@@ -230,6 +230,15 @@ function TrimTool({ uri, edit, change }: { uri: string; edit: VideoEdit; change:
   const from = useRef(0);
   const isFirst = useRef(true);
   const dragFrom = (side: 'start' | 'end') => { from.current = side === 'start' ? start : end; isFirst.current = true; };
+  // Holding the middle of the box slides the whole clip, keeping its length, as in Instagram.
+  const slideFrom = useRef({ start: 0, end: 0 });
+  const slideTo = (dx: number) => {
+    if (!width || !duration) return;
+    const length = slideFrom.current.end - slideFrom.current.start;
+    const next = Math.min(Math.max(0, slideFrom.current.start + (dx / width) * duration), Math.max(0, duration - length));
+    change(tidyTrim(next, next + length, duration, statusVideoSeconds), isFirst.current);
+    isFirst.current = false;
+  };
   const dragTo = (side: 'start' | 'end', dx: number) => {
     if (!width || !duration) return;
     const seconds = from.current + (dx / width) * duration;
@@ -251,6 +260,8 @@ function TrimTool({ uri, edit, change }: { uri: string; edit: VideoEdit; change:
             <View pointerEvents="none" style={{ position: 'absolute', left: 0, width: x(start), top: 0, bottom: 0, backgroundColor: '#000000A6' }} />
             <View pointerEvents="none" style={{ position: 'absolute', left: x(end), right: 0, top: 0, bottom: 0, backgroundColor: '#000000A6' }} />
             <View pointerEvents="none" style={{ position: 'absolute', left: x(start), width: x(end) - x(start), top: 0, bottom: 0, borderRadius: 8, borderTopWidth: 3, borderBottomWidth: 3, borderColor: '#FFFFFF' }} />
+            <Drag start={() => { slideFrom.current = { start, end }; isFirst.current = true; }} move={slideTo} label={t('Move the clip')}
+              style={{ position: 'absolute', left: x(start) + handle, width: Math.max(0, x(end) - x(start) - handle * 2), top: 0, bottom: 0 }} />
             {[start, end].map((seconds, i) => (
               <Drag key={i} start={() => dragFrom(i ? 'end' : 'start')} move={(dx) => dragTo(i ? 'end' : 'start', dx)} label={i ? t('End of the clip') : t('Start of the clip')}
                 style={{ position: 'absolute', left: x(seconds) - (i ? handle : 0), width: handle, top: 0, bottom: 0, borderTopLeftRadius: i ? 0 : 8, borderBottomLeftRadius: i ? 0 : 8, borderTopRightRadius: i ? 8 : 0, borderBottomRightRadius: i ? 8 : 0, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
