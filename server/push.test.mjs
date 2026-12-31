@@ -20,7 +20,7 @@ test('a message goes to the phones of the people it is for, in their language, a
   push.register('ana', { token, language: 'te' });
   await push.send(['ana', 'nobody'], { title: 'Ravi', body: 'Coming tonight?', data: { kind: 'chat', group: 'g1' }, badgeOf: () => 3 });
   assert.equal(expo.sent.length, 1);
-  assert.deepEqual([expo.sent[0].to, expo.sent[0].title, expo.sent[0].body, expo.sent[0].badge, expo.sent[0].sound], [token, 'Ravi', 'Coming tonight?', 3, 'default']);
+  assert.deepEqual([expo.sent[0].to, expo.sent[0].title, expo.sent[0].body, expo.sent[0].badge, expo.sent[0].sound], [token, 'Ravi', 'Coming tonight?', 3, 'ting.wav']);
   await push.send(['ana'], { kind: 'call', title: 'Ravi', body: (language) => said('Incoming voice call', language), data: { kind: 'call' } });
   assert.equal(expo.sent[1].sound, 'ring.wav');
   assert.equal(expo.sent[1].body, 'వాయిస్ కాల్ వస్తోంది');

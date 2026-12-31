@@ -262,6 +262,8 @@ export class AIServer {
   /** Keeps this phone's push address on the server, so messages and calls notify it. */
   async pushOn(token: string, hidesPreviews: boolean, language: string) { await this.call('push/token', 'POST', { token, hidesPreviews, language }, true); }
   /** This phone stops getting notifications, as on signing out. */
+  /** Why this phone couldn't get notifications, for the server's log: no number or name, just the reason. */
+  async pushProblem(why: string) { await this.call('push/problem', 'POST', { why }, true); }
   async pushOff(token: string) { await this.call('push/off', 'POST', { token }, true); }
   async ringingCalls(): Promise<CallRecord[]> { return (await this.call('calls/ringing', 'GET', undefined, true) as { calls: CallRecord[] }).calls; }
   async callState(id: string): Promise<CallRecord> { return (await this.call('calls/state', 'POST', { call: id }, true) as { call: CallRecord }).call; }

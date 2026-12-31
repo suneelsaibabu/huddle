@@ -689,7 +689,7 @@ class AppModel {
       setUpNotifications((data) => data.kind === 'chat' && this.showsGroups && this.groupPages.some((page) => page.name === 'chat' && page.id === data.group));
       onNotificationTap((data) => this.openNotification(data));
     }
-    this.pushToken = await pushAddress();
+    this.pushToken = await pushAddress((why) => void this.aiServer?.pushProblem(why).catch(() => {}));
     this.sendPushAddress();
   }
   private sendPushAddress() { if (this.pushToken) void this.aiServer?.pushOn(this.pushToken, this.hidesPreviews, this.language).catch(() => {}); }

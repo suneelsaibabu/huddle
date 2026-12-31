@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Keyboard, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app } from '../appModel.ts';
-import { Icon } from '../ui/icons.tsx';
+import { Icon, type IconName } from '../ui/icons.tsx';
 import { Button, Field, Metal, RoundButton, T, Title, Wallpaper, styles, KeyboardScreen } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { HomeCountry } from './HomeCountry.tsx';
@@ -53,8 +53,8 @@ export function SignIn() {
       {step > 0 && (
         <View style={[styles.row, { justifyContent: 'space-between', marginBottom: 28 }]}>
           <RoundButton icon="back" label="Back" onPress={() => setStep(step - 1)} />
-          <View style={{ flexDirection: 'row', gap: 6 }} accessibilityLabel={`Step ${step} of 3`}>
-            {[1, 2, 3].map((i) => (
+          <View style={{ flexDirection: 'row', gap: 6 }} accessibilityLabel={`Step ${step} of 4`}>
+            {[1, 2, 3, 4].map((i) => (
               <View key={i} style={{ width: i === step ? 22 : 6, height: 6, borderRadius: 3, backgroundColor: i <= step ? color.bright : '#3A3C42' }} />
             ))}
           </View>
@@ -105,8 +105,19 @@ export function SignIn() {
       )}
 
       {step === 3 && (
-        <Step title="Set up your profile" detail="Friends see your name." action="Start chatting" isReady={!!name.trim()} onDone={finish}>
-          <Field label="Your name" value={name} onChangeText={setName} autoComplete="given-name" maxLength={40} autoFocus onSubmitEditing={() => name.trim() && finish()} />
+        <Step title="Set up your profile" detail="Friends see your name." action="Continue" isReady={!!name.trim()} onDone={() => setStep(4)}>
+          <Field label="Your name" value={name} onChangeText={setName} autoComplete="given-name" maxLength={40} autoFocus onSubmitEditing={() => name.trim() && setStep(4)} />
+        </Step>
+      )}
+
+      {/* Why Huddle asks, before the phone's own questions: one for location, then one for notifications. */}
+      {step === 4 && (
+        <Step title="Stay in the loop" detail="Next, your phone asks two quick questions. Tap Allow for both." action="Start chatting" isReady onDone={finish}>
+          <View style={{ gap: 12 }}>
+            <Reason icon="chats" title="A ting for every message" detail="Hear new messages and friend requests, even when Huddle is closed." />
+            <Reason icon="phone" title="A ring when friends call" detail="Answer calls right away." />
+            <Reason icon="pin" title="Your city" detail="For places, showtimes and Reviews near you. Only your city leaves the phone." />
+          </View>
         </Step>
       )}
     </Pressable>
@@ -125,6 +136,18 @@ function Step({ title, detail, action, isReady, onDone, children }: {
       </View>
       {children}
       <Button label={action} onPress={onDone} disabled={!isReady} style={{ marginTop: 'auto' }} />
+    </View>
+  );
+}
+
+function Reason({ icon, title, detail }: { icon: IconName; title: string; detail: string }) {
+  return (
+    <View style={[styles.row, { gap: 14, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: color.edge, backgroundColor: color.surface }]}>
+      <View style={[styles.center, { width: 40, height: 40, borderRadius: 20, backgroundColor: color.raised }]}><Icon name={icon} size={18} color={color.white} /></View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <T bold size={15}>{t(title)}</T>
+        <T size={13} tone={color.muted}>{t(detail)}</T>
+      </View>
     </View>
   );
 }

@@ -1597,7 +1597,7 @@ Also give up to 4 similar products people might like instead, each with its bran
         'POST friends/chat': () => { const [other] = friendIDs(id, [body?.username]); return groupsAnswer(groups.friendChat(id, other, { mine: friends.nameOf(id), theirs: friends.nameOf(other) })); },
         'POST friends/group': () => groupsAnswer(groups.withFriends(id, body, friends.nameOf(id), friendIDs(id, body?.usernames).map((one) => ({ id: one, name: friends.nameOf(one) })))),
         'POST calls/start': () => { const to = callee(id, body); return alertCall(id, to, callsAnswer(calls.start(id, to, body?.isVideo)), !!body?.isVideo); },
-        'POST push/token': () => push?.register(id, body) ?? { ok: false }, 'POST push/off': () => push?.unregister(id, body) ?? { ok: true }, 'GET calls/ringing': () => calls.ringing(id, personOf),
+        'POST push/token': () => push?.register(id, body) ?? { ok: false }, 'POST push/off': () => push?.unregister(id, body) ?? { ok: true }, 'POST push/problem': () => { log(`Notifications not on for a phone: ${text(body?.why, 160)}`); return { ok: true }; }, 'GET calls/ringing': () => calls.ringing(id, personOf),
         'POST calls/state': () => callsAnswer(calls.state(id, body, personOf)), 'POST calls/answer': () => callsAnswer(calls.answer(id, body, personOf)),
         'POST calls/decline': () => callsAnswer(calls.decline(id, body, personOf)), 'POST calls/end': () => callsAnswer(calls.end(id, body, personOf)),
         'GET calls': () => calls.history(id, personOf),

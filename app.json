@@ -96,7 +96,8 @@
         "expo-notifications",
         {
           "sounds": [
-            "./assets/sounds/ring.wav"
+            "./assets/sounds/ring.wav",
+            "./assets/sounds/ting.wav"
           ],
           "color": "#000000"
         }

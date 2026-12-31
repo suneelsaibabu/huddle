@@ -20,21 +20,21 @@ export function setUpNotifications(isOnScreen: (data: PushData) => boolean) {
   });
   if (Platform.OS === 'android') {
     // eslint-disable-next-line import/namespace
-    void Notifications.setNotificationChannelAsync('messages', { name: 'Messages', importance: Notifications.AndroidImportance.HIGH }).catch(() => {});
+    void Notifications.setNotificationChannelAsync('messages', { name: 'Messages', importance: Notifications.AndroidImportance.HIGH, sound: 'ting.wav' }).catch(() => {});
     // eslint-disable-next-line import/namespace
     void Notifications.setNotificationChannelAsync('calls', { name: 'Calls', importance: Notifications.AndroidImportance.MAX, sound: 'ring.wav', vibrationPattern: [0, 800, 600, 800] }).catch(() => {});
   }
 }
 
 /** Asks to allow notifications (once: the phone remembers the answer) and answers this phone's push address. */
-export async function pushAddress(): Promise<string | undefined> {
+export async function pushAddress(problem?: (why: string) => void): Promise<string | undefined> {
   try {
     const now = await Notifications.getPermissionsAsync();
     const allowed = now.granted || (now.canAskAgain && (await Notifications.requestPermissionsAsync()).granted);
-    if (!allowed) return undefined;
+    if (!allowed) { problem?.(now.canAskAgain ? 'said no' : 'turned off'); return undefined; }
     const projectId = (Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined)?.eas?.projectId;
     return (await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined)).data;
-  } catch { return undefined; }
+  } catch (error) { problem?.(`no address: ${error instanceof Error ? error.message : String(error)}`); return undefined; }
 }
 
 /** Calls `open` when a notification is tapped, including the one that opened Huddle. Answers a way to stop. */

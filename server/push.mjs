@@ -95,7 +95,7 @@ export function makePush({ file, now = Date.now, fetcher = fetch, log = console.
         for (const phone of person.phones) {
           messages.push({
             to: phone.token, title: clean(inTheirs(title), 80), body: text, data, priority: 'high',
-            sound: isCall ? 'ring.wav' : 'default', ...(Number.isInteger(badge) && { badge }),
+            sound: isCall ? 'ring.wav' : 'ting.wav', ...(Number.isInteger(badge) && { badge }),
             // Android: calls ring on their own channel; an unanswered call is gone after 45 seconds.
             channelId: isCall ? 'calls' : 'messages', ...(isCall && { ttl: 45, interruptionLevel: 'time-sensitive' }),
           });
