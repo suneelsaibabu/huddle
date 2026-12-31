@@ -56,7 +56,11 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
   const isEmoji = (value) => typeof value === 'string' && value.length > 0 && value.length <= 8 && /\p{Extended_Pictographic}/u.test(value) && !/[\p{L}\p{N}<>]/u.test(value);
   const gifOf = (gif) => (gif && isGifURL(gif.url) && Number.isInteger(gif.width) && Number.isInteger(gif.height) && gif.width > 0 && gif.height > 0 && gif.width < 4000 && gif.height < 4000
     ? { url: gif.url, width: gif.width, height: gif.height } : undefined);
-  const summary = (one) => (one.isUnsent ? 'Message deleted' : one.text ? one.text : one.gif ? 'GIF' : one.file ? `📄 ${one.file.name}` : '📷');
+  /** A voice note: its sound (base64, at most about a minute) and how long it is, with the bars its picture shows. */
+  const voiceOf = (voice) => (voice && typeof voice.audio === 'string' && voice.audio.length >= 200 && voice.audio.length <= 1_600_000 && /^[A-Za-z0-9+/]+={0,2}$/.test(voice.audio)
+    && Number.isFinite(voice.seconds) && voice.seconds > 0 && voice.seconds <= 130 && Array.isArray(voice.bars) && voice.bars.length <= 64 && voice.bars.every((bar) => Number.isFinite(bar) && bar >= 0 && bar <= 1)
+    ? { seconds: Math.round(voice.seconds), bars: voice.bars.map((bar) => Math.round(bar * 100) / 100) } : undefined);
+  const summary = (one) => (one.isUnsent ? 'Message deleted' : one.text ? one.text : one.voice ? '🎤 Voice message' : one.gif ? 'GIF' : one.file ? `📄 ${one.file.name}` : '📷');
   /** For my own message: read once everyone else opened the chat after it, delivered once their app got it. */
   const statusOf = (group, one) => {
     const others = Object.keys(group.members).filter((who) => who !== one.from);
@@ -108,7 +112,7 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
   };
   const messageView = (group, one, id) => one.isUnsent ? { id: one.id, from: codeOf(group, one.from), name: nameOf(group, one.from), isMine: one.from === id, at: one.at, isUnsent: true } : ({
     id: one.id, from: codeOf(group, one.from), name: nameOf(group, one.from), isMine: one.from === id, at: one.at,
-    ...(one.text && { text: one.text }), ...(one.picture && { picture: one.picture }), ...(one.file && { file: one.file }), ...(one.gif && { gif: one.gif }),
+    ...(one.text && { text: one.text }), ...(one.picture && { picture: one.picture }), ...(one.file && { file: one.file }), ...(one.gif && { gif: one.gif }), ...(one.voice && { voice: one.voice }),
     ...(one.editedAt && { isEdited: true }), ...(one.isForwarded && { isForwarded: true }), ...(one.reactions && Object.keys(one.reactions).length && { reactions: reactionsOf(one, id) }),
     ...(one.from === id && statusOf(group, one) && { status: statusOf(group, one) }), ...(isAdmin(group, one.from) && !group.isDirect && { isAdmin: true }),
     ...(one.replyTo && (() => { const to = group.messages.find((message) => message.id === one.replyTo); return to && !to.isHidden ? { reply: { id: to.id, name: nameOf(group, to.from), text: summary(to).slice(0, 100) } } : {}; })()),
@@ -218,15 +222,17 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
       const file = body?.file === undefined ? undefined : fileOf(body.file);
       const gif = body?.gif === undefined ? undefined : gifOf(body.gif);
       if (body?.gif !== undefined && !gif) return { problem: 'request' };
-      if (!me || (!text && !picture && !file && !gif) || (picture !== undefined && !isPicture(picture)) || (body?.file !== undefined && !file)) return { problem: 'request' };
+      const voice = body?.voice === undefined ? undefined : voiceOf(body.voice);
+      if (body?.voice !== undefined && !voice) return { problem: 'request' };
+      if (!me || (!text && !picture && !file && !gif && !voice) || (picture !== undefined && !isPicture(picture)) || (body?.file !== undefined && !file)) return { problem: 'request' };
       const recent = group.messages.filter((one) => one.from === id && one.at > now() - 60_000).length;
       if (recent >= mostMessagesAMinute) return { problem: 'too-fast' };
       const replyTo = group.messages.some((one) => one.id === body.replyTo) ? body.replyTo : undefined;
       group.seq = (group.seq ?? 0) + 1;
-      const message = { id: newID(), seq: group.seq, from: id, text, ...(picture && { picture }), ...(file && { file }), ...(gif && { gif }), ...(replyTo && { replyTo }), ...(body.isForwarded === true && { isForwarded: true }), at: now() };
+      const message = { id: newID(), seq: group.seq, from: id, text, ...(picture && { picture }), ...(file && { file }), ...(gif && { gif }), ...(voice && { voice }), ...(replyTo && { replyTo }), ...(body.isForwarded === true && { isForwarded: true }), at: now() };
       group.messages = [...group.messages, message].slice(-mostMessages);
-      if (file) {
-        group.files = { ...group.files, [message.id]: body.file.data };
+      if (file || voice) {
+        group.files = { ...group.files, [message.id]: file ? body.file.data : body.voice.audio };
         const kept = Object.keys(group.files);
         for (const old of kept.slice(0, Math.max(0, kept.length - 200))) delete group.files[old];
       }
@@ -251,7 +257,7 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
       } else if (body.action === 'unsend') {
         if (!isMine) return { problem: 'request' };
         message.isUnsent = true;
-        for (const key of ['text', 'picture', 'file', 'gif', 'reactions', 'replyTo']) delete message[key];
+        for (const key of ['text', 'picture', 'file', 'gif', 'voice', 'reactions', 'replyTo']) delete message[key];
         if (group.files) delete group.files[message.id];
       } else if (body.action === 'react') {
         if (message.isUnsent || (body.emoji !== '' && !isEmoji(body.emoji))) return { problem: 'request' };
@@ -278,9 +284,9 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
     /** A shared document's contents, for a member to open. */
     file(id, body) {
       const group = groupOf(body?.id);
-      const message = group && memberOf(group, id) && group.messages.find((one) => one.id === body.message && one.file && !one.isHidden);
+      const message = group && memberOf(group, id) && group.messages.find((one) => one.id === body.message && (one.file || one.voice) && !one.isHidden && !one.isUnsent);
       const data = message && group.files?.[message.id];
-      return data ? { name: message.file.name, data } : { problem: 'gone' };
+      return data ? { name: message.file?.name ?? 'Voice message.m4a', data } : { problem: 'gone' };
     },
     /** Everyone in the group, admins first, by their display names. */
     members(id, body) {

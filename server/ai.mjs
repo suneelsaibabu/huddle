@@ -288,7 +288,7 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
   const alertMessage = (id, body) => {
     const about = groups.alertFor(body?.id, id);
     if (!about?.ids.length) return;
-    const what = (language) => (typeof body.text === 'string' && body.text.trim() ? body.text : body.gif ? 'GIF' : body.picture ? `📷 ${said('Photo', language)}` : body.file ? `📄 ${said('File', language)}` : said('New message', language));
+    const what = (language) => (typeof body.text === 'string' && body.text.trim() ? body.text : body.voice ? `🎤 ${said('Voice message', language)}` : body.gif ? 'GIF' : body.picture ? `📷 ${said('Photo', language)}` : body.file ? `📄 ${said('File', language)}` : said('New message', language));
     notify(about.ids, { title: about.isDirect ? about.from : about.name, body: about.isDirect ? what : (language) => `${about.from}: ${what(language)}`, data: { kind: 'chat', group: body.id } });
   };
   /** A friend's call: rings on their phone even when Huddle is closed. */

@@ -27,6 +27,9 @@ import { StickerPicker, GifView } from './StickerPicker.tsx';
 import { stickerOf } from '../core/stickers.ts';
 import { EditInPlace } from './Chat.tsx';
 import { listen, type Voice } from '../voice';
+import { recordVoiceNote, type NoteRecording, type VoiceNote } from '../recorder';
+import { clockOf } from '../core/room.ts';
+import { VoiceNoteBubble } from './MediaBubbles.tsx';
 import type { Language } from '../core/language.ts';
 
 const myName = () => app.profile?.name ?? '';
@@ -424,7 +427,7 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
                       rewrite={(words, how) => app.rewriteText(words, how).catch(() => undefined)}
                       save={(words) => { setEditingID(undefined); if (words.trim() && words.trim() !== message.text) void change(message, 'edit', { text: words.trim() }); }} />
                   ) : (
-                  <Bubble message={message} showsName={!group.isDirect && !isSameSender} onLongPress={() => { void Haptics.selectionAsync(); setPicked(message); }}
+                  <Bubble chatID={id} message={message} showsName={!group.isDirect && !isSameSender} onLongPress={() => { void Haptics.selectionAsync(); setPicked(message); }}
                     react={(emoji) => void change(message, 'react', { emoji })} viewPhoto={setViewing}
                     openFile={async () => { if (!message.file) return; const failed = await openFile(`group-${message.id}`, message.file.name, async () => (await app.aiServer!.groupFile(id, message.id)).data); if (failed) setNote(t(failed)); }} />
                   )}
@@ -447,7 +450,7 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
             </View>
           )}
           {!!problem && <T size={13} tone={color.dangerText} style={{ paddingHorizontal: 14 }}>{t(problem)}</T>}
-          <Composer send={send} text={draft} setText={setDraft} placeholder={t(group?.isDirect ? 'Message' : 'Message the group')} />
+          <Composer send={send} sendVoice={async (voice) => { try { setChat(await app.aiServer!.sendToGroup({ id, text: '', voice, ...(replyTo && { replyTo: replyTo.id }) })); setReplyTo(undefined); setProblem(undefined); } catch (error) { setProblem(problemOf(error)); throw error; } }} text={draft} setText={setDraft} placeholder={t(group?.isDirect ? 'Message' : 'Message the group')} />
         </View>
       )}
       {picked && (
@@ -463,8 +466,8 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
   );
 }
 
-function Bubble({ message, showsName, onLongPress, openFile, react, viewPhoto }: {
-  message: GroupMessage; showsName: boolean; onLongPress: () => void; openFile: () => Promise<void>; react: (emoji: string) => void; viewPhoto: (uri: string) => void;
+function Bubble({ chatID, message, showsName, onLongPress, openFile, react, viewPhoto }: {
+  chatID: string; message: GroupMessage; showsName: boolean; onLongPress: () => void; openFile: () => Promise<void>; react: (emoji: string) => void; viewPhoto: (uri: string) => void;
 }) {
   const isMine = message.isMine;
   const isBig = !message.reply && !message.isUnsent && isOnlyEmoji(message.text) && !message.picture && !message.file && !message.gif;
@@ -515,6 +518,7 @@ function Bubble({ message, showsName, onLongPress, openFile, react, viewPhoto }:
                 </Pressable>
               )}
               {message.gif && <GifView gif={message.gif} most={230} />}
+              {message.voice && <GroupVoice chatID={chatID} message={message} />}
               {message.file && (
                 <Pressable role="button" accessibilityLabel={t('Open {name}', { name: message.file.name })} onPress={() => void openFile()} onLongPress={onLongPress}
                   style={({ pressed }) => [styles.row, { gap: 10, padding: 10, borderRadius: 12, backgroundColor: '#00000044', opacity: pressed ? 0.7 : 1, minWidth: 200 }]}>
@@ -547,9 +551,30 @@ function Bubble({ message, showsName, onLongPress, openFile, react, viewPhoto }:
   );
 }
 
+/** A voice note in a real chat: its sound loads the first time it's played, then plays like any voice note. */
+function GroupVoice({ chatID, message }: { chatID: string; message: GroupMessage }) {
+  const [audio, setAudio] = useState<string>();
+  const [state, setState] = useState<'idle' | 'loading' | 'failed'>('idle');
+  const load = async () => {
+    setState('loading');
+    try { setAudio((await app.aiServer!.groupFile(chatID, message.id)).data); setState('idle'); } catch { setState('failed'); }
+  };
+  if (audio) return <VoiceNoteBubble id={`group-${message.id}`} audio={audio} seconds={message.voice!.seconds} bars={message.voice!.bars} isMine={message.isMine} />;
+  return (
+    <Pressable role="button" accessibilityLabel={t('Play voice message')} onPress={() => void load()} style={[styles.row, { gap: 10, minWidth: 200, minHeight: 40 }]}>
+      <View style={[styles.center, { width: 36, height: 36, borderRadius: 18, backgroundColor: '#FFFFFF1F' }]}>{state === 'loading' ? <AIWave size={3} /> : <Icon name="play" size={16} color={color.white} />}</View>
+      <View style={[styles.row, { flex: 1, gap: 2 }]} aria-hidden>
+        {(message.voice!.bars.length ? message.voice!.bars : Array.from({ length: 24 }, () => 0.3)).slice(0, 28).map((bar, i) => <View key={i} style={{ width: 3, borderRadius: 2, height: 4 + Math.round(bar * 20), backgroundColor: color.soft }} />)}
+      </View>
+      <T size={12} tone={state === 'failed' ? color.dangerText : color.soft}>{state === 'failed' ? t('Try again') : clockOf(message.voice!.seconds)}</T>
+    </Pressable>
+  );
+}
+
 /** Like the main chat's: + opens Photo, Document and GIFs; the smile opens stickers; then the box and Send. */
-function Composer({ send, placeholder, text, setText }: {
-  send: (text: string, picture?: string, file?: { name: string; data: string }, gif?: GroupMessage['gif']) => Promise<void>; placeholder: string; text: string; setText: (text: string) => void;
+function Composer({ send, sendVoice, placeholder, text, setText }: {
+  send: (text: string, picture?: string, file?: { name: string; data: string }, gif?: GroupMessage['gif']) => Promise<void>; sendVoice: (note: VoiceNote) => Promise<void>;
+  placeholder: string; text: string; setText: (text: string) => void;
 }) {
   const [isSending, setSending] = useState(false);
   const [showsAdd, setShowsAdd] = useState(false);
@@ -567,8 +592,40 @@ function Composer({ send, placeholder, text, setText }: {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     voice.current = listen((app.speechLanguage ?? app.language) as Language, {
       heard: (words) => setText([before, words].filter(Boolean).join(' ')),
-      done: (issue) => { voice.current = undefined; setListening(false); void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); if (issue && issue !== 'quiet') setProblem(issue); },
+      done: (issue, end) => { voice.current = undefined; setListening(false); void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); if (issue && end !== 'quiet') setProblem(issue); },
     }, undefined, { live: true, transcribe: app.speechTranscribe });
+  };
+  // A voice note: tap the mic to record, then the bin to throw it away or Send. At most a minute.
+  const [note, setNote] = useState<NoteRecording>();
+  const noteRef = useRef<NoteRecording | undefined>(undefined);
+  const holding = useRef(false);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!note) return;
+    const timer = setInterval(() => tick((n) => n + 1), 200);
+    return () => clearInterval(timer);
+  }, [note]);
+  useEffect(() => () => noteRef.current?.cancel(), []);
+  const startNote = async () => {
+    setProblem(undefined); setShowsAdd(false);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    const started = await recordVoiceNote();
+    if ('problem' in started) { holding.current = false; setProblem(started.problem); return; }
+    noteRef.current = started;
+    setNote(started);
+    // Let go before the recording began (such as to answer the microphone question): nothing to send yet.
+    if (!holding.current) { started.cancel(); noteRef.current = undefined; setNote(undefined); }
+  };
+  const sendNote = async () => {
+    const recording = noteRef.current;
+    noteRef.current = undefined;
+    setNote(undefined);
+    if (recording && recording.seconds() < 1) { recording.cancel(); setProblem('Hold the mic to record a voice note. Let go to send.'); return; }
+    const made = await recording?.stop();
+    if (!made) return;
+    if ('problem' in made) { setProblem(made.problem); return; }
+    setSending(true);
+    try { await sendVoice(made); } catch { /* shown above */ } finally { setSending(false); }
   };
   const go = async (picture?: string, file?: { name: string; data: string }, gif?: GroupMessage['gif'], words = text.trim()) => {
     if ((!words && !picture && !file && !gif) || isSending) return;
@@ -604,32 +661,51 @@ function Composer({ send, placeholder, text, setText }: {
       )}
       {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
       {(isSending || isPolishing) && <View style={[styles.row, { gap: 8 }]}><AIWave size={4} /><T size={12} tone={color.muted}>{t(isPolishing ? 'Huddle AI is fixing it…' : 'Sending…')}</T></View>}
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
-        <RoundButton icon={showsAdd ? 'close' : 'plus'} label={showsAdd ? 'Close' : 'Add a photo, document or GIF'} selected={showsAdd} onPress={() => setShowsAdd(!showsAdd)} disabled={isSending} />
-        <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-end', borderRadius: 22, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.panel }}>
-          <TextInput accessibilityLabel={t('Message')} placeholder={placeholder} placeholderTextColor={color.faint} value={text} onChangeText={setText} onFocus={() => setShowsAdd(false)} multiline maxLength={2000}
-            keyboardAppearance="dark" style={{ flex: 1, minWidth: 0, minHeight: 44, maxHeight: 120, paddingLeft: 16, paddingRight: 4, paddingTop: 12, paddingBottom: 10, fontSize: 16, color: color.white }} />
-          {text.trim() ? (
-            <Pressable role="button" accessibilityLabel={t('Fix with AI')} hitSlop={6} onPress={() => void polish()} style={[styles.center, { width: 40, height: 44 }]}>
-              <Icon name="sparkle" size={18} color={color.soft} />
-            </Pressable>
-          ) : (
-            <Pressable role="button" accessibilityLabel={t('GIFs and stickers')} hitSlop={6} onPress={() => setShowsStickers(true)} style={[styles.center, { width: 40, height: 44 }]}>
-              <Icon name="smile" size={19} color={color.soft} />
-            </Pressable>
-          )}
-        </View>
-        {isListening ? (
-          <Pressable role="button" accessibilityLabel={t('Stop listening')} onPress={speak}
-            style={({ pressed }) => [styles.center, { width: 44, height: 44, borderRadius: 22, backgroundColor: pressed ? '#D1D1D6' : '#F5F5F7' }]}>
-            <AIWave size={4} tint="#000000" />
-          </Pressable>
-        ) : text.trim() ? (
-          <RoundButton icon="send" label="Send" finish="silver" disabled={isSending} onPress={() => void go()} />
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
+        {note ? (
+          <>
+            <View style={[styles.row, { flex: 1, minWidth: 0, minHeight: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: color.panel, borderWidth: 1, borderColor: color.fieldLine, gap: 10 }]} aria-live="polite">
+              <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: color.danger }} />
+              <T bold size={14} style={{ fontVariant: ['tabular-nums'] }}>{clockOf(note.seconds())}</T>
+              <View style={[styles.row, { flex: 1, gap: 2, overflow: 'hidden', justifyContent: 'flex-end' }]} aria-hidden>
+                {Array.from({ length: 20 }, (_, i) => <View key={i} style={{ width: 3, borderRadius: 2, height: 4 + Math.round(18 * (i === 19 ? note.level() : Math.abs(Math.sin((note.seconds() * 4 + i) * 1.7)) * note.level())), backgroundColor: color.soft }} />)}
+              </View>
+            </View>
+          </>
         ) : (
-          <RoundButton icon="mic" label="Speak to type" onPress={speak} disabled={isSending} />
+          <>
+            <RoundButton icon={showsAdd ? 'close' : 'plus'} label={showsAdd ? 'Close' : 'Add a photo, document or GIF'} selected={showsAdd} onPress={() => setShowsAdd(!showsAdd)} disabled={isSending} />
+            <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-end', borderRadius: 22, borderWidth: 1, borderColor: isListening ? color.white : color.fieldLine, backgroundColor: color.panel }}>
+              <TextInput accessibilityLabel={t('Message')} placeholder={isListening ? t('Listening…') : placeholder} placeholderTextColor={color.faint} value={text} onChangeText={(value) => { setProblem(undefined); setText(value); }} onFocus={() => setShowsAdd(false)} multiline maxLength={2000}
+                keyboardAppearance="dark" style={{ flex: 1, minWidth: 0, minHeight: 44, maxHeight: 120, paddingLeft: 16, paddingRight: 4, paddingTop: 12, paddingBottom: 10, fontSize: 16, color: color.white }} />
+              {text.trim() && !isListening ? (
+                <Pressable role="button" accessibilityLabel={t('Fix with AI')} hitSlop={4} onPress={() => void polish()} style={[styles.center, { width: 38, height: 44 }]}>
+                  <Icon name="sparkle" size={18} color={color.soft} />
+                </Pressable>
+              ) : (
+                <Pressable role="button" accessibilityLabel={t('GIFs and stickers')} hitSlop={4} onPress={() => setShowsStickers(true)} style={[styles.center, { width: 38, height: 44 }]}>
+                  <Icon name="smile" size={19} color={color.soft} />
+                </Pressable>
+              )}
+            </View>
+            {/* Speak to type, outside the box: the words appear in it as they're said. */}
+            {isListening ? (
+              <Pressable role="button" accessibilityLabel={t('Stop listening')} onPress={speak}
+                style={({ pressed }) => [styles.center, { width: 44, height: 44, borderRadius: 22, backgroundColor: pressed ? '#D1D1D6' : '#F5F5F7' }]}>
+                <AIWave size={4} tint="#000000" />
+              </Pressable>
+            ) : <RoundButton icon="aiVoice" label="Speak to type" onPress={speak} disabled={isSending} />}
+          </>
         )}
+        {/* Send once there are words; otherwise the mic: hold it to record a voice note, let go to send. */}
+        {text.trim() && !isListening && !note
+          ? <RoundButton icon="send" label="Send" finish="silver" disabled={isSending} onPress={() => void go()} />
+          : <RoundButton icon="mic" label="Hold to record a voice note" finish={note ? 'silver' : 'graphite'} selected={!!note} disabled={isSending || isListening}
+              onPress={() => { if (!note) setProblem('Hold the mic to record a voice note. Let go to send.'); }}
+              onLongPress={() => { holding.current = true; void startNote(); }}
+              onPressOut={() => { if (holding.current) { holding.current = false; void sendNote(); } }} />}
       </View>
+      {!!note && <T size={12} tone={color.muted} style={{ paddingHorizontal: 4 }}>{t('Recording… let go to send.')}</T>}
       {isListening && <T size={12} tone={color.muted} style={{ paddingHorizontal: 4 }}>{t('Listening… tap the dots when you’re done, then Send.')}</T>}
       {showsStickers && (
         <StickerPicker close={() => setShowsStickers(false)}

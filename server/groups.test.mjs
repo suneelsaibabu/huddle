@@ -163,3 +163,18 @@ test('GIFs from GIPHY only, and forwarded messages say so', () => {
   assert.equal(groups.send('ana', { id: group.id, gif: { ...gif, url: 'https://evil.example/x.gif' } }).problem, 'request');
   assert.equal(groups.send('ana', { id: group.id, text: 'fwd', isForwarded: true }).messages.at(-1).isForwarded, true);
 });
+
+test('voice notes: the sound is kept apart and loads on tap', () => {
+  const groups = made();
+  const { group } = groups.create('ana', { name: 'Voice', kind: 'Sports and fitness', about: 'x', myName: 'Ana' });
+  groups.join('ben', { id: group.id, myName: 'Ben' });
+  const audio = 'A'.repeat(400);
+  const sent = groups.send('ana', { id: group.id, voice: { audio, seconds: 4.2, bars: [0.1, 0.5, 1] } }).messages.at(-1);
+  assert.deepEqual(sent.voice, { seconds: 4, bars: [0.1, 0.5, 1] });
+  assert.equal(JSON.stringify(sent).includes(audio), false, 'the sound isn’t in the chat list');
+  assert.equal(groups.file('ben', { id: group.id, message: sent.id }).data, audio);
+  assert.equal(groups.mine('ben').groups[0].last.text, '🎤 Voice message');
+  assert.equal(groups.send('ana', { id: group.id, voice: { audio, seconds: 500, bars: [] } }).problem, 'request', 'too long');
+  groups.change('ana', { id: group.id, message: sent.id, action: 'unsend' });
+  assert.equal(groups.file('ben', { id: group.id, message: sent.id }).problem, 'gone');
+});
