@@ -7,7 +7,7 @@ import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
 import Animated, { useAnimatedKeyboard, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, G, LinearGradient, Path, Pattern, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, G, LinearGradient, Path, Pattern, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Icon, iconPaths, type IconName } from './icons.tsx';
 import { myPhoto } from './myPhoto.ts';
 import { color } from './theme.ts';
@@ -349,22 +349,40 @@ const tilts = [-14, 10, 0, 16, -8, 6, -18];
  */
 export function Wallpaper({ doodles }: { doodles?: boolean }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
+  // A soft night sky: deep blue-gray at the top fading to black, with two faint glows of light, so the screen isn't
+  // flat black but the messages still stand out.
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: color.wallpaper, pointerEvents: 'none' }]} aria-hidden>
-      {doodles && (
-        <Svg width="100%" height="100%">
-          <Defs>
+      <Svg width="100%" height="100%">
+        <Defs>
+          <LinearGradient id={`${id}sky`} x1="0" y1="0" x2="0.35" y2="1">
+            <Stop offset="0" stopColor="#141826" />
+            <Stop offset="0.45" stopColor="#090A0F" />
+            <Stop offset="1" stopColor="#0D0F16" />
+          </LinearGradient>
+          <RadialGradient id={`${id}glowA`} cx="85%" cy="8%" r="55%">
+            <Stop offset="0" stopColor="#5B5FD6" stopOpacity="0.16" />
+            <Stop offset="1" stopColor="#5B5FD6" stopOpacity="0" />
+          </RadialGradient>
+          <RadialGradient id={`${id}glowB`} cx="10%" cy="92%" r="50%">
+            <Stop offset="0" stopColor="#2BB5A0" stopOpacity="0.09" />
+            <Stop offset="1" stopColor="#2BB5A0" stopOpacity="0" />
+          </RadialGradient>
+          {doodles && (
             <Pattern id={id} width={290} height={300} patternUnits="userSpaceOnUse">
               {doodleRows.flatMap((row, y) => row.map((name, x) => (
                 <G key={`${x}-${y}`} transform={`translate(${14 + 58 * x + 29 * (y % 2)} ${25 + 50 * y}) rotate(${tilts[(y * 5 + x) % tilts.length]}) scale(0.78) translate(-12 -12)`}>
-                  <Path d={iconPaths[name]} fill="none" stroke="#18191D" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" />
+                  <Path d={iconPaths[name]} fill="none" stroke="#FFFFFF" strokeOpacity={0.055} strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" />
                 </G>
               )))}
             </Pattern>
-          </Defs>
-          <Rect width="100%" height="100%" fill={`url(#${id})`} />
-        </Svg>
-      )}
+          )}
+        </Defs>
+        <Rect width="100%" height="100%" fill={`url(#${id}sky)`} />
+        <Rect width="100%" height="100%" fill={`url(#${id}glowA)`} />
+        <Rect width="100%" height="100%" fill={`url(#${id}glowB)`} />
+        {doodles && <Rect width="100%" height="100%" fill={`url(#${id})`} />}
+      </Svg>
     </View>
   );
 }

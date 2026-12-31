@@ -526,7 +526,7 @@ class AppModel {
   get openSession() { return this.sessions.find((session) => session.id === this.openChatID); }
 
   openChat(session: ChatSession) {
-    this.set({ tab: 'chats', openChatID: session.id, call: undefined, note: undefined });
+    this.set({ tab: 'chats', openChatID: session.id, call: this.call?.friend ? this.call : undefined, note: undefined });
   }
 
   /** Returns what's wrong with the address or code, or nothing when the room was joined. */
@@ -1011,7 +1011,7 @@ class AppModel {
         // The chat opens with the choice of sharing once or live; nothing is sent until the person picks.
         // From another friend's chat, it only says where to do it, and doesn't leave this one.
         if (staysHere && chat.id !== currentID) return say('Open your chat with {who} to share your location there.', {}, who);
-        if (!staysHere) this.set({ tab: 'chats', openChatID: chat.id, showsArchived: false, call: undefined });
+        if (!staysHere) this.set({ tab: 'chats', openChatID: chat.id, showsArchived: false, call: this.call?.friend ? this.call : undefined });
         chat.showLocation();
         return say('Choose how to share your location with {who}.', {}, who);
       case 'find':
@@ -1299,7 +1299,7 @@ class AppModel {
 
   /** Huddle's own server, when the app was built with one. */
   readonly aiServer = serverURL ? new AIServer({
-    url: serverURL, token: serverPassStore, counted: (use) => this.keepUse(use), ranOut: () => this.set({ aiOutNote: true }), paused: (isPaused) => { if (this.aiPaused !== isPaused) this.set({ aiPaused: isPaused }); }, isSpoken: () => !!this.talk,
+    url: serverURL, token: serverPassStore, counted: (use) => this.keepUse(use), ranOut: () => this.set({ aiOutNote: true }), paused: (isPaused) => { if (this.aiPaused !== isPaused) this.set({ aiPaused: isPaused }); }, isSpoken: () => !!this.talk, country: () => this.profile?.country ?? countryOf(this.profile?.phone)?.id ?? this.prices.id,
   }) : undefined;
 
   /** Turns a recording into text on Huddle's server, for Expo Go, which has no speech recognizer. */

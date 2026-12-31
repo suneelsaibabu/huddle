@@ -40,6 +40,8 @@ type Settings = {
   paused?(isPaused: boolean): void;
   /** The person is talking out loud, so answers should be short enough to say. */
   isSpoken?(): boolean;
+  /** The person's country, such as IN, so answers use its money (₹) and ways. */
+  country?(): string | undefined;
 };
 
 /** What the person is told for each of the server's codes. */
@@ -224,7 +226,7 @@ export class AIServer {
   /** Edit or unsend my message, react to any (the same emoji again takes it back), or hide one just for me. */
   async changeGroupMessage(body: { id: string; message: string; action: 'edit' | 'unsend' | 'react' | 'hide'; text?: string; emoji?: string }): Promise<GroupChat> { return this.call('groups/change', 'POST', body, true); }
   /** Huddle AI in a chat, for me alone: a day's summary (today unless I pick one), a question, or a reply to send. */
-  async askChat(body: { id: string; kind: 'summary' | 'ask' | 'reply' | 'write'; question?: string; day?: string; offset: number; language: string }): Promise<{ text: string; day?: string; count: number }> { return this.call('groups/ask', 'POST', body, true); }
+  async askChat(body: { id: string; kind: 'summary' | 'ask' | 'reply' | 'write'; question?: string; day?: string; offset: number; language: string }): Promise<{ text: string; day?: string; count: number }> { return this.call('groups/ask', 'POST', { ...body, country: this.settings.country?.() }, true); }
   async groupPrivacy(body: { hidesSeen?: boolean; hidesReads?: boolean }): Promise<{ ok: true }> { return this.call('groups/privacy', 'POST', body, true); }
   /** Documents in private chats, kept on Huddle's server. */
   async putFile(name: string, data: string): Promise<{ fileID: string; name: string; size: number }> { return (await this.call('files/put', 'POST', { name, data }, true) as { file: { fileID: string; name: string; size: number } }).file; }
@@ -379,7 +381,7 @@ export class AIServer {
       // AI reads every question and says what the person wants; the app only gives that its shape, such as a list of
       // movies or places. So "a review of Kalki" gets reviews, not showtimes, and "king movie near me" gets showtimes, not hotels.
       try {
-        const { output } = await this.call('ask', 'POST', { question, history, language, today: dayOf(new Date()), spoken: !!this.settings.isSpoken?.() }) as { output: AskOutput };
+        const { output } = await this.call('ask', 'POST', { question, history, language, today: dayOf(new Date()), spoken: !!this.settings.isSpoken?.(), country: this.settings.country?.() }) as { output: AskOutput };
         return answerFrom(output, question, language);
       } catch (error) {
         // With no answer from the server, the phone's own word rules still help with plain requests.

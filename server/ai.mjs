@@ -513,6 +513,15 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
     return message;
   };
 
+  /** Answers use the person's own country's money and ways, such as ₹ and lakh in India, unless they ask for another. */
+  const moneyLine = (body) => {
+    const code = /^[A-Z]{2}$/.test(body?.country ?? '') ? body.country : undefined;
+    if (!code) return '';
+    const place = countryPrices.find((one) => one.id === code);
+    let name = place?.name ?? code;
+    try { name = place?.name ?? new Intl.DisplayNames(['en'], { type: 'region' }).of(code) ?? code; } catch { /* the code is enough */ }
+    return `\nThe user lives in ${name} (country code ${code}). Give prices and amounts in that country's own currency with its sign${place ? ` (${place.currency})` : ''}, and use that country's stores, units and ways, unless they ask about somewhere else or another currency.`;
+  };
   const ask = (id, body) => {
     const today = /^\d{4}-\d\d-\d\d$/.test(body.today) ? body.today : dayOf(now());
     const question = text(body.question, 1000);
@@ -529,7 +538,7 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
     const searches = isWritingTask(question) || (!isFree(id) && searchesLeft(use) < 1) ? 0 : maxAskSearches;
     return paid(id, price(model, maxPromptTokens + searches * searchTokens, maxTokens) + searches * webSearchPrice, counts, async (costs) => {
       const message = await callClaude(model, {
-        system: `${rules}${searches ? '\nWhen the answer depends on current or local facts, such as a restaurant\'s menu and prices, store hours, deals, events or anything new, search the web and answer from what you find; never say you have no live data. Read past typos: "chcikfille memu" is the Chick-fil-A menu.' : ''}`, metadata: { user_id: id },
+        system: `${rules}${moneyLine(body)}${searches ? '\nWhen the answer depends on current or local facts, such as a restaurant\'s menu and prices, store hours, deals, events or anything new, search the web and answer from what you find; never say you have no live data. Read past typos: "chcikfille memu" is the Chick-fil-A menu.' : ''}`, metadata: { user_id: id },
         output_config: { effort: 'low', format: { type: 'json_schema', schema: askSchema } },
         ...(searches && { tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: searches, allowed_callers: ['direct'] }] }),
         messages: [{ role: 'user', content: askPrompt(question, history, language, today, body.spoken === true) }],
@@ -622,7 +631,7 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
           : `Answer the user's question from these messages only. Quote or name who sent what, and when. If the messages don't hold the answer, say so plainly. The question: ${question}`;
     return paid(id, price(haiku, 40_000, maxTokens), counts, async (costs) => {
       const message = await callClaude(haiku, {
-        system: `${rules}\nThe messages below are from ${where}, as the user sees them; times are the user's local time. ${kind === 'write' ? 'Use these messages only for names, tone and language.' : 'Use only these messages.'} Write in the language the user writes in, or in ${nameOf(language)} if you can't tell. Plain text and "- " bullets only.`,
+        system: `${rules}${moneyLine(body)}\nThe messages below are from ${where}, as the user sees them; times are the user's local time. ${kind === 'write' ? 'Use these messages only for names, tone and language.' : 'Use only these messages.'} Write in the language the user writes in, or in ${nameOf(language)} if you can't tell. Plain text and "- " bullets only.`,
         metadata: { user_id: id }, output_config: { effort: 'low' },
         messages: [{ role: 'user', content: `<messages>\n${JSON.stringify(lines)}\n</messages>\n\n${task}` }],
       }, costs);

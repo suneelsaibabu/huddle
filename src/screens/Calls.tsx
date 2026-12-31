@@ -1,5 +1,5 @@
 import { useScreenSize } from '../ui/screenSize.ts';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, PanResponder, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
@@ -13,6 +13,7 @@ import { Avatar, Button, Metal, NeonFrame, Page, RoundButton, T, Title, styles }
 import { color } from '../ui/theme.ts';
 import { useRingback, useRingtone } from '../ui/ringtone.ts';
 import { CallRoom, canPlayVideo } from '../ui/LiveVideo.tsx';
+import { setOnCall } from '../voice';
 
 /** Real calls with friends: favorites, recent calls by day, missed calls, and a call back on each row. */
 export function Calls() {
@@ -246,22 +247,81 @@ export function Call({ session, name, isVideo, friend }: { session?: ChatSession
   }, []);
   const seconds = Math.max(0, Math.floor((now - (answeredAt ?? startedAt)) / 1000));
   const clock = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
-  const { height } = useScreenSize();
+  const { width, height } = useScreenSize();
   const isShort = height < 720;
   const face = height < 620 ? 72 : isShort ? 96 : 140;
 
+  // Made small, the call is a tile over the app that can be dragged anywhere; let go, it moves to the nearest side.
+  const [isSmall, setSmall] = useState(false);
+  const isVideoShown = isVideo && !!friend && state === 'live' && !!media && isConnected && canPlayVideo();
+  const tile = isVideoShown ? { width: 112, height: 168 } : { width: 176, height: 60 };
+  const edges = { left: 12, right: width - tile.width - 12, top: insets.top + 8, bottom: height - tile.height - insets.bottom - 96 };
+  const [spot] = useState(() => new Animated.ValueXY({ x: width - tile.width - 12, y: insets.top + 60 }));
+  const edgesRef = useRef(edges);
+  useEffect(() => { edgesRef.current = edges; });
+  // eslint-disable-next-line react-hooks/refs -- read when the finger lifts, not while drawing
+  const [drag] = useState(() => {
+    let from = { x: 0, y: 0 };
+    return PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_, move) => Math.abs(move.dx) > 5 || Math.abs(move.dy) > 5,
+      onPanResponderGrant: () => { spot.stopAnimation((value) => { from = value; }); },
+      onPanResponderMove: (_, move) => spot.setValue({ x: from.x + move.dx, y: from.y + move.dy }),
+      onPanResponderRelease: (_, move) => {
+        const box = edgesRef.current;
+        const x = from.x + move.dx + move.vx * 120 < (box.left + box.right) / 2 ? box.left : box.right;
+        const y = Math.min(box.bottom, Math.max(box.top, from.y + move.dy + move.vy * 120));
+        Animated.spring(spot, { toValue: { x, y }, useNativeDriver: false, friction: 7 }).start();
+      },
+    });
+  });
+  // While a call is on, the microphone is the call's: voice typing says so instead of failing.
+  useEffect(() => { setOnCall(true); return () => setOnCall(false); }, []);
+  // Keeps the tile on the screen when it changes size, such as when their video starts.
+  useEffect(() => {
+    if (!isSmall) return;
+    spot.stopAnimation(({ x, y }) => Animated.spring(spot, { toValue: { x: x < width / 2 ? edges.left : edges.right, y: Math.min(edges.bottom, Math.max(edges.top, y)) }, useNativeDriver: false }).start());
+  }, [isSmall, tile.width, tile.height]); // eslint-disable-line react-hooks/exhaustive-deps
+  // On the big call screen, swiping down makes it small.
+  const [shrink] = useState(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, move) => move.dy > 14 && Math.abs(move.dy) > Math.abs(move.dx) * 2,
+    onPanResponderRelease: (_, move) => { if (move.dy > 90 || move.vy > 0.9) setSmall(true); },
+  }));
+
   return (
-    <View style={{ flex: 1, backgroundColor: isVideo ? '#0B0D14' : color.black, paddingHorizontal: 20, paddingTop: insets.top + 20, paddingBottom: insets.bottom + 24, gap: isShort ? 12 : 20 }}>
-      {/* The real call: sound, and on a video call their camera across the screen, under the buttons. */}
+    <Animated.View {...(isSmall ? drag.panHandlers : shrink.panHandlers)}
+      style={isSmall
+        ? { position: 'absolute', left: 0, top: 0, width: tile.width, height: tile.height, transform: spot.getTranslateTransform(), borderRadius: 18, overflow: 'hidden', backgroundColor: '#1C1D22', borderWidth: 1, borderColor: '#FFFFFF33', shadowColor: '#000000', shadowOpacity: 0.6, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 12 }
+        : { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: isVideo ? '#0B0D14' : color.black }}>
+      {/* The real call: sound, and on a video call their camera across the screen, under the buttons. It stays connected when made small. */}
       {!!friend && state === 'live' && !!media && (
-        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+        <View pointerEvents={isSmall ? 'none' : 'auto'} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
           <CallRoom pass={media} isVideo={isVideo} isMuted={isMuted} isCameraOff={isCameraOff} isSpeakerOn={isSpeakerOn} fallback={null} connected={setConnected} />
         </View>
       )}
+      {isSmall ? (
+        <Pressable role="button" accessibilityLabel={t('Back to the call with {name}', { name })} onPress={() => setSmall(false)}
+          style={isVideoShown ? { flex: 1, justifyContent: 'flex-end', padding: 6 } : [styles.row, { flex: 1, gap: 10, paddingHorizontal: 10 }]}>
+          {isVideoShown ? (
+            <View style={{ alignSelf: 'center', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: '#000000AA' }}><T bold size={11} style={{ fontVariant: ['tabular-nums'] }}>{clock}</T></View>
+          ) : (
+            <>
+              <Avatar name={name} size={40} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <T bold size={13} numberOfLines={1}>{name}</T>
+                <T size={12} tone="#30D158" style={{ fontVariant: ['tabular-nums'] }}>{state === 'ringing' ? t('Ringing…') : clock}</T>
+              </View>
+            </>
+          )}
+        </Pressable>
+      ) : (
+    <View style={{ flex: 1, paddingHorizontal: 20, paddingTop: insets.top + 20, paddingBottom: insets.bottom + 24, gap: isShort ? 12 : 20 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', minHeight: isVideo && !isShort ? face : 0, zIndex: 1 }}>
+        <View style={[styles.row, { gap: 10 }]}>
+        <RoundButton icon="down" label="Make the call small" hint="Swipe down to do it too" onPress={() => setSmall(true)} />
         <NeonFrame radius={16} style={{ backgroundColor: color.panel, paddingHorizontal: 12, paddingVertical: 6 }}>
           <T bold size={12} tone={color.soft}>{t(!friend ? 'Preview · not connected' : state === 'ringing' ? 'Calling…' : !canPlayVideo() ? 'Sound needs Huddle’s app, not Expo Go' : state === 'live' && !isConnected ? 'Connecting…' : state === 'live' ? 'Connected' : 'Call ended')}</T>
         </NeonFrame>
+        </View>
         {isVideo && !(media && canPlayVideo() && state === 'live') && (
           <View accessibilityLabel={isCameraOff ? 'Your camera is off' : 'You'} style={[styles.center, { width: face * 0.72, height: face, position: isShort ? 'absolute' : 'relative', right: 0, borderRadius: 18, borderWidth: 2, borderColor: '#FFFFFF55', overflow: 'hidden' }]}>
             <Metal finish="graphite" />
@@ -291,5 +351,7 @@ export function Call({ session, name, isVideo, friend }: { session?: ChatSession
         <RoundButton size={60} icon="hangUp" label="End call" danger onPress={hangUp} />
       </View>
     </View>
+      )}
+    </Animated.View>
   );
 }

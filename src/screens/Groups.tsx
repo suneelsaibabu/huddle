@@ -15,7 +15,7 @@ import { FileBadge, openFile } from './FileViewer';
 import { tidyGroupName } from '../core/groupName.ts';
 import { Icon } from '../ui/icons.tsx';
 import { AIWave } from '../ui/AIWave.tsx';
-import { Avatar, Button, Choice, Field, KeyboardScreen, Metal, PlainButton, RoundButton, T, Title, styles, dismissMode } from '../ui/kit.tsx';
+import { Avatar, Button, Choice, Field, KeyboardScreen, Metal, PlainButton, RoundButton, T, Title, Wallpaper, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { Calendar } from '../ui/Calendar.tsx';
 import { Sheet } from './Sheet.tsx';
@@ -401,7 +401,8 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
   const messages = chat?.messages ?? [];
   return (
     <KeyboardScreen style={{ backgroundColor: color.black }}>
-      <View style={{ paddingTop: insets.top + 4, paddingLeft: 4, paddingRight: 12, paddingBottom: 8, backgroundColor: color.black, borderBottomWidth: 1, borderColor: '#1F2024', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <Wallpaper doodles />
+      <View style={{ paddingTop: insets.top + 4, paddingLeft: 4, paddingRight: 12, paddingBottom: 8, backgroundColor: 'rgba(0, 0, 0, 0.55)', borderBottomWidth: 1, borderColor: '#1F2024', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <PlainButton icon="back" label="Back" onPress={() => app.groupBack()} />
         <Pressable role="button" disabled={!isMember || group?.isSelf} accessibilityLabel={`${group?.name ?? ''}. ${t(group?.isDirect ? 'Contact info' : 'Group info')}`} onPress={() => go({ name: 'info', id })} style={[styles.row, { flex: 1, minWidth: 0, minHeight: 48, gap: 10 }]}>
           {group && <GroupPicture group={group} size={38} />}
@@ -465,7 +466,7 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
         {!!note && <T size={13} tone={color.soft} style={{ alignSelf: 'center', textAlign: 'center' }} aria-live="polite">{note}</T>}
       </ScrollView>
       {isMember && (
-        <View style={{ paddingTop: 8, paddingBottom: insets.bottom + 10, gap: 8, backgroundColor: color.black, borderTopWidth: 1, borderColor: '#1F2024' }}>
+        <View style={{ paddingTop: 8, paddingBottom: insets.bottom + 10, gap: 8, backgroundColor: 'rgba(0, 0, 0, 0.6)', borderTopWidth: 1, borderColor: '#1F2024' }}>
           {replyTo && (
             <View style={[styles.row, { marginHorizontal: 12, padding: 10, gap: 10, borderRadius: 12, backgroundColor: color.panel, borderLeftWidth: 3, borderLeftColor: colorOf(replyTo.from) }]}>
               <View style={{ flex: 1 }}>

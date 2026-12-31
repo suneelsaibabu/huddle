@@ -16,6 +16,12 @@ export function SendTo({ label, icon, isQuiet, isRound, pick, message }: {
   const [isOpen, setOpen] = useState(false);
   const [note, setNote] = useState<string>();
   const close = () => { setOpen(false); setNote(undefined); };
+  const [isSending, setSending] = useState(false);
+  const sendToChat = async (id: string) => {
+    setSending(true);
+    try { await app.aiServer!.sendToGroup({ id, text: message().slice(0, 4000) }); close(); app.set({ tab: 'chats' }); app.openGroupPage({ name: 'chat', id }); void app.loadGroups(); }
+    catch { setNote('Couldn’t send that. Try again.'); } finally { setSending(false); }
+  };
   const sendOutside = async () => {
     const result = await shareText(message());
     if (result === 'copied') setNote('Copied. Paste it into any app to send it.');
@@ -33,6 +39,17 @@ export function SendTo({ label, icon, isQuiet, isRound, pick, message }: {
       {!!isOpen && (
         <Sheet title={label} close={close}>
           <View>
+            {/* Huddle chats and groups first: the message goes there and the chat opens. */}
+            {app.myGroups.map((group) => (
+              <Pressable key={group.id} role="button" disabled={isSending} onPress={() => void sendToChat(group.id)} style={({ pressed }) => [styles.row, { gap: 12, minHeight: 60, opacity: pressed || isSending ? 0.7 : 1 }]}>
+                <Avatar name={group.isSelf ? t('You') : group.name} size={40} isMe={group.isSelf} photo={group.picture} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <T bold size={16} numberOfLines={1}>{group.isSelf ? t('Message yourself') : group.name}</T>
+                  {!group.isDirect && !group.isSelf && <T size={12} tone={color.muted}>{t('Group')}</T>}
+                </View>
+                <Icon name="next" size={16} color={color.faint} />
+              </Pressable>
+            ))}
             {app.sessions.filter((session) => session.friend).map((session) => (
               <Pressable key={session.id} role="button" onPress={() => { close(); pick(session); }} style={({ pressed }) => [styles.row, { gap: 12, minHeight: 60, opacity: pressed ? 0.7 : 1 }]}>
                 <Avatar name={session.friendName} size={40} />

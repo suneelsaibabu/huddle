@@ -52,10 +52,13 @@ const problemText = (error: unknown) => {
 function Shine({ top, bottom, radius, across, middle }: { top: string; bottom: string; radius: number; across?: boolean; middle?: string }) {
   const id = `shine${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   return (
-    <Svg aria-hidden width="100%" height="100%" style={StyleSheet.absoluteFill}>
+    // In its own layer over the whole button, so it never takes room from the label.
+    <View aria-hidden pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <Svg width="100%" height="100%">
       <Defs><LinearGradient id={id} x1="0" y1="0" x2={across ? '1' : '0'} y2="1">{[top, ...(middle ? [middle] : []), bottom].map((stop, i, all) => <Stop key={i} offset={String(i / (all.length - 1))} stopColor={stop} />)}</LinearGradient></Defs>
       <Rect width="100%" height="100%" rx={radius} ry={radius} fill={`url(#${id})`} />
     </Svg>
+    </View>
   );
 }
 
@@ -198,7 +201,8 @@ export function SplitsPage({ id, draft: firstDraft, history: isHistory }: { id: 
   const [heard, setHeard] = useState('');
   const [isAsking, setAsking] = useState(false);
   const [answer, setAnswer] = useState(false);
-  const currency = useMemo(() => { try { return new Intl.NumberFormat(localeOf(app.language), { style: 'currency', currency: localeOf(app.language).endsWith('IN') ? 'INR' : 'USD' }).resolvedOptions().currency; } catch { return 'USD'; } }, []);
+  // A new chat's Splits start in the person's own country's money, such as ₹ in India.
+  const currency = useMemo(() => app.prices.currency || 'USD', []);
   // Fresh every 12 seconds while open, so others' bills and payments show.
   useEffect(() => {
     const load = async () => { try { setView(await app.aiServer!.splits(id, currency)); setProblem(undefined); } catch (error) { setProblem(problemText(error)); } };
@@ -316,8 +320,8 @@ export function SplitsPage({ id, draft: firstDraft, history: isHistory }: { id: 
       {view.canChange && !voice.isListening && (
         <View style={[styles.row, { gap: 8 }]}>
           <TextInput value={asked} onChangeText={setAsked} placeholder={t('Type: I paid 60 for dinner, split 4 ways')} placeholderTextColor={ink.faint} accessibilityLabel={t('Type a bill, a payment or a question')}
-            keyboardAppearance="dark" returnKeyType="send" onSubmitEditing={() => void ask(asked)} maxLength={1500} editable={!isAsking}
-            style={{ flex: 1, minHeight: 44, borderRadius: 22, borderWidth: 1, borderColor: ink.fieldLine, backgroundColor: ink.field, paddingHorizontal: 16, fontSize: 15, color: '#FFFFFF' }} />
+            keyboardAppearance="dark" returnKeyType="send" submitBehavior="submit" multiline onSubmitEditing={() => void ask(asked)} maxLength={1500} editable={!isAsking}
+            style={{ flex: 1, minHeight: 44, maxHeight: 160, borderRadius: 22, borderWidth: 1, borderColor: ink.fieldLine, backgroundColor: ink.field, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, fontSize: 15, lineHeight: 20, color: '#FFFFFF' }} />
           {!!asked.trim() && <ChromeRound icon="send" label="Ask" finish="chrome" onPress={() => void ask(asked)} />}
         </View>
       )}
@@ -654,7 +658,7 @@ function BillSheet({ id, view, start, close, done }: { id: string; view: SplitsV
             {!!(heard || voice.isListening) && <T size={12} tone={ink.hint}>{t(voice.isListening ? 'Listening…' : 'You said')}</T>}
             {voice.isListening ? <T size={14}>{said ? `“${said}”` : ''}</T> : heard && !said ? <Pressable onPress={() => setHeard('')}><T size={14}>{`“${heard}”`}</T></Pressable> : (
               <TextInput value={said} onChangeText={setSaid} placeholder={t('Say or type: Ravi 20, Asha 15')} placeholderTextColor={ink.faint} accessibilityLabel={t('Say or type the amounts')} keyboardAppearance="dark"
-                returnKeyType="send" onSubmitEditing={() => void change(said)} style={{ fontSize: 14, color: '#FFFFFF', paddingVertical: 4 }} />
+                returnKeyType="send" submitBehavior="submit" multiline onSubmitEditing={() => void change(said)} style={{ fontSize: 14, lineHeight: 19, maxHeight: 140, color: '#FFFFFF', paddingVertical: 4 }} />
             )}
           </View>
           {!!said.trim() && !voice.isListening && <Pill label="Use" height={32} disabled={isAsking} onPress={() => void change(said)} />}

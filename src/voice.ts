@@ -33,6 +33,11 @@ export type ListenOptions = {
 
 export const isSampleVoice = false;
 
+/** Whether a call is on. The call has the microphone then, so voice typing waits until it ends. */
+let isOnCall = false;
+export const setOnCall = (on: boolean) => { isOnCall = on; };
+const onCallProblem = 'You’re on a call, so the microphone is in use. Type for now, or talk to text after the call.';
+
 /** Set once the server has no speech-to-text for this person (off, or today's minutes used), so the phone's own takes over until the app restarts. */
 let isServerEarOff = false;
 const serverEar = (transcribe: Transcribe): Transcribe => async (audio, format) => {
@@ -62,6 +67,7 @@ const dropRecording = (uri?: string) => {
 export const hearsOverSpeech = () => !!recognizer && Platform.OS === 'ios';
 
 export function listen(language: Language, events: VoiceEvents, _sample?: string, options: ListenOptions = {}): Voice {
+  if (isOnCall) { setTimeout(() => events.done(onCallProblem), 0); return { stop: () => {}, cancel: () => {} }; }
   // The server, unless the phone is speaking over the person or the server has no speech-to-text.
   const usesServer = !!options.transcribe && canRecord() && (!recognizer || (!options.live && !options.overSpeech && !isServerEarOff));
   if (usesServer) return recordSpeech(events, serverEar(options.transcribe!));

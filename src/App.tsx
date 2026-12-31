@@ -185,8 +185,7 @@ function Screens() {
     return () => subscription.remove();
   }, []);
   if (!app.profile) return <SignIn />;
-  if (app.call) return <Call {...app.call} />;
-  if (app.incomingCall) return <IncomingCall call={app.incomingCall} />;
+  if (app.incomingCall && !app.call) return <IncomingCall call={app.incomingCall} />;
   const page = openPage();
   const { Screen } = tabs.find((tab) => tab.id === app.tab)!;
   // As in other chat apps, lists scroll on under a see-through bar. The AI tab keeps its message box above the bar instead.
@@ -236,6 +235,8 @@ function Screens() {
       <LiveAlertBanner />
       {!!app.pendingInvite && <Invite close={() => app.set({ pendingInvite: undefined })} />}
       <PhotoEditorHost />
+      {/* A call lies over everything. Made small, it floats over the chats and can be dragged anywhere, as in WhatsApp. */}
+      {!!app.call && <Call {...app.call} />}
     </View>
   );
 }
