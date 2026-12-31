@@ -9,3 +9,8 @@ test('a new song is still wanted after the old one stops', () => {
   const body = code.slice(code.indexOf('export function playSong'));
   assert.ok(body.indexOf('stopSong();') < body.indexOf('wanted = url;\n'), 'wanted is set after stopSong');
 });
+
+test('a muted song starts silent, so the next status stays muted until tapped again', () => {
+  const code = readFileSync(new URL('../src/ui/songPlayer.ts', import.meta.url), 'utf8');
+  assert.match(code, /player\.volume = isMuted \? 0 : 1;/);
+});

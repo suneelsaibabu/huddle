@@ -7,6 +7,12 @@ type Player = import('expo-audio').AudioPlayer;
 const audio: Audio | null = requireOptionalNativeModule('ExpoAudio') ? require('expo-audio') : null;
 
 let playing: { url: string; player: Player } | undefined;
+/** Whether songs play silently, set by tapping a status with a song. A muted song keeps going, so tapping again brings the sound back where it is. */
+let isMuted = false;
+export function setSongMuted(muted: boolean) {
+  isMuted = muted;
+  try { if (playing) playing.player.volume = muted ? 0 : 1; } catch { /* gone */ }
+}
 
 /** Stops whatever song is playing. */
 export function stopSong() {
@@ -34,7 +40,7 @@ export function playSong(url: string) {
     try {
       const player = audio.createAudioPlayer({ uri: url });
       player.loop = true;
-      player.volume = 1;
+      player.volume = isMuted ? 0 : 1;
       player.play();
       playing = { url, player };
     } catch { playing = undefined; }

@@ -14,7 +14,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { t } from '../core/language.ts';
 import { maxVideoSeconds } from '../core/ads.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Avatar, Button, PlainButton, T } from '../ui/kit.tsx';
+import { Avatar, Button, PlainButton, T, styles } from '../ui/kit.tsx';
 import { fontStyle } from '../ui/statusFonts.ts';
 import { color } from '../ui/theme.ts';
 import { app, useApp, type PostCard } from '../appModel.ts';
@@ -22,7 +22,7 @@ import { reviewCategories, type ReviewCategory } from '../core/reviews.ts';
 import { songStatusMs, tidySong, type Song } from '../core/music.ts';
 import { SongLayer } from '../ui/SongSticker.tsx';
 import { MusicPicker } from './MusicPicker.tsx';
-import { useSong } from '../ui/songPlayer.ts';
+import { setSongMuted, useSong } from '../ui/songPlayer.ts';
 
 export type StoryItem = { id: string; kind: 'text' | 'image' | 'video'; text?: string; uri?: string; /** A video's trim, look and sound. */ edit?: import('../postMedia.ts').VideoEdit; /** A text status's background. */ background?: string; time: string; url?: string; source?: string; card?: PostCard; font?: string; /** A song on it: its preview plays while it shows. */ song?: Song };
 export type StoryPerson = { id: string; name: string; isMe?: boolean; items: StoryItem[] };
@@ -41,6 +41,9 @@ export function StatusViewer(props: ViewerProps) {
   );
 }
 
+/** Songs muted by a tap stay muted on the next statuses, and the next time Status opens, until tapped again. */
+let statusSongsMuted = false;
+
 function Viewer({ people, start, close, remove, useSong: startWith }: ViewerProps) {
   useApp();
   const insets = useSafeAreaInsets();
@@ -50,6 +53,13 @@ function Viewer({ people, start, close, remove, useSong: startWith }: ViewerProp
   const [showsMenu, setShowsMenu] = useState(false);
   /** The song list, opened from a status's song: it starts with that song. */
   const [songList, setSongList] = useState<string>();
+  const [isMuted, setMuted] = useState(statusSongsMuted);
+  /** The speaker shown for a moment after tapping to mute or unmute. */
+  const [mutedNote, setMutedNote] = useState(0);
+  useEffect(() => { statusSongsMuted = isMuted; setSongMuted(isMuted); }, [isMuted]);
+  // Muting is only for Status: songs elsewhere, such as the song list, play with sound.
+  useEffect(() => () => setSongMuted(false), []);
+  useEffect(() => { if (!mutedNote) return; const timer = setTimeout(() => setMutedNote(0), 900); return () => clearTimeout(timer); }, [mutedNote]);
   /** A short "Saved" or "Removed" note after tapping the bookmark. */
   const [savedNote, setSavedNote] = useState<string>();
   useEffect(() => { if (!savedNote) return; const timer = setTimeout(() => setSavedNote(undefined), 1500); return () => clearTimeout(timer); }, [savedNote]);
@@ -106,8 +116,10 @@ function Viewer({ people, start, close, remove, useSong: startWith }: ViewerProp
 
         {/* Tap left for back, right for next, hold anywhere to pause. */}
         <View style={[StyleSheet.absoluteFill, { flexDirection: 'row' }]}>
+          {/* With a song, as in Instagram, tapping the middle mutes it and tapping again brings the sound back; the edges still go back and next. */}
           <Pressable accessibilityLabel={t('Previous')} style={{ flex: 1 }} onPress={back} onLongPress={() => setPaused(true)} onPressOut={() => setPaused(false)} delayLongPress={180} />
-          <Pressable accessibilityLabel={t('Next')} style={{ flex: 2 }} onPress={next} onLongPress={() => setPaused(true)} onPressOut={() => setPaused(false)} delayLongPress={180} />
+          {song && <Pressable accessibilityLabel={t(isMuted ? 'Sound on' : 'Mute')} style={{ flex: 2 }} onPress={() => { setMuted(!isMuted); setMutedNote(Date.now()); }} onLongPress={() => setPaused(true)} onPressOut={() => setPaused(false)} delayLongPress={180} />}
+          <Pressable accessibilityLabel={t('Next')} style={{ flex: song ? 1 : 2 }} onPress={next} onLongPress={() => setPaused(true)} onPressOut={() => setPaused(false)} delayLongPress={180} />
         </View>
 
         {/* Top: a bar for each update, then who posted it, with close and, for your own, more options. */}
@@ -124,7 +136,7 @@ function Viewer({ people, start, close, remove, useSong: startWith }: ViewerProp
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                 <Pressable role="button" accessibilityLabel={t('{song} by {artist}', { song: song.title, artist: song.artist })} hitSlop={6} onPress={() => setSongList(`${song.title} ${song.artist}`)}
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' }}>
-                  <Icon name="music" size={11} color={color.white} />
+                  <Icon name={isMuted ? 'speakerOff' : 'music'} size={11} color={color.white} />
                   <T size={12} numberOfLines={1} style={[shade, { flexShrink: 1 }]}>{song.title} · {song.artist}</T>
                 </Pressable>
                 {!person.isMe && (
@@ -153,6 +165,13 @@ function Viewer({ people, start, close, remove, useSong: startWith }: ViewerProp
           </View>
         ) : null}
 
+        {!!mutedNote && (
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.center]}>
+            <View style={[styles.center, { width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(0, 0, 0, 0.6)' }]}>
+              <Icon name={isMuted ? 'speakerOff' : 'speaker'} size={28} color={color.white} />
+            </View>
+          </View>
+        )}
         {!!savedNote && (
           <View pointerEvents="none" style={{ position: 'absolute', top: insets.top + 96, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, backgroundColor: 'rgba(28, 28, 30, 0.92)' }}>
             <Icon name="bookmark" size={14} color={color.white} filled={savedNote === 'Saved'} />
