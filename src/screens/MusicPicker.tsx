@@ -12,6 +12,7 @@ import { Icon } from '../ui/icons.tsx';
 import { T, styles } from '../ui/kit.tsx';
 import { playSong, stopSong } from '../ui/songPlayer.ts';
 import { SwipeSheet } from '../ui/SwipeSheet.tsx';
+import { DictateButton } from './Dictate.tsx';
 import { useScreenSize } from '../ui/screenSize.ts';
 import { color } from '../ui/theme.ts';
 
@@ -88,6 +89,7 @@ export function MusicPicker({ close, pick, startQuery = '' }: { close: () => voi
           <TextInput value={query} onChangeText={setQuery} placeholder={t('Search songs or artists')} placeholderTextColor={color.faint} keyboardAppearance="dark" returnKeyType="search"
             accessibilityLabel={t('Search songs or artists')} onSubmitEditing={Keyboard.dismiss} style={{ flex: 1, fontSize: 16, color: color.white, paddingVertical: 0 }} />
           {!!query && <Pressable role="button" accessibilityLabel={t('Clear search')} hitSlop={8} onPress={() => setQuery('')}><Icon name="close" size={15} color={color.soft} /></Pressable>}
+          <DictateButton text={query} setText={setQuery} size={30} tipBelow />
         </View>
       </View>
       {/* Scrolling or tapping the list puts the keyboard away. */}

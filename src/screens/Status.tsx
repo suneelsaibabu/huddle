@@ -38,6 +38,7 @@ import { recall, remember } from '../ui/remember.ts';
 import { hasTestData } from '../testData.ts';
 import type { Song } from '../core/music.ts';
 import { MusicPicker } from './MusicPicker.tsx';
+import { DictateButton } from './Dictate.tsx';
 import { SongPartBar, SongLayer } from '../ui/SongSticker.tsx';
 import { useSong } from '../ui/songPlayer.ts';
 
@@ -795,6 +796,7 @@ function StudioScreen({ text: startText, font: startFont, background: startBackg
           <PlainButton icon="close" label="Back" tone="#FFFFFF" onPress={() => close({ text, font, background, song })} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#00000066' }} />
           <View style={{ flex: 1 }} />
           {/* AI writes the status, or changes what's typed. Its words land here to edit or post; it never posts by itself. */}
+          <DictateButton text={text} setText={setText} size={40} tone="glass" tipBelow style={{ marginRight: 8 }} />
           {(app.music.onPosts || song) && (
             <PlainButton icon="music" label={song ? 'Change song' : 'Add a song'} tone="#FFFFFF" onPress={() => { Keyboard.dismiss(); setPickingSong(true); }} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#00000066', marginRight: 8 }} />
           )}

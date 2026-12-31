@@ -18,6 +18,7 @@ import { localeOf, t } from '../core/language.ts';
 import { brandsOf, chipsMatching, forYou, likedChipsIn, searchItems, buyLinkOf, videoLinkOf, buyLabel, buyWhere, shortStore, isBuyable, photosLinkOf, designPollOf, hotToday, isUpcoming, itemsIn, pollIn, looksFake, pollPercents, repliesOf, reviewCategories, reviewLimits, sortReviews, type Review, type ReviewCategory, type ReviewItem, type ReviewPoll } from '../core/reviews.ts';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { Field, T, styles, dismissMode } from '../ui/kit.tsx';
+import { DictateButton } from './Dictate.tsx';
 import { color } from '../ui/theme.ts';
 import { AIWave } from '../ui/AIWave.tsx';
 import type { Offer } from '../core/aiServer.ts';
@@ -156,6 +157,7 @@ function SearchBox({ query, setQuery }: { query: string; setQuery: (query: strin
         accessibilityLabel={t('Search reviews')} returnKeyType="search" autoCorrect={false} keyboardAppearance="dark"
         style={{ flex: 1, fontSize: 16, color: ui.label, paddingVertical: 0 }} />
       {!!query && <Pressable role="button" accessibilityLabel={t('Clear search')} hitSlop={10} onPress={() => setQuery('')}><Icon name="close" size={15} color={ui.second} /></Pressable>}
+      <DictateButton text={query} setText={setQuery} size={30} tipBelow />
     </View>
   );
 }
@@ -1033,6 +1035,7 @@ function RepliesSheet({ reviewId, close }: { reviewId: string; close: () => void
       </ScrollView>
       <View style={[styles.row, { gap: 8 }]}>
         <Field label="Reply to this review" value={text} onChangeText={setText} maxLength={reviewLimits.reply} onSubmitEditing={send} style={{ flex: 1, minWidth: 0, borderRadius: 22 }} />
+        <DictateButton text={text} setText={setText} size={44} />
         <Pressable role="button" accessibilityLabel={t('Send reply')} disabled={!text.trim()} onPress={send}
           style={[styles.center, { width: 44, height: 44, borderRadius: 22, backgroundColor: ui.blue, opacity: text.trim() ? 1 : 0.4 }]}><Icon name="send" size={18} color={ui.label} /></Pressable>
       </View>
@@ -1054,7 +1057,10 @@ function WriteReview({ item, close }: { item: ReviewItem; close: () => void }) {
           </Pressable>
         ))}
       </View>
-      <Field label="A few words" value={text} onChangeText={setText} maxLength={reviewLimits.text} multiline style={{ minHeight: 90, textAlignVertical: 'top' }} />
+      <View>
+        <Field label="A few words" value={text} onChangeText={setText} maxLength={reviewLimits.text} multiline style={{ minHeight: 90, textAlignVertical: 'top', paddingRight: 52 }} />
+        <DictateButton text={text} setText={setText} size={36} style={{ position: 'absolute', right: 8, bottom: 8 }} />
+      </View>
       <T size={12} tone={color.faint}>{t('{count} left', { count: reviewLimits.text - text.length })}{app.bookedThroughHuddle(item) ? ` · ${t('Verified: you booked it through Huddle')}` : ''}</T>
       <Pill label="Post review" filled disabled={!count || !text.trim()} onPress={() => { void app.writeReview(item, count, text); close(); }} />
     </Sheet>

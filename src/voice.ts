@@ -22,6 +22,12 @@ export type ListenOptions = {
   overSpeech?: boolean;
   /** Huddle's server, for phones without a recognizer. */
   transcribe?: Transcribe;
+  /**
+   * Words appear as they're said, from the phone's own recognizer, and it listens until stopped. With `transcribe`, the
+   * recording then goes to Huddle's server for a cleaner version, which replaces the live words. Expo Go has no
+   * recognizer, so there the words come once the person stops.
+   */
+  live?: boolean;
 };
 
 export const isSampleVoice = false;
@@ -38,11 +44,25 @@ const serverEar = (transcribe: Transcribe): Transcribe => async (audio, format) 
 };
 
 /** Whether talking can interrupt the phone's own voice. iPhones cancel their own voice from the microphone; on Android it's off until tried on real phones. */
+/** The longest recording sent for a cleaner version: about a minute of 16 kHz speech. */
+const longestCleanBytes = 2_000_000;
+/** Sends a finished recording to Huddle's server and answers its words, or nothing when it's too long or empty. */
+async function cleaner(uri: string, transcribe: Transcribe) {
+  const { File } = require('expo-file-system') as typeof import('expo-file-system');
+  const file = new File(uri);
+  if (!file.exists || !file.size || file.size > longestCleanBytes) return undefined;
+  return (await transcribe(await file.base64(), 'wav')).trim() || undefined;
+}
+const dropRecording = (uri?: string) => {
+  if (!uri) return;
+  try { const { File } = require('expo-file-system') as typeof import('expo-file-system'); new File(uri).delete(); } catch { /* already gone */ }
+};
+
 export const hearsOverSpeech = () => !!recognizer && Platform.OS === 'ios';
 
 export function listen(language: Language, events: VoiceEvents, _sample?: string, options: ListenOptions = {}): Voice {
   // The server, unless the phone is speaking over the person or the server has no speech-to-text.
-  const usesServer = !!options.transcribe && canRecord() && (!recognizer || (!options.overSpeech && !isServerEarOff));
+  const usesServer = !!options.transcribe && canRecord() && (!recognizer || (!options.live && !options.overSpeech && !isServerEarOff));
   if (usesServer) return recordSpeech(events, serverEar(options.transcribe!));
   const { heard, done } = events;
   let isOver = false;
@@ -50,11 +70,22 @@ export function listen(language: Language, events: VoiceEvents, _sample?: string
   let problem: string | undefined;
   let isQuiet = false;
   let subscriptions: { remove: () => void }[] = [];
+  // Live words: what's settled so far, and what's being said now. Some phones settle each pause and start again.
+  let settled = '';
+  let saying = '';
+  let recording: string | undefined;
+  const words = () => [settled, saying].filter(Boolean).join(' ').trim();
+  // The cleaner version goes only to Huddle's server, only while it has clear voice time left today.
+  const polish = options.live && options.transcribe && !isServerEarOff ? serverEar(options.transcribe) : undefined;
   const finish = () => {
     if (isOver) return;
     isOver = true;
     subscriptions.forEach((item) => item.remove());
-    done(problem, isQuiet ? 'quiet' : undefined);
+    const said = words();
+    if (!polish || !recording || !said) { dropRecording(recording); done(problem, isQuiet ? 'quiet' : undefined); return; }
+    // The live words stay while the server makes the cleaner ones; if it can't, they're kept as they are.
+    const file = recording;
+    void cleaner(file, polish).then((clean) => { if (clean) heard(clean); }, () => {}).finally(() => { dropRecording(file); done(undefined); });
   };
 
   const start = async () => {
@@ -70,7 +101,13 @@ export function listen(language: Language, events: VoiceEvents, _sample?: string
     else if (!recognizer.isRecognitionAvailable()) problem = "Speech recognition isn't available on this phone. You can type instead.";
     if (problem) return finish();
     subscriptions = [
-      recognizer.addListener('result', ({ results }) => { if (results[0]) heard(results[0].transcript); }),
+      recognizer.addListener('result', ({ results, isFinal }) => {
+        const said = results[0]?.transcript?.trim();
+        if (!said) return;
+        if (options.live && isFinal) { settled = [settled, said].filter(Boolean).join(' '); saying = ''; } else saying = said;
+        heard(options.live ? words() : said);
+      }),
+      recognizer.addListener('audioend', ({ uri }) => { if (uri) recording = uri; }),
       recognizer.addListener('error', ({ error }) => {
         if (error === 'no-speech' || error === 'speech-timeout') { isQuiet = true; problem = "I didn't hear anything. Try again."; }
         else if (error !== 'aborted') problem = "Couldn't understand that. Try again, or type instead.";
@@ -78,7 +115,9 @@ export function listen(language: Language, events: VoiceEvents, _sample?: string
       recognizer.addListener('end', finish),
     ];
     recognizer.start({
-      lang: localeOf(language), interimResults: true, continuous: !!options.continuous || !!options.overSpeech,
+      lang: localeOf(language), interimResults: true, continuous: !!options.continuous || !!options.overSpeech || !!options.live,
+      // Kept only for the cleaner version: 16 kHz, one channel, deleted right after.
+      ...(polish && { recordingOptions: { persist: true, outputSampleRate: 16000, outputEncoding: 'pcmFormatInt16' as const } }),
       // Without voice processing, the microphone would hear the phone's own answer.
       iosVoiceProcessingEnabled: !!options.overSpeech,
       // The usual mode makes spoken answers quiet on iPhones.
@@ -96,6 +135,7 @@ export function listen(language: Language, events: VoiceEvents, _sample?: string
       isOver = true;
       subscriptions.forEach((item) => item.remove());
       if (isStarted) recognizer?.abort();
+      dropRecording(recording);
     },
   };
 }

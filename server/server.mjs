@@ -24,7 +24,7 @@ import { confirm, hold, isPerson, isSeatKey, isSeatName, maxSeatsAtOnce, newBook
 // Room for a shared doc or sheet of a few hundred rows.
 const MAX_BODY = 512 * 1024;
 /** A floor plan sent as a PDF can be bigger; only that one path takes it. */
-const bigBodies = { '/ai/seats/read': 6 * 1024 * 1024, '/ai/schedule/read': 6 * 1024 * 1024, '/ai/groups/send': 5 * 1024 * 1024, '/ai/files/put': 5 * 1024 * 1024 };
+const bigBodies = { '/ai/hear': 3 * 1024 * 1024, '/ai/seats/read': 6 * 1024 * 1024, '/ai/schedule/read': 6 * 1024 * 1024, '/ai/groups/send': 5 * 1024 * 1024, '/ai/files/put': 5 * 1024 * 1024 };
 const MAX_EVENTS = 10_000;
 const MAX_ROOMS = 200;
 const MAX_SEAT_BOOKS = 5_000;

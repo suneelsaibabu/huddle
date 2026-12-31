@@ -23,6 +23,7 @@ import { color } from '../ui/theme.ts';
 import { app } from '../appModel.ts';
 import type { Song } from '../core/music.ts';
 import { MusicPicker } from './MusicPicker.tsx';
+import { DictateButton } from './Dictate.tsx';
 import { SongLayer, SongPartBar } from '../ui/SongSticker.tsx';
 import { useSong } from '../ui/songPlayer.ts';
 import { wordsMost, type PostWords } from '../core/postWords.ts';
@@ -153,6 +154,7 @@ function Composer({ media, cancel, share, caption: typed = '' }: Props) {
           <TextInput accessibilityLabel={t('Add a caption')} placeholder={t('Add a caption')} placeholderTextColor={color.faint} value={caption} onChangeText={setCaption}
             maxLength={140} multiline keyboardAppearance="dark"
             style={{ flex: 1, minHeight: 46, maxHeight: 110, borderRadius: 23, borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.field, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, fontSize: 16, color: color.white }} />
+          <DictateButton text={caption} setText={setCaption} size={46} />
           {isSaving ? <View style={[styles.center, { width: 46, height: 46 }]}><AIWave size={5} /></View>
             : <RoundButton icon="send" label="Share to Status" finish="silver" size={46} onPress={() => void send()} />}
         </View>

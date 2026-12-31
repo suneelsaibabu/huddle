@@ -70,7 +70,7 @@ export function useDictation(text: string, setText: (text: string) => void) {
         setListening(false);
         if (!heard && issue) setProblem(issue);
       },
-    }, undefined, { continuous: true, transcribe: app.speechTranscribe });
+    }, undefined, { continuous: true, live: true, transcribe: app.speechTranscribe });
   };
   const stop = () => voice.current?.stop();
   return { isListening, problem, start, stop, toggle: () => (voice.current ? stop() : start()) };
@@ -80,8 +80,9 @@ export function useDictation(text: string, setText: (text: string) => void) {
  * The mic beside a box. A tap starts and stops listening; holding it chooses the language spoken.
  * `size` is the round button's width.
  */
-export function DictateButton({ text, setText, size = 32, style, onStart }: {
+export function DictateButton({ text, setText, size = 32, style, onStart, tipBelow, tone }: {
   text: string; setText: (text: string) => void; size?: number; style?: StyleProp<ViewStyle>; /** Such as putting the keyboard away. */ onStart?: () => void;
+  /** The "Listening…" note shows under the mic, for a mic at the top of the screen. */ tipBelow?: boolean; /** The mic's colors on a photo or color: see-through dark. */ tone?: 'glass';
 }) {
   useApp();
   const dictation = useDictation(text, setText);
@@ -95,12 +96,12 @@ export function DictateButton({ text, setText, size = 32, style, onStart }: {
         onPress={() => { if (!isListening) onStart?.(); dictation.toggle(); }} onLongPress={() => { dictation.stop(); setChoosing(true); }} delayLongPress={450}
         style={({ pressed }) => [styles.center, { width: size, height: size, borderRadius: size / 2, borderWidth: 1, borderColor: isListening ? '#F5F5F7' : color.edge,
           // Dark gray, white while listening: the same as the AI chat's.
-          backgroundColor: isListening ? (pressed ? '#D1D1D6' : '#F5F5F7') : pressed ? '#2C2C2E' : color.surface }]}>
+          backgroundColor: isListening ? (pressed ? '#D1D1D6' : '#F5F5F7') : pressed ? '#2C2C2E' : tone === 'glass' ? '#00000066' : color.surface }, tone === 'glass' && { borderWidth: 0 }]}>
         {() => <Icon name="wave" size={size * 0.5} color={isListening ? '#000000' : color.white} />}
       </Pressable>
       )}
       {!!(isListening || problem) && (
-        <View pointerEvents="none" aria-live="polite" style={{ position: 'absolute', bottom: size + 8, right: 0, width: 230, padding: 8, borderRadius: 10, backgroundColor: '#2C2C2E' }}>
+        <View pointerEvents="none" aria-live="polite" style={[{ position: 'absolute', right: 0, width: 230, padding: 8, borderRadius: 10, backgroundColor: '#2C2C2E', zIndex: 5 }, tipBelow ? { top: size + 8 } : { bottom: size + 8 }]}>
           <T size={12} tone={problem ? color.dangerText : color.soft}>{problem ? t(problem) : t('Listening in {language}… tap the mic to stop.', { language: nameOfSpoken(spokenIn()) })}</T>
         </View>
       )}

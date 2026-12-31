@@ -38,3 +38,12 @@ test('without a speech key, or when it fails, the phone is told to type', async 
   const failed = await broken({ method: 'POST', path: 'hear', token: joined.body.token, body: { audio: sound, format: 'm4a' } });
   assert.deepEqual([failed.status, failed.body.code], [502, 'hear']);
 });
+
+test('a phone’s own plain recording (wav) is allowed up to about a minute, and counted by its real length', async () => {
+  const { bytesPerSecond, maxWavCharacters, maxAudioCharacters } = await import('./hear.mjs');
+  assert.equal(bytesPerSecond('wav'), 32_000);
+  assert.equal(bytesPerSecond('m4a'), 4000);
+  assert.ok(maxWavCharacters > maxAudioCharacters);
+  // A minute of 16 kHz speech, in base64, fits.
+  assert.ok(Math.ceil((60 * 32_000 * 4) / 3) < maxWavCharacters);
+});

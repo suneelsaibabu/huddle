@@ -30,7 +30,7 @@ export function useVoice({ begin, heard, submit }: { begin(): void; heard(text: 
         if (text) submit(text);
         else setProblem(issue);
       },
-    }, undefined, { transcribe: app.speechTranscribe });
+    }, undefined, { live: true, transcribe: app.speechTranscribe });
   };
   return { isListening, problem, start, stop: () => voice.current?.stop(), clearProblem: () => setProblem(undefined) };
 }

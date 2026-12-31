@@ -10,6 +10,7 @@ import { Icon } from './icons.tsx';
 import { T, styles } from './kit.tsx';
 import { Modal } from './Modal.tsx';
 import { fontStyle, statusFonts } from './statusFonts.ts';
+import { DictateButton } from '../screens/Dictate.tsx';
 
 const lookBox: Record<WordsLook, string> = { plain: 'transparent', dark: 'rgba(0, 0, 0, 0.72)', light: '#FFFFFF' };
 const lookName: Record<WordsLook, string> = { plain: 'No box', dark: 'Dark box', light: 'White box' };
@@ -155,6 +156,7 @@ export function WordsEditor({ start, done }: { start?: PostWords; done: (words: 
             <T bold size={16} tone={look === 'light' ? '#000000' : '#FFFFFF'}>A</T>
           </Pressable>
           <View style={{ flex: 1 }} />
+          <DictateButton text={text} setText={setText} size={40} tone="glass" tipBelow />
           <Pressable role="button" accessibilityLabel={t('Done')} onPress={finish} hitSlop={8} style={{ paddingHorizontal: 16, height: 38, borderRadius: 19, justifyContent: 'center', backgroundColor: '#F5F5F7' }}>
             <T bold size={15} tone="#000000">{t('Done')}</T>
           </Pressable>

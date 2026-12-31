@@ -23,7 +23,7 @@ import { articleText, digestRequest, maxSearches, newsRequest, newsVersion, rela
 import { isBuiltIn, nameOf } from '../src/core/language.ts';
 import { moreLanguages } from '../src/core/moreLanguages.ts';
 import { makeTranslator } from './words.mjs';
-import { longestSeconds, pricePerMinute } from './hear.mjs';
+import { bytesPerSecond, longestSeconds, pricePerMinute } from './hear.mjs';
 import { videoFrames } from './frames.mjs';
 
 /** Dollars for a million tokens in and out. */
@@ -1477,8 +1477,8 @@ Also give up to 4 similar products people might like instead, each with its bran
     const count = heard.phones.get(id) ?? 0;
     if (!isFree(id) && (count >= recordingsPerPhone)) throw new Problem(429, 'hear-limit');
     // Minutes of clear voice a day: a few free, more with Plus. The phone switches to its own recognizer after that.
-    // The recording is 32 kbit/s, so its length in seconds is about its bytes / 4000.
-    const seconds = Math.ceil((String(body.audio ?? '').length * 3) / 4 / 4000);
+    // A recording's length in seconds is about its bytes over its bytes a second: 4000 for the app's own, 32000 for plain wav.
+    const seconds = Math.ceil((String(body.audio ?? '').length * 3) / 4 / bytesPerSecond(body.format));
     const secondsSoFar = heard.seconds?.get(id) ?? 0;
     if (!isFree(id) && secondsSoFar >= clearVoiceSecondsADay(useOf(id), now())) throw new Problem(429, 'hear-limit');
     (heard.seconds ??= new Map()).set(id, secondsSoFar + seconds);
