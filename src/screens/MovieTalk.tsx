@@ -625,7 +625,7 @@ function Bubble({ chatPath, message, isMine, first, isPending, namesMe, hold, op
         <Pressable onLongPress={hold} delayLongPress={300} accessibilityHint={t('Hold to reply, react or report')}
           style={{ paddingHorizontal: 12, paddingVertical: 8, gap: 3, borderRadius: 18,
             borderTopLeftRadius: !isMine && first ? 6 : 18, borderTopRightRadius: isMine && first ? 6 : 18,
-            backgroundColor: isMine ? '#2C2C2E' : color.mine, borderWidth: 1, borderColor: namesMe ? color.accent : isMine ? '#3A3A3C' : color.theirsLine + '66' }}>
+            backgroundColor: isMine ? '#2C2C2E' : '#0E0E0F', borderWidth: 1, borderColor: namesMe ? color.accent : isMine ? '#3A3A3C' : color.theirsLine + '66' }}>
           {!isMine && first && <T bold size={12} tone={colorOfName(message.userId)} numberOfLines={1}>{message.name}</T>}
           {!!message.replyTo && (
             <View style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 10, backgroundColor: '#FFFFFF10', borderLeftWidth: 3, borderLeftColor: color.accent }}>

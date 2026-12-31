@@ -467,7 +467,7 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
         {!!note && <T size={13} tone={color.soft} style={{ alignSelf: 'center', textAlign: 'center' }} aria-live="polite">{note}</T>}
       </ScrollView>
       {isMember && (
-        <View style={{ paddingTop: 8, paddingBottom: insets.bottom + 10, gap: 8, backgroundColor: 'rgba(0, 0, 0, 0.6)', borderTopWidth: 1, borderColor: '#1F2024' }}>
+        <View style={{ paddingTop: 8, paddingBottom: insets.bottom + 10, gap: 8, backgroundColor: 'rgba(11, 11, 12, 0.72)' }}>
           {replyTo && (
             <View style={[styles.row, { marginHorizontal: 12, padding: 10, gap: 10, borderRadius: 12, backgroundColor: color.panel, borderLeftWidth: 3, borderLeftColor: colorOf(replyTo.from) }]}>
               <View style={{ flex: 1 }}>
@@ -507,8 +507,8 @@ function Bubble({ chatID, message, showsName, onLongPress, openFile, react, view
   const time = (
     <View style={[styles.row, { gap: 4, alignSelf: 'flex-end' }]}>
       {message.isEdited && <T size={11} tone={color.faint}>{t('edited')}</T>}
-      <T size={11} tone={isMine ? color.soft : color.faint}>{timeOf(message.at)}</T>
-      {isMine && !message.isUnsent && <Ticks status={message.status} size={12} />}
+      <T size={11} tone={isMine ? '#FFFFFFB3' : color.faint}>{timeOf(message.at)}</T>
+      {isMine && !message.isUnsent && <Ticks status={message.status} size={12} onGlow />}
     </View>
   );
   return (
@@ -517,8 +517,8 @@ function Bubble({ chatID, message, showsName, onLongPress, openFile, react, view
         style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
         {!isMine && (showsName ? <Avatar name={message.name} size={28} /> : <View style={{ width: 28 }} />)}
         <View style={isBare ? { gap: 4 } : {
-          flexShrink: 1, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, borderWidth: 1, gap: 4, overflow: 'hidden',
-          borderBottomRightRadius: isMine ? 5 : 18, borderBottomLeftRadius: isMine ? 18 : 5,
+          flexShrink: 1, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 22, borderWidth: 0.5, gap: 4, overflow: 'hidden',
+          borderBottomRightRadius: isMine ? 6 : 22, borderBottomLeftRadius: isMine ? 22 : 6,
           borderColor: isMine ? color.mineLine : color.theirsLine, backgroundColor: isMine ? color.mine : color.theirs,
         }}>
           {!isBare && <Metal finish={isMine ? 'bubble' : 'theirs'} />}
@@ -716,7 +716,7 @@ function Composer({ send, sendVoice, placeholder, text, setText }: {
         ) : (
           <>
             <RoundButton icon={showsAdd ? 'close' : 'plus'} label={showsAdd ? 'Close' : 'Add a photo, document or GIF'} selected={showsAdd} onPress={() => setShowsAdd(!showsAdd)} disabled={isSending} />
-            <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-end', borderRadius: 22, borderWidth: 1, borderColor: isListening ? color.white : color.fieldLine, backgroundColor: color.panel }}>
+            <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-end', borderRadius: 24, borderWidth: 1, borderColor: isListening ? '#8FA2FF' : '#FFFFFF1A', backgroundColor: '#1C1C21' }}>
               <TextInput accessibilityLabel={t('Message')} placeholder={isListening ? t('Listening…') : placeholder} placeholderTextColor={color.faint} value={text} onChangeText={(value) => { setProblem(undefined); setText(value); }} onFocus={() => setShowsAdd(false)} multiline maxLength={2000}
                 keyboardAppearance="dark" style={{ flex: 1, minWidth: 0, minHeight: 44, maxHeight: 120, paddingLeft: 16, paddingRight: 4, paddingTop: 12, paddingBottom: 10, fontSize: 16, color: color.white }} />
               {text.trim() && !isListening ? (

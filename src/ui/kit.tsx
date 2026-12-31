@@ -20,8 +20,25 @@ type Finish = 'silver' | 'graphite' | 'bubble' | 'theirs' | 'white';
  * and the person's own message bubbles are the system blue. The parent clips it to its shape.
  */
 export function Metal({ finish }: { finish: Finish }) {
-  const fill = finish === 'silver' ? color.white : finish === 'bubble' ? color.mine : finish === 'theirs' ? color.theirs : color.raised;
+  // Your messages: a deep blue to violet glow, lighter at the top, as in today's chat apps.
+  if (finish === 'bubble') return <BubbleGlow />;
+  const fill = finish === 'silver' ? color.white : finish === 'theirs' ? color.theirs : color.raised;
   return <View style={[StyleSheet.absoluteFill, { backgroundColor: fill }]} pointerEvents="none" aria-hidden />;
+}
+
+function BubbleGlow() {
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
+  return (
+    <Svg style={StyleSheet.absoluteFill} pointerEvents="none" aria-hidden>
+      <Defs>
+        <LinearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor="#4F6BFF" />
+          <Stop offset="1" stopColor="#7B4DFF" />
+        </LinearGradient>
+      </Defs>
+      <Rect width="100%" height="100%" fill={`url(#${id})`} />
+    </Svg>
+  );
 }
 
 /** Dragging a list down slides the keyboard away, as in other chat apps. */

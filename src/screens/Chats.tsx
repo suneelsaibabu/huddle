@@ -1,6 +1,6 @@
 import { stickerOf } from '../core/stickers.ts';
 import { useContext, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Image, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { plainLine } from '../core/richText.ts';
 import { WishesToSend } from './SavedDates.tsx';
@@ -21,7 +21,7 @@ import { GroupRow } from './Groups.tsx';
 import { isBusinessMatch } from './FindBusinesses.tsx';
 import { AINote, ChatOptions } from './ChatOptions.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
-import { Avatar, Button, Metal, PlainButton, PrivateBox, RoundButton, SwipePages, T, TabBarSpace, Title, Wallpaper, styles, dismissMode, useScrollToTop } from '../ui/kit.tsx';
+import { Avatar, Button, Metal, PlainButton, PrivateBox, RoundButton, SwipePages, T, TabBarSpace, Title, styles, dismissMode, useScrollToTop } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
 const filters = {
@@ -67,7 +67,8 @@ export function Chats() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Wallpaper doodles />
+      {/* The chat list stays plain: a soft charcoal, no drawings. The drawings are only inside a chat. */}
+      <View aria-hidden style={[StyleSheet.absoluteFill, { backgroundColor: '#141416', pointerEvents: 'none' }]} />
       <ScrollView ref={listScroll} keyboardDismissMode={dismissMode} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 16, paddingBottom: barSpace + 24, paddingHorizontal: 20, gap: 14 }}>
         <View style={[styles.row, { justifyContent: 'space-between' }]}>
           {app.showsArchived ? (

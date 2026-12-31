@@ -24,9 +24,10 @@ import { GroupPicture } from './Groups.tsx';
 export const readBlue = '#53BDFF';
 
 /** One tick sent, two delivered, two blue read. */
-export function Ticks({ status, size = 13 }: { status?: MessageStatus; size?: number }) {
+/** `onGlow` is for ticks inside your own blue-violet bubble, where read shows as a bright cyan. */
+export function Ticks({ status, size = 13, onGlow }: { status?: MessageStatus; size?: number; onGlow?: boolean }) {
   if (!status) return null;
-  const tint = status === 'read' ? readBlue : color.soft;
+  const tint = status === 'read' ? (onGlow ? '#8FF3FF' : readBlue) : onGlow ? '#FFFFFFB3' : color.soft;
   const label = t(status === 'read' ? 'Read' : status === 'delivered' ? 'Delivered' : 'Sent');
   return (
     <View accessibilityLabel={label} style={{ width: status === 'sent' ? size : size * 1.45, height: size }}>
