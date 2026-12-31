@@ -31,12 +31,19 @@ function BubbleGlow() {
   return (
     <Svg style={StyleSheet.absoluteFill} pointerEvents="none" aria-hidden>
       <Defs>
+        {/* Obsidian: black glass, a soft shine across the top. */}
         <LinearGradient id={id} x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#4F6BFF" />
-          <Stop offset="1" stopColor="#7B4DFF" />
+          <Stop offset="0" stopColor="#2A2A31" />
+          <Stop offset="1" stopColor="#18181C" />
+        </LinearGradient>
+        <LinearGradient id={`${id}s`} x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.16" />
+          <Stop offset="0.5" stopColor="#FFFFFF" stopOpacity="0.03" />
+          <Stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
         </LinearGradient>
       </Defs>
       <Rect width="100%" height="100%" fill={`url(#${id})`} />
+      <Rect width="100%" height="100%" fill={`url(#${id}s)`} />
     </Svg>
   );
 }
