@@ -22,8 +22,9 @@ export function TopBar({ hidesAI, showsLanguage }: { hidesAI?: boolean; showsLan
       <View style={[styles.row, { justifyContent: 'space-between', paddingHorizontal: 12, minHeight: 44 }]}>
         {showsLanguage ? (
           <Pressable role="button" accessibilityLabel={`${t('Change language')}: ${nativeNameOf(app.language)}`} onPress={() => app.set({ sheet: 'language' })} hitSlop={6}
-            style={({ pressed }) => [styles.center, { width: 34, height: 34, borderRadius: 17, backgroundColor: pressed ? '#2C2C2E' : color.surface, borderWidth: 1, borderColor: color.edge }]}>
+            style={({ pressed }) => [styles.row, { gap: 6, height: 34, paddingHorizontal: 12, borderRadius: 17, backgroundColor: pressed ? '#2C2C2E' : color.surface, borderWidth: 1, borderColor: color.edge }]}>
             <Icon name="globe" size={17} color={color.soft} />
+            <T bold size={13} tone={color.bright}>{nativeNameOf(app.language)}</T>
           </Pressable>
         ) : <View />}
         {!hidesAI && (
