@@ -5,7 +5,7 @@
 import * as Haptics from 'expo-haptics';
 import { useEventListener } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Modal } from '../ui/Modal.tsx';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -22,7 +22,7 @@ import { color } from '../ui/theme.ts';
 import { app } from '../appModel.ts';
 import type { Song } from '../core/music.ts';
 import { MusicPicker } from './MusicPicker.tsx';
-import { SongLayer } from '../ui/SongSticker.tsx';
+import { SongLayer, SongPartBar } from '../ui/SongSticker.tsx';
 import { useSong } from '../ui/songPlayer.ts';
 import { wordsMost, type PostWords } from '../core/postWords.ts';
 import { WordsEditor, WordsLayer } from '../ui/PostWords.tsx';
@@ -51,7 +51,7 @@ function Composer({ media, cancel, share, caption: typed = '' }: Props) {
   // A song on the photo or video, as in Instagram. It plays here as friends will hear it; a video with a song plays without its own sound.
   const [song, setSong] = useState<Song>();
   const [isPickingSong, setPickingSong] = useState(false);
-  useSong(song?.preview, isPickingSong);
+  useSong(song?.preview, isPickingSong, song?.start);
   // Words on the picture, as in Instagram: 'new' while typing a new piece, or the id of the one being changed.
   const [words, setWords] = useState<PostWords[]>([]);
   const [editing, setEditing] = useState<string>();
@@ -83,7 +83,7 @@ function Composer({ media, cancel, share, caption: typed = '' }: Props) {
   };
 
   const tools: { id: Tool; icon: IconName; name: string }[] = isVideo
-    ? [{ id: 'trim', icon: 'video', name: 'Trim' }, { id: 'looks', icon: 'sparkle', name: 'Filters' }, { id: 'sound', icon: 'speaker', name: 'Sound' }]
+    ? [{ id: 'trim', icon: 'scissors', name: 'Trim' }, { id: 'looks', icon: 'sparkle', name: 'Filters' }, { id: 'sound', icon: 'speaker', name: 'Sound' }]
     : [{ id: 'crop', icon: 'crop', name: 'Crop' }, { id: 'looks', icon: 'sparkle', name: 'Filters' }, { id: 'adjust', icon: 'sliders', name: 'Adjust' }];
   return (
     <KeyboardScreen style={{ backgroundColor: color.black }}>
@@ -103,6 +103,19 @@ function Composer({ media, cancel, share, caption: typed = '' }: Props) {
           : photo ? <HoldToCompare photo={photo} /> : <View style={[StyleSheet.absoluteFill, styles.center]}><AIWave size={7} /></View>}
         {song && tool !== 'crop' && <SongLayer song={song} change={setSong} pick={() => setPickingSong(true)} />}
         {tool !== 'crop' && !!words.length && <WordsLayer words={words} change={setWords} edit={setEditing} />}
+        {/* The tools, as in Instagram: round buttons down the right side. Tap one to open it, again to close it. Crop has its own Done and Cancel. */}
+        {tool !== 'crop' && (
+          <View style={{ position: 'absolute', right: 12, top: 12, gap: 12 }}>
+            <SideButton label="Add words on the picture" disabled={words.length >= wordsMost} onPress={() => { setTool(undefined); setEditing('new'); }}>
+              <T bold size={20} tone="#FFFFFF">Aa</T>
+            </SideButton>
+            {app.music.onPosts && <SideButton label={song ? 'Change song' : 'Add a song'} icon="music" isOn={!!song} onPress={() => { setTool(undefined); setPickingSong(true); }} />}
+            {tools.map((one) => (
+              <SideButton key={one.id} label={one.name} icon={one.id === 'sound' ? (video.muted ? 'speakerOff' : 'speaker') : one.icon} isOn={tool === one.id} disabled={!isVideo && !photo}
+                onPress={() => (one.id === 'sound' ? setVideos((before) => [...before, { ...video, muted: !video.muted }]) : setTool(tool === one.id ? undefined : one.id))} />
+            ))}
+          </View>
+        )}
       </View>
       {editing !== undefined && (
         <WordsEditor start={words.find((one) => one.id === editing)} done={(piece) => {
@@ -123,44 +136,9 @@ function Composer({ media, cancel, share, caption: typed = '' }: Props) {
         <AdjustTool adjust={photo.adjust} change={(adjust, isFirst) => changeNow({ adjust }, isFirst)} />
       )}
       {tool === 'trim' && <TrimTool uri={uri} edit={video} change={(next, isFirst) => setVideos((before) => [...(isFirst ? before : before.slice(0, -1)), { ...video, ...next }])} />}
-      {tool === 'sound' && (
-        <Pressable role="switch" aria-checked={!video.muted} onPress={() => { void Haptics.selectionAsync(); setVideos((before) => [...before, { ...video, muted: !video.muted }]); }}
-          style={[styles.row, { gap: 12, marginHorizontal: 16, marginBottom: 6, padding: 14, borderRadius: 16, backgroundColor: color.card }]}>
-          <Icon name={video.muted ? 'speakerOff' : 'speaker'} size={20} color={color.white} />
-          <T bold size={15} style={{ flex: 1 }}>{video.muted ? t('Sound off') : t('Sound on')}</T>
-          <T size={13} tone={color.muted}>{t('Tap to change')}</T>
-        </Pressable>
-      )}
 
-      {/* The tools: tap one to open it, again to close it. Crop has its own Done and Cancel. */}
-      {tool !== 'crop' && (
-        <View style={[styles.row, { justifyContent: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8, flexWrap: 'wrap' }]}>
-          {/* Words on the picture, as in Instagram. */}
-          <Pressable role="button" accessibilityLabel={t('Add words on the picture')} disabled={words.length >= wordsMost} onPress={() => { void Haptics.selectionAsync(); setTool(undefined); setEditing('new'); }}
-            style={[styles.row, { gap: 6, height: 38, paddingHorizontal: 14, borderRadius: 19, borderWidth: 1, borderColor: edge, opacity: words.length >= wordsMost ? 0.4 : 1 }]}>
-            <T bold size={15}>Aa</T>
-            <T bold size={13}>{t('Text')}</T>
-          </Pressable>
-          {app.music.onPosts && (
-            <Pressable role="button" accessibilityLabel={t(song ? 'Change song' : 'Add a song')} onPress={() => { void Haptics.selectionAsync(); setTool(undefined); setPickingSong(true); }}
-              style={[styles.row, { gap: 6, height: 38, paddingHorizontal: 14, borderRadius: 19, borderWidth: 1, borderColor: song ? '#F5F5F7' : edge, backgroundColor: song ? '#F5F5F7' : 'transparent' }]}>
-              <Icon name="music" size={15} color={song ? '#000000' : color.white} />
-              <T bold size={13} tone={song ? '#000000' : color.white}>{t('Music')}</T>
-            </Pressable>
-          )}
-          {tools.map((one) => {
-            const isOn = tool === one.id;
-            return (
-              <Pressable key={one.id} role="button" aria-selected={isOn} accessibilityLabel={t(one.name)} disabled={!isVideo && !photo}
-                onPress={() => { void Haptics.selectionAsync(); setTool(isOn ? undefined : one.id); }}
-                style={[styles.row, { gap: 6, height: 38, paddingHorizontal: 14, borderRadius: 19, borderWidth: 1, borderColor: isOn ? '#F5F5F7' : edge, backgroundColor: isOn ? '#F5F5F7' : 'transparent' }]}>
-                <Icon name={one.icon} size={15} color={isOn ? '#000000' : color.white} />
-                <T bold size={13} tone={isOn ? '#000000' : color.white}>{t(one.name)}</T>
-              </Pressable>
-            );
-          })}
-        </View>
-      )}
+      {/* Which 15 seconds of the song play, as in Instagram. */}
+      {song && tool === undefined && <View style={{ paddingTop: 6 }}><SongPartBar song={song} change={setSong} /></View>}
       {!!problem && <T size={13} tone="#FF6961" style={{ paddingHorizontal: 16 }}>{problem}</T>}
       {tool !== 'crop' && (
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingHorizontal: 12, paddingTop: 6, paddingBottom: insets.bottom + 10, backgroundColor: 'rgba(0, 0, 0, 0.85)' }}>
@@ -172,6 +150,16 @@ function Composer({ media, cancel, share, caption: typed = '' }: Props) {
         </View>
       )}
     </KeyboardScreen>
+  );
+}
+
+/** One round button down the right side of the editor, as in Instagram: white when its tool is open. */
+function SideButton({ label, icon, isOn, disabled, onPress, children }: { label: string; icon?: IconName; isOn?: boolean; disabled?: boolean; onPress: () => void; children?: ReactNode }) {
+  return (
+    <Pressable role="button" accessibilityLabel={t(label)} aria-selected={isOn} disabled={disabled} hitSlop={4} onPress={() => { void Haptics.selectionAsync(); onPress(); }}
+      style={({ pressed }) => [styles.center, { width: 50, height: 50, borderRadius: 25, backgroundColor: isOn ? '#F5F5F7' : pressed ? '#FFFFFF40' : 'rgba(30, 30, 32, 0.62)', opacity: disabled ? 0.4 : 1 }]}>
+      {children ?? (icon && <Icon name={icon} size={23} color={isOn ? '#000000' : '#FFFFFF'} />)}
+    </Pressable>
   );
 }
 

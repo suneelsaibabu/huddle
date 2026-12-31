@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { adjustSliders, blend, blurOf, centredCrop, combine, cropShapes, dragCrop, identity, isAdjusted, looks, needsDetail, noAdjust, photoMatrix, straightenCrop, tidyTrim } from '../src/core/photoLooks.ts';
+import { adjustSliders, blend, blurOf, centredCrop, combine, cropShapes, dragCrop, identity, pinchCrop, isAdjusted, looks, needsDetail, noAdjust, photoMatrix, straightenCrop, tidyTrim } from '../src/core/photoLooks.ts';
 
 const apply = (m: number[], [r, g, b]: [number, number, number]) => [0, 1, 2].map((row) => m[row * 5]! * r + m[row * 5 + 1]! * g + m[row * 5 + 2]! * b + m[row * 5 + 4]!);
 const near = (a: number[], b: number[]) => a.every((value, i) => Math.abs(value - b[i]!) < 1e-6);
@@ -76,4 +76,15 @@ test('straightening cuts a box of the same shape that hides the turned corners',
     assert.ok(rx <= 600 + 1e-6 && ry <= 400 + 1e-6);
   }
   assert.ok(cropShapes.some((one) => one.name === '16:9'));
+});
+
+test('pinching the crop zooms in around its middle, keeps its shape, and stays inside the photo', () => {
+  const size = { width: 1000, height: 800 };
+  const start = { x: 100, y: 100, width: 400, height: 300 };
+  const zoomed = pinchCrop(start, 2, size);
+  assert.deepEqual(zoomed, { x: 200, y: 175, width: 200, height: 150 });
+  const out = pinchCrop(start, 0.1, size);
+  assert.ok(out.width <= size.width && out.height <= size.height && out.x >= 0 && out.y >= 0);
+  assert.ok(Math.abs(out.width / out.height - 4 / 3) < 0.001);
+  assert.ok(pinchCrop(start, 100, size).width >= 60);
 });

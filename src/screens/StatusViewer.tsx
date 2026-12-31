@@ -8,7 +8,7 @@ import { PlayingVideo, useTrim } from './NewStatus.tsx';
 import { StatusBackdrop, glowOn, inkOn } from '../ui/statusBackgrounds.tsx';
 import { useEffect, useRef, useState } from 'react';
 import * as Haptics from 'expo-haptics';
-import { Animated, Easing, Image, Linking, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Dimensions, Easing, Image, Linking, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Modal } from '../ui/Modal.tsx';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '../core/language.ts';
@@ -56,6 +56,37 @@ function Viewer({ people, start, close, remove, useSong: startWith }: ViewerProp
   /** The song list, opened from a status's song: it starts with that song. */
   const [songList, setSongList] = useState<string>();
   const [isMuted, setMuted] = useState(statusSongsMuted);
+  // Two fingers zoom in, as in Instagram: the status pauses while zoomed, and springs back when the fingers lift.
+  const [isZooming, setZooming] = useState(false);
+  const [zoom] = useState(() => ({ scale: new Animated.Value(1), x: new Animated.Value(0), y: new Animated.Value(0), from: { spread: 0, x: 0, y: 0 } }));
+  const [pinch] = useState(() => {
+    type Touch = { pageX: number; pageY: number };
+    const two = (touches: readonly Touch[]) => (touches.length >= 2 ? { spread: Math.hypot(touches[0]!.pageX - touches[1]!.pageX, touches[0]!.pageY - touches[1]!.pageY), x: (touches[0]!.pageX + touches[1]!.pageX) / 2, y: (touches[0]!.pageY + touches[1]!.pageY) / 2 } : undefined);
+    const back = () => {
+      zoom.from.spread = 0;
+      Animated.parallel([zoom.scale, zoom.x, zoom.y].map((value, i) => Animated.spring(value, { toValue: i ? 0 : 1, useNativeDriver: true, friction: 7 }))).start();
+      setZooming(false);
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponderCapture: (e) => e.nativeEvent.touches.length >= 2,
+      onMoveShouldSetPanResponderCapture: (e) => e.nativeEvent.touches.length >= 2,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: () => setZooming(true),
+      onPanResponderMove: (e) => {
+        const now = two(e.nativeEvent.touches);
+        if (!now) return;
+        if (!zoom.from.spread) { zoom.from = now; return; }
+        const scale = Math.min(4, Math.max(1, now.spread / zoom.from.spread));
+        const { width, height } = Dimensions.get('window');
+        // It grows from between the fingers, and follows them as they move.
+        zoom.scale.setValue(scale);
+        zoom.x.setValue(now.x - zoom.from.x + (zoom.from.x - width / 2) * (1 - scale));
+        zoom.y.setValue(now.y - zoom.from.y + (zoom.from.y - height / 2) * (1 - scale));
+      },
+      onPanResponderRelease: back,
+      onPanResponderTerminate: back,
+    });
+  });
   /** The speaker shown for a moment after tapping to mute or unmute. */
   const [mutedNote, setMutedNote] = useState(0);
   useEffect(() => { statusSongsMuted = isMuted; setSongMuted(isMuted); }, [isMuted]);
@@ -97,7 +128,7 @@ function Viewer({ people, start, close, remove, useSong: startWith }: ViewerProp
   const latest = useRef({ nextPerson, backPerson, close });
   useEffect(() => { latest.current = { nextPerson, backPerson, close }; });
   const [swipe] = useState(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_event, { dy, dx }) => (dy > 12 && Math.abs(dy) > Math.abs(dx)) || (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.5),
+    onMoveShouldSetPanResponder: (event, { dy, dx }) => event.nativeEvent.touches.length < 2 && ((dy > 12 && Math.abs(dy) > Math.abs(dx)) || (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.5)),
     onPanResponderRelease: (_event, { dx, dy, vx }) => {
       if (Math.abs(dx) > Math.abs(dy)) {
         if (dx < -60 || vx < -0.5) latest.current.nextPerson();
@@ -106,18 +137,21 @@ function Viewer({ people, start, close, remove, useSong: startWith }: ViewerProp
     },
   }));
 
-  const paused = isPaused || showsMenu || songList !== undefined;
+  const paused = isPaused || showsMenu || songList !== undefined || isZooming;
   // The song plays while its status shows, pauses with it, and stops when it moves on.
   const song = tidySong(item?.song);
-  useSong(song?.preview, paused);
+  useSong(song?.preview, paused, song?.start);
   if (!person || !item) return null;
 
   return (
       <View style={{ flex: 1, backgroundColor: color.black }} {...swipe.panHandlers}>
-        <Content key={`${person.id}-${item.id}`} item={song ? { ...item, song } : { ...item, song: undefined }} paused={paused} finished={next} />
+        <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateX: zoom.x }, { translateY: zoom.y }, { scale: zoom.scale }] }]}>
+          <Content key={`${person.id}-${item.id}`} item={song ? { ...item, song } : { ...item, song: undefined }} paused={paused} finished={next} />
+          {item.kind !== 'text' && !!item.words?.length && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { top: insets.top + 64, bottom: 170 }]}><WordsLayer words={tidyAllWords(item.words)} /></View>}
+        </Animated.View>
 
         {/* Tap left for back, right for next, hold anywhere to pause. */}
-        <View style={[StyleSheet.absoluteFill, { flexDirection: 'row' }]}>
+        <View style={[StyleSheet.absoluteFill, { flexDirection: 'row' }]} {...pinch.panHandlers}>
           {/* With a song, as in Instagram, tapping the middle mutes it and tapping again brings the sound back; the edges still go back and next. */}
           <Pressable accessibilityLabel={t('Previous')} style={{ flex: 1 }} onPress={back} onLongPress={() => setPaused(true)} onPressOut={() => setPaused(false)} delayLongPress={180} />
           {song && <Pressable accessibilityLabel={t(isMuted ? 'Sound on' : 'Mute')} style={{ flex: 2 }} onPress={() => { setMuted(!isMuted); setMutedNote(Date.now()); }} onLongPress={() => setPaused(true)} onPressOut={() => setPaused(false)} delayLongPress={180} />}
@@ -157,7 +191,6 @@ function Viewer({ people, start, close, remove, useSong: startWith }: ViewerProp
 
         {/* Bottom: the words of a photo or video, and the article a story came from. */}
         {/* The song's card sits where it was put, over a photo, a video or words, as in Instagram. */}
-        {item.kind !== 'text' && !!item.words?.length && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { top: insets.top + 64, bottom: 170 }]}><WordsLayer words={tidyAllWords(item.words)} /></View>}
         {song && !song.hidesCard && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { top: insets.top + 64, bottom: 170 }]}><SongLayer song={song} /></View>}
         {(item.kind !== 'text' && item.text) || item.url || item.card ? (
           <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 20, paddingBottom: insets.bottom + 20, gap: 12, backgroundColor: 'rgba(0, 0, 0, 0.45)' }}>

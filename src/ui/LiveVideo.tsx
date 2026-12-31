@@ -39,20 +39,20 @@ export const canPlayVideo = () => !!liveKit();
  * `fallback` shows while no one's camera is on, and wherever LiveKit can't run.
  */
 /** `isSolo`: a host on a group live sees their own camera full screen. */
-export function LiveVideo({ pass, sends, isSolo, fallback, style, canSwap = true }: { pass?: VideoPass | null; sends: boolean; isSolo?: boolean; fallback: ReactNode; style?: ViewStyle; /** Whether tapping your small picture swaps it with theirs. Off while a date's video is still blurred. */ canSwap?: boolean }) {
+export function LiveVideo({ pass, sends, isSolo, fallback, style, canSwap = true, over }: { pass?: VideoPass | null; sends: boolean; isSolo?: boolean; fallback: ReactNode; style?: ViewStyle; /** Whether tapping your small picture swaps it with theirs. Off while a date's video is still blurred. */ canSwap?: boolean; /** Drawn over their video but under your own small picture, such as a date's blur, so you still see yourself. */ over?: ReactNode }) {
   const kit = liveKit();
-  if (!kit || !pass) return <View style={[{ flex: 1 }, style]}>{fallback}</View>;
+  if (!kit || !pass) return <View style={[{ flex: 1 }, style]}>{fallback}{over}</View>;
   const { LiveKitRoom } = kit.native;
   return (
     <View style={[{ flex: 1 }, style]}>
       <LiveKitRoom serverUrl={pass.url} token={pass.token} connect audio={sends} video={sends}>
-        <Tracks kit={kit} sends={sends} isSolo={isSolo} fallback={fallback} canSwap={canSwap} />
+        <Tracks kit={kit} sends={sends} isSolo={isSolo} fallback={fallback} canSwap={canSwap} over={over} />
       </LiveKitRoom>
     </View>
   );
 }
 
-function Tracks({ kit, sends, isSolo, fallback, canSwap }: { kit: NonNullable<typeof loaded>; sends: boolean; isSolo?: boolean; fallback: ReactNode; canSwap: boolean }) {
+function Tracks({ kit, sends, isSolo, fallback, canSwap, over }: { kit: NonNullable<typeof loaded>; sends: boolean; isSolo?: boolean; fallback: ReactNode; canSwap: boolean; over?: ReactNode }) {
   const tracks = kit.native.useTracks([kit.client.Track.Source.Camera]);
   const { VideoTrack, isTrackReference } = kit.native;
   const theirs = tracks.find((track) => isTrackReference(track) && !track.participant.isLocal);
@@ -83,6 +83,7 @@ function Tracks({ kit, sends, isSolo, fallback, canSwap }: { kit: NonNullable<ty
   return (
     <View style={{ flex: 1 }}>
       {(isSolo || isSwapped) && mine && isTrackReference(mine) ? <VideoTrack trackRef={mine} objectFit="cover" mirror={isMirrored} style={{ flex: 1 }} /> : big}
+      {over}
       {sends && !isSolo && mine && isTrackReference(mine) && (
         <Pressable role="button" accessibilityLabel={t('Swap pictures')} disabled={!canSwap} onPress={() => { void Haptics.selectionAsync(); setSwapped(!swapped); }}
           style={{ position: 'absolute', right: 14, top: 120, width: 104, height: 150, borderRadius: 18, overflow: 'hidden', borderWidth: 1, borderColor: '#FFFFFF33', backgroundColor: '#111' }}>

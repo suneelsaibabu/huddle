@@ -128,6 +128,22 @@ const smallestCrop = 60;
  * The crop after dragging one corner (the opposite corner stays put) or the middle (it moves, the size stays), by dx and
  * dy in the picture's own pixels. It keeps inside the picture, at least 60 pixels, and in its shape if it has one.
  */
+/**
+ * The crop after pinching, as in Instagram: fingers apart zoom in (a smaller crop around the same middle), together zoom
+ * out. Its shape stays, and it stays inside the photo.
+ */
+export function pinchCrop(start: Crop, factor: number, size: { width: number; height: number }): Crop {
+  if (!Number.isFinite(factor) || factor <= 0) return start;
+  const aspect = start.width / start.height;
+  const most = Math.min(size.width / start.width, size.height / start.height) * start.width;
+  const least = Math.max(smallestCrop, smallestCrop * aspect);
+  const width = Math.max(Math.min(most, least), Math.min(most, start.width / factor));
+  const height = width / aspect;
+  const middle = { x: start.x + start.width / 2, y: start.y + start.height / 2 };
+  const fit = (value: number, high: number) => Math.max(0, Math.min(high, value));
+  return { x: fit(middle.x - width / 2, size.width - width), y: fit(middle.y - height / 2, size.height - height), width, height };
+}
+
 export function dragCrop(start: Crop, handle: CropHandle, dx: number, dy: number, size: { width: number; height: number }, ratio?: number): Crop {
   const fit = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
   if (handle === 'move') return { ...start, x: fit(start.x + dx, 0, size.width - start.width), y: fit(start.y + dy, 0, size.height - start.height) };

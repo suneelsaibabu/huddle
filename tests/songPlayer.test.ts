@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 test('a new song is still wanted after the old one stops', () => {
   const code = readFileSync(new URL('../src/ui/songPlayer.ts', import.meta.url), 'utf8');
   const body = code.slice(code.indexOf('export function playSong'));
-  assert.ok(body.indexOf('stopSong();') < body.indexOf('wanted = url;\n'), 'wanted is set after stopSong');
+  assert.match(body, /stopSong\(\);\n\s*wanted = url;/, 'a new song is wanted right after the old one stops');
 });
 
 test('a muted song starts silent, so the next status stays muted until tapped again', () => {

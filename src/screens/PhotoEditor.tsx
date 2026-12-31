@@ -6,12 +6,12 @@ import * as Haptics from 'expo-haptics';
 import { File, Paths } from 'expo-file-system';
 import { FlipType, manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Image, Platform, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { t } from '../core/language.ts';
-import { adjustSliders, blurOf, centredCrop, cropShapes, detailShader, detailUniforms, dragCrop, isAdjusted, looks, needsDetail, noAdjust, photoMatrix, straightenCrop, type Adjust, type AdjustName, type Crop, type CropHandle, type LookId } from '../core/photoLooks.ts';
+import { adjustSliders, blurOf, centredCrop, cropShapes, detailShader, detailUniforms, dragCrop, isAdjusted, pinchCrop, looks, needsDetail, noAdjust, photoMatrix, straightenCrop, type Adjust, type AdjustName, type Crop, type CropHandle, type LookId } from '../core/photoLooks.ts';
 import { makeID } from '../core/room.ts';
 import { AIWave } from '../ui/AIWave.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
@@ -118,6 +118,25 @@ export function CropTool({ photo, done }: { photo: PhotoState; done: (next: Part
   const startCrop = useRef<Crop>(crop);
   const dragFrom = () => { startCrop.current = crop; };
   const dragTo = (handle: CropHandle, dx: number, dy: number) => { if (scale) setCrop(dragCrop(startCrop.current, handle, dx / scale, dy / scale, turned, ratio)); };
+  // Two fingers zoom the crop, as in Instagram: apart zooms in, together zooms out.
+  const pinching = useRef({ spread: 0, from: crop });
+  const latestCrop = useRef({ crop, turned });
+  useEffect(() => { latestCrop.current = { crop, turned }; });
+  // The pinch reads the latest crop from the ref only while fingers move, never during a render.
+  // eslint-disable-next-line react-hooks/refs
+  const [pinch] = useState(() => PanResponder.create({
+    onStartShouldSetPanResponderCapture: (e) => e.nativeEvent.touches.length >= 2,
+    onMoveShouldSetPanResponderCapture: (e) => e.nativeEvent.touches.length >= 2,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: () => { pinching.current = { spread: 0, from: latestCrop.current.crop }; },
+    onPanResponderMove: (e) => {
+      const touches = e.nativeEvent.touches;
+      if (touches.length < 2) return;
+      const spread = Math.hypot(touches[0]!.pageX - touches[1]!.pageX, touches[0]!.pageY - touches[1]!.pageY);
+      if (!pinching.current.spread) { pinching.current = { spread, from: latestCrop.current.crop }; return; }
+      setCrop(pinchCrop(pinching.current.from, spread / pinching.current.spread, latestCrop.current.turned));
+    },
+  }));
   const pickShape = (id: string) => { void Haptics.selectionAsync(); setShape(id); setCrop(centredCrop(turned.width, turned.height, cropShapes.find((one) => one.id === id)?.ratio)); };
   const turn = async (action: { rotate: number } | { flip: FlipType }) => {
     if (isWorking) return;
@@ -168,7 +187,7 @@ export function CropTool({ photo, done }: { photo: PhotoState; done: (next: Part
   );
   return (
     <View style={StyleSheet.absoluteFill}>
-      <View style={{ flex: 1, margin: 16 }} onLayout={(event) => setArea(event.nativeEvent.layout)}>
+      <View style={{ flex: 1, margin: 16 }} onLayout={(event) => setArea(event.nativeEvent.layout)} {...pinch.panHandlers}>
         {scale > 0 && (
           <>
             <Image source={{ uri: turned.uri }} accessibilityLabel={t('Photo')} style={{ position: 'absolute', left, top, ...shown }} />

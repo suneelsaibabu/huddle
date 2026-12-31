@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { savedSongsMost, spotifyLink, tidySong, toggleSavedSong } from '../src/core/music.ts';
+import { partStartOf, previewSeconds, savedSongsMost, songPartSeconds, spotifyLink, tidySong, toggleSavedSong } from '../src/core/music.ts';
 
 const song = { id: '1', title: 'Naatu Naatu', artist: 'Rahul Sipligunj', artwork: 'https://is1-ssl.mzstatic.com/a.jpg', preview: 'https://audio-ssl.itunes.apple.com/p.m4a', link: 'https://music.apple.com/in/song/1' };
 
@@ -34,4 +34,14 @@ test('a song is saved to the top, saved once, unsaved by tapping again, and kept
   const many = Array.from({ length: savedSongsMost }, (_, i) => ({ ...one, id: `m${i}` }));
   assert.equal(toggleSavedSong(many, two).length, savedSongsMost);
   assert.equal(toggleSavedSong(many, two)[0].id, '2');
+});
+
+test('the part of a song that plays stays inside the 30-second preview, and is kept with the post', () => {
+  assert.equal(partStartOf(7.3), 7.5);
+  assert.equal(partStartOf(-4), 0);
+  assert.equal(partStartOf(40), previewSeconds - songPartSeconds);
+  assert.equal(partStartOf('x'), 0);
+  assert.equal(tidySong({ ...song, start: 9 })?.start, 9);
+  assert.equal(tidySong({ ...song, start: 0 })?.start, undefined);
+  assert.equal(toggleSavedSong([], { ...song, start: 9 })[0]?.start, undefined, 'a saved song keeps the whole song');
 });

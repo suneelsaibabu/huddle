@@ -2685,6 +2685,8 @@ export const words: Record<string, [te: string, hi: string, es: string, it: stri
   'Type something': ['ఏదైనా టైప్ చేయండి', 'कुछ लिखें', 'Escribe algo', 'Scrivi qualcosa'],
   'Add words on the picture': ['ఫోటోపై మాటలు జోడించండి', 'फ़ोटो पर शब्द जोड़ें', 'Añadir texto a la imagen', 'Aggiungi testo all’immagine'],
   'Swap pictures': ['చిత్రాలు మార్చండి', 'तस्वीरें बदलें', 'Cambiar vistas', 'Scambia le immagini'],
+  'Part of the song that plays': ['ప్లే అయ్యే పాట భాగం', 'गाने का चलने वाला हिस्सा', 'Parte de la canción que suena', 'Parte della canzone che suona'],
+  'Drag to pick the part that plays': ['ప్లే అయ్యే భాగాన్ని ఎంచుకోవడానికి లాగండి', 'चलने वाला हिस्सा चुनने के लिए खींचें', 'Arrastra para elegir la parte que suena', 'Trascina per scegliere la parte che suona'],
   'Speak to type': ['మాట్లాడి టైప్ చేయండి', 'बोलकर लिखें', 'Habla para escribir', 'Parla per scrivere'],
   'Turns what you say into text to check before sending.': ['మీరు చెప్పింది పంపే ముందు చూసుకునేలా టెక్స్ట్‌గా మారుస్తుంది.', 'आपकी बात को भेजने से पहले जांचने के लिए लिखित में बदलता है।', 'Convierte lo que dices en texto para revisarlo antes de enviar.', 'Trasforma ciò che dici in testo da controllare prima di inviare.'],
   'Type, or tap the mic and speak. Your words appear in the box to check before sending.': ['టైప్ చేయండి, లేదా మైక్ నొక్కి మాట్లాడండి. పంపే ముందు మీ మాటలు బాక్స్‌లో కనిపిస్తాయి.', 'लिखें, या माइक दबाकर बोलें। भेजने से पहले आपके शब्द बॉक्स में दिखेंगे।', 'Escribe, o toca el micro y habla. Tus palabras aparecen para revisarlas antes de enviar.', 'Scrivi, o tocca il microfono e parla. Le parole appaiono da controllare prima di inviare.'],

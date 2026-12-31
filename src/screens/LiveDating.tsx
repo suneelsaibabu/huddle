@@ -895,15 +895,14 @@ export function DatingDate() {
   const isBlurred = now - date.startedAt < datingBlurSeconds * 1000;
   return (
     <Stage tone="#101119">
-      <LiveVideo pass={date.video ?? undefined} sends canSwap={!isBlurred} fallback={other.photos[0] ? <DatingPhoto id={other.photos[0]} style={StyleSheet.absoluteFill} /> : <Spotlight name={other.name} />} />
-      {isBlurred && (
+      <LiveVideo pass={date.video ?? undefined} sends canSwap={!isBlurred} fallback={other.photos[0] ? <DatingPhoto id={other.photos[0]} style={StyleSheet.absoluteFill} /> : <Spotlight name={other.name} />} over={isBlurred && (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.center]}>
           {!!other.photos[0] && <DatingPhoto id={other.photos[0]} style={StyleSheet.absoluteFill} blur={30} />}
           <BlurView intensity={80} tint="dark" style={StyleSheet.absoluteFill} />
           <T bold size={22}>{t('Say hi')}</T>
           <T size={14} tone="#FFFFFFB3">{t('Video in {seconds}', { seconds: String(Math.max(1, Math.ceil((date.startedAt + datingBlurSeconds * 1000 - now) / 1000))) })}</T>
         </View>
-      )}
+      )} />
       <TopBar>
         <Glass>
           <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: datingTint }} />

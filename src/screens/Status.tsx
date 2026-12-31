@@ -38,7 +38,7 @@ import { recall, remember } from '../ui/remember.ts';
 import { hasTestData } from '../testData.ts';
 import type { Song } from '../core/music.ts';
 import { MusicPicker } from './MusicPicker.tsx';
-import { SongLayer } from '../ui/SongSticker.tsx';
+import { SongPartBar, SongLayer } from '../ui/SongSticker.tsx';
 import { useSong } from '../ui/songPlayer.ts';
 
 const friends = !hasTestData ? [] : [
@@ -783,7 +783,7 @@ function StudioScreen({ text: startText, font: startFont, background: startBackg
   const [song, setSong] = useState(startSong);
   const [isPickingSong, setPickingSong] = useState(false);
   // The song plays here too, as friends will hear it. It waits while another song is being picked.
-  useSong(song?.preview, isPickingSong);
+  useSong(song?.preview, isPickingSong, song?.start);
   const canPost = !!text.trim() || !!song;
   const ink = inkOn(background);
   return (
@@ -823,6 +823,7 @@ function StudioScreen({ text: startText, font: startFont, background: startBackg
         {isPickingSong && <MusicPicker close={() => setPickingSong(false)} pick={(picked) => { setSong(picked); setPickingSong(false); }} />}
         {/* The background and font bar rises above the keyboard, so a colour can be picked while typing. */}
         <View style={{ gap: 10, paddingTop: 12, paddingBottom: insets.bottom + 14, backgroundColor: '#000000B3' }}>
+          {song && <SongPartBar song={song} change={setSong} />}
           <View style={[styles.row, { gap: 8, justifyContent: 'center' }]}>
             {(['background', 'font'] as const).map((one) => {
               const isOn = tab === one;

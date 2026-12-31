@@ -2,7 +2,7 @@
 import { Image } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, View } from 'react-native';
-import { songCardAt, type Song } from '../core/music.ts';
+import { partStartOf, previewSeconds, songCardAt, songPartSeconds, type Song } from '../core/music.ts';
 import { t } from '../core/language.ts';
 import { Icon } from './icons.tsx';
 import { T } from './kit.tsx';
@@ -110,6 +110,62 @@ export function SongLayer({ song, change, pick }: { song: Song; /** Missing when
         style={{ position: 'absolute', left, top, opacity: box.width && card.width ? 1 : 0, transform: [{ scale: drag ? 1.05 : 1 }] }}>
         {change ? <SongOnPost song={song} change={change} pick={pick} /> : <SongSticker song={song} />}
       </View>
+    </View>
+  );
+}
+
+const clockOf = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+/** Bars for the song strip. Apple gives no sound wave, so these are drawn from the song's id: the same song always looks the same. */
+const barsOf = (id: string, count: number) => {
+  let seed = 0;
+  for (const letter of id) seed = (seed * 31 + letter.charCodeAt(0)) >>> 0;
+  return Array.from({ length: count }, () => { seed = (seed * 1103515245 + 12345) >>> 0; return 0.3 + ((seed >>> 16) % 70) / 100; });
+};
+
+/**
+ * Picking which 15 seconds of the song play, as in Instagram: the strip is the whole 30-second preview, and the white box
+ * is the part. Drag it; letting go plays from there.
+ */
+export function SongPartBar({ song, change }: { song: Song; change: (song: Song) => void }) {
+  const [width, setWidth] = useState(0);
+  const [dragStart, setDragStart] = useState<number>();
+  const start = dragStart ?? song.start ?? 0;
+  const latest = useRef({ song, change, width });
+  useEffect(() => { latest.current = { song, change, width }; });
+  const from = useRef(0);
+  const secondsAt = (dx: number) => partStartOf(from.current + (dx / Math.max(1, latest.current.width)) * previewSeconds);
+  // The drag reads the latest values from the ref only while a finger moves, never during a render.
+  // eslint-disable-next-line react-hooks/refs
+  const [pan] = useState(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: () => { from.current = latest.current.song.start ?? 0; setDragStart(from.current); },
+    onPanResponderMove: (_e, { dx }) => setDragStart(secondsAt(dx)),
+    onPanResponderRelease: (_e, { dx }) => {
+      const next = secondsAt(dx);
+      const { song: now, change: changeNow } = latest.current;
+      setDragStart(undefined);
+      changeNow({ ...now, ...(next > 0 ? { start: next } : { start: undefined }) });
+    },
+    onPanResponderTerminate: () => setDragStart(undefined),
+  }));
+  const bars = barsOf(song.id, 48);
+  const part = songPartSeconds / previewSeconds;
+  const left = (start / previewSeconds) * width;
+  return (
+    <View style={{ paddingHorizontal: 20, gap: 6 }}>
+      <T bold size={12} tone="#FFFFFFCC" style={{ textAlign: 'center', fontVariant: ['tabular-nums'] }}>{clockOf(start)} – {clockOf(start + songPartSeconds)}</T>
+      <View {...pan.panHandlers} accessibilityLabel={t('Part of the song that plays')} accessibilityRole="adjustable"
+        onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height: 44, justifyContent: 'center' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 36 }}>
+          {bars.map((height, i) => {
+            const isIn = width > 0 && (i + 0.5) / bars.length >= start / previewSeconds && (i + 0.5) / bars.length <= start / previewSeconds + part;
+            return <View key={i} style={{ width: 3, height: 36 * height, borderRadius: 2, backgroundColor: isIn ? '#FFFFFF' : '#FFFFFF55' }} />;
+          })}
+        </View>
+        {width > 0 && <View pointerEvents="none" style={{ position: 'absolute', left: left - 4, width: width * part + 8, top: 0, bottom: 0, borderRadius: 10, borderWidth: 2.5, borderColor: '#FFFFFF', backgroundColor: dragStart !== undefined ? '#FFFFFF1A' : 'transparent' }} />}
+      </View>
+      <T size={11} tone="#FFFFFF99" style={{ textAlign: 'center' }}>{t('Drag to pick the part that plays')}</T>
     </View>
   );
 }

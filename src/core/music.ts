@@ -2,7 +2,13 @@
 // plays while friends watch. The songs come from Apple Music through Huddle's server, which keeps Apple's key.
 // The full song opens in Apple Music or Spotify.
 
-export type Song = { id: string; title: string; artist: string; album?: string; artwork: string; preview: string; link: string; isExplicit?: boolean; /** On a status: no card shows, the song only plays. */ hidesCard?: boolean; /** Where its card sits on the status, from 0 to 1 across and down. */ at?: { x: number; y: number } };
+export type Song = { id: string; title: string; artist: string; album?: string; artwork: string; preview: string; link: string; isExplicit?: boolean; /** On a status: no card shows, the song only plays. */ hidesCard?: boolean; /** Where its card sits on the status, from 0 to 1 across and down. */ at?: { x: number; y: number }; /** The part that plays, as in Instagram: seconds into the preview where its 15 seconds start. */ start?: number };
+
+/** Apple's previews are 30 seconds; a status plays 15 of them, picked by dragging. */
+export const previewSeconds = 30;
+export const songPartSeconds = 15;
+/** Where a song's part starts, kept inside the preview and to the half second. */
+export const partStartOf = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? Math.round(Math.min(previewSeconds - songPartSeconds, Math.max(0, value)) * 2) / 2 : 0);
 
 const isFrom = (value: unknown, hosts: string[]) => {
   try { const url = new URL(String(value)); return url.protocol === 'https:' && hosts.some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`)); } catch { return false; }
@@ -22,7 +28,7 @@ export function tidySong(value: unknown): Song | undefined {
   if (!one || typeof one !== 'object') return undefined;
   const text = (item: unknown, most: number) => (typeof item === 'string' ? item.trim().slice(0, most) : '');
   const song: Song = { id: text(one.id, 40), title: text(one.title, 80), artist: text(one.artist, 80), artwork: text(one.artwork, 300), preview: text(one.preview, 400), link: text(one.link, 300),
-    ...(text(one.album, 80) && { album: text(one.album, 80) }), ...(one.isExplicit === true && { isExplicit: true }), ...(one.hidesCard === true && { hidesCard: true }), ...(placeOf(one.at) && { at: placeOf(one.at) }) };
+    ...(text(one.album, 80) && { album: text(one.album, 80) }), ...(one.isExplicit === true && { isExplicit: true }), ...(one.hidesCard === true && { hidesCard: true }), ...(placeOf(one.at) && { at: placeOf(one.at) }), ...(partStartOf(one.start) > 0 && { start: partStartOf(one.start) }) };
   return song.id && song.title && song.artist && isFrom(song.artwork, ['mzstatic.com', 'apple.com']) && isFrom(song.preview, ['apple.com', 'mzstatic.com']) && isFrom(song.link, ['music.apple.com'])
     ? song : undefined;
 }
@@ -38,6 +44,6 @@ export const savedSongsMost = 200;
 /** Saves a song to the top of the saved list, or takes it off if it's there. Only the song is kept, not where its card sat. */
 export function toggleSavedSong(saved: Song[], song: Song): Song[] {
   if (saved.some((one) => one.id === song.id)) return saved.filter((one) => one.id !== song.id);
-  const { hidesCard: _hides, at: _at, ...plain } = song;
+  const { hidesCard: _hides, at: _at, start: _start, ...plain } = song;
   return [plain, ...saved].slice(0, savedSongsMost);
 }
