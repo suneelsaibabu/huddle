@@ -1,9 +1,9 @@
 import { useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { MessageText } from '../ui/RichText.tsx';
-import { blocksOf } from '../core/richText.ts';
 import { LiveMoviesCard } from './LiveMoviesCard.tsx';
 import { liveMoviesText } from '../core/liveMovies.ts';
+import * as Clipboard from 'expo-clipboard';
 import { ChangeAnswer } from '../ui/ChangeAnswer.tsx';
 import { app } from '../appModel.ts';
 import type { AITurn } from '../core/aiChat.ts';
@@ -11,7 +11,7 @@ import { answersLeft, leftText } from '../core/aiLimit.ts';
 import { t, translate, type Values } from '../core/language.ts';
 import { isTripReady, pickupLabel, uberLink, type Trip } from '../core/rides.ts';
 import { AppLink } from './HandOff.tsx';
-import { Icon } from '../ui/icons.tsx';
+import { Icon, type IconName } from '../ui/icons.tsx';
 import { Button, PlainButton, T, Title, Wallpaper, styles, KeyboardScreen, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { AIWave } from '../ui/AIWave.tsx';
@@ -106,10 +106,9 @@ export function AskAI() {
   );
 }
 
-/** Tables and code read better across the whole width. */
-const hasWideParts = (text: string) => blocksOf(text).some((block) => block.kind === 'table' || block.kind === 'code');
-const bubble = { maxWidth: '86%', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1, gap: 8 } as const;
-const answerBox = { ...bubble, alignSelf: 'flex-start', borderBottomLeftRadius: 4, borderColor: color.line, backgroundColor: color.surface } as const;
+// Like Claude: the question in a soft bubble on the right, the answer as plain text across the whole page.
+const bubble = { maxWidth: '82%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, gap: 8 } as const;
+const answerBox = { alignSelf: 'stretch', width: '100%', gap: 12, paddingHorizontal: 2, paddingTop: 4 } as const;
 
 function Turn({ turn }: { turn: AITurn }) {
   const { id, question, language, answer, problem, changing } = turn;
@@ -119,11 +118,11 @@ function Turn({ turn }: { turn: AITurn }) {
   return (
     <>
       <Pressable onLongPress={() => app.aiChat.startEdit(id)} accessibilityHint={t('Hold to edit your question')}
-        style={{ ...bubble, alignSelf: 'flex-end', borderBottomRightRadius: 4, borderColor: color.lineStrong, backgroundColor: aiChat.editingID === id ? '#45484F' : '#32353B' }}><T>{question}</T></Pressable>
-      <View aria-live="polite" style={[answerBox, answer && answer.kind !== 'text' && { width: '86%' }, answer?.kind === 'text' && hasWideParts(answer.text) && { width: '100%', maxWidth: '100%' }, answer?.kind === 'liveMovies' && { width: '100%', maxWidth: '100%' }]}>
+        style={{ ...bubble, alignSelf: 'flex-end', marginTop: 10, backgroundColor: aiChat.editingID === id ? '#3A3C42' : '#232428' }}><T size={16} style={{ lineHeight: 23 }}>{question}</T></Pressable>
+      <View aria-live="polite" style={answerBox}>
         {!answer && (problem ? <T tone={color.soft}>{say(problem)}</T> : <View style={[styles.row, { gap: 10 }]}><AIWave size={6} tint={color.soft} /><T tone={color.soft}>{app.aiStep ? say(app.aiStep) : say('Looking…')}</T></View>)}
         {/* A long answer folds, with Show all, so it never fills the whole chat. */}
-        {answer?.kind === 'text' && <MessageText text={answer.text} fold={380} />}
+        {answer?.kind === 'text' && <MessageText text={answer.text} size={16} fold={1200} />}
         {/* What it found in the chats, to open: each doc in its chat, and the chat itself. */}
         {answer?.kind === 'text' && 'links' in answer && !!answer.links?.length && (
           <View style={{ gap: 6 }}>
@@ -138,7 +137,15 @@ function Turn({ turn }: { turn: AITurn }) {
           </View>
         )}
         {answer?.kind === 'text' && (
-          <ChangeAnswer changing={changing} change={(instruction) => void app.aiChat.refine(id, instruction)} editQuestion={() => app.aiChat.startEdit(id)} />
+          <>
+            {/* Under the answer, like Claude: copy and send, then the ways to change it. */}
+            <View style={[styles.row, { gap: 4, marginLeft: -6 }]}>
+              <AnswerAction icon="copy" label="Copy" onPress={() => void Clipboard.setStringAsync(answer.text)} />
+              <SendTo label="Send to a friend" icon="forward" isRound isQuiet message={() => answer.text}
+                pick={(session) => { void session.perform({ type: 'sharedAnswer', text: answer.text }); app.openChat(session); }} />
+            </View>
+            <ChangeAnswer changing={changing} change={(instruction) => void app.aiChat.refine(id, instruction)} editQuestion={() => app.aiChat.startEdit(id)} />
+          </>
         )}
         {answer?.kind === 'liveMovies' && <LiveMoviesCard found={answer.found} />}
         {answer?.kind === 'places' && <Places answer={answer} say={say} />}
@@ -166,11 +173,11 @@ function Turn({ turn }: { turn: AITurn }) {
         )}
       </View>
       {/* Forward sits outside the answer, at its bottom right, like forwarding a message. */}
-      {(answer?.kind === 'text' || answer?.kind === 'liveMovies') && (
+      {answer?.kind === 'liveMovies' && (
         <View style={{ marginTop: -4, marginBottom: 2, marginLeft: 4 }}>
           <SendTo label="Send to a friend" icon="forward" isRound isQuiet
-            message={() => (answer.kind === 'text' ? answer.text : liveMoviesText(answer.found))}
-            pick={(session) => { void session.perform({ type: 'sharedAnswer', text: answer.kind === 'text' ? answer.text : liveMoviesText(answer.found) }); app.openChat(session); }} />
+            message={() => liveMoviesText(answer.found)}
+            pick={(session) => { void session.perform({ type: 'sharedAnswer', text: liveMoviesText(answer.found) }); app.openChat(session); }} />
         </View>
       )}
     </>
@@ -189,5 +196,16 @@ function Listings({ reply, say }: { reply: ListingReply; say: (text: string, val
       {shown.map((match) => <LocationCard key={`${match.listingID}-${match.location.id}`} match={match} />)}
       <T size={12} tone={color.muted}>{say(app.hereIsSample ? 'From businesses’ own listed data. Sample businesses, measured from a spot in Austin.' : 'From businesses’ own listed data.')}</T>
     </View>
+  );
+}
+
+/** A small round action under an answer, such as Copy; it shows a tick for a moment once done. */
+function AnswerAction({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+  const [isDone, setDone] = useState(false);
+  return (
+    <Pressable role="button" accessibilityLabel={t(label)} hitSlop={6} onPress={() => { onPress(); setDone(true); setTimeout(() => setDone(false), 1400); }}
+      style={({ pressed }) => [styles.center, { width: 40, height: 40, borderRadius: 20, backgroundColor: pressed ? '#2C2C2E' : 'transparent' }]}>
+      <Icon name={isDone ? 'check' : icon} size={17} color={color.soft} />
+    </Pressable>
   );
 }

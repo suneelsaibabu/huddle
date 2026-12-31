@@ -31,7 +31,6 @@ export function ChangeAnswer({ change, changing, editQuestion, typeChange }: {
   const send = () => { if (!text.trim()) return; change(text.trim()); setText(''); setTyping(false); };
   return (
     <View style={{ gap: 8 }}>
-      <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6 }}>{t('Change it').toUpperCase()}</T>
       {/* Icon pills, the same as Write with AI on Status. */}
       <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8, alignItems: 'center' }}>
         {editQuestion && pill('Edit question', 'compose', editQuestion)}
