@@ -20,7 +20,7 @@ import { color } from '../ui/theme.ts';
 import { Calendar } from '../ui/Calendar.tsx';
 import { Sheet } from './Sheet.tsx';
 import { AddFriend, NameGroup, NewChat } from './Friends.tsx';
-import { AskPrediction, GroupGames } from './GroupGames.tsx';
+import { AskPrediction, GroupGames, PredictionCard } from './GroupGames.tsx';
 import { partyGames, StartRound } from './PartyGames.tsx';
 import { ChromeRound, LeaveWithBalance, MySplitsPage, SplitOffer, SplitsPage } from './Splits.tsx';
 import { moneyOf, spotExpense, type SplitsView } from '../core/splits.ts';
@@ -479,7 +479,7 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
           )}
           {!!problem && <T size={13} tone={color.dangerText} style={{ paddingHorizontal: 14 }}>{t(problem)}</T>}
           {!!offer && <SplitOffer amount={offer.amount} title={offer.title} add={() => void addOffer()} close={() => setOffer(undefined)} isAdding={isAddingSplit} />}
-          <Composer send={send} sendVoice={async (voice) => { try { setChat(await app.aiServer!.sendToGroup({ id, text: '', voice, ...(replyTo && { replyTo: replyTo.id }) })); setReplyTo(undefined); setProblem(undefined); } catch (error) { setProblem(problemOf(error)); throw error; } }} text={draft} setText={setDraft} placeholder={t(group?.isDirect ? 'Message' : 'Message the group')} />
+          <Composer predict={group && !group.isDirect && !group.isSelf ? () => go({ name: 'predict', id }) : undefined} send={send} sendVoice={async (voice) => { try { setChat(await app.aiServer!.sendToGroup({ id, text: '', voice, ...(replyTo && { replyTo: replyTo.id }) })); setReplyTo(undefined); setProblem(undefined); } catch (error) { setProblem(problemOf(error)); throw error; } }} text={draft} setText={setDraft} placeholder={t(group?.isDirect ? 'Message' : 'Message the group')} />
         </View>
       )}
       {picked && (
@@ -500,7 +500,7 @@ function Bubble({ chatID, message, showsName, onLongPress, openFile, react, view
 }) {
   const isMine = message.isMine;
   const isBig = !message.reply && !message.isUnsent && isOnlyEmoji(message.text) && !message.picture && !message.file && !message.gif;
-  const isBare = isBig || (!!message.gif && !message.text && !message.reply);
+  const isBare = isBig || !!message.prediction || (!!message.gif && !message.text && !message.reply);
   const lastTap = useRef(0);
   // Double-tap a message to like it, as in other chat apps.
   const tap = () => { const at = Date.now(); if (at - lastTap.current < 300 && !message.isUnsent) { void Haptics.selectionAsync(); react(message.reactions?.some((one) => one.isMine && one.emoji === '❤️') ? '' : '❤️'); } lastTap.current = at; };
@@ -547,6 +547,7 @@ function Bubble({ chatID, message, showsName, onLongPress, openFile, react, view
                 </Pressable>
               )}
               {message.gif && <GifView gif={message.gif} most={230} />}
+              {message.prediction && !message.isUnsent && <PredictionCard chatID={chatID} questionID={message.prediction} />}
               {message.voice && <GroupVoice chatID={chatID} message={message} />}
               {message.file && (
                 <Pressable role="button" accessibilityLabel={t('Open {name}', { name: message.file.name })} onPress={() => void openFile()} onLongPress={onLongPress}
@@ -558,7 +559,7 @@ function Bubble({ chatID, message, showsName, onLongPress, openFile, react, view
                   </View>
                 </Pressable>
               )}
-              {!!message.text && (isBig ? <T size={48} style={{ lineHeight: 58 }}>{message.text}</T> : <T size={16} style={{ lineHeight: 22 }}>{message.text}</T>)}
+              {!!message.text && !message.prediction && (isBig ? <T size={48} style={{ lineHeight: 58 }}>{message.text}</T> : <T size={16} style={{ lineHeight: 22 }}>{message.text}</T>)}
             </>
           )}
           {time}
@@ -601,9 +602,11 @@ function GroupVoice({ chatID, message }: { chatID: string; message: GroupMessage
 }
 
 /** Like the main chat's: + opens Photo, Document and GIFs; the smile opens stickers; then the box and Send. */
-function Composer({ send, sendVoice, placeholder, text, setText }: {
+function Composer({ send, sendVoice, placeholder, text, setText, predict }: {
   send: (text: string, picture?: string, file?: { name: string; data: string }, gif?: GroupMessage['gif']) => Promise<void>; sendVoice: (note: VoiceNote) => Promise<void>;
   placeholder: string; text: string; setText: (text: string) => void;
+  /** In a group: start a Prediction game, which comes into the chat as a card. */
+  predict?: () => void;
 }) {
   const [isSending, setSending] = useState(false);
   const [showsAdd, setShowsAdd] = useState(false);
@@ -692,6 +695,7 @@ function Composer({ send, sendVoice, placeholder, text, setText }: {
           <AddRow first icon="image" label="Photo" onPress={() => void photo()} />
           <AddRow icon="doc" label="Document" onPress={() => void document()} />
           <AddRow icon="smile" label="GIFs and stickers" onPress={() => { setShowsAdd(false); setShowsStickers(true); }} />
+          {predict && <AddRow icon="sparkle" label="Prediction game" onPress={() => { setShowsAdd(false); predict(); }} />}
         </View>
       )}
       {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
@@ -765,7 +769,7 @@ function Composer({ send, sendVoice, placeholder, text, setText }: {
   );
 }
 
-const AddRow = ({ icon, label, detail, onPress, first }: { icon: 'image' | 'doc' | 'smile'; label: string; detail?: string; onPress: () => void; first?: boolean }) => (
+const AddRow = ({ icon, label, detail, onPress, first }: { icon: 'image' | 'doc' | 'smile' | 'sparkle'; label: string; detail?: string; onPress: () => void; first?: boolean }) => (
   <Pressable role="button" accessibilityLabel={t(label)} onPress={onPress}
     style={({ pressed }) => [styles.row, { gap: 14, minHeight: 56, paddingHorizontal: 16, paddingVertical: 8, borderTopWidth: first ? 0 : 1, borderColor: '#FFFFFF12', backgroundColor: pressed ? '#1C1C1E' : undefined }]}>
     <View style={[styles.center, { width: 34, height: 34, borderRadius: 11, backgroundColor: '#151517', borderWidth: 1, borderColor: '#FFFFFF17' }]}><Icon name={icon} size={17} color={color.white} /></View>

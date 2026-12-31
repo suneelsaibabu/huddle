@@ -239,3 +239,104 @@ export function AskPrediction({ id }: { id: string }) {
     </>
   );
 }
+
+// One fetch of a group's game serves every prediction card in its chat at once, and stays fresh for 15 seconds.
+const boards = new Map<string, { at: number; board: Promise<PredictionBoard> }>();
+function boardOf(id: string, isFresh = false) {
+  const kept = boards.get(id);
+  if (kept && !isFresh && Date.now() - kept.at < 15_000) return kept.board;
+  const board = app.aiServer!.predictions(id);
+  boards.set(id, { at: Date.now(), board });
+  board.catch(() => boards.delete(id));
+  return board;
+}
+
+// Each answer gets its own bright colour and letter, so the card reads like a game at a glance.
+const funColors = ['#FF5C8A', '#FFB020', '#22C55E', '#38BDF8', '#A78BFA', '#F472B6'];
+
+/** A Prediction question posted in a chat, as a bright game card: "Prediction for today", tap an answer to guess. */
+export function PredictionCard({ chatID, questionID }: { chatID: string; questionID: string }) {
+  const [one, setOne] = useState<Prediction | null>();
+  const [now, setNow] = useState(() => Date.now());
+  const [isAnswering, setAnswering] = useState(false);
+  useEffect(() => {
+    let isDone = false;
+    const load = () => void boardOf(chatID).then((board) => { if (!isDone) { setOne(board.questions.find((item) => item.id === questionID) ?? null); setNow(Date.now()); } }).catch(() => { if (!isDone) setOne(null); });
+    load();
+    const every = setInterval(load, 20_000);
+    return () => { isDone = true; clearInterval(every); };
+  }, [chatID, questionID]);
+  const act = async (work: () => Promise<PredictionBoard>) => {
+    try {
+      const board = await work();
+      boards.set(chatID, { at: Date.now(), board: Promise.resolve(board) });
+      setOne(board.questions.find((item) => item.id === questionID) ?? null);
+      setNow(Date.now());
+    } catch { /* the card stays as it was */ }
+  };
+  const isAnswered = !!one && one.answer !== undefined;
+  const isOpen = !!one && !isAnswered && now < one.closesAt;
+  const gotIt = isAnswered && one!.myGuess === one!.answer;
+  const status = !one ? '' : isAnswered ? t('Answer is out!') : isOpen ? `⏳ ${timeLeft(one.closesAt, now)}` : t('Guessing closed');
+  const hint = !one ? '' : isAnswering ? t('Tap the right answer. Everyone sees who got it right.')
+    : isAnswered ? (one.myGuess === undefined ? t('You didn’t play this one.') : '')
+    : isOpen ? (one.myGuess === undefined ? t('Tap your guess 👇 Picks stay secret until the answer is out.') : t('Locked in! You can change it until guessing closes.'))
+    : t('Waiting for {name} to tell the answer.', { name: one.isMine ? t('you') : one.by });
+  return (
+    <View style={{ width: 270, borderRadius: 18, overflow: 'hidden', backgroundColor: '#17121F', borderWidth: 1, borderColor: '#A78BFA55' }}>
+      <View style={[styles.row, { gap: 8, paddingHorizontal: 12, paddingVertical: 9, backgroundColor: '#7C3AED' }]}>
+        <T size={18}>🔮</T>
+        <T bold size={14} style={{ flex: 1 }}>{t('Prediction for today')}</T>
+        {!!status && <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: '#00000040' }}><T bold size={11}>{status}</T></View>}
+      </View>
+      <View style={{ padding: 12, gap: 10 }}>
+        {one === undefined ? <AIWave size={4} /> : one === null ? <T size={13} tone={color.muted}>{t('This question was removed.')}</T> : (
+          <>
+            <T bold size={18} style={{ lineHeight: 24 }}>{one.question}</T>
+            {!!hint && <T size={12} tone="#D8CCFF">{hint}</T>}
+            <View style={{ gap: 7 }}>
+              {one.options.map((option, i) => {
+                const tint = funColors[i % funColors.length]!;
+                const isMine = one.myGuess === i;
+                const isRight = one.answer === i;
+                const isLit = isAnswered ? isRight : isMine;
+                const picks = one.picks?.[i] ?? [];
+                return (
+                  <Pressable key={option} role="button" aria-selected={isMine} disabled={!isOpen && !isAnswering}
+                    onPress={() => {
+                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      if (isAnswering) { setAnswering(false); void act(() => app.aiServer!.answerPrediction(chatID, one.id, i)); } else void act(() => app.aiServer!.guessPrediction(chatID, one.id, i));
+                    }}
+                    style={({ pressed }) => [styles.row, { gap: 10, paddingVertical: 9, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1.5, borderColor: tint,
+                      backgroundColor: isLit ? tint : pressed ? `${tint}33` : `${tint}1A`, opacity: isAnswered && !isRight && !isMine ? 0.55 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
+                    <View style={[styles.center, { width: 26, height: 26, borderRadius: 13, backgroundColor: isLit ? '#FFFFFF' : tint }]}>
+                      <T bold size={13} tone={isLit ? tint : '#FFFFFF'}>{isRight ? '🏆' : String.fromCharCode(65 + i)}</T>
+                    </View>
+                    <View style={{ flex: 1, gap: 1 }}>
+                      <T bold size={15} tone="#FFFFFF">{option}</T>
+                      {isAnswered && !!picks.length && <T size={11} tone="#FFFFFFCC" numberOfLines={2}>{picks.map((name) => (name === 'You' ? t('You') : name)).join(', ')}</T>}
+                    </View>
+                    {isMine && <T bold size={11} tone="#FFFFFF">{isAnswered ? (isRight ? '✓' : t('You')) : `✓ ${t('Mine')}`}</T>}
+                  </Pressable>
+                );
+              })}
+            </View>
+            {isAnswered && one.myGuess !== undefined && (
+              <View style={[styles.center, { paddingVertical: 8, borderRadius: 12, backgroundColor: gotIt ? '#14532D' : '#3B2A4A' }]}>
+                <T bold size={15}>{gotIt ? t('You got it! +1 point 🎉') : t('Not this time 😅')}</T>
+              </View>
+            )}
+            <T size={12} tone="#B9A9E6">{`👥 ${t('{count} of {all} played', { count: one.guessed, all: one.members })} · ${one.isMine ? t('You asked') : t('{name} asked', { name: one.by })}`}</T>
+            {one.canAnswer && !isAnswering && !isOpen && <Button small label="Tell the answer" icon="check" onPress={() => setAnswering(true)} />}
+            {one.canAnswer && !isAnswering && isOpen && <PlainLink label="Tell the answer now" onPress={() => setAnswering(true)} />}
+            {isAnswering && <PlainLink label="Cancel" onPress={() => setAnswering(false)} />}
+          </>
+        )}
+      </View>
+    </View>
+  );
+}
+
+const PlainLink = ({ label, onPress }: { label: string; onPress: () => void }) => (
+  <Pressable role="button" hitSlop={8} onPress={onPress}><T bold size={13} tone="#C9B8FF">{t(label)}</T></Pressable>
+);

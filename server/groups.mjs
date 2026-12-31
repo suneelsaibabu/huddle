@@ -116,7 +116,7 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
   };
   const messageView = (group, one, id) => one.isUnsent ? { id: one.id, from: codeOf(group, one.from), name: nameOf(group, one.from), isMine: one.from === id, at: one.at, isUnsent: true } : ({
     id: one.id, from: codeOf(group, one.from), name: nameOf(group, one.from), isMine: one.from === id, at: one.at,
-    ...(one.text && { text: one.text }), ...(one.picture && { picture: one.picture }), ...(one.file && { file: one.file }), ...(one.gif && { gif: one.gif }), ...(one.voice && { voice: one.voice }),
+    ...(one.text && { text: one.text }), ...(one.picture && { picture: one.picture }), ...(one.file && { file: one.file }), ...(one.gif && { gif: one.gif }), ...(one.voice && { voice: one.voice }), ...(one.prediction && { prediction: one.prediction }),
     ...(one.editedAt && { isEdited: true }), ...(one.isForwarded && { isForwarded: true }), ...(one.reactions && Object.keys(one.reactions).length && { reactions: reactionsOf(one, id) }),
     ...(one.from === id && statusOf(group, one) && { status: statusOf(group, one) }), ...(isAdmin(group, one.from) && !group.isDirect && { isAdmin: true }),
     ...(one.replyTo && (() => { const to = group.messages.find((message) => message.id === one.replyTo); return to && !to.isHidden ? { reply: { id: to.id, name: nameOf(group, to.from), text: summary(to).slice(0, 100) } } : {}; })()),
@@ -246,7 +246,8 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
       changed();
       return { group: inside(group, id), messages: welcome(group, id) };
     },
-    send(id, body) {
+    /** `prediction` comes only from the Prediction game here, never from a phone: it makes the message a card to guess on. */
+    send(id, body, prediction) {
       const group = groupOf(body?.id);
       const me = group && memberOf(group, id);
       const text = clean(body?.text, mostText);
@@ -261,7 +262,7 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
       if (recent >= mostMessagesAMinute) return { problem: 'too-fast' };
       const replyTo = group.messages.some((one) => one.id === body.replyTo) ? body.replyTo : undefined;
       group.seq = (group.seq ?? 0) + 1;
-      const message = { id: newID(), seq: group.seq, from: id, text, ...(picture && { picture }), ...(file && { file }), ...(gif && { gif }), ...(voice && { voice }), ...(replyTo && { replyTo }), ...(body.isForwarded === true && { isForwarded: true }), at: now() };
+      const message = { id: newID(), seq: group.seq, from: id, text, ...(picture && { picture }), ...(file && { file }), ...(gif && { gif }), ...(voice && { voice }), ...(prediction && { prediction }), ...(replyTo && { replyTo }), ...(body.isForwarded === true && { isForwarded: true }), at: now() };
       group.messages = [...group.messages, message].slice(-mostMessages);
       if (file || voice) {
         group.files = { ...group.files, [message.id]: file ? body.file.data : body.voice.audio };
@@ -530,9 +531,11 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
       const tidied = tidyPrediction(body, now());
       if ('problem' in tidied) return tidied;
       if (game.questions.filter((one) => one.by === id && !one.isRemoved && one.answer === undefined).length >= predictionLimits.openPerMember) return { problem: 'too-many' };
-      game.questions.push({ id: newID(), by: id, at: now(), ...tidied, guesses: {} });
+      const question = { id: newID(), by: id, at: now(), ...tidied, guesses: {} };
+      game.questions.push(question);
       game.questions = game.questions.slice(-300);
-      this.send(id, { id: group.id, text: `🔮 ${tidied.question}\n${tidied.options.map((one) => `• ${one}`).join('\n')}` });
+      // A card in the chat that everyone can guess on, like a poll. The text is for phones on older versions.
+      this.send(id, { id: group.id, text: `🔮 Prediction: ${tidied.question}\n${tidied.options.map((one) => `• ${one}`).join('\n')}` }, question.id);
       changed();
       return this.predictions(id, body);
     },

@@ -40,6 +40,7 @@ export type GroupMessage = {
   /** A shared document: its name and size. Opening it loads it. */ file?: { name: string; size: number };
   reply?: { id: string; name: string; text: string };
   /** A GIF from GIPHY. */ gif?: { url: string; width: number; height: number };
+  /** A Prediction game question: the chat shows it as a card to guess on. */ prediction?: string;
   /** A voice note: how long, and its bars. The sound loads when played. */ voice?: { seconds: number; bars: number[] };
   isEdited?: boolean; isForwarded?: boolean; /** Unsent by the sender: shows "This message was deleted". */ isUnsent?: boolean;
   reactions?: { emoji: string; count: number; isMine?: boolean }[];
