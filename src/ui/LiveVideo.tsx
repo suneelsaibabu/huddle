@@ -2,8 +2,8 @@
 // build; in Expo Go, and when the server has no LiveKit keys, the call screens show the person's picture instead.
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Haptics from 'expo-haptics';
-import { useState, type ReactNode } from 'react';
-import { Pressable, Text, View, type ViewStyle } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Platform, Pressable, Text, View, type ViewStyle } from 'react-native';
 import type { LocalVideoTrack } from 'livekit-client';
 import { t } from '../core/language.ts';
 import { Icon } from './icons.tsx';
@@ -94,6 +94,56 @@ function Tracks({ kit, sends, isSolo, fallback, canSwap, over }: { kit: NonNulla
       {sends && mine && isTrackReference(mine) && <View style={{ position: 'absolute', right: isSolo ? 16 : 46, top: isSolo ? 130 : 278 }}>{flipButton}</View>}
     </View>
   );
+}
+
+/**
+ * A call between two friends: sound always, cameras on a video call. The mic, camera and loudspeaker follow the call
+ * screen's buttons. Voice calls start on the earpiece and video calls on the loudspeaker, as on other phones.
+ */
+export function CallRoom({ pass, isVideo, isMuted, isCameraOff, isSpeakerOn, fallback, connected }: {
+  pass?: VideoPass | null; isVideo: boolean; isMuted: boolean; isCameraOff: boolean; isSpeakerOn: boolean; fallback: ReactNode; /** Says when the other person's sound has arrived. */ connected?: (isConnected: boolean) => void;
+}) {
+  const kit = liveKit();
+  const [isStarted, setStarted] = useState(false);
+  useEffect(() => {
+    if (!kit) return;
+    const { AudioSession } = kit.native;
+    let isOver = false;
+    void (async () => {
+      try {
+        await AudioSession.configureAudio({ ios: { defaultOutput: isVideo ? 'speaker' : 'earpiece' }, android: { preferredOutputList: isVideo ? ['bluetooth', 'headset', 'speaker', 'earpiece'] : ['bluetooth', 'headset', 'earpiece', 'speaker'], audioTypeOptions: kit.native.AndroidAudioTypePresets.communication } });
+        await AudioSession.startAudioSession();
+      } catch { /* The call still connects; the phone picks where sound plays. */ }
+      if (!isOver) setStarted(true);
+    })();
+    return () => { isOver = true; void AudioSession.stopAudioSession().catch(() => {}); };
+  }, [kit, isVideo]);
+  // The loudspeaker, or back to the earpiece (or headphones, when they're in).
+  useEffect(() => {
+    if (!kit || !isStarted) return;
+    const route = Platform.OS === 'ios' ? (isSpeakerOn ? 'force_speaker' : 'default') : (isSpeakerOn ? 'speaker' : 'earpiece');
+    void kit.native.AudioSession.selectAudioOutput(route).catch(() => {});
+  }, [kit, isStarted, isSpeakerOn]);
+  if (!kit || !pass || !isStarted) return <View style={{ flex: 1 }}>{fallback}</View>;
+  const { LiveKitRoom } = kit.native;
+  return (
+    <View style={{ flex: 1 }}>
+      <LiveKitRoom serverUrl={pass.url} token={pass.token} connect audio video={isVideo && !isCameraOff} options={{ adaptiveStream: true, dynacast: true }}>
+        <CallControls kit={kit} isMuted={isMuted} isCameraOff={!isVideo || isCameraOff} connected={connected} />
+        {isVideo ? <Tracks kit={kit} sends={!isCameraOff} fallback={fallback} canSwap /> : fallback}
+      </LiveKitRoom>
+    </View>
+  );
+}
+
+function CallControls({ kit, isMuted, isCameraOff, connected }: { kit: NonNullable<typeof loaded>; isMuted: boolean; isCameraOff: boolean; connected?: (isConnected: boolean) => void }) {
+  const { localParticipant } = kit.native.useLocalParticipant();
+  const others = kit.native.useRemoteParticipants();
+  useEffect(() => { void localParticipant.setMicrophoneEnabled(!isMuted).catch(() => {}); }, [localParticipant, isMuted]);
+  useEffect(() => { void localParticipant.setCameraEnabled(!isCameraOff).catch(() => {}); }, [localParticipant, isCameraOff]);
+  const isConnected = others.length > 0;
+  useEffect(() => { connected?.(isConnected); }, [connected, isConnected]);
+  return null;
 }
 
 /**

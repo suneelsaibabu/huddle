@@ -27,3 +27,18 @@ export function useRingtone(isRinging: boolean) {
     };
   }, [isRinging]);
 }
+
+const ringbackSound = require('../../assets/sounds/ringback.wav');
+/** The caller's ringback, "tuu… tuu…", while their friend's phone rings. Quiet, with no buzz. */
+export function useRingback(isRinging: boolean) {
+  useEffect(() => {
+    if (!isRinging || !audio) return;
+    let player: import('expo-audio').AudioPlayer | undefined;
+    let isOver = false;
+    void audio.setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false }).catch(() => {}).then(() => {
+      if (isOver) return;
+      try { player = audio.createAudioPlayer(ringbackSound); player.loop = true; player.volume = 0.6; player.play(); } catch { /* the screen still says Ringing */ }
+    });
+    return () => { isOver = true; try { player?.pause(); player?.remove(); } catch { /* already gone */ } };
+  }, [isRinging]);
+}

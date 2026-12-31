@@ -10,6 +10,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { yearPrice, answersLeft, count, countryPrices, countsFor, dailyCounts, placesLeft, searchCountsFor, searchesLeft, searchPacks, topUpAnswers, usageToday, clearVoiceSecondsADay } from '../src/core/aiLimit.ts';
+import { liveKitToken } from './golive.mjs';
 import { askPrompt, askSchema, rules } from '../src/core/claudeTasks.ts';
 import { docPrompt, docRules, docSchema } from '../src/core/docAI.ts';
 import { docText, tidyContent } from '../src/core/docs.ts';
@@ -115,7 +116,7 @@ export function releaseDateIn(text) {
   return `${year}-${String(monthNames.indexOf(month.toLowerCase()) + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, trialDays = 0, allowsTestPurchases = false, noLimits = false, ownerPhones = [], testerPhones = [], teamDollars = dailyDollars, testData = false, dealStats, pollStats, push, usage, referrals, groupsFile, filesFolder, friendsFile, callsFile, twilio = {}, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
+export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, trialDays = 0, allowsTestPurchases = false, noLimits = false, ownerPhones = [], testerPhones = [], teamDollars = dailyDollars, testData = false, dealStats, pollStats, push, usage, referrals, groupsFile, filesFolder, friendsFile, callsFile, twilio = {}, livekit, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
   if (!(dailyDollars >= 0)) throw new Error('The daily spending limit must be a number of dollars.');
   const saved = { spent: { day: '', dollars: 0 }, phones: {}, news: {} };
   try { if (file) Object.assign(saved, JSON.parse(readFileSync(file, 'utf8'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -338,6 +339,11 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
   const calls = makeCalls({ file: callsFile, now });
   /** In call lists, each person is their username and name; never an id. */
   const personOf = (who) => ({ username: friends.usernameOf(who), name: friends.nameOf(who) });
+  /** Once a call is answered, each side gets its own pass into the call's private LiveKit room, for sound and video. */
+  const withMedia = (id, result) => {
+    if (result?.call?.state !== 'live' || !livekit?.url || !livekit.key || !livekit.secret) return result;
+    return { ...result, media: { url: livekit.url, token: liveKitToken({ key: livekit.key, secret: livekit.secret, room: `call-${result.call.id}`, identity: id, name: 'Huddle', canPublish: true, now: now() }) } };
+  };
   const callsAnswer = (result) => { if (result.problem) throw new Problem(result.problem === 'gone' ? 404 : result.problem === 'too-many' ? 429 : 400, result.problem); return result; };
   /** Who a call goes to: a friend by username, or the other person in a chat between two friends. */
   const callee = (id, body) => {
@@ -1598,7 +1604,7 @@ Also give up to 4 similar products people might like instead, each with its bran
         'POST friends/group': () => groupsAnswer(groups.withFriends(id, body, friends.nameOf(id), friendIDs(id, body?.usernames).map((one) => ({ id: one, name: friends.nameOf(one) })))),
         'POST calls/start': () => { const to = callee(id, body); return alertCall(id, to, callsAnswer(calls.start(id, to, body?.isVideo)), !!body?.isVideo); },
         'POST push/token': () => push?.register(id, body) ?? { ok: false }, 'POST push/off': () => push?.unregister(id, body) ?? { ok: true }, 'POST push/problem': () => { log(`Notifications not on for a phone: ${text(body?.why, 160)}`); return { ok: true }; }, 'GET calls/ringing': () => calls.ringing(id, personOf),
-        'POST calls/state': () => callsAnswer(calls.state(id, body, personOf)), 'POST calls/answer': () => callsAnswer(calls.answer(id, body, personOf)),
+        'POST calls/state': () => withMedia(id, callsAnswer(calls.state(id, body, personOf))), 'POST calls/answer': () => withMedia(id, callsAnswer(calls.answer(id, body, personOf))),
         'POST calls/decline': () => callsAnswer(calls.decline(id, body, personOf)), 'POST calls/end': () => callsAnswer(calls.end(id, body, personOf)),
         'GET calls': () => calls.history(id, personOf),
         'POST files/put': () => filesAnswer(files.put(id, body)), 'POST files/get': () => filesAnswer(files.get(id, body)), 'POST groups/file': () => groupsAnswer(groups.file(id, body)), 'POST groups/direct': () => groupsAnswer(groups.direct(id, body)), 'POST groups/self': () => groupsAnswer(groups.selfChat(id, friends.nameOf(id))),

@@ -11,7 +11,8 @@ import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, Button, Metal, NeonFrame, Page, RoundButton, T, Title, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
-import { useRingtone } from '../ui/ringtone.ts';
+import { useRingback, useRingtone } from '../ui/ringtone.ts';
+import { CallRoom, canPlayVideo } from '../ui/LiveVideo.tsx';
 
 /** Real calls with friends: favorites, recent calls by day, missed calls, and a call back on each row. */
 export function Calls() {
@@ -206,14 +207,17 @@ export function IncomingCall({ call }: { call: CallRecord }) {
 }
 
 
-/** A call screen. With a friend it is a real call through Huddle's server: it rings, then shows when they answer,
- *  decline or don't pick up. Sound and video come next (LiveKit); the controls change on screen only for now. */
+/** A call screen. With a friend it is a real call through Huddle's server: it rings (the caller hears ringback), then
+ *  sound and video go through LiveKit once they answer. Mute, camera and the loudspeaker work on the real call. */
 export function Call({ session, name, isVideo, friend }: { session?: ChatSession; name: string; isVideo: boolean; friend?: { callID: string; isOutgoing: boolean } }) {
   const insets = useSafeAreaInsets();
   const [startedAt] = useState(Date.now);
   const [now, setNow] = useState(startedAt);
   const [state, setState] = useState<CallRecord['state']>(friend ? (friend.isOutgoing ? 'ringing' : 'live') : 'live');
   const [answeredAt, setAnsweredAt] = useState<number | undefined>(friend?.isOutgoing ? undefined : startedAt);
+  const [media, setMedia] = useState<CallRecord['media']>();
+  const [isConnected, setConnected] = useState(false);
+  useRingback(!!friend?.isOutgoing && state === 'ringing');
   useEffect(() => {
     if (!friend) return;
     let isDone = false;
@@ -221,6 +225,7 @@ export function Call({ session, name, isVideo, friend }: { session?: ChatSession
       if (isDone) return;
       setState(call.state);
       if (call.state === 'live') setAnsweredAt((at) => at ?? Date.now());
+      if (call.media) setMedia((was) => was ?? call.media);
       // Declined, missed or hung up by the other person: show it a moment, then close.
       if (['answered', 'missed', 'declined'].includes(call.state)) { isDone = true; setTimeout(() => { app.set({ call: undefined }); void app.loadCalls(); }, 1600); }
     }).catch(() => {});
@@ -232,7 +237,8 @@ export function Call({ session, name, isVideo, friend }: { session?: ChatSession
     app.set({ call: undefined });
   };
   const [isMuted, setMuted] = useState(false);
-  const [isSpeakerOn, setSpeaker] = useState(true);
+  // Voice calls start on the earpiece, video calls on the loudspeaker.
+  const [isSpeakerOn, setSpeaker] = useState(isVideo);
   const [isCameraOff, setCameraOff] = useState(false);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -246,18 +252,24 @@ export function Call({ session, name, isVideo, friend }: { session?: ChatSession
 
   return (
     <View style={{ flex: 1, backgroundColor: isVideo ? '#0B0D14' : color.black, paddingHorizontal: 20, paddingTop: insets.top + 20, paddingBottom: insets.bottom + 24, gap: isShort ? 12 : 20 }}>
+      {/* The real call: sound, and on a video call their camera across the screen, under the buttons. */}
+      {!!friend && state === 'live' && !!media && (
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+          <CallRoom pass={media} isVideo={isVideo} isMuted={isMuted} isCameraOff={isCameraOff} isSpeakerOn={isSpeakerOn} fallback={null} connected={setConnected} />
+        </View>
+      )}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', minHeight: isVideo && !isShort ? face : 0, zIndex: 1 }}>
         <NeonFrame radius={16} style={{ backgroundColor: color.panel, paddingHorizontal: 12, paddingVertical: 6 }}>
-          <T bold size={12} tone={color.soft}>{t(friend ? 'Sound and video are coming next' : 'Preview · not connected')}</T>
+          <T bold size={12} tone={color.soft}>{t(!friend ? 'Preview · not connected' : state === 'ringing' ? 'Calling…' : !canPlayVideo() ? 'Sound needs Huddle’s app, not Expo Go' : state === 'live' && !isConnected ? 'Connecting…' : state === 'live' ? 'Connected' : 'Call ended')}</T>
         </NeonFrame>
-        {isVideo && (
+        {isVideo && !(media && canPlayVideo() && state === 'live') && (
           <View accessibilityLabel={isCameraOff ? 'Your camera is off' : 'You'} style={[styles.center, { width: face * 0.72, height: face, position: isShort ? 'absolute' : 'relative', right: 0, borderRadius: 18, borderWidth: 2, borderColor: '#FFFFFF55', overflow: 'hidden' }]}>
             <Metal finish="graphite" />
             {isCameraOff ? <Icon name="videoOff" /> : <Avatar name={app.profile?.name ?? ''} isMe size={40} />}
           </View>
         )}
       </View>
-      <View style={[styles.center, { flex: 1, gap: isShort ? 8 : 14 }]}>
+      <View pointerEvents="none" style={[styles.center, { flex: 1, gap: isShort ? 8 : 14, opacity: isVideo && isConnected ? 0 : 1 }]}>
         <View style={[styles.center, { width: face * 1.8, height: isVideo ? face : face * 1.8 }]}>
           {!isVideo && [1.8, 1.46, 1.2].map((scale) => scale * face).map((size) => (
             <View key={size} style={{ position: 'absolute', width: size, height: size, borderRadius: size / 2, borderWidth: 1.5, borderColor: color.line }} />
@@ -273,9 +285,8 @@ export function Call({ session, name, isVideo, friend }: { session?: ChatSession
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <RoundButton size={60} icon={isMuted ? 'micOff' : 'mic'} label={isMuted ? 'Unmute' : 'Mute'} finish={isMuted ? 'silver' : 'graphite'} onPress={() => setMuted(!isMuted)} />
-        {isVideo
-          ? <RoundButton size={60} icon={isCameraOff ? 'videoOff' : 'video'} label={isCameraOff ? 'Turn camera on' : 'Turn camera off'} finish={isCameraOff ? 'silver' : 'graphite'} onPress={() => setCameraOff(!isCameraOff)} />
-          : <RoundButton size={60} icon="speaker" label={isSpeakerOn ? 'Turn speaker off' : 'Turn speaker on'} finish={isSpeakerOn ? 'silver' : 'graphite'} onPress={() => setSpeaker(!isSpeakerOn)} />}
+        {isVideo && <RoundButton size={60} icon={isCameraOff ? 'videoOff' : 'video'} label={isCameraOff ? 'Turn camera on' : 'Turn camera off'} finish={isCameraOff ? 'silver' : 'graphite'} onPress={() => setCameraOff(!isCameraOff)} />}
+        <RoundButton size={60} icon={isSpeakerOn ? 'speaker' : 'speakerOff'} label={isSpeakerOn ? 'Turn speaker off' : 'Turn speaker on'} finish={isSpeakerOn ? 'silver' : 'graphite'} onPress={() => { void Haptics.selectionAsync(); setSpeaker(!isSpeakerOn); }} />
         {session && !friend && <RoundButton size={60} icon={isVideo ? 'phone' : 'video'} label={isVideo ? 'Switch to voice' : 'Switch to video'} onPress={() => app.set({ call: { session, name, isVideo: !isVideo } })} />}
         <RoundButton size={60} icon="hangUp" label="End call" danger onPress={hangUp} />
       </View>

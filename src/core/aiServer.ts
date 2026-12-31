@@ -269,8 +269,8 @@ export class AIServer {
   async pushProblem(why: string) { await this.call('push/problem', 'POST', { why }, true); }
   async pushOff(token: string) { await this.call('push/off', 'POST', { token }, true); }
   async ringingCalls(): Promise<CallRecord[]> { return (await this.call('calls/ringing', 'GET', undefined, true) as { calls: CallRecord[] }).calls; }
-  async callState(id: string): Promise<CallRecord> { return (await this.call('calls/state', 'POST', { call: id }, true) as { call: CallRecord }).call; }
-  async answerCall(id: string): Promise<CallRecord> { return (await this.call('calls/answer', 'POST', { call: id }, true) as { call: CallRecord }).call; }
+  async callState(id: string): Promise<CallRecord> { const answer = await this.call('calls/state', 'POST', { call: id }, true) as { call: CallRecord; media?: CallRecord['media'] }; return { ...answer.call, ...(answer.media && { media: answer.media }) }; }
+  async answerCall(id: string): Promise<CallRecord> { const answer = await this.call('calls/answer', 'POST', { call: id }, true) as { call: CallRecord; media?: CallRecord['media'] }; return { ...answer.call, ...(answer.media && { media: answer.media }) }; }
   async declineCall(id: string): Promise<CallRecord> { return (await this.call('calls/decline', 'POST', { call: id }, true) as { call: CallRecord }).call; }
   async endCall(id: string): Promise<CallRecord> { return (await this.call('calls/end', 'POST', { call: id }, true) as { call: CallRecord }).call; }
   async callHistory(): Promise<CallRecord[]> { return (await this.call('calls', 'GET', undefined, true) as { calls: CallRecord[] }).calls; }
