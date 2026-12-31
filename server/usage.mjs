@@ -12,7 +12,7 @@ export const features = [
   'charityGift', 'starLive', 'liveConnect', 'businesses', 'businessChat', 'booking', 'seatBooking', 'businessPage', 'promotion', 'followerPost', 'cineChat', 'dating', 'docs', 'polls', 'location',
 ];
 /** Paid things, counted in cents. Test purchases until real payments are on. */
-export const products = ['coins', 'businessPlan', 'promotion', 'callMinutes', 'locationPlan', 'plus', 'liveTicket', 'other'];
+export const products = ['coins', 'businessPlan', 'promotion', 'callMinutes', 'locationPlan', 'plus', 'liveTicket', 'huddlePlus', 'other'];
 export const fewest = 10;
 const keepDays = 120;
 const day = 86_400_000;
@@ -89,6 +89,11 @@ export function makeUsage({ file, now = Date.now } = {}) {
         total.cents += cents;
         total.count += 1;
         if (paid.isTest === false) total.isTest = false;
+        // Each store product on its own too, for Prices & sales.
+        if (typeof paid.product === 'string' && /^[a-z][a-zA-Z0-9.]{3,60}$/.test(paid.product)) {
+          const one = ((today.products ??= {})[paid.product] ??= { cents: 0, count: 0, isTest: true });
+          one.cents += cents; one.count += 1; if (paid.isTest === false) one.isTest = false;
+        }
         if (country) { const byCountry = ((today.countryMoney ??= {})[country] ??= { cents: 0 }); byCountry.cents += cents; }
       }
       isDirty = true;
@@ -129,6 +134,7 @@ export function makeUsage({ file, now = Date.now } = {}) {
       const daily = dates.map((date) => { const one = saved.days[date]; return { date, active: activeOf(one), new: one?.new ?? 0 }; });
       const featureTotals = {};
       const money = {};
+      const sold = {};
       for (const date of dates) {
         const one = saved.days[date];
         if (!one) continue;
@@ -137,6 +143,7 @@ export function makeUsage({ file, now = Date.now } = {}) {
           total.count += feature.count;
           total.peopleDays += feature.people?.length ?? feature.users ?? 0;
         }
+        for (const [id, paid] of Object.entries(one.products ?? {})) { const total = (sold[id] ??= { cents: 0, count: 0, isTest: true }); total.cents += paid.cents; total.count += paid.count; if (!paid.isTest) total.isTest = false; }
         for (const [kind, paid] of Object.entries(one.money)) { const total = (money[kind] ??= { cents: 0, count: 0, isTest: true }); total.cents += paid.cents; total.count += paid.count; if (!paid.isTest) total.isTest = false; }
       }
       // Of the people who started on a day, how many were back 1, 7 and 30 days later.
@@ -163,6 +170,7 @@ export function makeUsage({ file, now = Date.now } = {}) {
         features: Object.entries(featureTotals).map(([name, total]) => ({ name, count: total.count, peopleDays: total.peopleDays }))
           .sort((a, b) => (Number(b.count) || 0) - (Number(a.count) || 0)),
         money: Object.entries(money).map(([kind, total]) => ({ kind, cents: total.cents, count: total.count, isTest: total.isTest })).sort((a, b) => b.cents - a.cents),
+        products: sold,
       };
     },
     save,

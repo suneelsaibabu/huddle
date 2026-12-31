@@ -5,6 +5,7 @@
 // Video itself goes through LiveKit. This server only says who may join which room, with a short-lived pass (a token)
 // signed with LIVEKIT_API_SECRET. Without LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET in server/.env, calls
 // still match, skip and end, and the phone says video isn't set up. Test version: kept in memory.
+import { productOf } from './catalog.mjs';
 import { createHmac, randomUUID } from 'node:crypto';
 import { offApp } from '../src/core/dating.ts';
 import { charityProblem, donationProblem } from '../src/core/charity.ts';
@@ -310,7 +311,7 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
       const taken = payer && body.json?.useCredit === true ? referrals.spend(payer, cents) : 0;
       if (payer) referrals.purchased(payer, currency === 'USD' ? cents - taken : 1);
       // For the owner's totals: dollars only, so currencies aren't mixed; other currencies are counted as purchases.
-      usage?.record(me, { quiet: true, events: {}, money: currency === 'USD' && cents - taken > 0 ? [{ kind: pack ? 'coins' : 'plus', cents: cents - taken, isTest: true }] : [] });
+      usage?.record(me, { quiet: true, events: {}, money: currency === 'USD' && cents - taken > 0 ? [{ kind: pack ? 'coins' : 'plus', product: productOf(item), cents: cents - taken, isTest: true }] : [] });
       record.history = record.history.slice(0, 200);
       reply(res, 200, { wallet: walletOf(record, now(), country) });
       return true;
