@@ -1,13 +1,9 @@
 import * as Location from 'expo-location';
-import { Linking } from 'react-native';
+import { askPermission } from './permission.ts';
 
 /** Asks for location when the person taps something that needs it. If they turned it off before, the phone won't ask
  * again, so this opens Huddle's page in the phone's Settings where they can turn it on. */
-async function allowLocation(): Promise<boolean> {
-  const answer = await Location.requestForegroundPermissionsAsync();
-  if (!answer.granted && !answer.canAskAgain) void Linking.openSettings().catch(() => {});
-  return answer.granted;
-}
+const allowLocation = () => askPermission(() => Location.requestForegroundPermissionsAsync());
 
 /** Where the phone is, to about a kilometer, which is enough to find places nearby. Nothing if the person doesn't allow it. */
 export async function roughLocation(): Promise<{ latitude: number; longitude: number } | undefined> {

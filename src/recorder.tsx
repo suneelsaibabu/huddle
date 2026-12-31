@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { SpeechGate } from './core/speechGate.ts';
 import type { EarEvents } from './core/talk.ts';
+import { askPermission } from './permission.ts';
 
 type Audio = typeof import('expo-audio');
 type Recorder = import('expo-audio').AudioRecorder;
@@ -72,7 +73,7 @@ export function recordSpeech({ heard, done }: EarEvents, transcribe: Transcribe)
   const start = async () => {
     if (!audio || !recorder) return end('Talking needs the microphone, which this version of Huddle can’t use. You can type instead.');
     if (isBusy) return end('Couldn’t start listening. Try again.');
-    const { granted } = await audio.requestRecordingPermissionsAsync();
+    const granted = await askPermission(() => audio.requestRecordingPermissionsAsync());
     if (isOver) return;
     if (!granted) return end('Huddle needs the microphone to hear you. You can allow it in your phone settings.');
     isBusy = true;
@@ -108,7 +109,7 @@ const levelOf = (decibels?: number) => (decibels === undefined ? 0 : Math.min(1,
 export async function recordVoiceNote(longest = 60): Promise<NoteRecording | { problem: string }> {
   if (!audio || !recorder) return { problem: 'Voice notes need the microphone, which this version of Huddle can’t use.' };
   if (isBusy) return { problem: 'The microphone is busy. Try again.' };
-  const { granted } = await audio.requestRecordingPermissionsAsync();
+  const granted = await askPermission(() => audio.requestRecordingPermissionsAsync());
   if (!granted) return { problem: 'Huddle needs the microphone to record. You can allow it in your phone settings.' };
   isBusy = true;
   const levels: number[] = [];

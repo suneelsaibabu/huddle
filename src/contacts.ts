@@ -5,6 +5,7 @@ import * as Contacts from 'expo-contacts/legacy';
 import * as Crypto from 'expo-crypto';
 import { Platform } from 'react-native';
 import { fullNumber } from './core/friends.ts';
+import { askPermission } from './permission.ts';
 
 export type PhoneContact = { name: string; phone: string; hash: string };
 
@@ -14,8 +15,8 @@ export const hashOfNumber = (phone: string) => Crypto.digestStringAsync(Crypto.C
 export async function readContacts(myCode: string, asks = true): Promise<PhoneContact[] | 'denied'> {
   if (Platform.OS === 'web') return [];
   // Without `asks`, only when the person already said yes: never a surprise question.
-  const { status } = asks ? await Contacts.requestPermissionsAsync() : await Contacts.getPermissionsAsync();
-  if (status !== 'granted') return 'denied';
+  const isAllowed = asks ? await askPermission(() => Contacts.requestPermissionsAsync()) : (await Contacts.getPermissionsAsync()).status === 'granted';
+  if (!isAllowed) return 'denied';
   const { data } = await Contacts.getContactsAsync({ fields: [Contacts.Fields.PhoneNumbers, Contacts.Fields.Name] });
   const seen = new Set<string>();
   const list: { name: string; phone: string }[] = [];

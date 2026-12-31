@@ -6,6 +6,7 @@ import { localeOf, type Language } from './core/language.ts';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import type { EarEvents } from './core/talk.ts';
 import { canRecord, recordSpeech, type Transcribe } from './recorder';
+import { askPermission } from './permission.ts';
 
 // Expo Go doesn't include the speech recognition module, so load it only where the phone has it.
 const recognizer: typeof import('expo-speech-recognition').ExpoSpeechRecognitionModule | null =
@@ -95,7 +96,7 @@ export function listen(language: Language, events: VoiceEvents, _sample?: string
         : 'Speaking to type uses the phone’s own speech recognition, which Expo Go doesn’t include. It works in Huddle’s own app build. You can type instead.';
       return finish();
     }
-    const { granted } = await recognizer.requestPermissionsAsync();
+    const granted = await askPermission(() => recognizer.requestPermissionsAsync());
     if (isOver) return;
     if (!granted) problem = 'Huddle needs the microphone and speech recognition to hear you. You can allow them in your phone settings.';
     else if (!recognizer.isRecognitionAvailable()) problem = "Speech recognition isn't available on this phone. You can type instead.";

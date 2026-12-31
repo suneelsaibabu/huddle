@@ -13,6 +13,7 @@ import { Icon } from '../ui/icons.tsx';
 import { RoundButton, T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { FullPhoto, VoiceNoteBubble } from './MediaBubbles.tsx';
+import { askPermission } from '../permission.ts';
 
 /** The longest clip, in seconds, and the most a clip may weigh once squeezed by the phone (in base64). */
 export const mostClipSeconds = 30;
@@ -140,7 +141,7 @@ export async function pickClip(from: 'library' | 'camera'): Promise<PickedClip |
       videoQuality: picker.UIImagePickerControllerQualityType.Medium, videoExportPreset: picker.VideoExportPreset.MediumQuality,
     };
     if (from === 'camera') {
-      const { granted } = await picker.requestCameraPermissionsAsync();
+      const granted = await askPermission(() => picker.requestCameraPermissionsAsync());
       if (!granted) return { problem: 'Huddle needs the camera to record. You can allow it in your phone settings.' };
     }
     const { assets } = from === 'camera' ? await picker.launchCameraAsync(options) : await picker.launchImageLibraryAsync(options);
@@ -162,7 +163,7 @@ export async function pickClip(from: 'library' | 'camera'): Promise<PickedClip |
 export async function takePhoto(): Promise<{ image: string; width: number; height: number } | { problem: string } | undefined> {
   try {
     const picker = await import('expo-image-picker');
-    const { granted } = await picker.requestCameraPermissionsAsync();
+    const granted = await askPermission(() => picker.requestCameraPermissionsAsync());
     if (!granted) return { problem: 'Huddle needs the camera to take a photo. You can allow it in your phone settings.' };
     const { assets } = await picker.launchCameraAsync({ mediaTypes: ['images'], quality: 1, exif: false });
     if (!assets?.length) return undefined;

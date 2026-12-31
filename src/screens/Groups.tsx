@@ -112,7 +112,7 @@ export function GroupRow({ group }: { group: Group }) {
   const isToday = last && new Date(last.at).toDateString() === new Date().toDateString();
   return (
     <Pressable role="button" accessibilityLabel={`${group.name}. ${group.unread ? t('{count} new', { count: group.unread }) : ''}`} onPress={() => app.openGroupPage({ name: 'chat', id: group.id })}
-      style={({ pressed }) => [styles.row, { gap: 12, paddingVertical: 10, opacity: pressed ? 0.7 : 1 }]}>
+      style={({ pressed }) => [styles.row, styles.divider, { gap: 12, paddingVertical: 10, opacity: pressed ? 0.7 : 1 }]}>
       <GroupPicture group={group} size={52} />
       <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
         <View style={[styles.row, { gap: 6 }]}>

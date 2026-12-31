@@ -287,7 +287,7 @@ function SelfRow() {
   const last = chat?.last;
   return (
     <Pressable role="button" accessibilityLabel={t('Message yourself')} onPress={() => void app.openSelfChat().then(setProblem)}
-      style={({ pressed }) => [styles.row, { gap: 12, paddingVertical: 10, opacity: pressed ? 0.7 : 1 }]}>
+      style={({ pressed }) => [styles.row, styles.divider, { gap: 12, paddingVertical: 10, opacity: pressed ? 0.7 : 1 }]}>
       <Avatar name={app.profile.name} isMe size={52} />
       <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
         <T bold size={16} numberOfLines={1}>{t('You')}</T>

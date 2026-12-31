@@ -4,6 +4,7 @@ import { launchCameraAsync, launchImageLibraryAsync, requestCameraPermissionsAsy
 import { Platform } from 'react-native';
 import { statusVideoSeconds } from './core/ads.ts';
 import { makeID } from './core/room.ts';
+import { askPermission } from './permission.ts';
 
 /** How a video plays in Status: from `start` to `end` seconds, with a look over it, and maybe without its sound. */
 export type VideoEdit = { start?: number; end?: number; look?: import('./core/photoLooks.ts').LookId; muted?: boolean };
@@ -26,7 +27,7 @@ const longestPickedSeconds = 10 * 60;
 export async function pickMedia(fromCamera = false): Promise<Media | { problem: string } | undefined> {
   const problem = { problem: 'Couldn’t open that. Try another photo or video.' };
   try {
-    if (fromCamera && !isWeb && !(await requestCameraPermissionsAsync()).granted) return { problem: 'Huddle can’t use the camera. Turn it on in Settings → Huddle → Camera.' };
+    if (fromCamera && !isWeb && !(await askPermission(requestCameraPermissionsAsync))) return { problem: 'Huddle can’t use the camera. Turn it on in Settings → Huddle → Camera.' };
     const options = { mediaTypes: ['images', 'videos'] as ('images' | 'videos')[], quality: 0.8 };
     // The camera stops at a minute; a video from the gallery can be any length and is trimmed after.
     const { assets } = await (fromCamera ? launchCameraAsync({ ...options, videoMaxDuration: statusVideoSeconds }) : launchImageLibraryAsync(options));
