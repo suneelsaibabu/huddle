@@ -67,6 +67,7 @@ export function makePush({ file, now = Date.now, fetcher = fetch, log = console.
       if (typeof body?.hidesPreviews === 'boolean') person.hidesPreviews = body.hidesPreviews;
       if (/^[a-z]{2}$/.test(body?.language ?? '')) person.language = body.language;
       changed();
+      log?.(`Notifications: a phone turned them on (${Object.values(saved.people).filter((one) => one.phones.length).length} people with notifications).`);
       return { ok: true };
     },
     /** This phone stops getting notifications, such as on signing out. */

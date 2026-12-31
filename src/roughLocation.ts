@@ -1,4 +1,13 @@
 import * as Location from 'expo-location';
+import { Linking } from 'react-native';
+
+/** Asks for location when the person taps something that needs it. If they turned it off before, the phone won't ask
+ * again, so this opens Huddle's page in the phone's Settings where they can turn it on. */
+async function allowLocation(): Promise<boolean> {
+  const answer = await Location.requestForegroundPermissionsAsync();
+  if (!answer.granted && !answer.canAskAgain) void Linking.openSettings().catch(() => {});
+  return answer.granted;
+}
 
 /** Where the phone is, to about a kilometer, which is enough to find places nearby. Nothing if the person doesn't allow it. */
 export async function roughLocation(): Promise<{ latitude: number; longitude: number } | undefined> {
@@ -39,7 +48,7 @@ export type Spot = { latitude: number; longitude: number; label?: string };
 /** Where the phone is, to a few meters, with its street, for sending to a friend. Only when the person chooses to share it. */
 export async function exactLocation(): Promise<Spot | undefined> {
   try {
-    if (!(await Location.requestForegroundPermissionsAsync()).granted) return undefined;
+    if (!(await allowLocation())) return undefined;
     const { coords } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
     return { latitude: coords.latitude, longitude: coords.longitude, label: await streetOf(coords) };
   } catch {
@@ -69,7 +78,7 @@ export async function watchLocation(moved: (spot: Spot) => void): Promise<() => 
 export type HomePlace = { city?: string; state?: string; zip?: string; country: string; lat: number; lng: number };
 export async function homePlaceHere(): Promise<HomePlace | 'denied' | undefined> {
   try {
-    if (!(await Location.requestForegroundPermissionsAsync()).granted) return 'denied';
+    if (!(await allowLocation())) return 'denied';
     const at = await roughLocation();
     if (!at) return undefined;
     const [found] = await Location.reverseGeocodeAsync(at);

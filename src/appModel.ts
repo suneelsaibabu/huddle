@@ -449,6 +449,8 @@ class AppModel {
     save('profile', profile);
     this.followCountry(country ?? countryOf(phone)?.id);
     this.begin(profile);
+    // A new sign-in asks for notifications too: start() only did it for someone already signed in.
+    void this.startPush();
     this.changed();
   }
 
