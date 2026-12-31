@@ -6,7 +6,8 @@ import * as Haptics from 'expo-haptics';
 import { File, Paths } from 'expo-file-system';
 import { FlipType, manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Image, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
+import { Image, type ImageSourcePropType, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -236,7 +237,7 @@ export function CropTool({ photo, done }: { photo: PhotoState; done: (next: Part
 }
 
 /** The looks side by side, each a small preview of this photo (or a swatch for a video). */
-export function LookPicker({ picked, pick, photo }: { picked: LookId; pick: (look: LookId) => void; photo?: PhotoState }) {
+export function LookPicker({ picked, pick, photo, frame }: { picked: LookId; pick: (look: LookId) => void; photo?: PhotoState; /** For a video: a picture of it, shown under each look's color. */ frame?: ImageSourcePropType | object }) {
   const image = useImage(photo?.uri ?? null);
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 10, paddingHorizontal: 14, paddingVertical: 6 }}>
@@ -245,7 +246,12 @@ export function LookPicker({ picked, pick, photo }: { picked: LookId; pick: (loo
         return (
           <Pressable key={look.id} role="radio" aria-checked={isOn} accessibilityLabel={t(look.name)} onPress={() => { void Haptics.selectionAsync(); pick(look.id); }} style={{ alignItems: 'center', gap: 5, width: 68 }}>
             <View style={{ width: 64, height: 64, borderRadius: 14, overflow: 'hidden', borderWidth: 2, borderColor: isOn ? '#F5F5F7' : 'transparent', backgroundColor: '#2C2C2E' }}>
-              {image ? (
+              {frame ? (
+                <View style={{ flex: 1 }}>
+                  <ExpoImage source={frame as never} contentFit="cover" style={{ flex: 1 }} />
+                  {look.over && <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: look.over.color, mixBlendMode: look.over.blend }} />}
+                </View>
+              ) : image ? (
                 <Canvas style={{ width: 60, height: 60 }}>
                   <SkiaImage image={image} x={0} y={0} width={60} height={60} fit="cover"><ColorMatrix matrix={photoMatrix(look.id, 1, noAdjust)} /></SkiaImage>
                 </Canvas>
@@ -343,6 +349,8 @@ export function usePhotoSteps(uri: string, onProblem: (problem: string) => void)
   const [photos, setPhotos] = useState<PhotoState[]>([]);
   const photo = photos[photos.length - 1];
   useEffect(() => {
+    // A video has no photo steps: nothing to open, and no problem to show.
+    if (!uri) return;
     Image.getSize(uri, (width, height) => setPhotos([{ uri, width, height, look: 'none', strength: 1, adjust: noAdjust }]), () => onProblem(t('Couldn’t open that. Try another photo or video.')));
   }, [uri]); // eslint-disable-line react-hooks/exhaustive-deps
   const change = (next: Partial<PhotoState>) => { if (photo && Object.keys(next).length) setPhotos((before) => [...before, { ...photo, ...next }]); };

@@ -62,6 +62,7 @@ function Composer({ media, cancel, share, caption: typed = '' }: Props) {
   const isVideo = media.kind === 'video';
   // Every step, so each can be undone. A photo's steps are pictures in the cache until it's shared.
   const steps = usePhotoSteps(isVideo ? '' : uri, setProblem);
+  const frame = useFirstFrame(isVideo ? uri : null);
   const { photos, photo, change, changeNow } = steps;
   const [videos, setVideos] = useState<VideoEdit[]>([{}]);
   const hasMeasured = useRef(false);
@@ -135,7 +136,7 @@ function Composer({ media, cancel, share, caption: typed = '' }: Props) {
       {isPickingSong && <MusicPicker close={() => setPickingSong(false)} pick={(picked) => { setSong(picked); setPickingSong(false); }} />}
 
       {tool === 'looks' && (
-        <LookPicker picked={isVideo ? video.look ?? 'none' : photo?.look ?? 'none'} photo={isVideo ? undefined : photo}
+        <LookPicker picked={isVideo ? video.look ?? 'none' : photo?.look ?? 'none'} photo={isVideo ? undefined : photo} frame={frame}
           pick={(look) => (isVideo ? setVideos((before) => [...before, { ...video, look }]) : change({ look, strength: 1 }))} />
       )}
       {tool === 'looks' && !isVideo && photo && photo.look !== 'none' && (
@@ -262,4 +263,15 @@ function TrimTool({ uri, edit, change }: { uri: string; edit: VideoEdit; change:
       <T size={12} tone={color.muted} style={{ textAlign: 'center', fontVariant: ['tabular-nums'] }}>{t('{start}s to {end}s · {length} seconds', { start: start.toFixed(1), end: end.toFixed(1), length: (end - start).toFixed(1) })}</T>
     </View>
   );
+}
+
+/** One picture from early in a video, for the filter buttons to show the video itself. */
+function useFirstFrame(uri: string | null) {
+  const [frame, setFrame] = useState<VideoThumbnail>();
+  const probe = useVideoPlayer(uri);
+  useEventListener(probe, 'statusChange', ({ status }) => {
+    if (status !== 'readyToPlay' || frame) return;
+    probe.generateThumbnailsAsync([Math.min(0.5, probe.duration / 2)], { maxWidth: 160, maxHeight: 160 }).then((made) => setFrame(made[0])).catch(() => {});
+  });
+  return frame;
 }
