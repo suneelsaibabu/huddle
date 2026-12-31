@@ -321,3 +321,13 @@ test('a movie language chip shows only that language’s movies; all languages s
   assert.deepEqual(titles('Hindi'), ['Pushpa 3', 'War 3']);
   assert.equal(titles().length, 4);
 });
+
+test('a poll shows everyone’s totals from the server, and a vote made on another phone locks it here too', async () => {
+  const { withEveryone, pollPercents: percents } = await import('../src/core/reviews.ts');
+  const poll = { id: 'p', category: 'Movies' as const, question: 'Q', options: ['a', 'b'], votes: [1, 0], voters: {}, endsAt: now + 1000 };
+  const next = withEveryone(poll, ['Jumanji', 'Moana 2'], { Jumanji: 30, 'Moana 2': 10 }, 'me', 'moana 2');
+  assert.deepEqual(next.everyone, [30, 10]);
+  assert.deepEqual(percents(next), [75, 25]);
+  assert.equal(next.voters.me, 1);
+  assert.deepEqual(percents(withEveryone(poll, ['Jumanji', 'Moana 2'], {})), [100, 0], 'with no totals yet, this phone’s own count shows');
+});

@@ -53,7 +53,9 @@ export function makeDealStats({ file, now = Date.now } = {}) {
    * Counts what a phone did, such as [{ kind: 'buy', item: { category, title, brand, store } }], and answers how many
    * people looked at each of those items today, for those with at least 20.
    */
-  const record = (phone, events, country) => {
+  const record = (phone, events, country, near) => {
+    // The state and city, for the owner's report by place. Nothing finer than the city is sent.
+    const where = near && typeof near === 'object' ? `${clean(near.region, 60)}|${clean(near.city, 60)}` : '';
     const day = dayOf(now());
     if (!saved.days[day]) tidy();
     const items = (saved.days[day] ??= {});
@@ -67,6 +69,7 @@ export function makeDealStats({ file, now = Date.now } = {}) {
       if (!items[key] && Object.keys(items).length >= mostItemsADay) continue;
       const one = (items[key] ??= { about: { title: clean(item.title, 120), brand: clean(item.brand, 60), store: clean(item.store, 60), category: clean(item.category, 20), country: place }, seen: 0, opened: 0, buy: 0, shared: 0, people: {} });
       one[event.kind] += 1;
+      if (where && where !== '|') { const there = ((one.places ??= {})[where] ??= { seen: 0, opened: 0, buy: 0, shared: 0 }); there[event.kind] += 1; }
       const people = (one.people[event.kind] ??= []);
       if (!people.includes(person) && people.length < 100_000) people.push(person);
       isDirty = true;
@@ -116,7 +119,52 @@ export function makeDealStats({ file, now = Date.now } = {}) {
     };
   };
 
-  return { record, lookingAt, report, save, stop: () => { clearInterval(timer); save(); } };
+  /**
+   * For the owner: the top items over the last `days`, each by country, state and city. A city with fewer than 50 shown
+   * and opened is added into its state, and a state with fewer than 50 into its country, so no one can be picked out.
+   */
+  const byPlace = (days = 30, least = 50) => {
+    const since = dayOf(now() - (days - 1) * 86_400_000);
+    const items = new Map();
+    for (const [day, entries] of Object.entries(saved.days)) {
+      if (day < since) continue;
+      for (const one of Object.values(entries)) {
+        const name = `${one.about.title} · ${one.about.store || one.about.brand || one.about.category}`;
+        const item = items.get(name) ?? { name, category: one.about.category, seen: 0, opened: 0, buy: 0, shared: 0, places: new Map() };
+        for (const kind of kinds) item[kind] += one[kind];
+        for (const [where, counts] of Object.entries(one.places ?? {})) {
+          const [state, city] = where.split('|');
+          const key = `${one.about.country}|${state || 'Unknown state'}|${city || 'Unknown city'}`;
+          const row = item.places.get(key) ?? { country: one.about.country, state: state || 'Unknown state', city: city || 'Unknown city', seen: 0, opened: 0, buy: 0, shared: 0 };
+          for (const kind of kinds) row[kind] += counts[kind] ?? 0;
+          item.places.set(key, row);
+        }
+        items.set(name, item);
+      }
+    }
+    const size = (row) => row.seen + row.opened;
+    const add = (into, row) => { for (const kind of kinds) into[kind] += row[kind]; };
+    return [...items.values()].sort((a, b) => b.buy - a.buy || b.opened - a.opened).slice(0, 25).map(({ places, ...item }) => {
+      const states = new Map();
+      for (const row of places.values()) {
+        const state = states.get(`${row.country}|${row.state}`) ?? { country: row.country, state: row.state, seen: 0, opened: 0, buy: 0, shared: 0, cities: [] };
+        add(state, row); state.cities.push(row);
+        states.set(`${row.country}|${row.state}`, state);
+      }
+      const rows = [];
+      const countries = new Map();
+      for (const state of states.values()) {
+        if (size(state) < least) { const country = countries.get(state.country) ?? { country: state.country, state: 'Other states', city: '', seen: 0, opened: 0, buy: 0, shared: 0 }; add(country, state); countries.set(state.country, country); continue; }
+        const others = { country: state.country, state: state.state, city: 'Other cities', seen: 0, opened: 0, buy: 0, shared: 0 };
+        for (const city of state.cities) { if (size(city) >= least) rows.push(city); else add(others, city); }
+        if (size(others)) rows.push(others);
+      }
+      rows.push(...countries.values());
+      return { ...item, places: rows.sort((a, b) => b.buy - a.buy || size(b) - size(a)) };
+    });
+  };
+
+  return { record, lookingAt, report, byPlace, save, stop: () => { clearInterval(timer); save(); } };
 }
 
 /** A count as the owner's page shows it: "under 10" when small. */

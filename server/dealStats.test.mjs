@@ -27,3 +27,12 @@ test('phones only hear a count of 20 or more, and the page shows small counts as
   assert.equal(shown(4), 'under 10');
   assert.equal(shown(1200), '1,200');
 });
+
+test('interest is kept by state and city, with small places folded in', () => {
+  const at = Date.parse('2026-12-28T10:00:00Z');
+  const stats = makeDealStats({ now: () => at });
+  for (let i = 0; i < 50; i++) stats.record(`a${i}`, [{ kind: 'opened', id: '1', item: gloss }], 'US', { region: 'Texas', city: 'Dallas' });
+  for (let i = 0; i < 3; i++) stats.record(`b${i}`, [{ kind: 'buy', id: '1', item: gloss }], 'US', { region: 'Ohio', city: 'Columbus' });
+  const [item] = stats.byPlace(30);
+  assert.deepEqual(item.places.map(({ state, city, opened, buy }) => [state, city, opened, buy]), [['Other states', '', 0, 3], ['Texas', 'Dallas', 50, 0]]);
+});

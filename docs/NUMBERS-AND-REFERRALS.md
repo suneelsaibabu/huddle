@@ -123,3 +123,9 @@ While testing, first purchases are test purchases, so rewards are test credit to
 - New people get Huddle Plus free for their first 15 days (HUDDLE_PLUS_TRIAL_DAYS on the server). Then they go back to Free by themselves and are never charged.
 - One trial per account. Trial people are not counted as paying on /stats; "started Plus" counts only real plans, with how many came from a trial.
 - Huddle's daily AI limit on the live server is $5 a day (HUDDLE_AI_DAILY_USD).
+
+## Reviews polls and interest by place (2026-12-30)
+- Reviews poll votes are saved on Huddle's server (`server/data/poll-stats.json`): one final vote per person per poll, totals shown to everyone. The app shows percentages only, no vote counts.
+- City and state are kept with votes, and with shown / opened / Tickets or Buy taps (`deal-stats.json`), only when Help improve Reviews is on.
+- Owner report: `/review` → "Reviews polls by place" and "Interest by place", plus `/review/polls.csv`. Places under 50 are folded into the state, then the country.
+- Meant to be sold as numbers only to businesses (see FOR-BUSINESSES.md). Needs the privacy policy and Apple App Privacy answers updated first.

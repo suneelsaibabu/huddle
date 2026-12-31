@@ -1,7 +1,7 @@
 import { addUse, countUse, setUsageCounter, usageDay, type Feature } from './core/usage.ts';
 import type { TalkInbox } from './core/movieTalk.ts';
 import type { LiveMovies } from './core/liveMovies.ts';
-import { buyLinkOf, cleanUpEveryMs, missingPictures, withoutUncheckedPictures, withoutUnreleasedBuys, likedChipsIn, noLikes, type ReviewLikes, needsSummary, refreshSlot, reviewCategories, summaryAsk, summaryFrom, type ReviewCategory, type ReviewData, type ReviewItem } from './core/reviews.ts';
+import { buyLinkOf, cleanUpEveryMs, missingPictures, withoutUncheckedPictures, withoutUnreleasedBuys, likedChipsIn, noLikes, type ReviewLikes, needsSummary, pollTitles, refreshSlot, reviewCategories, summaryAsk, summaryFrom, type ReviewCategory, type ReviewData, type ReviewItem, type ReviewPoll } from './core/reviews.ts';
 import { LocalReviewSource, withoutSamples, type ReviewSource } from './core/reviewSource.ts';
 import { dayKey, roomsFor, roomsLeft, type RoomCounts } from './core/hotels.ts';
 import { dateIn, dateLimits, dueToday, tidyDate, wishAsk, type PendingWish, type SavedDate } from './core/savedDates.ts';
@@ -362,6 +362,7 @@ class AppModel {
     this.talkAgreed = (await load<boolean>('talkAgreed')) ?? false;
     this.savedDates = (await load<SavedDate[]>('savedDates')) ?? [];
     this.pendingWishes = (await load<PendingWish[]>('pendingWishes')) ?? [];
+    this.pollVotesWaiting = ((await load<{ pollId: string; title: string }[]>('pollVotesWaiting')) ?? []).filter((one) => typeof one?.pollId === 'string' && typeof one?.title === 'string');
     const keptReviews = await load<ReviewData>('reviews');
     // Waits after nothing was found are kept; older versions also saved waits after the AI limit, which are dropped here.
     this.pickedLanguages = (await load<string[]>('pickedLanguages')) ?? [];
@@ -497,7 +498,7 @@ class AppModel {
     this.topics = defaultTopics;
     this.tab = 'chats';
     this.ai = { privateIdeas: true };
-    ['profile', 'liveRoom', 'ai', 'posts', 'topics', 'chatChoices', 'hidesPreviews', 'businessAccount', 'otherBusinesses', 'myGroups', 'myAds', 'follows', 'adChoices', 'savedPlaces', 'callHistory', 'callChoices', 'contactNames', 'myBookings', 'bookingInbox', 'referral', 'savedDates', 'pendingWishes', 'newsPlace', 'newsCache'].forEach((key) => save(key, undefined));
+    ['profile', 'liveRoom', 'ai', 'posts', 'topics', 'chatChoices', 'hidesPreviews', 'businessAccount', 'otherBusinesses', 'myGroups', 'myAds', 'follows', 'adChoices', 'savedPlaces', 'callHistory', 'callChoices', 'contactNames', 'myBookings', 'bookingInbox', 'referral', 'savedDates', 'pendingWishes', 'newsPlace', 'newsCache', 'pollVotesWaiting'].forEach((key) => save(key, undefined));
     this.changed();
   }
 
@@ -1718,7 +1719,10 @@ class AppModel {
     this.dealTimer = undefined;
     const events = this.dealEvents.splice(0);
     if (!events.length || !this.aiServer) return;
-    void this.aiServer.dealStats(events, this.prices.id).then((looking) => this.keepLooking(looking), () => {});
+    const server = this.aiServer;
+    // The city and state go with the counts, for totals by place. Nothing finer leaves the phone.
+    void roughPlace().catch(() => undefined).then((near) => server.dealStats(events, this.prices.id, near && { city: near.city, region: near.region }))
+      .then((looking) => this.keepLooking(looking), () => {});
   }
   /** Asks how many people looked at these today, for search results and an item's page. */
   loadLooking(items: ReviewItem[]) {
@@ -1827,7 +1831,61 @@ class AppModel {
     if (me) this.keepReviews(await this.reviewSource.suggestGift({ title, link, about, by: me.id, byName: me.name }, Date.now()));
   }
   async markHelpful(reviewId: string) { if (this.profile) this.keepReviews(await this.reviewSource.toggleHelpful(reviewId, this.profile.id)); }
-  async voteReviewPoll(pollId: string, option: number) { if (this.profile) this.keepReviews(await this.reviewSource.vote(pollId, this.profile.id, option)); }
+  /**
+   * A vote in a Reviews poll: final, kept on this phone, and sent to Huddle's server so everyone's totals show. The city
+   * and state go with it only when Help improve Reviews is on. Sent again later if the phone was offline.
+   */
+  async voteReviewPoll(pollId: string, option: number) {
+    const poll = this.reviews.polls.find((one) => one.id === pollId);
+    if (!this.profile || !poll || poll.voters[this.profile.id] !== undefined) return;
+    this.keepReviews(await this.reviewSource.vote(pollId, this.profile.id, option));
+    const title = pollTitles(poll, this.reviews.items)[option];
+    if (!title || poll.isSample) return;
+    this.keepPollVotes([...this.pollVotesWaiting.filter((one) => one.pollId !== pollId), { pollId, title }]);
+    void this.sendPollVotes();
+  }
+  /** Votes not yet on the server, such as from a phone that was offline. */
+  pollVotesWaiting: { pollId: string; title: string }[] = [];
+  private keepPollVotes(votes: { pollId: string; title: string }[]) { this.pollVotesWaiting = votes.slice(-50); save('pollVotesWaiting', this.pollVotesWaiting); }
+  private isSendingVotes = false;
+  private async sendPollVotes() {
+    if (!this.aiServer || this.isSendingVotes || !this.pollVotesWaiting.length) return;
+    this.isSendingVotes = true;
+    try {
+      const near = this.helpsReviews ? await roughPlace().catch(() => undefined) : undefined;
+      for (const waiting of [...this.pollVotesWaiting]) {
+        const poll = this.reviews.polls.find((one) => one.id === waiting.pollId);
+        try {
+          if (poll) {
+            const found = await this.aiServer.pollVote({ ...this.pollAsk(poll), option: waiting.title, counts: this.helpsReviews,
+              ...(near && { place: { city: near.city, region: near.region, country: near.country ?? this.prices.id } }) });
+            this.keepReviews(await this.reviewSource.setEveryone(poll.id, found.counts, this.profile?.id, found.mine));
+          }
+          this.keepPollVotes(this.pollVotesWaiting.filter((one) => one !== waiting));
+        } catch (problem) {
+          // A wrong vote is dropped; no connection keeps it for next time.
+          if (problem instanceof ServerProblem && problem.code === 'poll') this.keepPollVotes(this.pollVotesWaiting.filter((one) => one !== waiting));
+          else break;
+        }
+      }
+    } finally { this.isSendingVotes = false; }
+  }
+  private pollAsk(poll: ReviewPoll) {
+    const about = poll.aboutItem ? this.reviews.items.find((item) => item.id === poll.aboutItem)?.title : undefined;
+    return { poll: { id: poll.id, category: poll.category, question: poll.question, ...(about && { about }) }, shown: pollTitles(poll, this.reviews.items) };
+  }
+  private pollAskedAt = new Map<string, number>();
+  /** Everyone's totals for a poll on screen, asked at most once a minute. Votes still waiting are sent first. */
+  async loadPollTotals(pollId: string) {
+    const poll = this.reviews.polls.find((one) => one.id === pollId);
+    if (!this.aiServer || !poll || poll.isSample || Date.now() - (this.pollAskedAt.get(pollId) ?? 0) < 60_000) return;
+    this.pollAskedAt.set(pollId, Date.now());
+    if (this.pollVotesWaiting.length) await this.sendPollVotes();
+    try {
+      const found = await this.aiServer.pollTotals(this.pollAsk(poll));
+      this.keepReviews(await this.reviewSource.setEveryone(pollId, found.counts, this.profile?.id, found.mine));
+    } catch { /* The phone's own count shows until the server answers. */ }
+  }
   private summarizing = new Set<string>();
   /** AI's three lines on what people liked and disliked, made again when new reviews arrive. */
   async summarizeReviews(itemID: string) {

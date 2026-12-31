@@ -1,5 +1,5 @@
 // Where reviews come from. Today a sample source kept on this phone; a real backend implements the same ReviewSource.
-import { addReply, addReview, cleanUp, toggleHelpful, voteIn, suggestGift, windowsFor, withPictures, withWebItems, type WebItem, type Reply, type Review, type ReviewCategory, type ReviewData, type ReviewItem } from './reviews.ts';
+import { addReply, addReview, cleanUp, pollTitles, toggleHelpful, voteIn, withEveryone, suggestGift, windowsFor, withPictures, withWebItems, type WebItem, type Reply, type Review, type ReviewCategory, type ReviewData, type ReviewItem } from './reviews.ts';
 
 export interface ReviewSource {
   load(): Promise<ReviewData>;
@@ -9,6 +9,8 @@ export interface ReviewSource {
   toggleHelpful(reviewId: string, person: string): Promise<ReviewData>;
   vote(pollId: string, person: string, option: number): Promise<ReviewData>;
   setSummary(itemId: string, summary: string): Promise<ReviewData>;
+  /** Everyone's totals in a poll from Huddle's server, by option title, and this person's vote if the server knows it. */
+  setEveryone(pollId: string, counts: Record<string, number>, person?: string, mine?: string): Promise<ReviewData>;
   /** A gift idea from someone on Huddle. */
   suggestGift(gift: { title: string; link?: string; about?: string; by: string; byName: string }, now: number): Promise<ReviewData>;
   /** Real items found on the web for a category. */
@@ -32,6 +34,10 @@ export class LocalReviewSource implements ReviewSource {
   toggleHelpful(reviewId: string, person: string) { return this.set(toggleHelpful(this.data, reviewId, person)); }
   vote(pollId: string, person: string, option: number) {
     return this.set({ ...this.data, polls: this.data.polls.map((poll) => (poll.id === pollId ? voteIn(poll, person, option, this.now()) : poll)) });
+  }
+  /** Everyone's totals from the server, by option title, and this person's vote if they voted on another phone. */
+  setEveryone(pollId: string, counts: Record<string, number>, person?: string, mine?: string) {
+    return this.set({ ...this.data, polls: this.data.polls.map((poll) => (poll.id === pollId ? withEveryone(poll, pollTitles(poll, this.data.items), counts, person, mine) : poll)) });
   }
   setSummary(itemId: string, summary: string) {
     return this.set({ ...this.data, items: this.data.items.map((item) => (item.id === itemId ? { ...item, aiSummary: summary, summaryOf: item.reviewCount } : item)) });

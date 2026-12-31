@@ -113,7 +113,7 @@ export function releaseDateIn(text) {
   return `${year}-${String(monthNames.indexOf(month.toLowerCase()) + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, trialDays = 0, allowsTestPurchases = false, noLimits = false, ownerPhones = [], testerPhones = [], teamDollars = dailyDollars, testData = false, dealStats, usage, referrals, groupsFile, filesFolder, friendsFile, callsFile, twilio = {}, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
+export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, trialDays = 0, allowsTestPurchases = false, noLimits = false, ownerPhones = [], testerPhones = [], teamDollars = dailyDollars, testData = false, dealStats, pollStats, usage, referrals, groupsFile, filesFolder, friendsFile, callsFile, twilio = {}, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
   if (!(dailyDollars >= 0)) throw new Error('The daily spending limit must be a number of dollars.');
   const saved = { spent: { day: '', dollars: 0 }, phones: {}, news: {} };
   try { if (file) Object.assign(saved, JSON.parse(readFileSync(file, 'utf8'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -1552,7 +1552,7 @@ Also give up to 4 similar products people might like instead, each with its bran
     try {
       if (method === 'POST' && path === 'accounts') return { status: 200, body: join(address) };
       if (!isKnown) throw new Problem(401, 'phone');
-      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST news/summary': () => newsSummary(id, body), 'POST news/digest': () => newsDigest(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST movies': () => liveMovies(id, body), 'POST reviews/items': () => reviewItems(id, body), 'POST reviews/pictures': () => reviewPictures(id, body), 'POST bookings': () => keepBookings(id, body), 'POST reviews/product': () => productSearch(id, body), 'POST reviews/stats': () => dealStats?.record(id, body.events, text(body.country, 2)) ?? { looking: {} }, 'POST reviews/looking': () => dealStats?.lookingAt(body.items, text(body.country, 2)) ?? { looking: {} },
+      const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST news/summary': () => newsSummary(id, body), 'POST news/digest': () => newsDigest(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST movies': () => liveMovies(id, body), 'POST reviews/items': () => reviewItems(id, body), 'POST reviews/pictures': () => reviewPictures(id, body), 'POST bookings': () => keepBookings(id, body), 'POST reviews/product': () => productSearch(id, body), 'POST reviews/stats': () => dealStats?.record(id, body.events, text(body.country, 2), body.near) ?? { looking: {} }, 'POST reviews/vote': () => pollStats?.vote(id, body) ?? { error: 'Polls aren’t on right now.' }, 'POST reviews/poll': () => pollStats?.totals(id, body) ?? { counts: {} }, 'POST reviews/looking': () => dealStats?.lookingAt(body.items, text(body.country, 2)) ?? { looking: {} },
         'POST pages': async () => pagesAnswer(await pages.publish(id, body)), 'POST pages/mine': () => pages.mine(id, body), 'POST pages/closed': () => pagesAnswer(pages.setClosed(id, body)),
         'POST pages/remove': () => pages.remove(id, body), 'POST pages/search': () => pages.search(id, body), 'POST pages/get': () => pagesAnswer(pages.get(id, body)),
         'POST pages/follow': () => pagesAnswer(pages.follow(id, body)), 'POST pages/send': () => pagesAnswer(pages.send(id, body)), 'POST pages/chat': () => pages.chat(id, body), 'POST pages/chats': () => pages.myChats(id),
@@ -1596,6 +1596,7 @@ Also give up to 4 similar products people might like instead, each with its bran
    * (no key, over the day's dollars, or an error), so a person decides. The message is only judged, never followed.
    */
   answer.dealStats = dealStats;
+  answer.pollStats = pollStats;
   answer.pages = pages;
   answer.groups = groups;
   answer.friends = friends;

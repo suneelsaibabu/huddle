@@ -653,6 +653,8 @@ export function PollBox({ poll, compact }: { poll: ReviewPoll; /** Inside anothe
   const mine = app.profile ? poll.voters[app.profile.id] : undefined;
   /** A vote is final: once picked, the poll only shows the results. */
   const hasVoted = mine !== undefined;
+  // Everyone's totals from Huddle's server, asked when the poll shows.
+  useEffect(() => { void app.loadPollTotals(poll.id); }, [poll.id]);
   const percents = pollPercents(poll);
   const lead = Math.max(...percents) > 0 ? percents.indexOf(Math.max(...percents)) : -1;
   // A design poll picks from words; a category poll from items.

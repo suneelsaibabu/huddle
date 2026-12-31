@@ -2,20 +2,27 @@
 // running the server. Only that computer can open it: phones on the Wi-Fi and the internet are turned away.
 import { randomUUID } from 'node:crypto';
 import { shown } from './dealStats.mjs';
+import { fewestInPlace } from './pollStats.mjs';
 
 const isLoopback = (address) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address ?? '');
 const escape = (text) => String(text ?? '').replace(/[&<>"']/g, (letter) => `&#${letter.charCodeAt(0)};`);
 const when = (at) => (at ? new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
 
 /** Answers /review and /review/decide, and says whether it did. */
-export function makeReview({ talk, isBehindProxy, dealStats, spending, videoUse }) {
+export function makeReview({ talk, isBehindProxy, dealStats, pollStats, spending, videoUse }) {
   // A new secret each start, written into the page: another website open in the same browser can't read it, so it can't press the buttons.
   const secret = randomUUID();
   return async (req, res, url, { bodyOf, reply }) => {
-    if (url.pathname !== '/review' && url.pathname !== '/review/decide') return false;
+    if (url.pathname !== '/review' && url.pathname !== '/review/decide' && url.pathname !== '/review/polls.csv') return false;
     // Asked for by the name localhost too, so a website can't reach it by pointing its own name at this computer.
     const isLocalName = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(req.headers.host ?? '');
     if (isBehindProxy || req.headers['x-forwarded-for'] || !isLoopback(req.socket.remoteAddress) || !isLocalName) { reply(res, 404, { error: 'Not found' }); return true; }
+    // Poll totals by place as a spreadsheet, to share with a business. Only numbers, with small places folded in.
+    if (url.pathname === '/review/polls.csv') {
+      res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="huddle-poll-totals.csv"', 'cache-control': 'no-store' });
+      res.end(pollStats ? pollStats.csv({ category: url.searchParams.get('category') || undefined }) : 'category,question,about,choice,country,state,city,votes\n');
+      return true;
+    }
     if (url.pathname === '/review/decide') {
       if (req.method !== 'POST' || req.headers['x-review-secret'] !== secret) { reply(res, 403, { error: 'Not allowed' }); return true; }
       const body = await bodyOf(req, res);
@@ -118,6 +125,8 @@ ${callReports || '<p class="note">No call reports yet.</p>'}
 ${profilePhotos ? `<div class="photos">${profilePhotos}</div>` : '<p class="note">No profile photos yet.</p>'}
 ${spendingSection(spending?.())}
 ${videoSection(videoUse?.())}
+${pollsSection(pollStats)}
+${placesSection(dealStats)}
 ${dealsSection(dealStats)}
 <h1 style="margin-top:28px">Charity lives</h1>
 ${(() => {
@@ -147,6 +156,26 @@ ${rows || '<p class="note">No reports yet.</p>'}
 }
 
 const percent = (part, whole) => (whole >= 10 ? `${Math.round((part / whole) * 1000) / 10}%` : '–');
+/** Reviews poll votes, by country, state and city, for selling as numbers only. Places under 50 votes are folded in. */
+function pollsSection(pollStats) {
+  if (!pollStats) return '<h1 style="margin-top:28px">Reviews polls</h1><p class="note">Off: the AI server isn\'t running.</p>';
+  const polls = pollStats.report().slice(0, 30);
+  const body = polls.length ? polls.map((poll) => `<h2>${escape(poll.category)} · ${escape(poll.question)}${poll.about ? ` · ${escape(poll.about)}` : ''} · ${poll.votes.toLocaleString('en-US')} votes</h2>
+<table><tr><th>Choice</th><th>Votes</th><th>Share</th><th>Top places (country · state · city · votes)</th></tr>${poll.options.map((choice) => `<tr><td>${escape(choice.title)}</td><td>${choice.votes.toLocaleString('en-US')}</td><td>${percent(choice.votes, poll.votes)}</td><td>${choice.places.slice(0, 8).map((place) => `${escape(place.country)} · ${escape(place.state)}${place.city ? ` · ${escape(place.city)}` : ''} · ${place.votes.toLocaleString('en-US')}`).join('<br>') || '<span class="note">No place has 50 votes yet</span>'}</td></tr>`).join('')}</table>`).join('') : '<p class="note">No votes yet.</p>';
+  return `<h1 style="margin-top:28px">Reviews polls by place</h1>
+<p class="note">Every vote from everyone. Places come only from phones with “Help improve Reviews” on. No names, numbers or exact places; a city under ${fewestInPlace} votes is added into its state, and a state under ${fewestInPlace} into its country. <a href="/review/polls.csv">Download all as a spreadsheet (CSV)</a></p>
+${body}`;
+}
+
+/** Interest in Reviews items by country, state and city: shown, opened, Tickets or Buy taps. Places under 50 are folded in. */
+function placesSection(dealStats) {
+  if (!dealStats?.byPlace) return '';
+  const items = dealStats.byPlace(30).filter((item) => item.places.length).slice(0, 15);
+  return `<h1 style="margin-top:28px">Interest by place · last 30 days</h1>
+<p class="note">From phones with “Help improve Reviews” on. Buy taps are Tickets for movies and Buy for products. A city under 50 shown and opened is added into its state, and a state into its country.</p>
+${items.length ? items.map((item) => `<h2>${escape(item.name)}</h2><table><tr><th>Country</th><th>State</th><th>City</th><th>Shown</th><th>Opened</th><th>Tickets or Buy taps</th><th>Shared</th></tr>${item.places.slice(0, 12).map((place) => `<tr><td>${escape(place.country)}</td><td>${escape(place.state)}</td><td>${escape(place.city)}</td><td>${place.seen.toLocaleString('en-US')}</td><td>${place.opened.toLocaleString('en-US')}</td><td>${place.buy.toLocaleString('en-US')}</td><td>${place.shared.toLocaleString('en-US')}</td></tr>`).join('')}</table>`).join('') : '<p class="note">Nothing by place yet.</p>'}`;
+}
+
 /** Deal and product stats, for showing companies what Huddle's Reviews do: the last 7 and 30 days. Counts under 10 show as "under 10". */
 function dealsSection(dealStats) {
   if (!dealStats) return '<h1 style="margin-top:28px">Deal and product stats</h1><p class="note">Off: the AI server isn\'t running.</p>';

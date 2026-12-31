@@ -12,6 +12,7 @@ import { makeGoals, weeklySummary } from './statsMore.mjs';
 import { monthTotals } from './ownerStats.mjs';
 import { alertOwner, emailOwner, makeVideoUse, textOwner } from './videouse.mjs';
 import { makeDealStats } from './dealStats.mjs';
+import { makePollStats } from './pollStats.mjs';
 import { makeUsage } from './usage.mjs';
 import { makeReferrals } from './referrals.mjs';
 import { makeOwnerStats } from './ownerStats.mjs';
@@ -66,7 +67,7 @@ export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProx
   const ownerStats = makeOwnerStats({ health: health.report, goals, plusReport: ai?.plusReport, isBehindProxy, password: process.env.HUDDLE_STATS_PASSWORD, usage, referrals, groups: ai?.groups, pages: ai?.pages, ads: ai?.adsReport, spending: ai?.spending, videoUse: videoUse?.report, aiMoney: ai?.aiMoney, codesSent: ai?.codesSent,
     keys: { twilio: !!process.env.TWILIO_AUTH_TOKEN, resend: !!(process.env.RESEND_API_KEY && process.env.HUDDLE_OWNER_EMAIL) },
     aiCredit: { credit: Number(process.env.HUDDLE_AI_CREDIT_USD) || 0, since: /^\d{4}-\d{2}-\d{2}$/.test(process.env.HUDDLE_AI_CREDIT_SINCE ?? '') ? process.env.HUDDLE_AI_CREDIT_SINCE : undefined } });
-  const review = makeReview({ talk, isBehindProxy, dealStats: ai?.dealStats, spending: ai?.spending, videoUse: videoUse?.report });
+  const review = makeReview({ talk, isBehindProxy, dealStats: ai?.dealStats, pollStats: ai?.pollStats, spending: ai?.spending, videoUse: videoUse?.report });
   const gifs = makeGifs({ key: giphyKey, knows, now, ...(gifFetcher && { fetcher: gifFetcher }) });
   // Songs for Status, from Apple Music: off until the owner adds the MusicKit key.
   const music = makeMusic({ knows, now, ...musicSetup });
@@ -252,6 +253,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       allowsTestPurchases: HUDDLE_TEST_PURCHASES === '1' && testData, noLimits: HUDDLE_NO_LIMITS === '1', ownerPhones: (process.env.HUDDLE_OWNER_PHONES ?? '').split(',').map((phone) => phone.trim()).filter(Boolean), testerPhones: (process.env.HUDDLE_TESTER_PHONES ?? '').split(',').map((phone) => phone.trim()).filter(Boolean), teamDollars: Number(process.env.HUDDLE_TEAM_DAILY_USD || HUDDLE_AI_DAILY_USD || 2), testData, file: HUDDLE_AI_FILE || fileURLToPath(new URL('./data/ai.json', import.meta.url)),
       usage, referrals,
       dealStats: makeDealStats({ file: fileURLToPath(new URL('./data/deal-stats.json', import.meta.url)) }),
+      pollStats: makePollStats({ file: fileURLToPath(new URL('./data/poll-stats.json', import.meta.url)) }),
       adsFile: fileURLToPath(new URL('./data/ads.json', import.meta.url)),
       pagesFile: fileURLToPath(new URL('./data/pages.json', import.meta.url)),
       groupsFile: fileURLToPath(new URL('./data/groups.json', import.meta.url)),

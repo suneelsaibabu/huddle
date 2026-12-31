@@ -43,7 +43,8 @@ export type Review = {
 export type Reply = { id: string; reviewId: string; userId: string; userName: string; text: string; createdAt: number };
 export type ReviewPoll = {
   id: string; category: ReviewCategory; question: string; /** Item ids. */ options: string[];
-  votes: number[]; /** Each person's choice, so a vote can change but never count twice. */ voters: Record<string, number>; endsAt: number; isSample?: boolean;
+  votes: number[]; /** Each person's choice, so a vote never counts twice. */ voters: Record<string, number>; endsAt: number; isSample?: boolean;
+  /** Everyone's votes from Huddle's server, by option, when it has answered: these are the totals shown. */ everyone?: number[];
   /** For a movie language, such as Telugu. */ language?: string;
   /** Words to pick from, such as how a design looks, in place of items. */ choices?: string[];
   /** The item a design poll is about. */ aboutItem?: string;
@@ -232,9 +233,19 @@ export function voteIn(poll: ReviewPoll, person: string, option: number, now: nu
 }
 /** Each option's share, in whole percents. */
 export const pollPercents = (poll: ReviewPoll) => {
-  const total = poll.votes.reduce((sum, count) => sum + count, 0);
-  return poll.votes.map((count) => (total ? Math.round((count / total) * 100) : 0));
+  const shared = poll.everyone && poll.everyone.length === poll.votes.length && poll.everyone.some(Boolean) ? poll.everyone : poll.votes;
+  const total = shared.reduce((sum, count) => sum + count, 0);
+  return shared.map((count) => (total ? Math.round((count / total) * 100) : 0));
 };
+/** A poll's options by name, the same on every phone: the choice words, or the items' titles. */
+export const pollTitles = (poll: ReviewPoll, items: ReviewItem[]) => poll.choices ?? poll.options.map((id) => items.find((item) => item.id === id)?.title ?? id);
+/** The poll with everyone's totals from the server, by title, and this person's vote if the server knows it. */
+export function withEveryone(poll: ReviewPoll, titles: string[], counts: Record<string, number>, person?: string, mine?: string): ReviewPoll {
+  const everyone = titles.map((title) => { const count = counts[title] ?? counts[title.toLowerCase()]; return typeof count === 'number' && count >= 0 ? Math.floor(count) : 0; });
+  const picked = mine === undefined ? -1 : titles.findIndex((title) => title.trim().toLowerCase().replace(/\s+/g, ' ') === mine);
+  const voters = person && picked >= 0 && poll.voters[person] === undefined ? { ...poll.voters, [person]: picked } : poll.voters;
+  return { ...poll, everyone, voters };
+}
 
 // Summary
 

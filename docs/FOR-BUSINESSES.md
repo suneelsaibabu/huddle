@@ -174,3 +174,21 @@ Once your page is live, the top of **Business account** shows your numbers for t
 - **Posts to followers**, and how many people saw each one.
 
 Small numbers show as "under 10", and no customer names are ever shown. Business card results stay under **Business cards**.
+
+## Reviews insights we can sell (built 2026-12-30)
+
+Numbers only, never names, phone numbers, chats or exact places. What a business can buy:
+
+- **Poll results by place:** for each Reviews poll (such as "Which new movie are you seeing first?" or "How's the design of the iPhone 18?"), how many people picked each choice, by **country → state → city**. Example: "Dallas, Texas: 1,240 picked Jumanji, 610 picked Moana 2."
+- **Interest by place:** for each movie or product, how often it was shown and opened, and how many **Tickets** (movies) or **Buy** (products) taps it got, by country → state → city, over the last 30 days.
+- Who buys this: movie studios and theaters (where to show and advertise a film), phone, car and beauty brands (where demand is), and shops (what to stock where).
+
+How it's kept private:
+- A city with fewer than **50** votes (or shown + opened) isn't shown alone. It's added into its state, and a small state into its country, so no one can be picked out.
+- Places come only from phones with **Help improve Reviews** on (on unless turned off in settings). With it off, a vote still counts in the poll, but with no place.
+- A voter is a code made from a server secret, different for every poll, so one person can't be followed across polls. Each person votes once and the vote is final.
+- The phone sends only the city and state, never GPS.
+
+Where the owner sees it: the review page on the server (`/review`, opened on the server computer), sections **Reviews polls by place** and **Interest by place**, with **Download all as a spreadsheet (CSV)**.
+
+Before selling: say it in the privacy policy and on Apple's App Privacy form (data used for "Third-party advertising / analytics", not linked to the person), and have a lawyer check it for the US, India (DPDP) and Europe (GDPR).

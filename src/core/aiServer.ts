@@ -278,10 +278,16 @@ export class AIServer {
   async stopAd(id: string) { await this.call('ads/remove', 'POST', { id }, true); }
   /** Anonymous feature counts for Huddle's owner: see core/usage.ts. */
   async usage(body: { events: Record<string, number>; since: string; isNew?: boolean }) { await this.call('usage', 'POST', body, true); }
-  async dealStats(events: DealEvent[], country: string): Promise<Record<string, number>> {
-    const found = await this.call('reviews/stats', 'POST', { events, country }, true) as { looking?: Record<string, number> };
+  async dealStats(events: DealEvent[], country: string, near?: { city?: string; region?: string }): Promise<Record<string, number>> {
+    const found = await this.call('reviews/stats', 'POST', { events, country, ...(near && { near }) }, true) as { looking?: Record<string, number> };
     return found.looking && typeof found.looking === 'object' ? found.looking : {};
   }
+  /** A vote in a Reviews poll, sent once and final. Answers everyone's totals for the options shown, by title. */
+  async pollVote(body: PollAsk & { option: string; place?: { city?: string; region?: string; country?: string }; counts: boolean }): Promise<PollTotals> {
+    return totalsOf(await this.call('reviews/vote', 'POST', body, true));
+  }
+  /** Everyone's totals in a Reviews poll, and this person's vote if they voted. */
+  async pollTotals(body: PollAsk): Promise<PollTotals> { return totalsOf(await this.call('reviews/poll', 'POST', body, true)); }
   /** How many people looked at these items today, for those with at least 20. */
   async dealsLooking(items: DealEvent[], country: string): Promise<Record<string, number>> {
     const found = await this.call('reviews/looking', 'POST', { items, country }, true) as { looking?: Record<string, number> };
@@ -360,6 +366,13 @@ export class AIServer {
 export type NewsWhere = { city?: string; region?: string };
 
 /** One thing done with a deal or product in Reviews: shown, opened, tapped to buy or shared. Only what the item is, never who. */
+export type PollAsk = { poll: { id: string; category: string; question: string; about?: string }; shown: string[] };
+export type PollTotals = { counts: Record<string, number>; mine?: string };
+const totalsOf = (found: unknown): PollTotals => {
+  const { counts, mine, error } = (found ?? {}) as { counts?: unknown; mine?: unknown; error?: unknown };
+  if (typeof error === 'string') throw new ServerProblem('poll');
+  return { counts: counts && typeof counts === 'object' ? counts as Record<string, number> : {}, ...(typeof mine === 'string' && { mine }) };
+};
 export type DealEvent = { kind?: 'seen' | 'opened' | 'buy' | 'shared'; id: string; item: { category: string; title: string; brand?: string; store?: string } };
 
 /** A store's price for a product: the store, the price now, the usual price if on sale, and its page. */
