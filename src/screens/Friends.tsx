@@ -52,7 +52,7 @@ function FriendFace({ friend }: { friend: Friend }) {
   return (
     <>
       <Pressable role="button" accessibilityLabel={t('See photo')} hitSlop={4} onPress={() => setSees(true)}><Avatar name={friend.name} size={44} photo={photo} /></Pressable>
-      {sees && <PhotoViewer uri={photo} close={() => setSees(false)} />}
+      {sees && <PhotoViewer uri={photo} sharper={() => app.fullPhotoOf(friend.username)} close={() => setSees(false)} />}
     </>
   );
 }

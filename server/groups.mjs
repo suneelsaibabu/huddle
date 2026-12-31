@@ -51,6 +51,8 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
   const changed = () => { isDirty = true; };
   // Each person's own small profile picture (a JPEG in base64), shown to the people they chat with.
   saved.photos ??= {};
+  saved.fullPhotos ??= {};
+  const mostFullPhoto = 420_000;
   const photoOf = (who) => saved.photos[who];
   // When each person last had Huddle open, from its calls here: online while the app is open and checking, last seen after.
   const lastActive = new Map();
@@ -692,15 +694,29 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
     /** Sets or removes the person's own picture, which the people they chat with see. */
     setPhoto(id, body) {
       const picture = body?.picture;
-      if (picture === null) delete saved.photos[id];
-      else if (typeof picture === 'string' && picture.length <= 60_000 && isPicture(picture)) saved.photos[id] = picture;
-      else return { problem: 'request' };
+      if (picture === null) { delete saved.photos[id]; delete saved.fullPhotos[id]; }
+      else if (typeof picture === 'string' && picture.length <= 60_000 && isPicture(picture)) {
+        saved.photos[id] = picture;
+        // A sharp copy for when someone opens the picture full size; only sent then, so chat lists stay small.
+        const full = body?.full;
+        if (typeof full === 'string' && full.length <= mostFullPhoto && /^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(full)) saved.fullPhotos[id] = full;
+        else delete saved.fullPhotos[id];
+      } else return { problem: 'request' };
       changed();
       return { ok: true };
     },
     photoOf,
+    /** The sharp copy of the friend's picture in a one-to-one chat you're in, for opening it full size. */
+    fullPhoto(id, body) {
+      const group = typeof body?.id === 'string' ? saved.groups[body.id] : undefined;
+      if (!group?.members?.[id] || !group.isDirect) return { problem: 'missing' };
+      const other = Object.keys(group.members).find((who) => who !== id);
+      const picture = other ? saved.fullPhotos[other] ?? saved.photos[other] : undefined;
+      return picture ? { picture } : { problem: 'missing' };
+    },
     forget(id) {
       delete saved.photos[id];
+      delete saved.fullPhotos[id];
       delete saved.made[id];
       for (const group of Object.values(saved.groups)) {
         for (const member of Object.values(group.members)) if (member.blocks?.includes(id)) member.blocks = member.blocks.filter((one) => one !== id);

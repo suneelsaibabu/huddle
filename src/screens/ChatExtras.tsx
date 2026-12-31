@@ -1,6 +1,6 @@
 // What a real chat between people has on top of words: ticks, online and last seen, the long-press menu (react, reply,
 // forward, copy, edit with AI, delete), forwarding to another chat, private AI about the chat, and full-screen photos.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
@@ -225,7 +225,12 @@ export function ChatAI({ chatID, isGroup, close, putInBox }: { chatID: string; i
 }
 
 /** A photo across the whole screen: swipe it up or down, or tap ✕, to close. */
-export function PhotoViewer({ uri, close, children, headers }: { uri: string; close: () => void; children?: ReactNode; /** For a picture on Huddle's server that needs your pass. */ headers?: Record<string, string> }) {
+export function PhotoViewer({ uri, close, children, headers, sharper }: { uri: string; close: () => void; children?: ReactNode; /** For a picture on Huddle's server that needs your pass. */ headers?: Record<string, string>;
+  /** Gets a sharper copy: the small one shows at once, the sharp one takes its place when it comes. */ sharper?: () => Promise<string | undefined> }) {
+  const [sharp, setSharp] = useState<string>();
+  // Asked once, when the photo opens, not again each time the page behind it changes.
+  const ask = useRef(sharper);
+  useEffect(() => { let on = true; void ask.current?.().then((found) => { if (on && found) setSharp(found); }); return () => { on = false; }; }, []);
   // A Modal is its own window, where the safe area can read as zero: the phone's own numbers keep ✕ below the clock.
   const seen = useSafeAreaInsets();
   const insets = { top: Math.max(seen.top, initialWindowMetrics?.insets.top ?? 0, 44), bottom: Math.max(seen.bottom, initialWindowMetrics?.insets.bottom ?? 0) };
@@ -235,7 +240,7 @@ export function PhotoViewer({ uri, close, children, headers }: { uri: string; cl
     <Modal transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
       <GestureHandlerRootView style={{ flex: 1, backgroundColor: 'transparent' }}>
         <Reanimated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000' }, dims]} />
-        <ZoomPhoto uri={uri} headers={headers} close={close} fade={fade} />
+        <ZoomPhoto uri={sharp ?? uri} headers={headers} close={close} fade={fade} />
         <View style={{ position: 'absolute', top: insets.top + 8, right: 12 }}><RoundButton icon="close" label="Close" onPress={close} /></View>
 
         <View style={{ position: 'absolute', bottom: insets.bottom + 14, left: 0, right: 0, alignItems: 'center', gap: 14 }}>

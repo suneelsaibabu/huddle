@@ -852,7 +852,7 @@ function ContactInfo({ id, group, other, messages, act, go }: { id: string; grou
           onPress={() => void act(() => app.aiServer!.groupChoose({ id, ...(other.isBlocked ? { unblock: other.code } : { block: other.code }) }))} />
       )}
       <Button label="Back to the chat" finish="graphite" onPress={() => app.groupBack()} />
-      {viewing && <PhotoViewer uri={viewing} close={() => setViewing(undefined)} />}
+      {viewing && <PhotoViewer uri={viewing} sharper={named.isDirect && viewing === shownPhoto ? () => app.fullPhotoOf(named.withUsername) : undefined} close={() => setViewing(undefined)} />}
     </Scroll>
   );
 }

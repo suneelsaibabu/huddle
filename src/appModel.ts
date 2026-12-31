@@ -837,6 +837,12 @@ class AppModel {
     const photo = username ? this.myGroups.find((group) => group.isDirect && group.withUsername === username)?.photo : undefined;
     return photo ? `data:image/jpeg;base64,${photo}` : undefined;
   }
+  /** A friend's picture, sharp, for opening it full size; the small one if the sharp one can't be had. */
+  async fullPhotoOf(username?: string) {
+    const chat = username ? this.myGroups.find((group) => group.isDirect && group.withUsername === username) : undefined;
+    if (!chat || !this.aiServer) return undefined;
+    try { return `data:image/jpeg;base64,${await this.aiServer.fullPhoto(chat.id)}`; } catch { return undefined; }
+  }
   openGroupPage(page: GroupPage) { this.groupPages = [...this.groupPages, page]; this.showsGroups = true; this.changed(); }
   /** One page back in Groups; past the first it closes Groups. */
   groupBack() {

@@ -69,14 +69,20 @@ async function sendChatPhoto() {
   const me = app.profile;
   if (!me || !app.aiServer) return;
   const file = me.photo && hasPhotoFile(me.photo) ? me.photo : undefined;
-  const sent = await load<string>('huddle.chatPhoto');
+  const sent = await load<string>('huddle.chatPhoto2');
   if ((sent ?? '') === (file ?? '')) return;
   try {
-    if (!file) { await app.aiServer.setMyPhoto(null); save('huddle.chatPhoto', undefined); return; }
+    if (!file) { await app.aiServer.setMyPhoto(null); save('huddle.chatPhoto2', undefined); return; }
     const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
     const made = await manipulateAsync(photoURI(file), [{ resize: { width: 240 } }], { compress: 0.6, format: SaveFormat.JPEG, base64: true });
     if (!made.base64) return;
-    await app.aiServer.setMyPhoto(made.base64);
-    save('huddle.chatPhoto', file);
+    // A sharp copy too, about 1080 px, opened only when someone taps your picture.
+    let full: string | undefined;
+    for (const [size, compress] of [[1080, 0.75], [900, 0.6], [720, 0.55]] as const) {
+      const big = await manipulateAsync(photoURI(file), [{ resize: { width: size } }], { compress, format: SaveFormat.JPEG, base64: true });
+      if (big.base64 && big.base64.length <= 420_000) { full = big.base64; break; }
+    }
+    await app.aiServer.setMyPhoto(made.base64, full);
+    save('huddle.chatPhoto2', file);
   } catch { /* tried again next time the profile is sent */ }
 }
