@@ -20,7 +20,11 @@
         "NSCameraUsageDescription": "Huddle uses the camera for photos you send, and for video in lives and calls when you turn it on.",
         "NSSpeechRecognitionUsageDescription": "Huddle turns what you say to AI into text.",
         "NSMicrophoneUsageDescription": "Huddle uses the microphone for voice notes, calls, lives and when you talk to AI.",
-        "UIBackgroundModes": ["audio", "remote-notification", "voip"]
+        "UIBackgroundModes": [
+          "audio",
+          "remote-notification",
+          "voip"
+        ]
       }
     },
     "android": {
@@ -40,7 +44,8 @@
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.READ_CONTACTS",
         "android.permission.WRITE_CONTACTS"
-      ]
+      ],
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
       "favicon": "./assets/favicon.png",
