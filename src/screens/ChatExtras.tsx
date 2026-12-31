@@ -1,6 +1,6 @@
 // What a real chat between people has on top of words: ticks, online and last seen, the long-press menu (react, reply,
 // forward, copy, edit with AI, delete), forwarding to another chat, private AI about the chat, and full-screen photos.
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Animated, Image, Modal, PanResponder, Pressable, ScrollView, TextInput, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
@@ -213,7 +213,7 @@ export function ChatAI({ chatID, isGroup, close, putInBox }: { chatID: string; i
 }
 
 /** A photo across the whole screen: swipe it up or down, or tap ✕, to close. */
-export function PhotoViewer({ uri, close }: { uri: string; close: () => void }) {
+export function PhotoViewer({ uri, close, children }: { uri: string; close: () => void; children?: ReactNode }) {
   const insets = useSafeAreaInsets();
   const [moved] = useState(() => new Animated.Value(0));
   const [pan] = useState(() => PanResponder.create({
@@ -232,7 +232,10 @@ export function PhotoViewer({ uri, close }: { uri: string; close: () => void }) 
           <Image source={{ uri }} style={{ flex: 1 }} resizeMode="contain" accessibilityLabel={t('Photo')} />
         </Animated.View>
         <View style={{ position: 'absolute', top: insets.top + 8, right: 12 }}><RoundButton icon="close" label="Close" onPress={close} /></View>
-        <T size={12} tone={color.faint} style={{ position: 'absolute', bottom: insets.bottom + 14, alignSelf: 'center' }}>{t('Swipe up or down to close')}</T>
+        <View style={{ position: 'absolute', bottom: insets.bottom + 14, left: 0, right: 0, alignItems: 'center', gap: 14 }}>
+          {children}
+          <T size={12} tone={color.faint}>{t('Swipe up or down to close')}</T>
+        </View>
       </Animated.View>
     </Modal>
   );

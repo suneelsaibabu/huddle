@@ -25,6 +25,8 @@ auto-renew on anything yearly so it doesn't charge again.
 | 16 | **Expo push service** + Apple push key (APNs) | Notifications: friend and group messages, calls ringing, friend requests, business chats | Expo account suneel05; the Apple push key is made by EAS when you sign in to Apple during a build | Free | Nothing to renew | 2026-12-30 | Delete `server/data/push.json` and restart the server (no more alerts), or revoke the key at developer.apple.com → Keys |
 | 14 | **GIPHY** (API, beta key) | GIF search in chats | The owner's GIPHY developer account | $0 | No renewal | 2026-12-30. Beta key: 100 searches an hour. Ask for a free production key before launch | developers.giphy.com → Dashboard → delete the Huddle key, then remove GIPHY_API_KEY from the server's .env |
 
+**Apple push key for calls (2026-12-31):** the “Huddle calls” APNs key (Key ID 3JPC94MWL2) under the Apple Developer Program, so friend calls ring like phone calls. No extra cost. To stop: developer.apple.com → Keys → Huddle calls → Revoke, and remove the APNS_ lines from the server's .env.
+
 ## Not switched on yet (added here when we do)
 
 | Service | What for | Expected cost |

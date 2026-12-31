@@ -371,15 +371,15 @@ export function Wallpaper({ doodles }: { doodles?: boolean }) {
   );
 }
 /** The drawings: Huddle's own icons, many kinds, close together, each turned and sized a little differently. */
-const doodleTile = 312;
+const doodleTile = 336;
+const doodleNames: IconName[] = ['heart', 'smile', 'star', 'gift', 'music', 'camera', 'food', 'car', 'film', 'ticket', 'globe', 'pin', 'sparkle', 'phone', 'video', 'mic', 'bell', 'chats', 'wave', 'beauty', 'shoe', 'tag', 'cash', 'image', 'clock', 'flag', 'store', 'together', 'send', 'receipt', 'live', 'poll'];
 const doodleSpots = (() => {
-  const names = [...new Set([...doodleRows.flat(), ...(Object.keys(iconPaths) as IconName[])])];
   const spots: { name: IconName; x: number; y: number; tilt: number; scale: number }[] = [];
-  const step = 39;
+  const step = 28;
   for (let row = 0; row < doodleTile / step; row += 1) {
     for (let col = 0; col < doodleTile / step; col += 1) {
-      const n = row * 8 + col;
-      spots.push({ name: names[(n * 7 + row * 3) % names.length]!, x: col * step + (row % 2 ? step / 2 : 0) + 6, y: row * step + 18, tilt: tilts[n % tilts.length]!, scale: 0.62 + ((n * 5) % 4) * 0.07 });
+      const n = row * 12 + col;
+      spots.push({ name: doodleNames[(n * 7 + row * 5) % doodleNames.length]!, x: col * step + (row % 2 ? step / 2 : 0) + 4, y: row * step + 14, tilt: tilts[n % tilts.length]!, scale: 0.5 + ((n * 5) % 4) * 0.06 });
     }
   }
   return spots;

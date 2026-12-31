@@ -840,3 +840,14 @@ test('profiles: everyone has one; follow, Friends can message, remove a follower
   assert.equal((await get('inbox', 'eli')).chats.filter((one) => one.room === 'dating').length, 0, 'unmatching closes the chat');
   assert.equal((await get(`dating/match/${date.other.id}`, 'eli')).status, 404);
 }));
+
+test('profiles stay through a server restart: the secret behind each person’s id is kept on disk', async () => {
+  const { mkdtempSync, readFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const folder = mkdtempSync(join(tmpdir(), 'talk-'));
+  makeTalk({ folder });
+  const salt = readFileSync(join(folder, 'talk-salt'), 'utf8');
+  makeTalk({ folder });
+  assert.equal(readFileSync(join(folder, 'talk-salt'), 'utf8'), salt, 'the same after a restart');
+});

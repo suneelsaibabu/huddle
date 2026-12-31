@@ -292,6 +292,8 @@ export class AIServer {
   /** This phone stops getting notifications, as on signing out. */
   /** Why this phone couldn't get notifications, for the server's log: no number or name, just the reason. */
   async pushProblem(why: string) { await this.call('push/problem', 'POST', { why }, true); }
+  /** This iPhone's VoIP address, so a friend's call rings with iPhone's own call screen. */
+  async voipOn(token: string) { await this.call('push/voip', 'POST', { token }, true); }
   async pushOff(token: string) { await this.call('push/off', 'POST', { token }, true); }
   async ringingCalls(): Promise<CallRecord[]> { return (await this.call('calls/ringing', 'GET', undefined, true) as { calls: CallRecord[] }).calls; }
   async callState(id: string): Promise<CallRecord> { const answer = await this.call('calls/state', 'POST', { call: id }, true) as { call: CallRecord; media?: CallRecord['media'] }; return { ...answer.call, ...(answer.media && { media: answer.media }) }; }

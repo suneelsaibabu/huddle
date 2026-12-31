@@ -5,8 +5,8 @@ import { money } from '../core/catalog.ts';
 import { referralCreditCents } from '../core/referral.ts';
 import { Invite } from './Invite.tsx';
 import { SavedDates } from './SavedDates.tsx';
-import { Image, Pressable, View } from 'react-native';
-import { Modal } from '../ui/Modal.tsx';
+import { Pressable, View } from 'react-native';
+import { PhotoViewer } from './ChatExtras.tsx';
 import { photoURI, pickProfilePhoto } from '../postMedia.ts';
 import { app } from '../appModel.ts';
 import { AIMeter } from '../ui/AIMeter.tsx';
@@ -33,15 +33,12 @@ export function You() {
     <Page title="You">
       {/* Your picture, big, with Change and Remove. Tap anywhere or swipe down to close. */}
       {showsPhoto && !!app.profile?.photo && (
-        <Modal animationType="fade" onRequestClose={() => setShowsPhoto(false)}>
-          <Pressable aria-label={t('Close')} onPress={() => setShowsPhoto(false)} style={[styles.center, { flex: 1, backgroundColor: '#000000', padding: 20, gap: 24 }]}>
-            <Image source={{ uri: photoURI(app.profile.photo) }} style={{ width: '100%', aspectRatio: 1, borderRadius: 24 }} resizeMode="cover" accessibilityLabel={t('Your profile picture')} />
-            <View style={[styles.row, { gap: 12 }]}>
-              <Button label="Change picture" icon="image" onPress={() => { setShowsPhoto(false); void changePhoto(); }} />
-              <Button label="Remove" finish="graphite" onPress={() => { setShowsPhoto(false); app.setProfilePhoto(undefined); }} />
-            </View>
-          </Pressable>
-        </Modal>
+        <PhotoViewer uri={photoURI(app.profile.photo)} close={() => setShowsPhoto(false)}>
+          <View style={[styles.row, { gap: 12 }]}>
+            <Button label="Change picture" icon="image" onPress={() => { setShowsPhoto(false); void changePhoto(); }} />
+            <Button label="Remove" finish="graphite" onPress={() => { setShowsPhoto(false); app.setProfilePhoto(undefined); }} />
+          </View>
+        </PhotoViewer>
       )}
       <View style={[styles.row, { gap: 12 }]}>
         <Pressable role="button" accessibilityLabel={t(app.profile?.photo ? 'See your profile picture' : 'Add a profile picture')} onPress={() => (app.profile?.photo ? setShowsPhoto(true) : void changePhoto())}>

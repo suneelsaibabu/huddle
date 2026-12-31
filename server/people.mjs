@@ -3,6 +3,8 @@
 // Who can see it: everyone, only people they follow, or only them. Kept in memory, like the rest of this server.
 import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { offApp } from '../src/core/dating.ts';
 
 const PHOTO_MAX = 400_000;
@@ -24,9 +26,29 @@ export function readProfile(sent) {
   return { profile: { name, bio, city, country, interests, languages, visibility, photo: typeof sent?.photo === 'string' ? sent.photo : undefined } };
 }
 
-export function makePeople({ now, blocks, block, followersOf, followingOf, cardOf, startChat, addReport }) {
+export function makePeople({ file, now, blocks, block, followersOf, followingOf, cardOf, startChat, addReport }) {
   const profiles = new Map();
   const photos = new Map();
+  // Profiles and their photos are kept on disk, so they stay through server restarts and updates.
+  if (file && existsSync(file)) {
+    try {
+      const saved = JSON.parse(readFileSync(file, 'utf8'));
+      for (const [id, one] of Object.entries(saved.profiles ?? {})) profiles.set(id, one);
+      for (const [id, one] of Object.entries(saved.photos ?? {})) photos.set(id, { ...one, data: Buffer.from(one.data, 'base64') });
+    } catch { /* starts empty */ }
+  }
+  let timer;
+  const changed = () => {
+    if (!file || timer) return;
+    timer = setTimeout(() => {
+      timer = undefined;
+      const photosOut = Object.fromEntries([...photos].map(([id, one]) => [id, { ...one, data: one.data.toString('base64') }]));
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(`${file}.tmp`, JSON.stringify({ profiles: Object.fromEntries(profiles), photos: photosOut }), { mode: 0o600 });
+      renameSync(`${file}.tmp`, file);
+    }, 500);
+    timer.unref?.();
+  };
   /** People someone removed from their followers: they stay out even when their phone sends its list again. */
   const removed = new Map();
   /** New followers since the person last looked, for "Priya followed you". */
@@ -83,6 +105,7 @@ export function makePeople({ now, blocks, block, followersOf, followingOf, cardO
       if (read.profile.photo && photos.get(read.profile.photo)?.owner !== me) read.profile.photo = profiles.get(me)?.photo;
       for (const [id, photo] of photos) if (photo.owner === me && id !== read.profile.photo) photos.delete(id);
       profiles.set(me, { ...read.profile, at: now() });
+      changed();
       // "Only me": nobody follows them any more.
       if (read.profile.visibility === 'me') for (const follower of followersOf.get(me) ?? []) { followingOf.get(follower)?.delete(me); }
       if (read.profile.visibility === 'me') followersOf.delete(me);
@@ -97,6 +120,7 @@ export function makePeople({ now, blocks, block, followersOf, followingOf, cardO
       for (const [id, photo] of photos) if (photo.owner === me && id !== profiles.get(me)?.photo) photos.delete(id);
       const id = randomUUID();
       photos.set(id, { owner: me, data, at: now(), hidden: false, reported: false });
+      changed();
       reply(res, 200, { photo: id });
       return true;
     }
@@ -159,11 +183,12 @@ export function makePeople({ now, blocks, block, followersOf, followingOf, cardO
     forget(id) {
       profiles.delete(id); removed.delete(id); newFollowers.delete(id);
       for (const [key, one] of photos) if (one.owner === id) photos.delete(key);
+      changed();
     },
     handle, allowedFollows,
     nameOf: (id) => profiles.get(id)?.name,
     photoList: () => [...photos.entries()].map(([id, one]) => ({ id, owner: one.owner, name: profiles.get(one.owner)?.name ?? '', at: one.at, hidden: one.hidden, reported: one.reported, image: one.data.toString('base64') }))
       .sort((a, b) => Number(b.reported) - Number(a.reported) || b.at - a.at).slice(0, 60),
-    decidePhoto: (id, decision) => { const photo = photos.get(id); if (!photo) return false; photo.hidden = decision === 'hide'; photo.reported = false; return true; },
+    decidePhoto: (id, decision) => { const photo = photos.get(id); if (!photo) return false; photo.hidden = decision === 'hide'; photo.reported = false; changed(); return true; },
   };
 }

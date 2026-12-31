@@ -1,4 +1,5 @@
 import { useScreenSize } from '../ui/screenSize.ts';
+import { phoneCalls } from '../../modules/huddle-calls/index.ts';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, PanResponder, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -231,12 +232,13 @@ export function Call({ session, name, isVideo, friend }: { session?: ChatSession
       if (call.state === 'live') setAnsweredAt((at) => at ?? Date.now());
       if (call.media) setMedia((was) => was ?? call.media);
       // Declined, missed or hung up by the other person: show it a moment, then close.
-      if (['answered', 'missed', 'declined'].includes(call.state)) { isDone = true; setTimeout(() => { app.set({ call: undefined }); void app.loadCalls(); }, 1600); }
+      if (['answered', 'missed', 'declined'].includes(call.state)) { isDone = true; if (friend) phoneCalls?.end(friend.callID); setTimeout(() => { app.set({ call: undefined }); void app.loadCalls(); }, 1600); }
     }).catch(() => {});
     const timer = setInterval(check, 1500);
     return () => { isDone = true; clearInterval(timer); };
   }, [friend]);
   const hangUp = () => {
+    if (friend) phoneCalls?.end(friend.callID);
     if (friend) void app.aiServer?.endCall(friend.callID).catch(() => {}).finally(() => void app.loadCalls());
     app.set({ call: undefined });
   };

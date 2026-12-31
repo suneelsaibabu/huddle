@@ -47,6 +47,8 @@ export function makeCalls({ file, now = Date.now } = {}) {
       changed();
       return { call: { id: call.id, state: call.state, ...(busy && { isBusy: true }) } };
     },
+    /** The other person on a call of yours. */
+    peerOf(id, callID) { const call = find(id, callID); return call ? (call.from === id ? call.to : call.from) : undefined; },
     /** Calls ringing for you now. */
     ringing(id, nameOf) {
       tidy();

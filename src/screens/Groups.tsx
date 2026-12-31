@@ -793,7 +793,7 @@ function ContactInfo({ id, group, other, messages, act, go }: { id: string; grou
     <Scroll>
       <Header title={t('Contact info')} />
       <View style={{ alignItems: 'center', gap: 6 }}>
-        <Pressable role="button" accessibilityLabel={t('See photo')} disabled={!named.picture} onPress={() => named.picture && setViewing(`data:image/jpeg;base64,${named.picture}`)}>
+        <Pressable role="button" accessibilityLabel={t('See photo')} disabled={!(named.photo ?? named.picture)} onPress={() => { const shown = named.isDirect ? named.photo : named.picture; if (shown) setViewing(`data:image/jpeg;base64,${shown}`); }}>
           <GroupPicture group={named} size={110} />
         </Pressable>
         <T bold size={24} numberOfLines={1}>{named.name}</T>

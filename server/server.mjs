@@ -14,6 +14,7 @@ import { alertOwner, emailOwner, makeVideoUse, textOwner } from './videouse.mjs'
 import { makeDealStats } from './dealStats.mjs';
 import { makePollStats } from './pollStats.mjs';
 import { makePush } from './push.mjs';
+import { makeVoip } from './voip.mjs';
 import { makeUsage } from './usage.mjs';
 import { makeReferrals } from './referrals.mjs';
 import { makeOwnerStats } from './ownerStats.mjs';
@@ -36,7 +37,7 @@ export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProx
   // CineChat rooms and private chats: see talk.mjs. Only phones with a pass from Huddle's server may join; messages last
   // `talkHours`, reported ones `talkReportDays`. AI checks reported messages; the owner decides the rest on /review.
   const knows = (pass) => !!ai?.knowsPhone?.(pass);
-  const talk = makeTalk({ usage, referrals, now, waitMs, knows, keepHours: talkHours, reportDays: talkReportDays, judge: (words) => ai?.judgeTalk?.(words), checkMedia: (sent) => ai?.checkTalkMedia?.(sent), isNewPass: (pass) => (ai?.isNewPhone ? ai.isNewPhone(pass) && !(ai.isOwnerPass?.(pass)) : true), planOfPass: (pass) => ai?.planOfPhone?.(pass) ?? 'free', isVideoPaused: () => !!videoUse?.isPaused(), isOwnerPass: (pass) => !!ai?.isOwnerPass?.(pass), livekit, autoApprove: process.env.HUDDLE_AUTO_APPROVE === '1' && process.env.HUDDLE_TEST_DATA === '1', allowsTestPurchases: liveTestPurchases, moviesKey, spotlightFetcher, charities });
+  const talk = makeTalk({ folder: dataDir, usage, referrals, now, waitMs, knows, keepHours: talkHours, reportDays: talkReportDays, judge: (words) => ai?.judgeTalk?.(words), checkMedia: (sent) => ai?.checkTalkMedia?.(sent), isNewPass: (pass) => (ai?.isNewPhone ? ai.isNewPhone(pass) && !(ai.isOwnerPass?.(pass)) : true), planOfPass: (pass) => ai?.planOfPhone?.(pass) ?? 'free', isVideoPaused: () => !!videoUse?.isPaused(), isOwnerPass: (pass) => !!ai?.isOwnerPass?.(pass), livekit, autoApprove: process.env.HUDDLE_AUTO_APPROVE === '1' && process.env.HUDDLE_TEST_DATA === '1', allowsTestPurchases: liveTestPurchases, moviesKey, spotlightFetcher, charities });
   const health = makeHealth({ now });
   const goals = makeGoals({ file: dataDir && `${dataDir}/goals.json` });
   // The Monday email to the owner: checked every hour, sent once a week, only when email is set up (Resend).
@@ -256,6 +257,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       dealStats: makeDealStats({ file: fileURLToPath(new URL('./data/deal-stats.json', import.meta.url)) }),
       pollStats: makePollStats({ file: fileURLToPath(new URL('./data/poll-stats.json', import.meta.url)) }),
       push: makePush({ file: fileURLToPath(new URL('./data/push.json', import.meta.url)) }),
+      voip: makeVoip({ file: fileURLToPath(new URL('./data/voip.json', import.meta.url)), keyID: process.env.APNS_KEY_ID, teamID: process.env.APNS_TEAM_ID, keyFile: process.env.APNS_KEY_FILE, topic: process.env.APNS_TOPIC }),
       adsFile: fileURLToPath(new URL('./data/ads.json', import.meta.url)),
       pagesFile: fileURLToPath(new URL('./data/pages.json', import.meta.url)),
       groupsFile: fileURLToPath(new URL('./data/groups.json', import.meta.url)),

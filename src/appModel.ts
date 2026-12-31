@@ -1,4 +1,5 @@
 import { addUse, countUse, setUsageCounter, usageDay, type Feature } from './core/usage.ts';
+import { phoneCalls } from '../modules/huddle-calls/index.ts';
 import type { TalkInbox } from './core/movieTalk.ts';
 import type { LiveMovies } from './core/liveMovies.ts';
 import { buyLinkOf, cleanUpEveryMs, missingPictures, withoutUncheckedPictures, withoutUnreleasedBuys, likedChipsIn, noLikes, type ReviewLikes, needsSummary, pollTitles, refreshSlot, reviewCategories, summaryAsk, summaryFrom, type ReviewCategory, type ReviewData, type ReviewItem, type ReviewPoll } from './core/reviews.ts';
@@ -705,6 +706,34 @@ class AppModel {
     }
     this.pushToken = await pushAddress((why) => void this.aiServer?.pushProblem(why).catch(() => {}));
     this.sendPushAddress();
+    this.setUpPhoneCalls();
+  }
+  /** On iPhone: a friend's call rings with iPhone's own call screen and ringtone, even when Huddle is closed or locked. */
+  private isPhoneCallsSetUp = false;
+  private setUpPhoneCalls() {
+    if (!phoneCalls || this.isPhoneCallsSetUp) return;
+    this.isPhoneCallsSetUp = true;
+    const sendToken = (token?: string | null) => { if (token) void this.aiServer?.voipOn(token).catch(() => {}); };
+    phoneCalls.addListener('token', ({ token }) => sendToken(token));
+    phoneCalls.addListener('answer', ({ callID }) => void this.answerFromPhone(callID));
+    phoneCalls.addListener('end', ({ callID }) => {
+      if (this.call?.friend?.callID === callID) { void this.aiServer?.endCall(callID).catch(() => {}); this.set({ call: undefined }); void this.loadCalls(); }
+      else if (callID) { if (this.incomingCall?.id === callID) { this.incomingCall = undefined; this.changed(); } void this.aiServer?.declineCall(callID).catch(() => {}).finally(() => void this.loadCalls()); }
+    });
+    phoneCalls.addListener('cancelled', ({ callID }) => { if (this.incomingCall?.id === callID) { this.incomingCall = undefined; this.changed(); } void this.loadCalls(); });
+    phoneCalls.start();
+    sendToken(phoneCalls.token());
+  }
+  /** Answered on iPhone's call screen, maybe before Huddle had finished opening: waits for it, then joins. */
+  private async answerFromPhone(callID: string) {
+    for (let tries = 0; tries < 20 && (!this.aiServer || !this.profile); tries += 1) await new Promise((done) => setTimeout(done, 500));
+    if (!this.aiServer) return;
+    try {
+      const ringing = (await this.aiServer.ringingCalls()).find((one) => one.id === callID);
+      if (!ringing) { phoneCalls?.end(callID); return; }
+      this.incomingCall = ringing;
+      await this.answerIncoming(true);
+    } catch { phoneCalls?.end(callID); }
   }
   private sendPushAddress() { if (this.pushToken) void this.aiServer?.pushOn(this.pushToken, this.hidesPreviews, this.language).catch(() => {}); }
   /** Opens the chat, call or page a tapped notification is about. */
@@ -742,12 +771,14 @@ class AppModel {
       return (error as { code?: string }).code === 'not-friends' ? 'You can call only your friends.' : 'Couldn’t start the call. Try again.';
     }
   }
-  async answerIncoming() {
+  async answerIncoming(fromPhone = false) {
     const ringing = this.incomingCall;
     if (!ringing || !this.aiServer) return;
     this.incomingCall = undefined;
     try {
       await this.aiServer.answerCall(ringing.id);
+      // Answered in Huddle: iPhone's call screen goes. Answered there, it stays as the call's place in iPhone until hang-up.
+      if (!fromPhone) phoneCalls?.end(ringing.id);
       this.set({ call: { name: ringing.with.name, isVideo: ringing.isVideo, friend: { callID: ringing.id, isOutgoing: false, username: ringing.with.username } } });
     } catch { this.changed(); void this.loadCalls(); }
   }
@@ -755,6 +786,7 @@ class AppModel {
     const ringing = this.incomingCall;
     this.incomingCall = undefined;
     this.changed();
+    if (ringing) phoneCalls?.end(ringing.id);
     if (ringing) await this.aiServer?.declineCall(ringing.id).catch(() => {});
     void this.loadCalls();
   }

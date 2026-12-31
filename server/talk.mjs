@@ -17,6 +17,8 @@
 //   can't write or send chat requests anywhere in CineChat for 24 hours; a second time within 90 days, for a week. Never
 //   for life. When AI can't say, the owner decides on the review page, which only this computer can open.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join as joinPath } from 'node:path';
 import { makeDating } from './dating.mjs';
 import { makeSpotlight } from './spotlight.mjs';
 import { makeGoLive } from './golive.mjs';
@@ -75,7 +77,7 @@ const newChannel = () => ({ rev: 1, n: 1, messages: [], ids: new Set(), seen: ne
  * `keepHours` and `reportDays` say how long room messages, and reported ones, are kept.
  */
 /** `judge(words)` is AI's verdict on a reported message: 'breaks', 'fine', or undefined when it can't say. */
-export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, knows = () => false, keepHours = 3, reportDays = 7, judge = async () => undefined, checkMedia = async () => undefined, isNewPass = () => false, planOfPass = () => 'free', isVideoPaused = () => false, isOwnerPass = () => false, livekit = {}, autoApprove = false, allowsTestPurchases = false, moviesKey, spotlightFetcher, charities } = {}) {
+export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, knows = () => false, keepHours = 3, reportDays = 7, judge = async () => undefined, checkMedia = async () => undefined, isNewPass = () => false, planOfPass = () => 'free', isVideoPaused = () => false, isOwnerPass = () => false, livekit = {}, autoApprove = false, allowsTestPurchases = false, moviesKey, spotlightFetcher, charities, folder } = {}) {
   const epoch = randomUUID();
   const rooms = new Map();
   const threads = new Map(); // private chats, by id
@@ -96,7 +98,10 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
   const holdMs = Math.max(1, Number(reportDays) || 7) * DAY;
   const threadMs = QUIET_DAYS * DAY;
   // A different secret each start, so ids can't be matched up with anything else.
-  const salt = randomUUID();
+  // Kept on disk, so a person keeps the same id, and their profile, when the server restarts for an update.
+  const saltFile = folder && joinPath(folder, 'talk-salt');
+  const salt = (saltFile && existsSync(saltFile) && readFileSync(saltFile, 'utf8').trim()) || randomUUID();
+  if (saltFile && !existsSync(saltFile)) { mkdirSync(folder, { recursive: true }); writeFileSync(saltFile, salt, { mode: 0o600 }); }
   const idOf = (pass) => createHash('sha256').update(`talk:${salt}:${pass}`).digest('base64url').slice(0, 16);
   const blocks = (a, b) => !!blocked.get(a)?.has(b);
 
@@ -410,7 +415,7 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
     startChat: (a, b, names) => startChat(a, b, names, 'dating'),
     closeChats: (a, b) => { for (const [id, thread] of threads) if (thread.people.includes(a) && thread.people.includes(b)) threads.delete(id); } });
   /** Everyone's public profile and who follows whom: see people.mjs. */
-  const people = makePeople({ now, blocks, block: (me, who) => blocked.set(me, new Set([...(blocked.get(me) ?? []), who])), followersOf, followingOf,
+  const people = makePeople({ file: folder && joinPath(folder, 'people.json'), now, blocks, block: (me, who) => blocked.set(me, new Set([...(blocked.get(me) ?? []), who])), followersOf, followingOf,
     cardOf: (id, me) => starCard(id, me), startChat: (a, b, names) => startChat(a, b, names, 'friends'), addReport: goLive.addReport });
 
   /** What the phone sees of its own sign-up. */

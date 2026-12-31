@@ -119,7 +119,7 @@ export function releaseDateIn(text) {
   return `${year}-${String(monthNames.indexOf(month.toLowerCase()) + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, trialDays = 0, allowsTestPurchases = false, noLimits = false, ownerPhones = [], testerPhones = [], teamDollars = dailyDollars, testData = false, dealStats, pollStats, push, usage, referrals, groupsFile, filesFolder, friendsFile, callsFile, twilio = {}, livekit, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
+export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, trialDays = 0, allowsTestPurchases = false, noLimits = false, ownerPhones = [], testerPhones = [], teamDollars = dailyDollars, testData = false, dealStats, pollStats, push, voip, usage, referrals, groupsFile, filesFolder, friendsFile, callsFile, twilio = {}, livekit, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
   if (!(dailyDollars >= 0)) throw new Error('The daily spending limit must be a number of dollars.');
   const saved = { spent: { day: '', dollars: 0 }, phones: {}, news: {} };
   try { if (file) Object.assign(saved, JSON.parse(readFileSync(file, 'utf8'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -299,7 +299,17 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
   /** A friend's call: rings on their phone even when Huddle is closed. */
   const alertCall = (id, to, result, isVideo) => {
     if (result?.call?.state !== 'ringing') return result;
+    // On an iPhone with Huddle's newer build: iPhone's own call screen and ringtone, even when Huddle is closed.
+    if (voip?.canRing(to)) { void voip.ring(to, { callID: result.call.id, name: friends.nameOf(id), isVideo }); return result; }
     notify([to], { kind: 'call', title: friends.nameOf(id), body: (language) => said(isVideo ? 'Incoming video call' : 'Incoming voice call', language), data: { kind: 'call', call: result.call.id } });
+    return result;
+  };
+  /** Hanging up before the friend answers stops iPhone's call screen ringing on their phone. */
+  const stopRinging = (id, body, end) => {
+    const before = calls.state(id, body, personOf)?.call;
+    const peer = calls.peerOf(id, body?.call);
+    const result = end();
+    if (before?.state === 'ringing' && before.isOutgoing && peer && voip?.canRing(peer)) void voip.ring(peer, { callID: before.id, name: friends.nameOf(id), isVideo: before.isVideo, ended: true });
     return result;
   };
   const sms = makeSMS({ ...twilio, allowsTestCodes: testData, now });
@@ -326,7 +336,7 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
   const deleteAccount = (id) => {
     if (now() - (deletedAt.get(id) ?? 0) < 60_000) throw new Problem(429, 'too-fast');
     deletedAt.set(id, now());
-    groups.forget(id); splits.forget(id); friends.forget(id); push?.forget(id); files.forget(id); calls.forget(id); pages.forget(id); ads.forget(id); referrals?.forget?.(id);
+    groups.forget(id); splits.forget(id); friends.forget(id); push?.forget(id); voip?.forget(id); files.forget(id); calls.forget(id); pages.forget(id); ads.forget(id); referrals?.forget?.(id);
     if (saved.bookings?.[id]) { delete saved.bookings[id]; keep(); }
     return { ok: true };
   };
@@ -1761,7 +1771,7 @@ Also give up to 4 similar products people might like instead, each with its bran
         'POST calls/start': () => { const to = callee(id, body); return alertCall(id, to, callsAnswer(calls.start(id, to, body?.isVideo)), !!body?.isVideo); },
         'POST push/token': () => push?.register(id, body) ?? { ok: false }, 'POST push/off': () => push?.unregister(id, body) ?? { ok: true }, 'POST push/problem': () => { log(`Notifications not on for a phone: ${text(body?.why, 160)}`); return { ok: true }; }, 'GET calls/ringing': () => calls.ringing(id, personOf),
         'POST calls/state': () => withMedia(id, callsAnswer(calls.state(id, body, personOf))), 'POST calls/answer': () => withMedia(id, callsAnswer(calls.answer(id, body, personOf))),
-        'POST calls/decline': () => callsAnswer(calls.decline(id, body, personOf)), 'POST calls/end': () => callsAnswer(calls.end(id, body, personOf)),
+        'POST calls/decline': () => callsAnswer(calls.decline(id, body, personOf)), 'POST calls/end': () => stopRinging(id, body, () => callsAnswer(calls.end(id, body, personOf))), 'POST push/voip': () => voip?.register(id, body) ?? { ok: false },
         'GET calls': () => calls.history(id, personOf),
         'POST files/put': () => filesAnswer(files.put(id, body)), 'POST files/get': () => filesAnswer(files.get(id, body)), 'POST groups/file': () => groupsAnswer(groups.file(id, body)), 'POST groups/direct': () => groupsAnswer(groups.direct(id, body)), 'POST groups/self': () => groupsAnswer(groups.selfChat(id, friends.nameOf(id))),
         'GET referral': () => ({ referral: referrals?.mine(id) }), 'POST referral/use': () => referralAnswer(referrals?.use(id, body.code) ?? { problem: 'off' }), 'GET ads/mine': () => ads.mine(id), 'POST ads/near': () => ads.near(id, body), 'POST ads/reach': () => ads.reach(body),

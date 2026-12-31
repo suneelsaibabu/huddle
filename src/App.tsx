@@ -96,7 +96,8 @@ const tabs: { id: Tab; label: string; icon: IconName; Screen: () => React.ReactN
 
 /** Android's back button closes whatever is on top. */
 function goBack(): boolean {
-  if (app.call) app.set({ call: undefined });
+  // A call with a friend never ends by going back: only by End call. Going back moves around the app under it.
+  if (app.call && !app.call.friend) app.set({ call: undefined });
   else if (app.showsSettings) app.set({ showsSettings: false });
   else if (app.createsAd) app.set({ createsAd: false });
   else if (app.connectsBusinessData) app.set({ connectsBusinessData: false });
