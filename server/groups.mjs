@@ -442,6 +442,13 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
         .map((one) => ({ at: one.at, from: one.from === id ? 'You' : nameOf(group, one.from), text: summary(one).slice(0, 600) }));
       return { lines, isDirect: !!group.isDirect, name: group.isDirect ? undefined : group.name };
     },
+    /** For Splits: the chat's name as this person sees it, whether they're in it, and its members by account. */
+    splitInfo(id, groupID) {
+      const group = groupOf(groupID);
+      if (!group) return undefined;
+      const other = group.isDirect ? Object.keys(group.members).find((who) => who !== id) : undefined;
+      return { isMember: !!memberOf(group, id), isDirect: !!group.isDirect, isSelf: !!group.isSelf, name: other ? nameOf(group, other) : group.name, members: Object.keys(group.members).map((who) => ({ id: who, name: nameOf(group, who) })) };
+    },
     /** Who gets a notification for a new message: members who haven't muted the chat or blocked the sender. */
     alertFor(groupID, from) {
       const group = groupOf(groupID);

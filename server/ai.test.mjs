@@ -563,3 +563,36 @@ test('a schedule is read into shows on the business’s own screens', () => with
   assert.deepEqual(reading.shows.map((show) => [show.title, show.plan, show.times]), [['Dune 3', 'Screen 2', ['2026-12-29T19:30']], ['X', '', ['2026-12-29T18:00']]]);
   assert.match(asked.at(-1).body.system, /Today is 2026-12-28[\s\S]*"Screen 1","Screen 2"/);
 }));
+
+test('Splits AI: names said become people in the chat or new people not on Huddle, and the math stays Huddle’s', () => withAI({}, async ({ asked, phone, reply }) => {
+  const ana = phone();
+  const group = await ana.server.createGroup({ name: 'Dinner club', kind: 'Other', about: '', isPublic: false, myName: 'Ana' });
+  const none = { kind: 'expense', title: 'Dinner', category: 'Food', amount: 60, day: '', payers: [], people: ['me', 'Ravi', 'Asha'], everyone: false, method: 'equal', values: [], from: '', to: '', how: 'cash' };
+  reply({ content: [{ type: 'text', text: JSON.stringify(none) }] });
+  const found = await ana.server.askSplits({ id: group.id, text: 'today’s restaurant bill, Ravi and Asha came, divide by all', offset: 0, language: 'en' });
+  assert.equal(found.kind, 'expense');
+  assert.ok(found.kind === 'expense');
+  assert.deepEqual(found.guests, ['Ravi', 'Asha']);
+  assert.equal(found.expense.amount, 6000);
+  assert.equal(Object.values(found.expense.paid)[0], 6000, 'the user paid by default');
+  assert.match(asked.at(-1).body.messages[0].content, /divide by all/);
+  const view = await ana.server.addSplit(group.id, found.expense);
+  assert.equal(view.balance, 4000);
+  assert.deepEqual(view.people.filter((one) => one.isGuest).map((one) => one.name).sort(), ['Asha', 'Ravi']);
+  // Names with no way to split yet: the card asks for amounts by hand or by voice.
+  reply({ content: [{ type: 'text', text: JSON.stringify({ ...none, amount: 0, method: 'unknown' }) }] });
+  const names = await ana.server.askSplits({ id: group.id, text: 'restaurant bill, Ravi and Asha came', offset: 0, language: 'en' });
+  assert.ok(names.kind === 'expense' && names.expense.needsAmounts && names.expense.method === 'exact');
+  reply({ content: [{ type: 'text', text: JSON.stringify({ ...none, amount: 0, method: 'exact', values: [{ name: 'Ravi', value: 20 }, { name: 'Asha', value: 15 }, { name: 'me', value: 10 }] }) }] });
+  const amounts = await ana.server.askSplits({ id: group.id, text: 'Ravi 20, Asha 15, me 10', draft: names.kind === 'expense' ? names.expense : undefined, offset: 0, language: 'en' });
+  assert.ok(amounts.kind === 'expense' && amounts.expense.amount === 4500, 'the total is the amounts added up');
+  assert.match(asked.at(-1).body.messages[0].content, /<draft>/);
+  // A payment said aloud.
+  reply({ content: [{ type: 'text', text: JSON.stringify({ ...none, kind: 'payment', from: 'Ravi', to: 'me', amount: 10, how: 'online' }) }] });
+  const paid = await ana.server.askSplits({ id: group.id, text: 'Ravi paid me 10 today', offset: 0, language: 'en' });
+  assert.ok(paid.kind === 'payment' && paid.payment.amount === 1000 && paid.payment.to === view.me);
+  // A photo of a bill becomes items in cents.
+  reply({ content: [{ type: 'text', text: JSON.stringify({ title: 'Cafe', items: [{ name: 'Lassi', price: 5 }, { name: 'Thali', price: 40 }], tax: 3, tip: 2, total: 50 }) }] });
+  const { use: _use, ...read } = await ana.server.readReceipt('/9j/AAAA');
+  assert.deepEqual(read, { title: 'Cafe', items: [{ name: 'Lassi', price: 500 }, { name: 'Thali', price: 4000 }], tax: 300, tip: 200, total: 5000 });
+}));

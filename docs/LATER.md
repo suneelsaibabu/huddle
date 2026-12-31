@@ -107,3 +107,9 @@ Ticketmaster (events), OpenAI (speech to text in Expo Go only), TMDB (movie fact
 - Once a game is built, post on Huddle's own Status how to play it, with screenshots showing where to tap.
 - Show the games in Huddle's advertising and App Store page: "this is our future, play like this" (screenshots and the App Store preview video).
 - Reminder for the owner: when all the games are built, send a new build to testing.
+
+## Splits (built 2026-12-31)
+- The short chat lines and notifications from Splits are in English for now ("🧾 Dinner · $60.00 · split 3 ways"). Translate them per reader, like other notifications.
+- Payment links (UPI, Venmo, Zelle, PayPal) to pay from Settle up: only links that open the person's own app, Huddle never holds or moves money.
+- Currency conversion between chats in different currencies. Today the You → Splits total shows only when all chats use one currency.
+- A date picker for older bills (today and yesterday are buttons; AI fills any day that's said).

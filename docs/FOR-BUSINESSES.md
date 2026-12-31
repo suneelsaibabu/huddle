@@ -192,3 +192,7 @@ How it's kept private:
 Where the owner sees it: the review page on the server (`/review`, opened on the server computer), sections **Reviews polls by place** and **Interest by place**, with **Download all as a spreadsheet (CSV)**.
 
 Before selling: say it in the privacy policy and on Apple's App Privacy form (data used for "Third-party advertising / analytics", not linked to the person), and have a lawyer check it for the US, India (DPDP) and Europe (GDPR).
+
+## Splits (idea for later, 2026-12-31)
+- Restaurants could send the bill straight into a group's Splits (items and prices), so friends tick what they had. Needs a business-side "Send bill to Splits" button and a QR code on the table.
+- Never sell or show anyone's Splits data to businesses.

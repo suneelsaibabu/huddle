@@ -1,6 +1,8 @@
 // Huddle AI on the server: asks Claude and finds places with Huddle's own keys, which never reach a phone.
 // It keeps how many answers each phone used and the shared news, never what was asked. One small file is enough for testing; use a database before launch.
 import { makeGroups } from './groups.mjs';
+import { makeSplits } from './splits.mjs';
+import { splitCategories } from '../src/core/splits.ts';
 import { makeFiles } from './files.mjs';
 import { makeFriends } from './friends.mjs';
 import { makeCalls } from './calls.mjs';
@@ -8,7 +10,7 @@ import { makeSMS } from './sms.mjs';
 import { phoneOf } from './friends.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, join as joinPath } from 'node:path';
 import { yearPrice, answersLeft, count, countryPrices, countsFor, dailyCounts, placesLeft, searchCountsFor, searchesLeft, searchPacks, topUpAnswers, usageToday, clearVoiceSecondsADay } from '../src/core/aiLimit.ts';
 import { liveKitToken } from './golive.mjs';
 import { dayBounds, dayIn, isDay as isChatDay, localDay } from '../src/core/chatDay.ts';
@@ -285,6 +287,8 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
   } });
   /** Sends a notification without waiting for it, with the number of unread chats for the app's icon. */
   const notify = (ids, alert) => { if (push && ids.length) void push.send(ids, { ...alert, badgeOf: (who) => groups.unreadChats(who) }).catch(() => {}); };
+  const splits = makeSplits({ file: groupsFile ? joinPath(dirname(groupsFile), 'splits.json') : undefined, now, groups, notify });
+  const splitsAnswer = (result) => { if (result.problem) throw new Problem(result.problem === 'gone' ? 404 : result.problem === 'too-many' ? 429 : 400, result.problem); return result; };
   /** A new message in a chat between friends or a group: to everyone else in it who hasn't muted it. */
   const alertMessage = (id, body) => {
     const about = groups.alertFor(body?.id, id);
@@ -322,7 +326,7 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
   const deleteAccount = (id) => {
     if (now() - (deletedAt.get(id) ?? 0) < 60_000) throw new Problem(429, 'too-fast');
     deletedAt.set(id, now());
-    groups.forget(id); friends.forget(id); push?.forget(id); files.forget(id); calls.forget(id); pages.forget(id); ads.forget(id); referrals?.forget?.(id);
+    groups.forget(id); splits.forget(id); friends.forget(id); push?.forget(id); files.forget(id); calls.forget(id); pages.forget(id); ads.forget(id); referrals?.forget?.(id);
     if (saved.bookings?.[id]) { delete saved.bookings[id]; keep(); }
     return { ok: true };
   };
@@ -623,6 +627,104 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
       const answer = message.content.filter((block) => block.type === 'text').map((block) => block.text).join(' ').trim();
       if (message.stop_reason !== 'end_turn' || !answer) throw new Problem(502, 'claude');
       return { text: answer, ...(day && { day }), count: lines.length };
+    });
+  };
+  // Splits AI: it only reads what's said or shown, and returns a bill or payment for the person to check. The math is
+  // Huddle's own (src/core/splits.ts), never the AI's.
+  const splitAskSchema = strictObject({
+    kind: { type: 'string', enum: ['expense', 'payment', 'question', 'unclear'] },
+    title: string, category: { type: 'string', enum: [...splitCategories] }, amount: { type: 'number' }, day: string,
+    payers: { type: 'array', items: strictObject({ name: string, amount: { type: 'number' } }) },
+    people: { type: 'array', items: string }, everyone: { type: 'boolean' },
+    method: { type: 'string', enum: ['equal', 'percent', 'shares', 'exact', 'unknown'] },
+    values: { type: 'array', items: strictObject({ name: string, value: { type: 'number' } }) },
+    from: string, to: string, how: { type: 'string', enum: ['cash', 'online', 'other'] },
+  });
+  const cents = (value) => (Number.isFinite(value) && value > 0 ? Math.min(100_000_000, Math.round(value * 100)) : 0);
+  /** A name as said, matched to someone in the chat, or someone new who isn't on Huddle. */
+  const matchName = (said, people) => {
+    const name = text(said, 40).replace(/[^\p{L}\p{N} .'-]/gu, '').trim();
+    const low = name.toLowerCase();
+    if (!low) return undefined;
+    const me = people.find((one) => one.isMe);
+    if (['me', 'i', 'myself', 'user', 'the user', 'you'].includes(low)) return me?.key;
+    const found = people.find((one) => one.name.toLowerCase() === low) ?? people.find((one) => one.name.toLowerCase().split(' ')[0] === low.split(' ')[0])
+      ?? people.find((one) => one.name.toLowerCase().startsWith(low) || low.startsWith(one.name.toLowerCase()));
+    return found?.key ?? `new:${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+  };
+  const splitAsk = (id, body) => {
+    const said = text(body?.text, 1500);
+    const names = splits.namesFor(id, body);
+    if (!names) throw new Problem(404, 'gone');
+    if (!said) throw new Problem(400, 'request');
+    const offset = Number.isInteger(body?.offset) && Math.abs(body.offset) <= 14 * 60 ? body.offset : 0;
+    const today = localDay(now(), offset);
+    const use = useOf(id);
+    if (!isFree(id) && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
+    const counts = countsFor(use, now());
+    const draft = body.draft && typeof body.draft === 'object' ? JSON.stringify(body.draft).slice(0, 4000) : '';
+    return paid(id, price(haiku, 6000, 1500), counts, async (costs) => {
+      const message = await callClaude(haiku, {
+        max_tokens: 1500,
+        system: `${rules}\nYou read what someone said or typed about sharing a bill in a chat app, and fill in a bill or a payment. Money is in ${names.currency}. Today is ${today}.
+- kind: "expense" for a bill to share ("I paid 40 for pizza", "today's restaurant bill, Ravi Asha and Sam came"); "payment" when someone paid someone back ("I paid Ravi $10", "Asha gave me 20"); "question" when they ask who owes what or how much they get back; "unclear" otherwise.
+- The user is "me". payers: who paid and how much; empty means the user paid it all; an amount of 0 means the rest.
+- people: who shares the bill, by name, including "me" if the user had some. everyone: true when they say all, everyone, the whole group, or "split N ways" with N the whole chat. If they name people who came, list them (and "me" unless they say they didn't have any).
+- method: "equal" for split equally or divide by all; "percent", "shares" or "exact" with values per name when they give them; "unknown" when they gave names but no way to split yet, so they can fill in amounts.
+- amount: the total as a number, 0 if not said. If exact amounts are given but no total, the total is their sum. day: YYYY-MM-DD if a day is said, else "".
+- For a payment: from, to (names, "me" for the user), amount, how (cash, online for any bank, app or UPI transfer, else other).
+- title: a short name for the bill such as "Dinner" or "Pizza"; category from the list.
+- If a current draft is given, the user is changing it: return the whole updated bill.
+Use "" and 0 and [] for anything not said. Never make up names or amounts.`,
+        metadata: { user_id: id }, output_config: { effort: 'low', format: { type: 'json_schema', schema: splitAskSchema } },
+        messages: [{ role: 'user', content: `<people>${JSON.stringify(names.people.map((one) => (one.isMe ? 'me' : one.name)))}</people>\n${draft ? `<draft>${draft}</draft>\n` : ''}<said>${said.replace(/[<>]/g, ' ')}</said>` }],
+      }, costs);
+      const found = JSON.parse(message.content.filter((block) => block.type === 'text').pop()?.text ?? '{}');
+      const me = names.people.find((one) => one.isMe)?.key;
+      if (found.kind === 'payment') {
+        const from = matchName(found.from, names.people) ?? me, to = matchName(found.to, names.people) ?? me;
+        return { kind: 'payment', payment: { from, to, amount: cents(found.amount), how: found.how ?? 'cash' } };
+      }
+      if (found.kind !== 'expense') return { kind: found.kind === 'question' ? 'question' : 'unclear' };
+      const amountIn = cents(found.amount);
+      const values = {};
+      for (const one of found.values ?? []) { const key = matchName(one.name, names.people); if (key) values[key] = found.method === 'exact' ? cents(one.value) : Number(one.value) || 0; }
+      let people = (found.people ?? []).map((one) => matchName(one, names.people)).filter(Boolean);
+      if (found.everyone || !people.length) people = [...new Set([...names.people.filter((one) => !one.isGuest).map((one) => one.key), ...people])];
+      people = [...new Set([...people, ...Object.keys(values)])];
+      const amount = amountIn || (found.method === 'exact' ? Object.values(values).reduce((all, one) => all + one, 0) : 0);
+      const paidBy = {};
+      const payers = (found.payers ?? []).map((one) => ({ key: matchName(one.name, names.people), amount: cents(one.amount) })).filter((one) => one.key);
+      if (!payers.length) { if (me) paidBy[me] = amount; } else {
+        let left = amount;
+        for (const one of payers) if (one.amount) { paidBy[one.key] = (paidBy[one.key] ?? 0) + one.amount; left -= one.amount; }
+        const rest = payers.find((one) => !one.amount);
+        if (rest && left > 0) paidBy[rest.key] = (paidBy[rest.key] ?? 0) + left;
+      }
+      const day = isChatDay(found.day) && found.day <= today ? found.day : '';
+      return { kind: 'expense', expense: { title: text(found.title, 60), category: found.category, amount, day, paid: paidBy, people, method: found.method === 'unknown' ? 'exact' : found.method, values, needsAmounts: found.method === 'unknown' }, guests: people.filter((key) => key.startsWith('new:')).map((key) => key.slice(4)) };
+    });
+  };
+  const receiptSchema = strictObject({ title: string, items: { type: 'array', items: strictObject({ name: string, price: { type: 'number' } }) }, tax: { type: 'number' }, tip: { type: 'number' }, total: { type: 'number' } });
+  /** A photo of a bill, read into items with prices, tax, tip and the total. The photo isn't kept. */
+  const readReceipt = (id, body) => {
+    const picture = typeof body?.picture === 'string' && body.picture.length <= 2_000_000 && /^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(body.picture) ? body.picture : undefined;
+    if (!picture) throw new Problem(400, 'request');
+    const use = useOf(id);
+    if (!isFree(id) && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
+    const counts = countsFor(use, now());
+    return paid(id, price(haiku, 8000, 2000), counts, async (costs) => {
+      const message = await callClaude(haiku, {
+        max_tokens: 2000,
+        system: 'You read a photo of a restaurant or shop bill. List each item line with its price (the line total if there is a quantity), the tax (all taxes and service charges added), the tip, and the total to pay, as plain numbers. title: the place\'s name or a short word like "Dinner". If it isn\'t a bill, return an empty list and 0s.',
+        metadata: { user_id: id }, output_config: { effort: 'low', format: { type: 'json_schema', schema: receiptSchema } },
+        messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: picture } }, { type: 'text', text: 'Read this bill.' }] }],
+      }, costs);
+      const found = JSON.parse(message.content.filter((block) => block.type === 'text').pop()?.text ?? '{}');
+      const items = (found.items ?? []).slice(0, 60).map((one) => ({ name: text(one.name, 60) || 'Item', price: cents(one.price) })).filter((one) => one.price > 0);
+      const tax = cents(found.tax), tip = cents(found.tip);
+      const total = cents(found.total) || items.reduce((all, one) => all + one.price, 0) + tax + tip;
+      return { title: text(found.title, 60) || 'Bill', items, tax, tip, total };
     });
   };
   const editDoc = (id, body) => {
@@ -1635,7 +1737,10 @@ Also give up to 4 similar products people might like instead, each with its bran
         'POST groups/messages': () => groupsAnswer(groups.messages(id, body)), 'POST groups/send': () => { const sent = groupsAnswer(groups.send(id, body)); alertMessage(id, body); return sent; }, 'POST groups/members': () => groupsAnswer(groups.members(id, body)), 'POST groups/change': () => groupsAnswer(groups.change(id, body)), 'POST groups/privacy': () => groups.privacy(id, body),
         'POST groups/edit': () => groupsAnswer(groups.edit(id, body)), 'POST groups/admin': () => groupsAnswer(groups.admin(id, body)), 'POST groups/choose': () => groupsAnswer(groups.choose(id, body)),
         'POST groups/report': async () => groupsAnswer(await groups.report(id, body)), 'POST groups/trips': () => groupsAnswer(groups.trips(id, body)), 'POST groups/trip': () => groupsAnswer(groups.postTrip(id, body)),
-        'POST groups/untrip': () => groupsAnswer(groups.removeTrip(id, body)), 'POST groups/predictions': () => groupsAnswer(groups.predictions(id, body)), 'POST groups/predict': () => groupsAnswer(groups.askPrediction(id, body)), 'POST groups/guess': () => groupsAnswer(groups.guess(id, body)), 'POST groups/rounds': () => groupsAnswer(groups.rounds(id, body)), 'POST groups/round': () => groupsAnswer(groups.startRound(id, body)), 'POST groups/play': () => groupsAnswer(groups.playRound(id, body)), 'POST groups/unround': () => groupsAnswer(groups.removeRound(id, body)), 'POST groups/answer': () => groupsAnswer(groups.answerPrediction(id, body)), 'POST groups/unpredict': () => groupsAnswer(groups.removePrediction(id, body)), 'POST groups/games': () => groupsAnswer(groups.setGames(id, body)), 'GET friends': () => friends.list(id), 'POST phone/send': () => sendCode(id, body), 'POST account/delete': () => deleteAccount(id), 'POST phone/check': () => checkCode(id, body),
+        'POST groups/untrip': () => groupsAnswer(groups.removeTrip(id, body)), 'POST groups/predictions': () => groupsAnswer(groups.predictions(id, body)), 'POST groups/predict': () => groupsAnswer(groups.askPrediction(id, body)), 'POST groups/guess': () => groupsAnswer(groups.guess(id, body)), 'POST splits/view': () => splitsAnswer(splits.view(id, body)), 'POST splits/add': () => splitsAnswer(splits.add(id, body)), 'POST splits/edit': () => splitsAnswer(splits.edit(id, body)), 'POST splits/remove': () => splitsAnswer(splits.remove(id, body)), 'POST splits/restore': () => splitsAnswer(splits.restore(id, body)),
+        'POST splits/settle': () => splitsAnswer(splits.settle(id, body)), 'POST splits/reject': () => splitsAnswer(splits.reject(id, body)), 'POST splits/unpay': () => splitsAnswer(splits.unpay(id, body)), 'POST splits/remind': () => splitsAnswer(splits.remind(id, body)), 'POST splits/settings': () => splitsAnswer(splits.settings(id, body)),
+        'POST splits/mine': () => splits.mine(id), 'POST splits/ask': () => splitAsk(id, body), 'POST splits/receipt': () => readReceipt(id, body),
+        'POST groups/rounds': () => groupsAnswer(groups.rounds(id, body)), 'POST groups/round': () => groupsAnswer(groups.startRound(id, body)), 'POST groups/play': () => groupsAnswer(groups.playRound(id, body)), 'POST groups/unround': () => groupsAnswer(groups.removeRound(id, body)), 'POST groups/answer': () => groupsAnswer(groups.answerPrediction(id, body)), 'POST groups/unpredict': () => groupsAnswer(groups.removePrediction(id, body)), 'POST groups/games': () => groupsAnswer(groups.setGames(id, body)), 'GET friends': () => friends.list(id), 'POST phone/send': () => sendCode(id, body), 'POST account/delete': () => deleteAccount(id), 'POST phone/check': () => checkCode(id, body),
         'POST friends/contacts': () => friends.contacts(id, body), 'POST friends/findable': () => friends.setFindable(id, body), 'POST friends/name': () => friendsAnswer(friends.setName(id, body)),
         'POST friends/find': () => friends.find(id, body), 'POST friends/add': () => friendsAnswer(friends.add(id, body)),
         'POST friends/answer': () => friendsAnswer(friends.answer(id, body)), 'POST friends/remove': () => friendsAnswer(friends.remove(id, body)),

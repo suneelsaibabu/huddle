@@ -129,3 +129,9 @@ While testing, first purchases are test purchases, so rewards are test credit to
 - City and state are kept with votes, and with shown / opened / Tickets or Buy taps (`deal-stats.json`), only when Help improve Reviews is on.
 - Owner report: `/review` → "Reviews polls by place" and "Interest by place", plus `/review/polls.csv`. Places under 50 are folded into the state, then the country.
 - Meant to be sold as numbers only to businesses (see FOR-BUSINESSES.md). Needs the privacy policy and Apple App Privacy answers updated first.
+
+## Splits (2026-12-31)
+- Free for everyone. The math (shares, balances, simplifying debts) runs on Huddle's server with no AI and no cost.
+- AI is used only when someone types or says a bill ("I paid 60 for dinner, split 4 ways") or sends a bill photo. Both use Claude Haiku: about 0.1–0.2 cents a request. Each counts as one AI answer for the day, so the daily free limit covers it.
+- Spotting "I paid 40 for pizza" in a chat happens on the phone at no cost; AI runs only after the person taps Add.
+- Kept on the server in `server/data/splits.json`. Bill photos are not kept, only the items read from them.

@@ -2,6 +2,7 @@ import type { Friend, Friends } from './friends.ts';
 import type { CallRecord, CallState } from './calls.ts';
 import type { Group, GroupKind, GroupMember, GroupMessage, GroupTrip, TripTag } from './groups.ts';
 import type { PredictionBoard } from './predictions.ts';
+import type { BillDraft, MySplits, PaidHow, Receipt, SplitAsk, SplitsView } from './splits.ts';
 export type GroupChat = { group: Group; messages: GroupMessage[] };
 import type { Referral } from './referral.ts';
 import { countUse, type Feature } from './usage.ts';
@@ -242,6 +243,20 @@ export class AIServer {
   async guessPrediction(id: string, question: string, option: number): Promise<PredictionBoard> { return this.call('groups/guess', 'POST', { id, question, option }, true); }
   async answerPrediction(id: string, question: string, option: number): Promise<PredictionBoard> { return this.call('groups/answer', 'POST', { id, question, option }, true); }
   async removePrediction(id: string, question: string): Promise<PredictionBoard> { return this.call('groups/unpredict', 'POST', { id, question }, true); }
+  // Splits: bills shared in a chat. See server/splits.mjs.
+  async splits(id: string, currency?: string): Promise<SplitsView> { return this.call('splits/view', 'POST', { id, currency }, true); }
+  async addSplit(id: string, expense: BillDraft): Promise<SplitsView> { return this.call('splits/add', 'POST', { id, expense }, true); }
+  async editSplit(id: string, expense: string, changes: BillDraft): Promise<SplitsView> { return this.call('splits/edit', 'POST', { id, expense, changes }, true); }
+  async removeSplit(id: string, expense: string): Promise<SplitsView> { return this.call('splits/remove', 'POST', { id, expense }, true); }
+  async restoreSplit(id: string, expense: string): Promise<SplitsView> { return this.call('splits/restore', 'POST', { id, expense }, true); }
+  async settleSplit(body: { id: string; from: string; to: string; amount: number; how: PaidHow; day?: string }): Promise<SplitsView> { return this.call('splits/settle', 'POST', body, true); }
+  async rejectPayment(id: string, payment: string): Promise<SplitsView> { return this.call('splits/reject', 'POST', { id, payment }, true); }
+  async unpayPayment(id: string, payment: string): Promise<SplitsView> { return this.call('splits/unpay', 'POST', { id, payment }, true); }
+  async remindSplit(id: string, person: string): Promise<SplitsView> { return this.call('splits/remind', 'POST', { id, person }, true); }
+  async splitSettings(id: string, settings: { currency?: string; simplify?: boolean }): Promise<SplitsView> { return this.call('splits/settings', 'POST', { id, ...settings }, true); }
+  async mySplits(): Promise<MySplits> { return this.call('splits/mine', 'POST', {}, true); }
+  async askSplits(body: { id: string; text: string; draft?: BillDraft; offset: number; language: string }): Promise<SplitAsk> { return this.call('splits/ask', 'POST', body, true); }
+  async readReceipt(picture: string): Promise<Receipt> { return this.call('splits/receipt', 'POST', { picture }, true); }
   async partyRounds(id: string): Promise<import('../screens/PartyGames.tsx').Rounds> { return this.call('groups/rounds', 'POST', { id }, true); }
   async startRound(body: Record<string, unknown> & { id: string }): Promise<import('../screens/PartyGames.tsx').Rounds> { return this.call('groups/round', 'POST', body, true); }
   async playRound(body: Record<string, unknown> & { id: string; round: string }): Promise<import('../screens/PartyGames.tsx').Rounds> { return this.call('groups/play', 'POST', body, true); }

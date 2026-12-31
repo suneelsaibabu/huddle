@@ -69,6 +69,14 @@ export function You() {
         <AIMeter />
       </Pressable>
 
+      <Pressable role="button" onPress={() => app.openGroupPage({ name: 'my-splits' })} style={[styles.box, styles.row, { padding: 14 }]}>
+        <Icon name="receipt" size={18} />
+        <View style={{ flex: 1 }}>
+          <T bold size={16}>{t('Splits')}</T>
+          <T size={12} tone={color.muted}>{t('Who paid and who owes, across all your chats')}</T>
+        </View>
+        <Icon name="next" size={16} color={color.faint} />
+      </Pressable>
       <Pressable role="button" onPress={() => app.openBookings()} style={[styles.box, styles.row, { padding: 14 }]}>
         <Icon name="ticket" size={18} />
         <T bold size={16} style={{ flex: 1 }}>{t('My bookings')}</T>

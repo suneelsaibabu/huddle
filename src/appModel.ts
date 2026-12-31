@@ -75,7 +75,7 @@ export const isLivePost = (post: Pick<Post, 'at'>, now: number) => now - post.at
 export const mostBusinesses = 10;
 
 /** A page in Groups. */
-export type GroupPage = { name: 'find'; kind?: import('./core/groups.ts').GroupKind; search?: string } | { name: 'create'; name_?: string } | { name: 'join' } | { name: 'new-chat' } | { name: 'add-friend' } | { name: 'name-group'; usernames: string[] } | { name: 'chat'; id: string } | { name: 'info'; id: string } | { name: 'trips'; id: string } | { name: 'trip'; id: string } | { name: 'games'; id: string } | { name: 'predict'; id: string } | { name: 'party'; id: string; kind: import('./core/partyGames.ts').PartyKind };
+export type GroupPage = { name: 'find'; kind?: import('./core/groups.ts').GroupKind; search?: string } | { name: 'create'; name_?: string } | { name: 'join' } | { name: 'new-chat' } | { name: 'add-friend' } | { name: 'name-group'; usernames: string[] } | { name: 'chat'; id: string } | { name: 'info'; id: string } | { name: 'trips'; id: string } | { name: 'trip'; id: string } | { name: 'games'; id: string } | { name: 'predict'; id: string } | { name: 'splits'; id: string; draft?: import('./core/splits.ts').BillDraft } | { name: 'my-splits' } | { name: 'party'; id: string; kind: import('./core/partyGames.ts').PartyKind };
 
 class AppModel {
   isLoaded = false;
@@ -709,6 +709,7 @@ class AppModel {
   private sendPushAddress() { if (this.pushToken) void this.aiServer?.pushOn(this.pushToken, this.hidesPreviews, this.language).catch(() => {}); }
   /** Opens the chat, call or page a tapped notification is about. */
   openNotification(data: PushData) {
+    if (data.kind === 'splits' && data.group) { this.set({ tab: 'chats' }); this.groupPages = []; this.openGroupPage({ name: 'splits', id: data.group }); return; }
     if (data.kind === 'chat' && data.group) { this.set({ tab: 'chats' }); this.groupPages = []; this.openGroupPage({ name: 'chat', id: data.group }); void this.loadGroups(); }
     else if (data.kind === 'call') void this.checkRinging();
     else if (data.kind === 'business' && data.page) this.set({ tab: 'chats', pageChatID: data.page });

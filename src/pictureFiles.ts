@@ -1,4 +1,4 @@
-import { launchImageLibraryAsync } from 'expo-image-picker';
+import { launchCameraAsync, launchImageLibraryAsync, requestCameraPermissionsAsync } from 'expo-image-picker';
 import { Image } from 'react-native';
 
 const sizeOf = (uri: string) => new Promise<{ width: number; height: number }>((done, fail) => Image.getSize(uri, (width, height) => done({ width, height }), fail));
@@ -129,6 +129,26 @@ export async function pickDatingPhoto(): Promise<{ image: string } | { problem: 
     for (const [shrink, compress] of [[scale, 0.7], [scale, 0.55], [scale * 0.8, 0.5], [scale * 0.6, 0.45]]) {
       const made = await manipulateAsync(uri, shrink < 1 ? [{ resize: { width: Math.round(width * shrink) } }] : [], { compress, format: SaveFormat.JPEG, base64: true });
       if (made.base64 && made.base64.length <= 280_000) return { image: made.base64 };
+    }
+    return { problem: 'That picture is too large. Try another one.' };
+  } catch {
+    return { problem: 'Couldn’t open that picture. Try another one.' };
+  }
+}
+
+/** A photo of a bill, from the camera or the phone's photos, big enough for AI to read: up to 1600 px, about 1 MB. */
+export async function pickBillPhoto(from: 'camera' | 'photos'): Promise<{ image: string } | { problem: string } | undefined> {
+  try {
+    if (from === 'camera' && !(await requestCameraPermissionsAsync()).granted) return { problem: 'Huddle needs the camera to take a photo of the bill. You can turn it on in Settings.' };
+    const { assets } = from === 'camera' ? await launchCameraAsync({ mediaTypes: ['images'], quality: 0.9, exif: false }) : await launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1, exif: false });
+    if (!assets?.length) return undefined;
+    const [{ uri, width, height }] = assets;
+    const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
+    const longest = Math.max(width, height);
+    for (const [size, compress] of [[1600, 0.7], [1600, 0.5], [1200, 0.5]] as const) {
+      const resize = longest > size ? [{ resize: width >= height ? { width: size } : { height: size } }] : [];
+      const made = await manipulateAsync(uri, resize, { compress, format: SaveFormat.JPEG, base64: true });
+      if (made.base64 && made.base64.length <= 1_400_000) return { image: made.base64 };
     }
     return { problem: 'That picture is too large. Try another one.' };
   } catch {
