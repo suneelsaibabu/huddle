@@ -198,3 +198,51 @@ test('chat AI reads only what the member can see: since they joined, nothing del
   assert.equal(groups.linesFor('ben', { id: group.id }, { from: at + 1 }).lines.length, 0, 'only the asked time');
   assert.equal(groups.linesFor('cal', { id: group.id }), undefined, 'not a member');
 });
+
+test('party games: Most likely keeps votes secret, Two truths scores the lie, Whose song? scores owners', () => {
+  let at = 10_000_000;
+  const groups = made({ now: () => at });
+  const { group } = groups.create('ana', { name: 'Gang', kind: 'Sports and fitness', about: 'x', myName: 'Ana' });
+  groups.join('ben', { id: group.id, myName: 'Ben' });
+  groups.join('cal', { id: group.id, myName: 'Cal' });
+  const id = group.id;
+  const hour = 3_600_000;
+  // Most likely
+  let view = groups.startRound('ana', { id, kind: 'likely', question: 'Who marries first?', closesAt: at + hour });
+  const likely = view.rounds[0];
+  const ben = likely.choices.find((one) => one.name === 'Ben').code;
+  groups.playRound('ana', { id, round: likely.id, vote: ben });
+  groups.playRound('cal', { id, round: likely.id, vote: ben });
+  view = groups.rounds('ben', { id });
+  assert.equal(view.rounds[0].results, undefined, 'hidden until everyone votes or it closes');
+  assert.equal(view.rounds[0].voted, 2);
+  groups.playRound('ben', { id, round: likely.id, vote: ben });
+  const done = groups.rounds('ben', { id }).rounds.find((one) => one.kind === 'likely');
+  assert.deepEqual(done.results.map((one) => [one.name, one.votes]), [['Ben', 3]]);
+  assert.ok(!JSON.stringify(done).includes('cal'), 'no account ids');
+  // Two truths and a lie
+  const truths = groups.startRound('ben', { id, kind: 'truths', lines: ['I can swim', 'I met a star', 'I hate tea'], lie: 1, closesAt: at + hour }).rounds.find((one) => one.kind === 'truths');
+  assert.equal(truths.lie, 1, 'the writer sees their lie');
+  assert.equal(groups.rounds('ana', { id }).rounds.find((one) => one.id === truths.id).lie, undefined, 'others don’t');
+  assert.equal(groups.playRound('ben', { id, round: truths.id, guess: 1 }).problem, 'request', 'not your own');
+  groups.playRound('ana', { id, round: truths.id, guess: 1 });
+  groups.playRound('cal', { id, round: truths.id, guess: 0 });
+  // Whose song?
+  const song = groups.startRound('cal', { id, kind: 'song', addUntil: at + hour, closesAt: at + 2 * hour }).rounds.find((one) => one.kind === 'song');
+  for (const [who, title] of [['ana', 'Song A'], ['ben', 'Song B'], ['cal', 'Song C']]) groups.playRound(who, { id, round: song.id, song: { title } });
+  assert.equal(groups.playRound('ana', { id, round: song.id, song: { title: 'x', link: 'javascript:alert(1)' } }).problem, 'request');
+  at += hour + 1;
+  const guessing = groups.rounds('ana', { id }).rounds.find((one) => one.id === song.id);
+  assert.equal(guessing.phase, 'guessing');
+  assert.ok(guessing.songs.every((one) => !one.owner), 'owners hidden while guessing');
+  const songB = guessing.songs.find((one) => one.title === 'Song B');
+  const benCode = guessing.choices.find((one) => one.name === 'Ben').code;
+  groups.playRound('ana', { id, round: song.id, song: songB.id, owner: benCode });
+  at += hour;
+  const board = groups.predictions('ana', { id }).board;
+  assert.deepEqual(board.map((row) => [row.name, row.points]), [['Ana', 2]], 'one for the lie, one for the song');
+  const over = groups.rounds('ana', { id }).rounds.find((one) => one.id === song.id);
+  assert.equal(over.songs.find((one) => one.title === 'Song B').owner.name, 'Ben');
+  groups.rounds('ben', { id });
+  assert.deepEqual(groups.predictions('ana', { id }).board.map((row) => row.points), [2], 'points given once');
+});

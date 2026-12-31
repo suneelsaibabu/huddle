@@ -21,6 +21,7 @@ import { Calendar } from '../ui/Calendar.tsx';
 import { Sheet } from './Sheet.tsx';
 import { AddFriend, NameGroup, NewChat } from './Friends.tsx';
 import { AskPrediction, GroupGames } from './GroupGames.tsx';
+import { partyGames, StartRound } from './PartyGames.tsx';
 import { ChatAI, ForwardSheet, MessageMenu, PhotoViewer, Ticks, isOnlyEmoji, lineOf, presenceOf, readBlue } from './ChatExtras.tsx';
 import { StickerPicker, GifView } from './StickerPicker.tsx';
 import { stickerOf } from '../core/stickers.ts';
@@ -68,7 +69,8 @@ export function Groups() {
   if (page.name === 'info') return <GroupInfo key={key} id={page.id} go={go} />;
   if (page.name === 'trips') return <Trips key={key} id={page.id} go={go} />;
   if (page.name === 'trip') return <PostTrip key={key} id={page.id} />;
-  if (page.name === 'games') return <Scroll key={key}><Header title={t('Predictions')} detail={t('Guess what happens. Nobody sees your guess until the answer is out.')} /><GroupGames id={page.id} go={go} /></Scroll>;
+  if (page.name === 'games') return <Scroll key={key}><Header title={t('Games')} detail={t('Play with your group. Right guesses are points on this week’s board.')} /><GroupGames id={page.id} go={go} /></Scroll>;
+  if (page.name === 'party') return <Scroll key={key}><Header title={t(partyGames.find((one) => one.kind === page.kind)!.name)} /><StartRound id={page.id} kind={page.kind} /></Scroll>;
   if (page.name === 'predict') return <Scroll key={key}><Header title={t('Ask a question')} /><AskPrediction id={page.id} /></Scroll>;
   return (
     <Scroll>

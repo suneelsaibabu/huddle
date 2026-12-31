@@ -100,7 +100,9 @@ Ticketmaster (events), OpenAI (speech to text in Expo Go only), TMDB (movie fact
 
 ## Group games (plan: "Huddle group games plan" doc)
 - Done 2026-12-30: the Prediction game (group → Games). Needs the live server updated and a new phone build before people can play.
-- Build order: Prediction game first, then the others in the doc. "Who is this?" (childhood photos) waits for child-safety (CSAM) scanning. Weekly comic: the admin turns it on, everyone gets a notice, and anyone can opt out.
+- Done 2026-12-31: Most likely (secret votes, totals only), Two truths and a lie, and Whose song? (group → Games, tabs at the top). All share the weekly points board and crown.
+- Still to build: the weekly comic (needs an image API key, OpenAI or Google, and the opt-out notice) and "Who is this?" (waits for CSAM scanning).
+- Build order was: Prediction game first, then the others in the doc. "Who is this?" (childhood photos) waits for child-safety (CSAM) scanning. Weekly comic: the admin turns it on, everyone gets a notice, and anyone can opt out.
 - Every game result can go to Huddle Status with one tap: the weekly crown, a Prediction winner, the weekly comic.
 - Once a game is built, post on Huddle's own Status how to play it, with screenshots showing where to tap.
 - Show the games in Huddle's advertising and App Store page: "this is our future, play like this" (screenshots and the App Store preview video).

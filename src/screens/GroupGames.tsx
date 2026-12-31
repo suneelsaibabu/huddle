@@ -12,6 +12,8 @@ import { ideaTopics, predictionIdeas, predictionLengths, predictionLimits, type 
 import { Icon } from '../ui/icons.tsx';
 import { AIWave } from '../ui/AIWave.tsx';
 import { Button, Field, T, styles } from '../ui/kit.tsx';
+import type { PartyKind } from '../core/partyGames.ts';
+import { partyGames, partyProblem, RoundCard, type Rounds } from './PartyGames.tsx';
 import { color } from '../ui/theme.ts';
 
 const problemOf = (error: unknown) => {
@@ -37,14 +39,23 @@ export function GroupGames({ id, go }: { id: string; go: (page: GroupPage) => vo
   const [problem, setProblem] = useState<string>();
   const [note, setNote] = useState<string>();
   const [now, setNow] = useState(() => Date.now());
+  const [rounds, setRounds] = useState<Rounds>();
+  const [tab, setTab] = useState<'predict' | PartyKind>('predict');
   const group = app.myGroups.find((one) => one.id === id);
   // Fresh every 15 seconds while open, so new guesses and answers show.
   useEffect(() => {
-    const load = async () => { try { setGame(await app.aiServer!.predictions(id)); setProblem(undefined); } catch (error) { setProblem(problemOf(error)); } setNow(Date.now()); };
+    const load = async () => {
+      try { setGame(await app.aiServer!.predictions(id)); setProblem(undefined); } catch (error) { setProblem(problemOf(error)); }
+      try { setRounds(await app.aiServer!.partyRounds(id)); } catch { /* shown again on the next load */ }
+      setNow(Date.now());
+    };
     void load();
     const timer = setInterval(() => void load(), 15_000);
     return () => clearInterval(timer);
   }, [id]);
+  const actRound = async (work: () => Promise<Rounds>) => {
+    try { setRounds(await work()); setProblem(undefined); setGame(await app.aiServer!.predictions(id)); } catch (error) { setProblem(partyProblem(error)); }
+  };
   const act = async (work: () => Promise<PredictionBoard>) => { try { setGame(await work()); setProblem(undefined); } catch (error) { setProblem(problemOf(error)); } };
   const share = (text: string) => { app.post(text, undefined, undefined, undefined, undefined, 'plum'); void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); setNote(t('Posted to your Status.')); };
   const open = (game?.questions ?? []).filter((one) => one.answer === undefined);
@@ -53,9 +64,18 @@ export function GroupGames({ id, go }: { id: string; go: (page: GroupPage) => vo
     <>
       {!game ? (problem ? <T tone={color.dangerText}>{t(problem)}</T> : <AIWave />) : (
         <>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginHorizontal: -20 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
+            {([['predict', '🔮', 'Predictions'], ...partyGames.map((one) => [one.kind, one.emoji, one.name])] as const).map(([kind, emoji, name]) => (
+              <Pressable key={kind} role="tab" aria-selected={tab === kind} onPress={() => { void Haptics.selectionAsync(); setTab(kind as typeof tab); }}
+                style={[{ paddingHorizontal: 14, minHeight: 38, justifyContent: 'center', borderRadius: 19, borderWidth: 1, borderColor: tab === kind ? color.white : color.line, backgroundColor: tab === kind ? color.raised : color.panel }]}>
+                <T size={14} bold={tab === kind}>{`${emoji} ${t(name)}`}</T>
+              </Pressable>
+            ))}
+          </ScrollView>
           {game.gamesOff ? (
             <View style={[styles.box, { padding: 14, gap: 8 }]}><T size={14} tone={color.soft}>{t('An admin turned games off in this group.')}</T></View>
-          ) : <Button label="Ask a question" icon="plus" onPress={() => go({ name: 'predict', id })} />}
+          ) : tab === 'predict' ? <Button label="Ask a question" icon="plus" onPress={() => go({ name: 'predict', id })} />
+            : <Button label={partyGames.find((one) => one.kind === tab)!.start} icon="plus" onPress={() => go({ name: 'party', id, kind: tab })} />}
           {!!game.lastCrown && (
             <View style={[styles.box, { padding: 14, gap: 8, borderColor: '#B8962E' }]}>
               <T bold size={16}>{`👑 ${game.lastCrown.isMe ? t('You') : game.lastCrown.name}`}</T>
@@ -66,6 +86,22 @@ export function GroupGames({ id, go }: { id: string; go: (page: GroupPage) => vo
           <Board rows={game.board} />
           {!!note && <T size={13} tone={color.soft} aria-live="polite">{note}</T>}
           {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
+          {tab !== 'predict' && (() => {
+            const mine = (rounds?.rounds ?? []).filter((one) => one.kind === tab);
+            const game = partyGames.find((one) => one.kind === tab)!;
+            return (
+              <>
+                {!mine.length && (
+                  <View style={[styles.box, { padding: 16, gap: 8, alignItems: 'center' }]}>
+                    <T size={26}>{game.emoji}</T>
+                    <T size={14} tone={color.muted} style={{ textAlign: 'center' }}>{t(game.about)}</T>
+                  </View>
+                )}
+                {mine.map((one) => <RoundCard key={one.id} one={one} id={id} now={now} act={actRound} />)}
+              </>
+            );
+          })()}
+          {tab === 'predict' && <>
           {!!open.length && <T bold size={17}>{t('Open')}</T>}
           {open.map((one) => <Question key={one.id} one={one} now={now} act={act} id={id} />)}
           {!open.length && !game.gamesOff && (
@@ -76,6 +112,7 @@ export function GroupGames({ id, go }: { id: string; go: (page: GroupPage) => vo
           )}
           {!!done.length && <T bold size={17}>{t('Answered')}</T>}
           {done.map((one) => <Question key={one.id} one={one} now={now} act={act} id={id} share={share} />)}
+          </>}
           {game.isAdmin && (
             <Button small label={game.gamesOff ? 'Turn games on' : 'Turn games off'} finish="graphite" onPress={() => void act(() => app.aiServer!.setGroupGames(id, !game.gamesOff))} />
           )}

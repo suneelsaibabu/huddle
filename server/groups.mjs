@@ -8,6 +8,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { lastWeekOf, predictionLimits, tidyPrediction, weekOf } from '../src/core/predictions.ts';
+import { partyLimits, songOrder, tally, tidyRound, tidySong } from '../src/core/partyGames.ts';
 
 export const groupKinds = [
   'Travel companions', 'Students', 'Neighbors', 'Jobs and referrals', 'Parents and family', 'Seniors', 'Sports and fitness', 'Hobbies',
@@ -128,6 +129,34 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
     return group;
   };
   const gameOf = (group) => (group.game ??= { questions: [], points: {} });
+  /** Rounds that have closed get their points once, and the answer goes in the chat. */
+  const settleRounds = (group, api) => {
+    const game = gameOf(group);
+    for (const one of game.rounds ?? []) {
+      if (one.isScored || one.isRemoved || now() < one.closesAt) continue;
+      one.isScored = true;
+      const week = weekOf(now());
+      const add = (who) => { if (memberOf(group, who)) { game.points[week] = { ...game.points[week] }; game.points[week][who] = (game.points[week][who] ?? 0) + 1; } };
+      let line;
+      if (one.kind === 'truths') {
+        const right = Object.entries(one.guesses).filter(([, pick]) => pick === one.lie).map(([who]) => who);
+        right.forEach(add);
+        line = `🤥 The lie was: ${one.lines[one.lie]}\n🏆 ${right.length ? right.slice(0, 10).map((who) => nameOf(group, who)).join(', ') : '0'}`;
+      } else if (one.kind === 'song') {
+        const owners = Object.keys(one.songs).filter((who) => memberOf(group, who));
+        if (owners.length >= partyLimits.fewestSongs) {
+          for (const [who, guesses] of Object.entries(one.guesses)) for (const owner of owners) if (guesses[one.songs[owner].id] === owner && who !== owner) add(who);
+          line = `🎵 Whose song? The answers are out in Games.\n${owners.slice(0, 15).map((who) => `• ${one.songs[who].title}: ${nameOf(group, who)}`).join('\n')}`;
+        }
+      } else {
+        const results = tally(Object.fromEntries(Object.entries(one.votes).map(([who, pick]) => [who, pick])), one.choices.map((who) => ({ code: who, name: nameOf(group, who) })));
+        if (results.length) line = `🗳️ ${one.question}\n👉 ${results[0].name} (${results[0].votes})`;
+      }
+      for (const old of Object.keys(game.points)) if (old < lastWeekOf(now())) delete game.points[old];
+      if (line && memberOf(group, one.by)) api.send(one.by, { id: group.id, text: line });
+      changed();
+    }
+  };
   const words = (text) => clean(text, 80).toLowerCase().split(/\s+/).filter(Boolean);
 
   return {
@@ -463,6 +492,7 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
       const group = groupOf(body?.id);
       if (!group || !memberOf(group, id) || group.isDirect) return { problem: 'gone' };
       const game = gameOf(group);
+      settleRounds(group, this);
       const members = count(group);
       // Turned off by an admin: only questions already answered stay.
       const shown = game.questions.filter((one) => !one.isRemoved && (one.answer !== undefined || (!game.isOff && one.closesAt > now() - 30 * day)));
@@ -542,6 +572,104 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
       gameOf(group).isOff = body.isOff;
       changed();
       return this.predictions(id, body);
+    },
+    // The other games: Most likely, Two truths and a lie, Whose song? (see src/core/partyGames.ts). Votes, the lie, the
+    // songs' owners and guesses stay here until the round closes; then the right guesses become points on the board.
+    /** The group's rounds, newest first, as this person may see them. */
+    rounds(id, body) {
+      const group = groupOf(body?.id);
+      if (!group || !memberOf(group, id) || group.isDirect) return { problem: 'gone' };
+      const game = gameOf(group);
+      settleRounds(group, this);
+      const members = count(group);
+      const choice = (who) => ({ code: codeOf(group, who), name: nameOf(group, who), isMe: who === id });
+      const shown = (game.rounds ?? []).filter((one) => !one.isRemoved && (one.closesAt <= now() ? one.closesAt > now() - 30 * day : !game.isOff));
+      const rounds = shown.sort((a, b) => b.at - a.at).slice(0, 40).map((one) => {
+        const base = { id: one.id, kind: one.kind, by: nameOf(group, one.by), isMine: one.by === id, at: one.at, closesAt: one.closesAt, canRemove: one.by === id || isAdmin(group, id), members };
+        if (one.kind === 'likely') {
+          const choices = one.choices.filter((who) => memberOf(group, who)).map(choice);
+          const votes = Object.fromEntries(Object.entries(one.votes).filter(([who]) => memberOf(group, who)).map(([who, pick]) => [who, codeOf(group, pick)]));
+          const isDone = now() >= one.closesAt || Object.keys(votes).length >= members;
+          return { ...base, question: one.question, choices, voted: Object.keys(votes).length, isDone, ...(one.votes[id] && { myVote: codeOf(group, one.votes[id]) }), ...(isDone && { results: tally(votes, choices) }) };
+        }
+        if (one.kind === 'truths') {
+          const isDone = now() >= one.closesAt;
+          const right = Object.entries(one.guesses).filter(([, pick]) => pick === one.lie).map(([who]) => (who === id ? 'You' : nameOf(group, who)));
+          return { ...base, lines: one.lines, guessed: Object.keys(one.guesses).length, isDone, ...(one.guesses[id] !== undefined && { myGuess: one.guesses[id] }), ...((isDone || one.by === id) && { lie: one.lie }), ...(isDone && { rightNames: right }) };
+        }
+        const phase = now() < one.addUntil ? 'adding' : now() < one.closesAt ? 'guessing' : 'done';
+        const owners = Object.keys(one.songs).filter((who) => memberOf(group, who));
+        const tooFew = phase !== 'adding' && owners.length < partyLimits.fewestSongs;
+        const mine = one.songs[id];
+        const songs = phase === 'adding' || tooFew ? undefined : songOrder(owners.map((who) => ({ who, ...one.songs[who] })), one.id).map((song) => {
+          const myGuess = one.guesses[id]?.[song.id];
+          return {
+            id: song.id, title: song.title, ...(song.link && { link: song.link }), isMine: song.who === id, ...(myGuess && memberOf(group, myGuess) && { myGuess: codeOf(group, myGuess) }),
+            ...(phase === 'done' && { owner: choice(song.who), rightCount: Object.values(one.guesses).filter((guesses) => guesses[song.id] === song.who).length }),
+          };
+        });
+        return { ...base, addUntil: one.addUntil, phase, isDone: phase === 'done', added: owners.length, ...(mine && { mySong: { title: mine.title, ...(mine.link && { link: mine.link }) } }), ...(songs && { songs, choices: owners.map(choice) }), ...(tooFew && { tooFew: true }) };
+      });
+      return { rounds, ...(game.isOff && { gamesOff: true }), isAdmin: isAdmin(group, id) };
+    },
+    /** A new round. A line goes in the chat so everyone knows; a lie stays secret. */
+    startRound(id, body) {
+      const group = groupOf(body?.id);
+      if (!group || !memberOf(group, id) || group.isDirect) return { problem: 'request' };
+      const game = gameOf(group);
+      if (game.isOff) return { problem: 'games-off' };
+      const tidied = tidyRound(body, now());
+      if ('problem' in tidied) return tidied;
+      game.rounds ??= [];
+      if (game.rounds.filter((one) => one.by === id && one.kind === tidied.kind && !one.isRemoved && one.closesAt > now()).length >= partyLimits.openPerMember) return { problem: 'too-many-rounds' };
+      const round = { id: newID(), by: id, at: now(), ...tidied };
+      if (tidied.kind === 'likely') Object.assign(round, { choices: Object.keys(group.members).slice(0, partyLimits.mostChoices), votes: {} });
+      if (tidied.kind === 'truths') round.guesses = {};
+      if (tidied.kind === 'song') Object.assign(round, { songs: {}, guesses: {} });
+      game.rounds.push(round);
+      game.rounds = game.rounds.slice(-200);
+      const line = tidied.kind === 'likely' ? `🗳️ ${tidied.question}\nVote in Games. Nobody sees who you picked.`
+        : tidied.kind === 'truths' ? `🤥 Two truths and a lie\n${tidied.lines.map((one, i) => `${i + 1}. ${one}`).join('\n')}\nGuess the lie in Games.`
+        : '🎵 Whose song? Add your favourite song in Games. Nobody sees whose is whose.';
+      this.send(id, { id: group.id, text: line });
+      changed();
+      return this.rounds(id, body);
+    },
+    /** A vote, a guess, or a song, until the round closes. Each can be changed until then. */
+    playRound(id, body) {
+      const group = groupOf(body?.id);
+      const one = group && memberOf(group, id) && (gameOf(group).rounds ?? []).find((item) => item.id === body.round && !item.isRemoved);
+      if (!one || now() >= one.closesAt) return { problem: 'request' };
+      const whoIs = (code) => Object.keys(group.members).find((who) => codeOf(group, who) === code);
+      if (one.kind === 'likely') {
+        const pick = whoIs(body.vote);
+        if (!pick || !one.choices.includes(pick)) return { problem: 'request' };
+        one.votes[id] = pick;
+      } else if (one.kind === 'truths') {
+        const pick = Number(body.guess);
+        if (one.by === id || !Number.isInteger(pick) || pick < 0 || pick > 2) return { problem: 'request' };
+        one.guesses[id] = pick;
+      } else if (now() < one.addUntil) {
+        const song = tidySong(body.song ?? {});
+        if (!song) return { problem: 'request' };
+        one.songs[id] = { id: one.songs[id]?.id ?? newID(), ...song };
+      } else {
+        const song = Object.entries(one.songs).find(([, item]) => item.id === body.song);
+        const pick = whoIs(body.owner);
+        if (!song || !pick || !one.songs[pick] || song[0] === id) return { problem: 'request' };
+        one.guesses[id] = { ...one.guesses[id], [song[1].id]: pick };
+      }
+      changed();
+      return this.rounds(id, body);
+    },
+    /** The writer takes back their round; an admin can remove anyone's. */
+    removeRound(id, body) {
+      const group = groupOf(body?.id);
+      const one = group && memberOf(group, id) && (gameOf(group).rounds ?? []).find((item) => item.id === body.round);
+      if (!one || !(one.by === id || isAdmin(group, id))) return { problem: 'request' };
+      one.isRemoved = true;
+      changed();
+      return this.rounds(id, body);
     },
     /** For the owner's dashboard. */
     /**

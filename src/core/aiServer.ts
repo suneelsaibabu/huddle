@@ -242,6 +242,10 @@ export class AIServer {
   async guessPrediction(id: string, question: string, option: number): Promise<PredictionBoard> { return this.call('groups/guess', 'POST', { id, question, option }, true); }
   async answerPrediction(id: string, question: string, option: number): Promise<PredictionBoard> { return this.call('groups/answer', 'POST', { id, question, option }, true); }
   async removePrediction(id: string, question: string): Promise<PredictionBoard> { return this.call('groups/unpredict', 'POST', { id, question }, true); }
+  async partyRounds(id: string): Promise<import('../screens/PartyGames.tsx').Rounds> { return this.call('groups/rounds', 'POST', { id }, true); }
+  async startRound(body: Record<string, unknown> & { id: string }): Promise<import('../screens/PartyGames.tsx').Rounds> { return this.call('groups/round', 'POST', body, true); }
+  async playRound(body: Record<string, unknown> & { id: string; round: string }): Promise<import('../screens/PartyGames.tsx').Rounds> { return this.call('groups/play', 'POST', body, true); }
+  async removeRound(id: string, round: string): Promise<import('../screens/PartyGames.tsx').Rounds> { return this.call('groups/unround', 'POST', { id, round }, true); }
   async setGroupGames(id: string, isOff: boolean): Promise<PredictionBoard> { return this.call('groups/games', 'POST', { id, isOff }, true); }
   async removeGroupTrip(id: string, trip: string): Promise<GroupTrip[]> { return (await this.call('groups/untrip', 'POST', { id, trip }, true) as { trips: GroupTrip[] }).trips; }
   /** Deletes this person's account and everything the server keeps about them. */
