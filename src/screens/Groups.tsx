@@ -599,7 +599,8 @@ function Composer({ send, sendVoice, placeholder, text, setText }: {
   // A voice note: tap the mic to record, then the bin to throw it away or Send. At most a minute.
   const [note, setNote] = useState<NoteRecording>();
   const noteRef = useRef<NoteRecording | undefined>(undefined);
-  const holding = useRef(false);
+  // After stopping: the note to play back, then Send or throw away.
+  const [recorded, setRecorded] = useState<VoiceNote>();
   const [, tick] = useState(0);
   useEffect(() => {
     if (!note) return;
@@ -611,22 +612,27 @@ function Composer({ send, sendVoice, placeholder, text, setText }: {
     setProblem(undefined); setShowsAdd(false);
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     const started = await recordVoiceNote();
-    if ('problem' in started) { holding.current = false; setProblem(started.problem); return; }
+    if ('problem' in started) { setProblem(started.problem); return; }
     noteRef.current = started;
     setNote(started);
-    // Let go before the recording began (such as to answer the microphone question): nothing to send yet.
-    if (!holding.current) { started.cancel(); noteRef.current = undefined; setNote(undefined); }
   };
-  const sendNote = async () => {
+  /** Stops recording: to listen first (`andSend` false), or to send it straight away. */
+  const stopNote = async (andSend: boolean) => {
     const recording = noteRef.current;
     noteRef.current = undefined;
     setNote(undefined);
-    if (recording && recording.seconds() < 1) { recording.cancel(); setProblem('Hold the mic to record a voice note. Let go to send.'); return; }
-    const made = await recording?.stop();
+    if (!recording) return;
+    if (recording.seconds() < 1) { recording.cancel(); setProblem('That was too short. Tap the mic and speak, then tap stop.'); return; }
+    const made = await recording.stop();
     if (!made) return;
     if ('problem' in made) { setProblem(made.problem); return; }
+    if (andSend) void sendNote(made); else setRecorded(made);
+  };
+  const cancelNote = () => { noteRef.current?.cancel(); noteRef.current = undefined; setNote(undefined); setRecorded(undefined); };
+  const sendNote = async (made: VoiceNote) => {
+    setRecorded(undefined);
     setSending(true);
-    try { await sendVoice(made); } catch { /* shown above */ } finally { setSending(false); }
+    try { await sendVoice(made); } catch { setRecorded(made); } finally { setSending(false); }
   };
   const go = async (picture?: string, file?: { name: string; data: string }, gif?: GroupMessage['gif'], words = text.trim()) => {
     if ((!words && !picture && !file && !gif) || isSending) return;
@@ -663,8 +669,14 @@ function Composer({ send, sendVoice, placeholder, text, setText }: {
       {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
       {(isSending || isPolishing) && <View style={[styles.row, { gap: 8 }]}><AIWave size={4} /><T size={12} tone={color.muted}>{t(isPolishing ? 'Huddle AI is fixing it…' : 'Sending…')}</T></View>}
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
-        {note ? (
+        {recorded && !note ? (
           <>
+            <RoundButton icon="trash" label="Delete voice note" onPress={cancelNote} disabled={isSending} />
+            <View style={{ flex: 1, minWidth: 0 }}><VoiceNoteBubble id="draft-note" audio={recorded.audio} seconds={recorded.seconds} bars={recorded.bars} isMine={false} /></View>
+          </>
+        ) : note ? (
+          <>
+            <RoundButton icon="trash" label="Delete voice note" onPress={cancelNote} />
             <View style={[styles.row, { flex: 1, minWidth: 0, minHeight: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: color.panel, borderWidth: 1, borderColor: color.fieldLine, gap: 10 }]} aria-live="polite">
               <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: color.danger }} />
               <T bold size={14} style={{ fontVariant: ['tabular-nums'] }}>{clockOf(note.seconds())}</T>
@@ -698,15 +710,23 @@ function Composer({ send, sendVoice, placeholder, text, setText }: {
             ) : <RoundButton icon="wave" label="Speak to type" onPress={speak} disabled={isSending} />}
           </>
         )}
-        {/* Send once there are words; otherwise the mic: hold it to record a voice note, let go to send. */}
-        {text.trim() && !isListening && !note
-          ? <RoundButton icon="send" label="Send" finish="silver" disabled={isSending} onPress={() => void go()} />
-          : <RoundButton icon="mic" label="Hold to record a voice note" finish={note ? 'silver' : 'graphite'} selected={!!note} disabled={isSending || isListening}
-              onPress={() => { if (!note) setProblem('Hold the mic to record a voice note. Let go to send.'); }}
-              onLongPress={() => { holding.current = true; void startNote(); }}
-              onPressOut={() => { if (holding.current) { holding.current = false; void sendNote(); } }} />}
+        {/* A voice note: tap the mic to record, tap stop to listen to it, then Send. Or Send while recording. */}
+        {recorded && !note ? <RoundButton icon="send" label="Send voice note" finish="silver" disabled={isSending} onPress={() => void sendNote(recorded)} />
+          : note ? (
+            <>
+              <Pressable role="button" accessibilityLabel={t('Stop and listen')} onPress={() => void stopNote(false)}
+                style={({ pressed }) => [styles.center, { width: 44, height: 44, borderRadius: 22, backgroundColor: pressed ? '#3A3A3C' : '#2C2C2E' }]}>
+                <View style={{ width: 14, height: 14, borderRadius: 3, backgroundColor: color.danger }} />
+              </Pressable>
+              <RoundButton icon="send" label="Send voice note" finish="silver" onPress={() => void stopNote(true)} />
+            </>
+          )
+          : text.trim() && !isListening
+            ? <RoundButton icon="send" label="Send" finish="silver" disabled={isSending} onPress={() => void go()} />
+            : <RoundButton icon="mic" label="Record a voice note" disabled={isSending || isListening} onPress={() => void startNote()} />}
       </View>
-      {!!note && <T size={12} tone={color.muted} style={{ paddingHorizontal: 4 }}>{t('Recording… let go to send.')}</T>}
+      {!!note && <T size={12} tone={color.muted} style={{ paddingHorizontal: 4 }}>{t('Recording… tap stop to listen first, or send.')}</T>}
+      {!!recorded && !note && <T size={12} tone={color.muted} style={{ paddingHorizontal: 4 }}>{t('Play it to check, then send. The bin throws it away.')}</T>}
       {isListening && <T size={12} tone={color.muted} style={{ paddingHorizontal: 4 }}>{t('Listening… tap the dots when you’re done, then Send.')}</T>}
       {showsStickers && (
         <StickerPicker close={() => setShowsStickers(false)}
