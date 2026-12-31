@@ -492,6 +492,18 @@ export function makePages({ file, now = Date.now, check, fetchPage, checkPost } 
       const seats = seatsOfChat(clean(body?.chat, 40));
       return { name: chat.name, messages: chat.messages, ...(chat.agent && { agent: nameOf(actor.page, chat.agent), isMine: chat.agent === actor.member.code }), ...(chat.isClosed && { isClosed: true }), ...(seats.length && { seats }) };
     },
+    /** Who to tell of a customer's message: the owner, unless the owner wrote it. */
+    alertOfSend(id, body) {
+      const page = saved.pages[clean(body?.id, 40)];
+      const chat = page && saved.chats[chatKey(page.id, id)];
+      return page && chat && page.owner !== id ? { to: page.owner, business: page.name, customer: chat.name, page: page.id } : undefined;
+    },
+    /** Who to tell of a business's answer: the customer. */
+    alertOfReply(body) {
+      const chat = saved.chats[clean(body?.chat, 40)];
+      const page = chat && saved.pages[chat.page];
+      return page && chat.customer !== page.owner ? { to: chat.customer, business: page.name, page: page.id } : undefined;
+    },
     /** Answering takes a waiting chat; the customer sees the name of whoever answered. */
     reply(id, body) {
       const actor = actorOf(id, body);

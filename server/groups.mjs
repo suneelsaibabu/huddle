@@ -316,6 +316,19 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
       }
       return { group: inside(chat, id), messages: welcome(chat, id) };
     },
+    /** Who gets a notification for a new message: members who haven't muted the chat or blocked the sender. */
+    alertFor(groupID, from) {
+      const group = groupOf(groupID);
+      if (!group || group.isSelf || !memberOf(group, from)) return undefined;
+      const ids = Object.entries(group.members).filter(([who, one]) => who !== from && !one.isMuted && !one.blocks?.includes(from)).map(([who]) => who).slice(0, 1000);
+      return { ids, isDirect: !!group.isDirect, name: group.name, from: nameOf(group, from) };
+    },
+    /** How many chats have something new for this person, for the number on Huddle's icon. */
+    unreadChats(id) {
+      let count = 0;
+      for (const group of Object.values(saved.groups)) { const me = group.members[id]; if (me && !me.isMuted && (group.seq ?? 0) > (me.seen ?? 0)) count += 1; }
+      return count;
+    },
     /** The other person in a private chat of yours, for calling them. */
     otherInDirect(id, groupID) {
       const group = groupOf(groupID);

@@ -20,7 +20,8 @@ export const phoneOf = (text) => { const digits = typeof text === 'string' ? tex
  * on the Mac. Contacts come as SHA-256 of each number; the server keys them again with its own secret, compares them
  * with checked numbers, and keeps none of them.
  */
-export function makeFriends({ file, now = Date.now, allowsTestPhones = false } = {}) {
+/** `told(kind, to, from)` hears of a new friend request ('request') or one accepted ('accepted'), for notifications. */
+export function makeFriends({ file, now = Date.now, allowsTestPhones = false, told = () => {} } = {}) {
   const saved = file && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { people: {}, names: {} };
   saved.secret ??= randomBytes(24).toString('hex');
   saved.phones ??= {};
@@ -93,7 +94,7 @@ export function makeFriends({ file, now = Date.now, allowsTestPhones = false } =
       me.asked = me.asked?.day === today ? me.asked : { day: today, count: 0 };
       if (me.asked.count >= mostRequestsADay) return { problem: 'too-many' };
       me.asked.count += 1;
-      if (!me.outgoing.includes(who)) { me.outgoing.push(who); them.incoming.push(id); }
+      if (!me.outgoing.includes(who)) { me.outgoing.push(who); them.incoming.push(id); told('request', who, id); }
       changed();
       return this.list(id);
     },
@@ -105,7 +106,7 @@ export function makeFriends({ file, now = Date.now, allowsTestPhones = false } =
       const them = person(who);
       me.incoming = drop(me.incoming, who);
       them.outgoing = drop(them.outgoing, id);
-      if (body.accept) { me.friends.push(who); them.friends.push(id); }
+      if (body.accept) { me.friends.push(who); them.friends.push(id); told('accepted', who, id); }
       changed();
       return this.list(id);
     },

@@ -11,6 +11,7 @@ import type { ChatSession } from '../core/session.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Avatar, Button, Metal, NeonFrame, Page, RoundButton, T, Title, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
+import { useRingtone } from '../ui/ringtone.ts';
 
 /** Real calls with friends: favorites, recent calls by day, missed calls, and a call back on each row. */
 export function Calls() {
@@ -182,6 +183,7 @@ function CallRow({ call, open, callBack, remove }: { call: CallRecord; open: () 
 export function IncomingCall({ call }: { call: CallRecord }) {
   const insets = useSafeAreaInsets();
   useEffect(() => { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); }, [call.id]);
+  useRingtone(true);
   return (
     <View style={{ flex: 1, backgroundColor: color.black, paddingTop: insets.top + 60, paddingBottom: insets.bottom + 40, paddingHorizontal: 32, justifyContent: 'space-between' }}>
       <View style={{ alignItems: 'center', gap: 14 }}>

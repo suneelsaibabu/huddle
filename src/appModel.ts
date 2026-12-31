@@ -7,6 +7,7 @@ import { dayKey, roomsFor, roomsLeft, type RoomCounts } from './core/hotels.ts';
 import { dateIn, dateLimits, dueToday, tidyDate, wishAsk, type PendingWish, type SavedDate } from './core/savedDates.ts';
 import { referralProblem, tidyCode, type Referral } from './core/referral.ts';
 import { hearsOverSpeech, listen } from './voice';
+import { onNotificationTap, pushAddress, setBadge, setUpNotifications, type PushData } from './push';
 import { mouthFor } from './speak.ts';
 import { lineOf, recallIn, taggedIn } from './core/recall.ts';
 import { missedSince } from './core/calls.ts';
@@ -387,6 +388,7 @@ class AppModel {
     void this.loadFriends();
     void this.loadCalls();
     this.listenForCalls();
+    void this.startPush();
     this.savedPlaces = savedPlaces ?? {};
     // Saved call list and choices, read on their own so the long list above stays as it is.
     void Promise.all([load<import('./core/calls.ts').CallRecord[]>('callHistory'), load<Partial<AppModel['callChoices']>>('callChoices')]).then(([history, choices]) => {
@@ -464,6 +466,8 @@ class AppModel {
   }
 
   async signOut() {
+    if (this.pushToken) void this.aiServer?.pushOff(this.pushToken).catch(() => {});
+    this.pushToken = undefined;
     this.endTalk();
     this.sessions.forEach((session) => session.stop());
     this.sessions = [];
@@ -564,6 +568,7 @@ class AppModel {
   setHidesPreviews(hidesPreviews: boolean) {
     this.hidesPreviews = hidesPreviews;
     save('hidesPreviews', hidesPreviews);
+    this.sendPushAddress();
     this.changed();
   }
 
@@ -668,20 +673,45 @@ class AppModel {
   get shownCalls() { return this.callHistory.filter((call) => !this.callChoices.hidden.includes(call.id)).map((call) => ({ ...call, with: { ...call.with, name: this.nameFor(call.with.username, call.with.name) } })); }
   get missedCalls() { return missedSince(this.shownCalls, this.callChoices.seenAt); }
   setCallChoices(next: Partial<AppModel['callChoices']>) { this.callChoices = { ...this.callChoices, ...next }; save('callChoices', this.callChoices); this.changed(); }
-  /** Checks for a friend's call every few seconds while Huddle is open. (Ringing when Huddle is closed needs push notifications, which come with the release build.) */
+  // Notifications
+
+  /** This phone's push address, once notifications are allowed. */
+  private pushToken?: string;
+  private isPushSetUp = false;
+  /** Asks to allow notifications once signed in, gives the server this phone's address, and opens what a tapped one is about. */
+  async startPush() {
+    if (!this.aiServer || !this.profile) return;
+    if (!this.isPushSetUp) {
+      this.isPushSetUp = true;
+      setUpNotifications((data) => data.kind === 'chat' && this.showsGroups && this.groupPages.some((page) => page.name === 'chat' && page.id === data.group));
+      onNotificationTap((data) => this.openNotification(data));
+    }
+    this.pushToken = await pushAddress();
+    this.sendPushAddress();
+  }
+  private sendPushAddress() { if (this.pushToken) void this.aiServer?.pushOn(this.pushToken, this.hidesPreviews, this.language).catch(() => {}); }
+  /** Opens the chat, call or page a tapped notification is about. */
+  openNotification(data: PushData) {
+    if (data.kind === 'chat' && data.group) { this.set({ tab: 'chats' }); this.groupPages = []; this.openGroupPage({ name: 'chat', id: data.group }); void this.loadGroups(); }
+    else if (data.kind === 'call') void this.checkRinging();
+    else if (data.kind === 'business' && data.page) this.set({ tab: 'chats', pageChatID: data.page });
+    else this.set({ tab: 'chats' });
+  }
+  /** Checks for a friend's call every few seconds while Huddle is open; a call notification checks at once. */
   private ringTimer?: ReturnType<typeof setInterval>;
   listenForCalls() {
     if (this.ringTimer) return;
-    this.ringTimer = setInterval(() => {
-      if (!this.aiServer || !this.friends?.friends.length || this.call) return;
-      void this.aiServer.ringingCalls().then((calls) => {
-        const ringing = calls[0];
-        if (ringing?.id !== this.incomingCall?.id) {
-          if (!ringing && this.incomingCall) void this.loadCalls();
-          this.incomingCall = ringing; this.changed();
-        }
-      }).catch(() => {});
-    }, 3000);
+    this.ringTimer = setInterval(() => { if (this.friends?.friends.length) void this.checkRinging(); }, 3000);
+  }
+  async checkRinging() {
+    if (!this.aiServer || this.call) return;
+    try {
+      const ringing = (await this.aiServer.ringingCalls())[0];
+      if (ringing?.id !== this.incomingCall?.id) {
+        if (!ringing && this.incomingCall) void this.loadCalls();
+        this.incomingCall = ringing; this.changed();
+      }
+    } catch { /* tried again in 3 seconds */ }
   }
   /** Rings a friend, by username or from your chat with them. */
   async callFriend(to: { username?: string; chat?: string }, name: string, isVideo: boolean): Promise<string | undefined> {

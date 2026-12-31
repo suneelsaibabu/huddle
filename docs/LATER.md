@@ -12,7 +12,7 @@ Everything the app still depends on before real businesses and customers can use
 | Server hosting | Today the server runs on this Mac through a temporary tunnel; it stops when the Mac sleeps | A host (Fly.io, Render, Railway or a VPS), a domain name, `HUDDLE_BEHIND_PROXY=1` |
 | A real database | Pages, chats, teams and ads are kept in JSON files in `server/data`. Fine for testing, not for many users | Postgres or SQLite with backups, and a move of `server/data/*.json` into it |
 | Sign-in accounts | Today a person is known by their phone. Reinstalling or a new phone loses their business, team place and chats | Sign in with Apple (required by Apple if other sign-ins exist), maybe phone number by SMS (Twilio) |
-| Push notifications | Owners and staff need an alert when a customer writes, and customers when the business answers | The real app build, Apple push key (APNs), Expo push service |
+| Push notifications for staff | Built 2026-12-30 for the owner and customers. Staff (not the owner) don't get alerts yet: the server keeps only a code for each, not who they are | Keep each staff member's id with their team place |
 | Privacy policy and terms | Apple requires them; businesses and staff need to know the rules | A lawyer, or a reviewed template, at a public web address |
 | Delete `assets/live/red-carpet.jpg` | It isn't licensed | Remove it, or buy a licence |
 | Music on Status | Songs come from Apple Music previews (built 2026-12-30), playing on photos, videos and words like Instagram. Apple's guideline 5.2.5 says previews shouldn't be used for entertainment, so App Review may object | Ask Apple Developer Support in writing before launch. If they say no: HUDDLE_MUSIC_ON_POSTS=0 (song statuses only), or licence music from labels (Feed.fm, T-Series, Saregama, Aditya Music) |
@@ -64,19 +64,20 @@ Ticketmaster (events), OpenAI (speech to text in Expo Go only), TMDB (movie fact
 ## Groups
 
 - **@AI in group chats**, so a member can ask AI something everyone sees. Left out for now, because it costs AI spend.
-- Push notifications for new group messages (the app checks every few seconds while a group is open).
+- ~~Push notifications for new group messages~~ Built 2026-12-30.
 - Group photos are kept as small pictures in the server's file. Real hosting should keep them in file storage instead.
 
 ## Friends
 
 - Find friends from phone contacts (needs contacts permission and phone sign-in).
-- Push notifications for friend requests and friend messages (the app checks every few seconds while open).
+- ~~Push notifications for friend requests and friend messages~~ Built 2026-12-30.
 - Friend counts on the owner dashboard (the server already counts usernames and friendships).
 
 ## Calls
 
 - Sound and video in friend calls, through LiveKit (needs a Huddle test build; Expo Go can't do live audio).
-- Ringing when Huddle is closed: push notifications plus Apple's call screen (CallKit), with the release build.
+- Ringing when Huddle is closed: a call notification with Huddle's ring is built (2026-12-30). Next: Apple's full call screen (CallKit + VoIP push) with the phone's own ringtone.
+- Notifications still to add: a reply to your review, a followed star going live.
 - Call links to share, and group calls.
 - Call counts on the owner dashboard (the server already counts today's calls, answered and missed).
 

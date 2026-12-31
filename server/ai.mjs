@@ -24,6 +24,7 @@ import { isBuiltIn, nameOf } from '../src/core/language.ts';
 import { moreLanguages } from '../src/core/moreLanguages.ts';
 import { makeTranslator } from './words.mjs';
 import { bytesPerSecond, longestSeconds, pricePerMinute } from './hear.mjs';
+import { said } from './push.mjs';
 import { videoFrames } from './frames.mjs';
 
 /** Dollars for a million tokens in and out. */
@@ -113,7 +114,7 @@ export function releaseDateIn(text) {
   return `${year}-${String(monthNames.indexOf(month.toLowerCase()) + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, trialDays = 0, allowsTestPurchases = false, noLimits = false, ownerPhones = [], testerPhones = [], teamDollars = dailyDollars, testData = false, dealStats, pollStats, usage, referrals, groupsFile, filesFolder, friendsFile, callsFile, twilio = {}, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
+export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, eventsKey, moviesKey, imageSearch, businesses = {}, file, dailyDollars = 2, trialDays = 0, allowsTestPurchases = false, noLimits = false, ownerPhones = [], testerPhones = [], teamDollars = dailyDollars, testData = false, dealStats, pollStats, push, usage, referrals, groupsFile, filesFolder, friendsFile, callsFile, twilio = {}, adsFile, pagesFile, now = Date.now, waitMs = 50_000, fetch: get = fetch, log = console.error }) {
   if (!(dailyDollars >= 0)) throw new Error('The daily spending limit must be a number of dollars.');
   const saved = { spent: { day: '', dollars: 0 }, phones: {}, news: {} };
   try { if (file) Object.assign(saved, JSON.parse(readFileSync(file, 'utf8'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -274,7 +275,26 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
   const groups = makeGroups({ file: groupsFile, now, judge: (text) => answer.judgeTalk?.(text), usernameOf: (who) => friends.usernameOf(who) });
   const groupsAnswer = (result) => { if (result.problem) throw new Problem(result.problem === 'gone' ? 404 : ['too-many', 'too-fast'].includes(result.problem) ? 429 : ['full', 'removed', 'name-taken'].includes(result.problem) ? 409 : 400, result.problem); return result; };
   const files = makeFiles({ folder: filesFolder, now });
-  const friends = makeFriends({ file: friendsFile, now, allowsTestPhones: testData });
+  const friends = makeFriends({ file: friendsFile, now, allowsTestPhones: testData, told: (kind, to, from) => {
+    const name = friends.nameOf(from);
+    if (kind === 'request') notify([to], { title: (language) => said('Friend request', language), body: (language) => `${name} ${said('wants to be friends on Huddle', language)}`, data: { kind: 'friends' } });
+    else notify([to], { title: name, body: (language) => `${name} ${said('accepted your friend request', language)}`, data: { kind: 'friends' } });
+  } });
+  /** Sends a notification without waiting for it, with the number of unread chats for the app's icon. */
+  const notify = (ids, alert) => { if (push && ids.length) void push.send(ids, { ...alert, badgeOf: (who) => groups.unreadChats(who) }).catch(() => {}); };
+  /** A new message in a chat between friends or a group: to everyone else in it who hasn't muted it. */
+  const alertMessage = (id, body) => {
+    const about = groups.alertFor(body?.id, id);
+    if (!about?.ids.length) return;
+    const what = (language) => (typeof body.text === 'string' && body.text.trim() ? body.text : body.picture ? `📷 ${said('Photo', language)}` : body.file ? `📄 ${said('File', language)}` : said('New message', language));
+    notify(about.ids, { title: about.isDirect ? about.from : about.name, body: about.isDirect ? what : (language) => `${about.from}: ${what(language)}`, data: { kind: 'chat', group: body.id } });
+  };
+  /** A friend's call: rings on their phone even when Huddle is closed. */
+  const alertCall = (id, to, result, isVideo) => {
+    if (result?.call?.state !== 'ringing') return result;
+    notify([to], { kind: 'call', title: friends.nameOf(id), body: (language) => said(isVideo ? 'Incoming video call' : 'Incoming voice call', language), data: { kind: 'call', call: result.call.id } });
+    return result;
+  };
   const sms = makeSMS({ ...twilio, allowsTestCodes: testData, now });
   /** At most 5 codes an hour to one phone and to one number, so nobody can flood a number with texts. */
   const codeTimes = new Map();
@@ -302,7 +322,7 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
   const deleteAccount = (id) => {
     if (now() - (deletedAt.get(id) ?? 0) < 60_000) throw new Problem(429, 'too-fast');
     deletedAt.set(id, now());
-    groups.forget(id); friends.forget(id); files.forget(id); calls.forget(id); pages.forget(id); ads.forget(id); referrals?.forget?.(id);
+    groups.forget(id); friends.forget(id); push?.forget(id); files.forget(id); calls.forget(id); pages.forget(id); ads.forget(id); referrals?.forget?.(id);
     if (saved.bookings?.[id]) { delete saved.bookings[id]; keep(); }
     return { ok: true };
   };
@@ -1555,16 +1575,16 @@ Also give up to 4 similar products people might like instead, each with its bran
       const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST news/summary': () => newsSummary(id, body), 'POST news/digest': () => newsDigest(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST movies': () => liveMovies(id, body), 'POST reviews/items': () => reviewItems(id, body), 'POST reviews/pictures': () => reviewPictures(id, body), 'POST bookings': () => keepBookings(id, body), 'POST reviews/product': () => productSearch(id, body), 'POST reviews/stats': () => dealStats?.record(id, body.events, text(body.country, 2), body.near) ?? { looking: {} }, 'POST reviews/vote': () => pollStats?.vote(id, body) ?? { error: 'Polls aren’t on right now.' }, 'POST reviews/poll': () => pollStats?.totals(id, body) ?? { counts: {} }, 'POST reviews/looking': () => dealStats?.lookingAt(body.items, text(body.country, 2)) ?? { looking: {} },
         'POST pages': async () => pagesAnswer(await pages.publish(id, body)), 'POST pages/mine': () => pages.mine(id, body), 'POST pages/closed': () => pagesAnswer(pages.setClosed(id, body)),
         'POST pages/remove': () => pages.remove(id, body), 'POST pages/search': () => pages.search(id, body), 'POST pages/get': () => pagesAnswer(pages.get(id, body)),
-        'POST pages/follow': () => pagesAnswer(pages.follow(id, body)), 'POST pages/send': () => pagesAnswer(pages.send(id, body)), 'POST pages/chat': () => pages.chat(id, body), 'POST pages/chats': () => pages.myChats(id),
+        'POST pages/follow': () => pagesAnswer(pages.follow(id, body)), 'POST pages/send': () => { const sent = pagesAnswer(pages.send(id, body)); const about = pages.alertOfSend(id, body); if (about) notify([about.to], { title: `${about.business} · ${about.customer}`, body: text(body?.text, 180), data: { kind: 'business-inbox', page: about.page } }); return sent; }, 'POST pages/chat': () => pages.chat(id, body), 'POST pages/chats': () => pages.myChats(id),
         'POST pages/transfer': () => pagesAnswer(pages.transfer(id, body)), 'POST pages/close': () => pagesAnswer(pages.close(id, body)),
         'POST pages/invite': () => pagesAnswer(pages.invite(id, body)), 'POST pages/invites': () => pages.invites(id, body), 'POST pages/join': () => pagesAnswer(pages.join(id, body)), 'POST pages/work': () => pages.work(id),
         'POST pages/member': () => pagesAnswer(pages.member(id, body)), 'POST pages/post': async () => pagesAnswer(await pages.post(id, body)),
         'POST pages/stats': () => pagesAnswer(pages.stats(id, body)), 'POST pages/posts': () => pagesAnswer(pages.posts(id, body)), 'POST pages/unpost': () => pagesAnswer(pages.cancelPost(id, body)), 'GET pages/updates': () => pagesAnswer(pages.updates(id)), 'POST pages/seats': () => pagesAnswer(pages.seats(id, body)), 'POST pages/book': () => pagesAnswer(pages.bookSeats(id, body)),
         'POST pages/release': () => pagesAnswer(pages.releaseSeats(id, body)), 'POST pages/seatbook': () => pagesAnswer(pages.seatBookings(id, body)), 'POST pages/status': () => pagesAnswer(pages.status(id, body)),
-        'POST pages/inbox': () => pages.inbox(id, body), 'POST pages/thread': () => pagesAnswer(pages.thread(id, body)), 'POST pages/reply': () => pagesAnswer(pages.reply(id, body)),
+        'POST pages/inbox': () => pages.inbox(id, body), 'POST pages/thread': () => pagesAnswer(pages.thread(id, body)), 'POST pages/reply': () => { const sent = pagesAnswer(pages.reply(id, body)); const about = pages.alertOfReply(body); if (about) notify([about.to], { title: about.business, body: text(body?.text, 180), data: { kind: 'business', page: about.page } }); return sent; },
         'POST business/ask': () => askPage(id, body), 'POST seats/read': () => readSeatPlan(id, body), 'POST usage': () => usage?.record(id, body) ?? { ok: true }, 'POST schedule/read': () => readSchedule(id, body), 'POST ads': async () => adsAnswer(await placeAd(id, body)), 'POST groups/create': () => groupsAnswer(groups.create(id, body)), 'POST groups/find': () => groupsAnswer(groups.find(id, body)), 'GET groups/mine': () => groups.mine(id),
         'POST groups/get': () => groupsAnswer(groups.get(id, body)), 'POST groups/join': () => groupsAnswer(groups.join(id, body)), 'POST groups/leave': () => groups.leave(id, body),
-        'POST groups/messages': () => groupsAnswer(groups.messages(id, body)), 'POST groups/send': () => groupsAnswer(groups.send(id, body)), 'POST groups/members': () => groupsAnswer(groups.members(id, body)),
+        'POST groups/messages': () => groupsAnswer(groups.messages(id, body)), 'POST groups/send': () => { const sent = groupsAnswer(groups.send(id, body)); alertMessage(id, body); return sent; }, 'POST groups/members': () => groupsAnswer(groups.members(id, body)),
         'POST groups/edit': () => groupsAnswer(groups.edit(id, body)), 'POST groups/admin': () => groupsAnswer(groups.admin(id, body)), 'POST groups/choose': () => groupsAnswer(groups.choose(id, body)),
         'POST groups/report': async () => groupsAnswer(await groups.report(id, body)), 'POST groups/trips': () => groupsAnswer(groups.trips(id, body)), 'POST groups/trip': () => groupsAnswer(groups.postTrip(id, body)),
         'POST groups/untrip': () => groupsAnswer(groups.removeTrip(id, body)), 'POST groups/predictions': () => groupsAnswer(groups.predictions(id, body)), 'POST groups/predict': () => groupsAnswer(groups.askPrediction(id, body)), 'POST groups/guess': () => groupsAnswer(groups.guess(id, body)), 'POST groups/answer': () => groupsAnswer(groups.answerPrediction(id, body)), 'POST groups/unpredict': () => groupsAnswer(groups.removePrediction(id, body)), 'POST groups/games': () => groupsAnswer(groups.setGames(id, body)), 'GET friends': () => friends.list(id), 'POST phone/send': () => sendCode(id, body), 'POST account/delete': () => deleteAccount(id), 'POST phone/check': () => checkCode(id, body),
@@ -1574,7 +1594,8 @@ Also give up to 4 similar products people might like instead, each with its bran
         'POST friends/block': () => friendsAnswer(friends.block(id, body)),
         'POST friends/chat': () => { const [other] = friendIDs(id, [body?.username]); return groupsAnswer(groups.friendChat(id, other, { mine: friends.nameOf(id), theirs: friends.nameOf(other) })); },
         'POST friends/group': () => groupsAnswer(groups.withFriends(id, body, friends.nameOf(id), friendIDs(id, body?.usernames).map((one) => ({ id: one, name: friends.nameOf(one) })))),
-        'POST calls/start': () => callsAnswer(calls.start(id, callee(id, body), body?.isVideo)), 'GET calls/ringing': () => calls.ringing(id, personOf),
+        'POST calls/start': () => { const to = callee(id, body); return alertCall(id, to, callsAnswer(calls.start(id, to, body?.isVideo)), !!body?.isVideo); },
+        'POST push/token': () => push?.register(id, body) ?? { ok: false }, 'POST push/off': () => push?.unregister(id, body) ?? { ok: true }, 'GET calls/ringing': () => calls.ringing(id, personOf),
         'POST calls/state': () => callsAnswer(calls.state(id, body, personOf)), 'POST calls/answer': () => callsAnswer(calls.answer(id, body, personOf)),
         'POST calls/decline': () => callsAnswer(calls.decline(id, body, personOf)), 'POST calls/end': () => callsAnswer(calls.end(id, body, personOf)),
         'GET calls': () => calls.history(id, personOf),

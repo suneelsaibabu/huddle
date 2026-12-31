@@ -13,6 +13,7 @@ import { monthTotals } from './ownerStats.mjs';
 import { alertOwner, emailOwner, makeVideoUse, textOwner } from './videouse.mjs';
 import { makeDealStats } from './dealStats.mjs';
 import { makePollStats } from './pollStats.mjs';
+import { makePush } from './push.mjs';
 import { makeUsage } from './usage.mjs';
 import { makeReferrals } from './referrals.mjs';
 import { makeOwnerStats } from './ownerStats.mjs';
@@ -254,6 +255,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       usage, referrals,
       dealStats: makeDealStats({ file: fileURLToPath(new URL('./data/deal-stats.json', import.meta.url)) }),
       pollStats: makePollStats({ file: fileURLToPath(new URL('./data/poll-stats.json', import.meta.url)) }),
+      push: makePush({ file: fileURLToPath(new URL('./data/push.json', import.meta.url)) }),
       adsFile: fileURLToPath(new URL('./data/ads.json', import.meta.url)),
       pagesFile: fileURLToPath(new URL('./data/pages.json', import.meta.url)),
       groupsFile: fileURLToPath(new URL('./data/groups.json', import.meta.url)),

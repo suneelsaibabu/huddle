@@ -91,7 +91,16 @@
           "contactsPermission": "Huddle checks which of your contacts are on Huddle, so you can add them. Your contacts are never saved."
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      [
+        "expo-notifications",
+        {
+          "sounds": [
+            "./assets/sounds/ring.wav"
+          ],
+          "color": "#000000"
+        }
+      ]
     ],
     "extra": {
       "eas": {
