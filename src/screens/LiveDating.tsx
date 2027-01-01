@@ -165,7 +165,7 @@ export function LiveDating() {
         <Pressable role="button" disabled={!isConnected || !profile} onPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); app.set({ livePage: 'date' }); }}
           style={({ pressed }) => [styles.row, styles.center, { gap: 10, height: 58, borderRadius: 29, backgroundColor: !isConnected ? color.surface : pressed ? '#D92E50' : datingTint }]}>
           <Icon name="video" size={20} color={color.white} />
-          <T bold size={17}>{t('Start a video date')}</T>
+          <T bold size={17}>{t('Start a video call')}</T>
         </Pressable>
         <T size={12} tone={color.faint} style={{ textAlign: 'center', marginTop: -8, lineHeight: 17 }}>
           {t('Their video is blurred for the first {seconds} seconds. Tap the heart if you like them: if they do too, it’s a match.', { seconds: String(datingBlurSeconds) })}
