@@ -141,3 +141,11 @@ While testing, first purchases are test purchases, so rewards are test credit to
 - **Hosts get 15 free days**, counted by the server from their first live (server/data/hosts.json), so reinstalling doesn't start them again. Go Live shows "Become a host · 15 days free", then the days left.
 - **After day 15 nothing is blocked yet:** there's no host plan in the App Store. When one exists, day 15 opens the plan page, with reminders on days 12 and 14.
 - Watching lives and Reels stays free for everyone. Coins are still for gifts.
+
+## Hosting is free; Huddle takes a share of gifts (decided 2027-01-01)
+- **No host plan.** This replaces the 15 free host days. Huddle earns only from gifts.
+- Of every payment a fan makes for coins: **Apple or Google take 15%** (their small-business rate; Huddle must join Apple's App Store Small Business Program and Google's 15% tier, or the fee is 30%). **The host gets 60% of what's left, and Huddle keeps 40%.**
+- Example, $0.99 for 100 coins: store $0.15, host $0.50, Huddle $0.34. So a host earns 51 coins for every 100 coins of gifts (`storeFee`, `hostCut`, `hostShare` in src/core/livePlans.ts).
+- Huddle's 40% pays for live video, bank payout fees (about $0.25 a payout plus about $2 a month per paid host with Stripe Connect), safety checks and running the app.
+- **Withdraw:** a minimum of about $10 in each country's money, up to once a week. Not built yet: it needs Stripe Connect and a lawyer first. Until then earnings are counted and kept on the server (server/data/wallets.json).
+- The "Being a host" page shows the split to hosts, so they can see what the store takes, what they get and what Huddle keeps.
