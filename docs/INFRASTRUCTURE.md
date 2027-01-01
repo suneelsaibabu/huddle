@@ -59,7 +59,12 @@ when something in the weak-spots list starts to hurt.
 ### Stage 0 · Now, before launch (free or nearly free)
 - **Test the nightly snapshot once:** make a test server from last night's snapshot, check it starts, then delete it.
 - **Hourly copy of the data folder** (it's small: 2.5 MB) to object storage, so at most an hour is lost, not a day.
-- **Uptime alarm:** a free monitor checks the server every minute and emails or texts if it's down.
+- **Alarms (look at later; nothing is set up yet):**
+  - **Lightsail's own alarm:** emails or texts if the machine itself stops or is overloaded.
+  - **UptimeRobot** (free, an outside company): checks the Huddle app itself every minute. The Lightsail alarm can't
+    see the app crashing while the machine keeps running, so this one is needed too.
+  - **Later, AWS CloudWatch:** make the same alarms there, then switch UptimeRobot off. These are settings outside the
+    app, so users notice nothing.
 - **Crash and error reports** from phones: already in place ("App error" and "Huddle closed suddenly" lines). Keep
   reading them after each build.
 - **LiveKit usage alarm:** already in place (70%, 90%, 100%).
@@ -128,7 +133,32 @@ could be taken down, and the app warned by the stores.
 
 ---
 
-## 6. What to do next (needs Suneel's yes for each)
+## 6. Becoming a host, and paying to go live (plan only, not built)
+
+**In Suneel's words:** "ఫ్రీగా 15 డేస్ ఇచ్చి, దాని తర్వాత మనీ కట్టాలి లైఫ్‌కి రావాలంటే అలా." Going live is free for 15
+days, and after that a host pays a subscription to go live.
+
+- **Name (still open):** suggested "Host". The button stays "Go Live". The first time someone taps it, it says
+  "Become a host · 15 days free".
+- **The 15 days start when they become a host,** not when they install the app. They're counted in days, with the
+  start date kept on the server so reinstalling doesn't reset it.
+- **Reminders near the end,** for example on day 12 and day 14.
+- **After 15 days,** Go Live opens the plan purchase page.
+- **A short host form:**
+  - name and profile photo;
+  - one category (singing, chatting and so on);
+  - the languages they speak;
+  - a box to tick saying they're 18+ and accept the rules.
+
+  The blue tick ID check stays separate and isn't part of this form.
+- **Who sees a live, in Suneel's words:** "మొదట్లో తక్కువ మెంబర్స్ ఉన్నా అందరికెళ్ళాలి. తర్వాత తర్వాత బేస్డ్ ఆన్
+  కేటగరీ ఈజీగా ఫిల్టర్ అయిపోవాలి."
+  - **At first:** with few people, every live goes to everyone, with lives in a viewer's liked categories a little
+    higher.
+  - **Later:** a switch on the server turns on filtering by category, with no new app build.
+- The store's own in-app subscription handles the payment, as Huddle's other plans do.
+
+## 7. What to do next (needs Suneel's yes for each)
 
 1. Stage 0: nightly backup and uptime alarm (free or a few dollars).
 2. Before launch: choose the LiveKit paid plan.
