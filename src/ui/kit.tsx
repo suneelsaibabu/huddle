@@ -21,26 +21,12 @@ type Finish = 'silver' | 'graphite' | 'bubble' | 'theirs' | 'white';
  */
 export function Metal({ finish }: { finish: Finish }) {
   // Your messages: a deep blue to violet glow, lighter at the top, as in today's chat apps.
-  if (finish === 'bubble') return <BubbleGlow />;
-  const fill = finish === 'silver' ? color.white : finish === 'theirs' ? color.theirs : color.raised;
+  // Chat bubbles are filled by their own background: a layer on top hid parts of the thin edge and made it look broken.
+  if (finish === 'bubble' || finish === 'theirs') return null;
+  const fill = finish === 'silver' ? color.white : color.raised;
   return <View style={[StyleSheet.absoluteFill, { backgroundColor: fill }]} pointerEvents="none" aria-hidden />;
 }
 
-function BubbleGlow() {
-  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
-  return (
-    <Svg style={StyleSheet.absoluteFill} pointerEvents="none" aria-hidden>
-      <Defs>
-        {/* Matte black: flat, no shine. */}
-        <LinearGradient id={id} x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#141416" />
-          <Stop offset="1" stopColor="#141416" />
-        </LinearGradient>
-      </Defs>
-      <Rect width="100%" height="100%" fill={`url(#${id})`} />
-    </Svg>
-  );
-}
 
 /** Dragging a list down slides the keyboard away, as in other chat apps. */
 export const dismissMode = Platform.OS === 'ios' ? 'interactive' : 'on-drag';

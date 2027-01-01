@@ -14,7 +14,7 @@ import { AIWave } from '../ui/AIWave.tsx';
 import { StatusBackdrop, backgroundOf, glowOn, inkOn, statusBackgrounds } from '../ui/statusBackgrounds.tsx';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { makeID } from '../core/room.ts';
-import { Avatar, Button, Choice, Field, Metal, Page, PlainButton, T, Thumb, Title, styles } from '../ui/kit.tsx';
+import { Avatar, Button, Choice, Field, Metal, Page, PlainButton, T, Thumb, Title, styles, useKeyboardShown } from '../ui/kit.tsx';
 import type { IconName } from '../ui/icons.tsx';
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { mediaURI, pickMedia, type Media } from '../postMedia.ts';
@@ -783,6 +783,8 @@ function StudioScreen({ text: startText, font: startFont, background: startBackg
   useSong(song?.preview, isPickingSong, song?.start);
   const canPost = !!text.trim() || !!song;
   const ink = inkOn(background);
+  // While typing the bar sits above the keyboard; otherwise it lies over the status so the words stay in the middle.
+  const isTyping = useKeyboardShown();
   return (
       <View style={{ flex: 1, backgroundColor: '#000000' }}>
         <StatusBackdrop id={background} fallback={color.surface} />
@@ -805,11 +807,17 @@ function StudioScreen({ text: startText, font: startFont, background: startBackg
         </View>
         {/* The words, as they'll look. They can still be changed here. Tapping anywhere else puts the keyboard away. */}
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <Pressable accessible={false} onPress={Keyboard.dismiss} style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 28, gap: 22 }}>
+        <Pressable accessible={false} onPress={Keyboard.dismiss} style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 32, gap: 22 }}>
           {/* A song status on its own shows the big album picture; with words, the song is a sticker under them. */}
           <TextInput value={text} onChangeText={setText} multiline maxLength={140} keyboardAppearance="dark" accessibilityLabel={t('Post an update')} autoFocus={!startText && !startSong}
             placeholder={t(song ? 'Add words, if you like' : 'Type a status')} placeholderTextColor={ink === '#FFFFFF' ? '#FFFFFF80' : '#11111466'}
             style={[{ textAlign: 'center', fontSize: font && font !== 'clean' ? 30 : 26, lineHeight: font && font !== 'clean' ? 40 : 36, fontWeight: font && font !== 'clean' ? 'normal' : '700', color: ink }, fontStyle(font), glowOn(background)]} />
+        </Pressable>
+        {isPickingSong && <MusicPicker close={() => setPickingSong(false)} pick={(picked) => { setSong(picked); setPickingSong(false); }} />}
+        {/* The background and font bar rises above the keyboard, so a colour can be picked while typing. */}
+        {/* Laid over the status, not under it, so the words sit in the middle of the whole screen, as friends will see them,
+            and the song's card stays where it was put against them. */}
+        <View style={{ ...(!isTyping && { position: 'absolute', left: 0, right: 0, bottom: 0 }), gap: 10, paddingTop: 12, paddingBottom: insets.bottom + 14, backgroundColor: '#000000B3' }}>
           {/* With a song, the words can be cleared in one tap, keeping only the song. */}
           {song && !!text.trim() && (
             <Pressable role="button" accessibilityLabel={t('Clear words')} hitSlop={8} onPress={() => setText('')}
@@ -817,10 +825,6 @@ function StudioScreen({ text: startText, font: startFont, background: startBackg
               <Icon name="close" size={12} color="#FFFFFF" /><T bold size={13}>{t('Clear words')}</T>
             </Pressable>
           )}
-        </Pressable>
-        {isPickingSong && <MusicPicker close={() => setPickingSong(false)} pick={(picked) => { setSong(picked); setPickingSong(false); }} />}
-        {/* The background and font bar rises above the keyboard, so a colour can be picked while typing. */}
-        <View style={{ gap: 10, paddingTop: 12, paddingBottom: insets.bottom + 14, backgroundColor: '#000000B3' }}>
           {song && <SongPartBar song={song} change={setSong} />}
           <View style={[styles.row, { gap: 8, justifyContent: 'center' }]}>
             {(['background', 'font'] as const).map((one) => {

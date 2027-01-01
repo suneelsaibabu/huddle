@@ -73,7 +73,10 @@ function RemoveButton({ remove }: { remove: () => void }) {
 /**
  * The song's card on the whole status, where it was put. While making the status it can be dragged anywhere with a
  * finger, as in Instagram; friends see it in the same place.
+ * The place is kept on a 9:16 frame around the middle of the screen, not on the screen's own height: the maker's screen
+ * and the viewer's are as wide but not as tall, so the card would otherwise move against the words on the status.
  */
+const frameOf = (size: { width: number; height: number }) => size.width * (16 / 9);
 export function SongLayer({ song, change, pick }: { song: Song; /** Missing when only watching. */ change?: (song: Song | undefined) => void; pick?: () => void }) {
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [card, setCard] = useState({ width: 0, height: 0 });
@@ -93,18 +96,20 @@ export function SongLayer({ song, change, pick }: { song: Song; /** Missing when
     onPanResponderMove: (_e, { dx, dy }) => {
       const { box: size } = latest.current;
       if (!size.width || !size.height) return;
-      setDrag({ x: Math.min(0.95, Math.max(0.05, start.current.x + dx / size.width)), y: Math.min(0.92, Math.max(0.08, start.current.y + dy / size.height)) });
+      setDrag({ x: Math.min(0.95, Math.max(0.05, start.current.x + dx / size.width)), y: Math.min(0.92, Math.max(0.08, start.current.y + dy / frameOf(size))) });
     },
     onPanResponderRelease: (_e, { dx, dy }) => {
       const { box: size, song: now, change: changeNow } = latest.current;
-      if (size.width && size.height) changeNow?.({ ...now, at: { x: Math.min(0.95, Math.max(0.05, start.current.x + dx / size.width)), y: Math.min(0.92, Math.max(0.08, start.current.y + dy / size.height)) } });
+      if (size.width && size.height) changeNow?.({ ...now, at: { x: Math.min(0.95, Math.max(0.05, start.current.x + dx / size.width)), y: Math.min(0.92, Math.max(0.08, start.current.y + dy / frameOf(size))) } });
       setDrag(undefined);
     },
     onPanResponderTerminate: () => setDrag(undefined),
   }));
   if (song.hidesCard && !change) return null;
   const left = Math.min(Math.max(at.x * box.width - card.width / 2, 8), Math.max(8, box.width - card.width - 8));
-  const top = Math.min(Math.max(at.y * box.height - card.height / 2, 8), Math.max(8, box.height - card.height - 8));
+  // While making it, the card has the show/hide pill under it: the card itself, not the pill, sits on the place.
+  const cardOnly = change && !song.hidesCard ? Math.max(0, card.height - 42) : card.height;
+  const top = Math.min(Math.max(box.height / 2 + (at.y - 0.5) * frameOf(box) - cardOnly / 2, 8), Math.max(8, box.height - card.height - 8));
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill} onLayout={(e) => setBox({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
       <View {...(change ? pan.panHandlers : {})} pointerEvents={change ? 'auto' : 'none'} onLayout={(e) => setCard({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
