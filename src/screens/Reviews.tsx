@@ -10,7 +10,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { MovieTalkRoom } from './MovieTalk.tsx';
 import { talkLanguages } from '../core/movieTalk.ts';
 import { recall, remember } from '../ui/remember.ts';
-import { Platform, RefreshControl, TextInput, Linking, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, TextInput, Linking, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Modal } from '../ui/Modal.tsx';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
@@ -700,8 +700,7 @@ export function Picture({ item, width, height = width, radius = 12, whole, zooma
         <Pressable role={zoomable ? 'button' : undefined} accessibilityLabel={zoomable ? t('See {item} full screen', { item: item.title }) : undefined} disabled={!zoomable} onPress={() => setZoomed(true)}>
           {whole ? (
             <View style={{ width, height, borderRadius: radius, overflow: 'hidden', backgroundColor: '#2C2C2E' }}>
-              {/* The blurred copy behind: not on Android, where blurring each poster in memory can close Huddle on phones with less memory. */}
-              {Platform.OS !== 'android' && <WebImage source={item.image} recyclingKey={`${item.id}-back`} cachePolicy="memory-disk" contentFit="cover" blurRadius={18} aria-hidden style={[StyleSheet.absoluteFill, { opacity: 0.55 }]} />}
+              {/* No blurred copy behind: blurring each poster in memory could close Huddle on phones with less memory. */}
               <WebImage source={item.image} recyclingKey={item.id} cachePolicy="memory-disk" transition={120} contentFit="contain"
                 onError={() => setFailed(item.image)} style={{ width, height }} accessibilityIgnoresInvertColors />
             </View>

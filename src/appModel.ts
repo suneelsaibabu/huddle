@@ -706,10 +706,11 @@ class AppModel {
       setUpNotifications((data) => data.kind === 'chat' && this.showsGroups && this.groupPages.some((page) => page.name === 'chat' && page.id === data.group));
       onNotificationTap((data) => this.openNotification(data));
     }
+    // Calls first: iPhone's call ringing (PushKit) needs no notification permission, so it never waits on that question.
+    this.setUpPhoneCalls();
     this.pushToken = await pushAddress((why) => { if (why === 'said no' || why === 'turned off') this.notificationsOff = true; this.changed(); void this.aiServer?.pushProblem(why).catch(() => {}); });
     if (this.pushToken && this.notificationsOff) { this.notificationsOff = false; this.changed(); }
     this.sendPushAddress();
-    this.setUpPhoneCalls();
     // Android: Decline on a call notification tells this server, without opening Huddle.
     if (serverURL) { try { androidCalls?.setServer(serverURL); } catch { /* an older build */ } }
   }
@@ -718,7 +719,15 @@ class AppModel {
   private setUpPhoneCalls() {
     if (!phoneCalls || this.isPhoneCallsSetUp) return;
     this.isPhoneCallsSetUp = true;
-    const sendToken = (token?: string | null) => { if (token) void this.aiServer?.voipOn(token).catch(() => {}); };
+    const problem = (why: string) => void this.aiServer?.pushProblem(why).catch(() => {});
+    let isSent = false;
+    const sendToken = (token?: string | null) => {
+      if (!token) return;
+      isSent = true;
+      void this.aiServer?.voipOn(token).catch((error) => problem(`call address not sent: ${(error as { code?: string }).code ?? String(error).slice(0, 80)}`));
+    };
+    // No call address from iPhone after a while: the server log says so, so a phone that can't ring is found.
+    setTimeout(() => { if (!isSent && !phoneCalls?.token()) problem('no call address from iPhone yet'); }, 20_000);
     phoneCalls.addListener('token', ({ token }) => sendToken(token));
     phoneCalls.addListener('answer', ({ callID }) => void this.answerFromPhone(callID));
     phoneCalls.addListener('end', ({ callID }) => {
@@ -751,7 +760,7 @@ class AppModel {
       await this.answerIncoming();
     } catch { void this.checkRinging(); }
   }
-  private sendPushAddress() { if (this.pushToken) void this.aiServer?.pushOn(this.pushToken, this.hidesPreviews, this.language).catch(() => {}); }
+  private sendPushAddress() { if (this.pushToken) void this.aiServer?.pushOn(this.pushToken, this.hidesPreviews, this.language).catch((error) => void this.aiServer?.pushProblem(`address not sent: ${(error as { code?: string }).code ?? String(error).slice(0, 80)}`).catch(() => {})); }
   /** Opens the chat, call or page a tapped notification is about. */
   openNotification(data: PushData) {
     if (data.kind === 'splits' && data.group) { this.set({ tab: 'chats' }); this.groupPages = []; this.openGroupPage({ name: 'splits', id: data.group }); return; }
