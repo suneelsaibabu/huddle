@@ -631,7 +631,7 @@ function BillSheet({ id, view, start, close, done }: { id: string; view: SplitsV
     setInSplit([...new Set([...inSplit, people.find((one) => one.name.toLowerCase() === name.toLowerCase())?.key ?? key])]);
     setGuestName('');
   };
-  const box = (isTyping: boolean, isEmpty?: boolean) => ({ minWidth: 84, height: 34, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderColor: isTyping ? (isEmpty ? ink.amber : '#6B6E75') : 'transparent', backgroundColor: isTyping ? ink.field : 'transparent', fontSize: 14, fontWeight: '700' as const, color: '#FFFFFF', textAlign: 'right' as const });
+  const box = (isTyping: boolean, isEmpty?: boolean) => ({ minWidth: 84, height: 40, paddingHorizontal: 10, paddingVertical: 0, includeFontPadding: false, textAlignVertical: 'center' as const, borderRadius: 10, borderWidth: 1, borderColor: isTyping ? (isEmpty ? ink.amber : '#6B6E75') : 'transparent', backgroundColor: isTyping ? ink.field : 'transparent', fontSize: 14, fontWeight: '700' as const, color: '#FFFFFF', textAlign: 'right' as const });
   const methods: [SplitMethod, string][] = [['equal', 'Equally'], ['percent', 'Percent'], ['shares', 'Shares'], ['exact', 'Exact'], ...(items.length ? [['items', 'Items'] as [SplitMethod, string]] : [])];
   const chipRow = (children: ReactNode) => <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6 }}>{children}</ScrollView>;
   const inSplitPeople = people.filter((one) => inSplit.includes(one.key));
@@ -759,7 +759,7 @@ function BillSheet({ id, view, start, close, done }: { id: string; view: SplitsV
                 {!isIn ? null : isTyping ? (
                   <TextInput value={values[one.key] ?? ''} onChangeText={(text) => setValues({ ...values, [one.key]: text })} placeholder={method === 'percent' ? '%' : method === 'shares' ? '1' : t('Type')} placeholderTextColor={method === 'exact' ? ink.amber : ink.faint}
                     keyboardType="decimal-pad" accessibilityLabel={t('{name}’s part', { name: one.name })} keyboardAppearance="dark" style={box(true, method === 'exact' && !values[one.key])} />
-                ) : <Text style={[box(false), { lineHeight: 34 }]}>{share[one.key] !== undefined ? money(share[one.key]!) : '—'}</Text>}
+                ) : <Text style={[box(false), { lineHeight: 40 }]}>{share[one.key] !== undefined ? money(share[one.key]!) : '—'}</Text>}
               </View>
             );
           })}
