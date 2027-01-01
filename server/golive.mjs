@@ -184,7 +184,7 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
       }
       if (!place.get(me)) usage?.record(me, { quiet: true, events: { liveStart: 1, ...(kind === 'star' && { starLive: 1 }) } });
       lastNames.set(me, approved?.name ?? name);
-      place.set(me, { id: me, name: approved?.name ?? name, kind, isVerified: !!approved, topic, gender: approved?.gender, mode,
+      place.set(me, { id: me, name: approved?.name ?? name, kind, isVerified: !!approved, topic, gender: approved?.hidesGender ? undefined : approved?.gender, mode,
         // A live to an audience shows in Reels by its country and language; one-to-one calls keep the checked country.
         country: mode === 'group' ? countryOf(body.json?.country) ?? approved?.country ?? before?.country : approved?.country,
         language: mode === 'group' ? languageOf(body.json?.language) ?? before?.language : undefined, title: title || before?.title || '',

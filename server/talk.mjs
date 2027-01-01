@@ -391,7 +391,7 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
     if (age < 18) return { problem: 'You need to be 18 or older to go live on Huddle.' };
     if (offApp.test(`${name} ${bio} ${knownFor}`)) return { problem: 'Leave out phone numbers, emails, links and other apps. People reach you on Huddle.' };
     if (form.agreed !== true) return { problem: 'Agree to the rules to send it.' };
-    return { form: { kind, name, bio, knownFor: kind === 'star' ? knownFor : undefined, field: kind === 'star' ? starFieldOf(form.field, knownFor) : undefined, link: kind === 'star' ? link : undefined, topics, languages, gender, country, birth: form.birth } };
+    return { form: { kind, name, bio, knownFor: kind === 'star' ? knownFor : undefined, field: kind === 'star' ? starFieldOf(form.field, knownFor) : undefined, link: kind === 'star' ? link : undefined, topics, languages, gender, hidesGender: form.hidesGender === true, country, birth: form.birth } };
   };
   /** Going online, matching people with providers, and calls: see golive.mjs. */
   const goLive = makeGoLive({ now, usage, referrals, livekit, allowsTestPurchases, ...(charities && { charities }), applicationOf: (id) => applications.get(id), blocks,
@@ -443,7 +443,7 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
 
   /** What the phone sees of its own sign-up. */
   const ownView = (one) => one && { id: one.id, kind: one.kind, name: one.name, bio: one.bio, knownFor: one.knownFor, field: one.field, link: one.link, topics: one.topics, languages: one.languages,
-    gender: one.gender, country: one.country, birth: one.birth, agreed: true, status: one.status, note: one.note, at: one.at, decidedAt: one.decidedAt, idCheck: one.idCheck };
+    gender: one.gender, hidesGender: !!one.hidesGender, country: one.country, birth: one.birth, agreed: true, status: one.status, note: one.note, at: one.at, decidedAt: one.decidedAt, idCheck: one.idCheck };
 
   /** Answers /talk/... and says whether it did. */
   const talk = async (req, res, url, helpers) => {
@@ -489,6 +489,16 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
     // Signing up to go live: the person's own sign-up, sending one, and taking it back.
     if (path === 'live/me' && req.method === 'GET') { reply(res, 200, { application: ownView(applications.get(me)) ?? null }); return true; }
     if (path === 'live/me' && req.method === 'DELETE') { applications.delete(me); reply(res, 200, { application: null }); return true; }
+    // A host's own choice, changed any time with no new review: not shown when callers pick Women or Men, only under Anyone.
+    if (path === 'live/gender-filter' && req.method === 'POST') {
+      const body = await bodyOf(req, res);
+      if (!body) return true;
+      const one = applications.get(me);
+      if (!one) { reply(res, 404, { error: 'Sign up first.' }); return true; }
+      one.hidesGender = body.json?.hides === true;
+      reply(res, 200, { application: ownView(one) });
+      return true;
+    }
     if (path === 'live/apply' && req.method === 'POST') {
       const body = await bodyOf(req, res);
       if (!body) return true;

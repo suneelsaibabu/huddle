@@ -1,7 +1,7 @@
 // Writing help for the text a business or customer types: an ad, a post for followers, a page's About, a request.
 // AI writes from what was typed and the business's name and type only, and makes up nothing.
 
-export type WriteKind = 'ad' | 'news' | 'about' | 'history' | 'offer' | 'request';
+export type WriteKind = 'ad' | 'news' | 'about' | 'history' | 'offer' | 'request' | 'host';
 
 /** One-tap changes, the same everywhere. */
 export const writeChanges = ['Make it better', 'Shorter', 'Friendlier', 'Add emoji', 'Fix spelling'] as const;
@@ -19,6 +19,7 @@ export const writeIdeas: Record<WriteKind, readonly string[]> = {
   history: ['How we started', 'Family business'],
   offer: ['Weekdays only', 'First visit only'],
   request: ['Wrong item arrived', 'Item arrived damaged', 'Late delivery', 'Charged twice'],
+  host: ['What I love to talk about', 'Languages I speak', 'When I’m usually online'],
 };
 
 const what: Record<WriteKind, string> = {
@@ -28,9 +29,10 @@ const what: Record<WriteKind, string> = {
   history: 'the short story of a business for its page, at most 600 characters. If nothing was given about its past, keep it general and add no dates, names or events',
   offer: 'when a business\'s discount applies, at most 60 characters, such as "Weekdays before 6 pm"',
   request: 'a clear, polite message from a customer to a business about an order, return or complaint, at most 400 characters. Keep every fact the customer gave, such as order numbers',
+  host: 'the "About you" text on the profile of someone who goes live or takes one-to-one video calls on Huddle, in the first person, one to three friendly sentences, at most 300 characters. No flirting, nothing about looks, and no phone numbers, links or other apps',
 };
 /** The most characters each can be, the same as its box. */
-export const writeLengths: Record<WriteKind, number> = { ad: 161, news: 200, about: 160, history: 600, offer: 60, request: 400 };
+export const writeLengths: Record<WriteKind, number> = { ad: 161, news: 200, about: 160, history: 600, offer: 60, request: 400, host: 300 };
 
 export function writeAsk(kind: WriteKind, how: string, typed: string, business: { name?: string; kind?: string }, language: string) {
   const about = business.name ? ` The business is ${business.name.slice(0, 60)}${business.kind ? `, a ${business.kind.toLowerCase()}` : ''}.` : '';

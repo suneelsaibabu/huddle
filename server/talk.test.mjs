@@ -894,3 +894,15 @@ test('a host picks a song and filter; viewers get them with the server time, to 
   assert.equal((await post('live/stage', 'dj', { isOn: false, filter: 'not-a-filter' })).stage.filter, 'warm');
   assert.equal((await get(`live/stage/${id}`, 'fan')).stage.isOn, false);
 }));
+
+test('a host can keep out of the Women / Men filter and still be found under Anyone', () => withTalk(async (helpers) => {
+  const { post, get } = helpers;
+  await approve(helpers, 'cara', { hidesGender: true });
+  assert.equal((await get('live/me', 'cara')).application.hidesGender, true);
+  await post('live/online', 'cara', { mode: 'call', topic: 'motivation' });
+  assert.equal((await post('connect/find', 'zed', { topic: 'motivation', gender: 'f', country: 'IN' })).call, null, 'not under Women');
+  assert.equal((await post('connect/find', 'yan', { topic: 'motivation', country: 'IN' })).call.other.name, 'cara', 'found under Anyone');
+  assert.equal((await post('live/gender-filter', 'dino', { hides: true })).error, 'Sign up first.');
+  assert.equal((await post('live/gender-filter', 'cara', { hides: false })).application.hidesGender, false, 'changed with no new review');
+  assert.equal((await get('live/me', 'cara')).application.status, 'approved');
+}));

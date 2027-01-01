@@ -75,7 +75,7 @@ export const liveLanguages = ['English', 'Hindi', 'Telugu', 'Tamil', 'Malayalam'
 
 /** What someone fills in to apply. */
 export type LiveForm = {
-  kind: LiveKind; name: string; bio: string; topics: ConnectTopic[]; languages: string[]; gender?: 'f' | 'm';
+  kind: LiveKind; name: string; bio: string; topics: ConnectTopic[]; languages: string[]; gender?: 'f' | 'm'; /** Not shown when callers pick Women or Men, only under Anyone. */ hidesGender?: boolean;
   country: string; birth: string; knownFor?: string; field?: StarField; link?: string; agreed: boolean;
 };
 

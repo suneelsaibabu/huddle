@@ -3,7 +3,7 @@
 // review page. Until an ID check partner is connected, those two steps say so, and no ID photo is taken.
 import * as Haptics from 'expo-haptics';
 import { createContext, useContext, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { connectTopics, formProblem, idTypesFor, liveLanguages, type LiveApplication, type LiveForm, type LiveKind, starFieldNames, starFieldOf, starFields } from '../core/liveConnect.ts';
@@ -17,6 +17,7 @@ import { SwipeSheet } from '../ui/SwipeSheet.tsx';
 import { VerifiedBadge } from '../ui/VerifiedBadge.tsx';
 import { homeCountry, topicIcons } from './LiveConnect.tsx';
 import { talkFetch } from './MovieTalk.tsx';
+import { AIWriteButton } from '../ui/AIWrite.tsx';
 
 /** This person's own sign-up, from Huddle's server: undefined while loading, null if they haven't signed up. */
 /** Where the phone keeps the last sign-up it sent. */
@@ -245,6 +246,7 @@ export function LiveApply({ kind }: { kind: LiveKind }) {
                 <View style={[styles.row, { gap: 8 }]}>
                   {([['f', 'Women'], ['m', 'Men']] as const).map(([id, label]) => <Chip key={id} label={t(label)} isOn={form.gender === id} onPress={() => change({ gender: id })} grows />)}
                 </View>
+                <GenderFilterRow hides={!!form.hidesGender} change={(hidesGender) => change({ hidesGender })} />
               </Group>
             )}
             <Group label={t('Languages you talk in')}>
@@ -265,7 +267,7 @@ export function LiveApply({ kind }: { kind: LiveKind }) {
                 <Box value={year} onChange={(text) => { setProblem(undefined); setYear(text.replace(/\D/g, '').slice(0, 4)); }} hint={t('YYYY')} label={t('Year')} wide />
               </View>
             </Group>
-            <Field label={t('About you')} hint={kind === 'star' ? t('What fans can expect when you go live') : t('What people can talk to you about')} value={form.bio} onChange={(bio) => change({ bio })} most={300} isLong />
+            <Field label={t('About you')} hint={kind === 'star' ? t('What fans can expect when you go live') : t('What people can talk to you about')} value={form.bio} onChange={(bio) => change({ bio })} most={300} isLong hasAI />
             <Pressable role="checkbox" aria-checked={form.agreed} onPress={() => change({ agreed: !form.agreed })} style={[styles.row, { gap: 12, alignItems: 'flex-start', padding: 14, borderRadius: 18, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card }]}>
               <View style={[styles.center, { width: 22, height: 22, borderRadius: 7, marginTop: 1, borderWidth: 1.5, borderColor: form.agreed ? '#F5F5F7' : color.lineStrong, backgroundColor: form.agreed ? '#F5F5F7' : 'transparent' }]}>
                 {form.agreed && <Icon name="check" size={14} color="#000000" />}
@@ -396,6 +398,29 @@ function Stepper({ at, isDone }: { at: number; isDone: boolean }) {
 }
 
 /** Where a sent sign-up is: waiting, approved or declined, with what can be done next. */
+/** "Don't show me in the gender filter": people who pick Women or Men don't find this host, only people who pick Anyone. */
+function GenderFilterRow({ hides, change }: { hides: boolean; change: (hides: boolean) => void }) {
+  return (
+    <View style={[styles.row, { gap: 12, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card }]}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <T bold size={15}>{t('Don’t show me in the gender filter')}</T>
+        <T size={12} tone={color.muted}>{t('People who pick Women or Men won’t see you. You still show for Anyone.')}</T>
+      </View>
+      <Switch value={hides} onValueChange={change} accessibilityLabel={t('Don’t show me in the gender filter')} />
+    </View>
+  );
+}
+
+/** The same switch once signed up: it changes straight away, with no new review. */
+function HidesGenderNow({ application }: { application: LiveApplication }) {
+  const [hides, setHides] = useState(!!application.hidesGender);
+  return <GenderFilterRow hides={hides} change={(next) => {
+    void Haptics.selectionAsync();
+    setHides(next);
+    void talkFetch('live/gender-filter', { method: 'POST', body: JSON.stringify({ hides: next }) }).then((response) => { if (!response.ok) setHides(!next); }).catch(() => setHides(!next));
+  }} />;
+}
+
 function Status({ application, kind, editAgain, takeBack }: { application: LiveApplication; kind: LiveKind; editAgain: () => void; takeBack: () => void }) {
   const isApproved = application.status === 'approved';
   const isDeclined = application.status === 'declined';
@@ -421,6 +446,7 @@ function Status({ application, kind, editAgain, takeBack }: { application: LiveA
         </T>
         <T size={13} tone={color.soft} style={{ lineHeight: 19 }}>{application.bio}</T>
       </View>
+      {kind === 'connect' && <HidesGenderNow application={application} />}
       {/* Approved: straight to it, without going back to the Live screen. */}
       {isApproved && (
         <Pressable role="button" onPress={() => app.set(kind === 'connect' ? { livePage: 'call', liveCall: { kind: 'host', mode: 'call', topic: application.topics[0] } } : { livePage: 'golive' })}
@@ -460,7 +486,7 @@ function Group({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-function Field({ label, hint, value, onChange, most, isLong, isLink, note }: { label: string; hint?: string; value: string; onChange: (text: string) => void; most: number; isLong?: boolean; isLink?: boolean; note?: string }) {
+function Field({ label, hint, value, onChange, most, isLong, isLink, note, hasAI }: { label: string; hint?: string; value: string; onChange: (text: string) => void; most: number; isLong?: boolean; isLink?: boolean; hasAI?: boolean; note?: string }) {
   const reveal = useContext(Reveal);
   const input = useRef<Input>(null);
   return (
@@ -468,7 +494,9 @@ function Field({ label, hint, value, onChange, most, isLong, isLink, note }: { l
       <TextInput ref={input} onFocus={() => reveal(input.current)} accessibilityLabel={label} placeholder={hint} placeholderTextColor={color.faint} value={value} onChangeText={onChange} maxLength={most} keyboardAppearance="dark"
         multiline={isLong} autoCapitalize={isLink ? 'none' : 'sentences'} autoCorrect={!isLink} keyboardType={isLink ? 'url' : 'default'}
         style={{ minHeight: isLong ? 104 : 48, paddingHorizontal: 14, paddingTop: isLong ? 12 : 0, paddingBottom: isLong ? 12 : 0, borderRadius: 16, borderWidth: 1, borderColor: color.edge,
-          backgroundColor: color.card, color: color.white, fontSize: 15, textAlignVertical: isLong ? 'top' : 'center' }} />
+          backgroundColor: color.card, color: color.white, fontSize: 15, textAlignVertical: isLong ? 'top' : 'center', paddingRight: hasAI ? 54 : 14 }} />
+      {/* ✦ writes it with AI; it shows in a sheet to read and edit, and goes in the box only on Use this. */}
+      {hasAI && <View style={{ position: 'absolute', right: 8, top: 34 }}><AIWriteButton kind="host" value={value} use={onChange} /></View>}
       {isLong && <T size={11} tone={color.faint} style={{ alignSelf: 'flex-end' }}>{`${value.length}/${most}`}</T>}
       {!!note && <T size={12} tone={color.faint} style={{ lineHeight: 17 }}>{note}</T>}
     </Group>
