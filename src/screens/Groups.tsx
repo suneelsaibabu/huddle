@@ -433,7 +433,7 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
         {isMember && !!group && !group.isSelf && <ChromeRound icon="receipt" label="Splits" finish="chrome" size={38} onPress={() => go({ name: 'splits', id })} />}
         {isMember && !!group && <PlainButton icon="sparkle" label="Huddle AI" onPress={() => setShowsAI(true)} style={{ minWidth: 40 }} />}
         {isMember && !!group && isTravel(group.kind) && !group.isDirect && <ChromeRound icon="car" label="Trips" finish="chrome" size={38} onPress={() => go({ name: 'trips', id })} />}
-        {isMember && !!group && !group.isDirect && <ChromeRound icon="star" label="Games" finish="chrome" size={38} onPress={() => go({ name: 'games', id })} />}
+        {/* Games is in Group info, to keep this bar clear. */}
         {/* A chat between two friends can call: friends only, the server checks. */}
         {!!group?.isDirect && !group.isSelf && (
           <>
