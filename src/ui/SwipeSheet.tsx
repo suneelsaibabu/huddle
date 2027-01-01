@@ -34,17 +34,24 @@ export function SwipeSheet({ close, header, children, style, avoidsKeyboard, dra
     'worklet';
     y.set(withTiming(screen, { duration: 200 }, (isDone) => { if (isDone) scheduleOnRN(close); }));
   };
-  const follow = {
-    onUpdate: (event: { translationY: number }) => { 'worklet'; y.set(Math.max(0, event.translationY)); },
-    onDeactivate: (event: { translationY: number; velocityY: number }) => {
+  const drag = usePanGesture({
+    onUpdate: (event) => { 'worklet'; y.set(Math.max(0, event.translationY)); },
+    onDeactivate: (event) => {
       'worklet';
       if (event.translationY > 110 || event.velocityY > 900) shut();
       else y.set(withSpring(0, { damping: 22, stiffness: 260 }));
     },
-  };
-  const drag = usePanGesture(follow);
+  });
   // Anywhere on the sheet: it starts only on a clear move down, and gives way to a sideways swipe.
-  const dragAll = usePanGesture({ ...follow, activeOffsetY: [-10000, 12], failOffsetX: [-14, 14], enabled: !!dragsAnywhere });
+  const dragAll = usePanGesture({
+    activeOffsetY: [-10000, 12], failOffsetX: [-14, 14], enabled: !!dragsAnywhere,
+    onUpdate: (event) => { 'worklet'; y.set(Math.max(0, event.translationY)); },
+    onDeactivate: (event) => {
+      'worklet';
+      if (event.translationY > 110 || event.velocityY > 900) shut();
+      else y.set(withSpring(0, { damping: 22, stiffness: 260 }));
+    },
+  });
   const moves = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
   const dims = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [0, screen], [1, 0]) }));
   const body = (
