@@ -719,7 +719,7 @@ function Composer({ send, sendVoice, placeholder, text, setText, predict }: {
         <View style={{ borderRadius: 24, borderWidth: 1, borderColor: '#FFFFFF1F', backgroundColor: '#0A0A0B', overflow: 'hidden' }}>
           <AddRow first icon="image" label="Photo" onPress={() => void photo()} />
           <AddRow icon="doc" label="Document" onPress={() => void document()} />
-          <AddRow icon="smile" label="GIFs and stickers" onPress={() => { setShowsAdd(false); setShowsStickers(true); }} />
+          {/* GIFs and stickers open from the smiley in the message box, so they're not repeated here. */}
           {predict && <AddRow icon="sparkle" label="Prediction game" onPress={() => { setShowsAdd(false); predict(); }} />}
         </View>
       )}
