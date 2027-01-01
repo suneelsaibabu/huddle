@@ -34,6 +34,7 @@ import { Status } from './screens/Status.tsx';
 import { TalkBar } from './screens/TalkBar.tsx';
 import { TopBar } from './screens/TopBar.tsx';
 import { SwipeBack } from './ui/SwipeBack.tsx';
+import { HostPlan } from './screens/HostPlan.tsx';
 import { LiveConnect } from './screens/LiveConnect.tsx';
 import { StarLive } from './screens/StarLive.tsx';
 import { FollowingList, LiveAlertBanner, StarProfile } from './screens/LiveStars.tsx';
@@ -145,7 +146,7 @@ function openPage(): { key: string; view: ReactNode } | undefined {
   if (app.findsBusinesses) return { key: 'find', view: <FindBusinesses /> };
   if (app.livePage && app.tab === 'live') return { key: `live-${app.livePage}`, view: app.livePage === 'connect' ? <LiveConnect /> : app.livePage === 'stars' ? <StarLive /> : app.livePage === 'star' ? <StarProfile /> : app.livePage === 'following' ? <FollowingList /> : app.livePage === 'me' ? <MyProfilePage />
     : app.livePage === 'apply-connect' ? <LiveApply kind="connect" /> : app.livePage === 'apply-star' ? <LiveApply kind="star" /> : app.livePage === 'call' ? <LiveCall /> : app.livePage === 'plans' ? <LivePlans />
-    : app.livePage === 'golive' ? <GoLiveSetup /> : app.livePage === 'dating' ? <LiveDating /> : app.livePage === 'date' ? <DatingDate /> : <CineChat /> };
+    : app.livePage === 'golive' ? <GoLiveSetup /> : app.livePage === 'host-plan' ? <HostPlan /> : app.livePage === 'dating' ? <LiveDating /> : app.livePage === 'date' ? <DatingDate /> : <CineChat /> };
   if (app.openSession && app.tab === 'chats') return { key: `chat-${app.openSession.id}`, view: <Chat session={app.openSession} /> };
   return undefined;
 }

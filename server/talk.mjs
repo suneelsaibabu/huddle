@@ -755,5 +755,6 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
     one.decidedBy = 'owner';
     return true;
   };
+  talk.save = () => goLive.save();
   return talk;
 }

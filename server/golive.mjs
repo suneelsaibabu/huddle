@@ -63,6 +63,18 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
   };
   const hostView = (id) => hostDays(hostSince.get(id), now());
   const recordOf = (id) => { let one = wallets.get(id); if (!one) { one = { coins: 0, skips: [], history: [] }; wallets.set(id, one); } return one; };
+  // Coins, earnings and purchases are kept on disk, so a restart or an update never loses a host's earnings. Written
+  // every 20 seconds when something changed, and when the server stops.
+  const walletFile = folder && joinPath(folder, 'wallets.json');
+  try { if (walletFile && existsSync(walletFile)) for (const [id, one] of Object.entries(JSON.parse(readFileSync(walletFile, 'utf8')))) if (one && typeof one === 'object') wallets.set(id, one); } catch { /* starts empty */ }
+  let lastSaved = walletFile ? JSON.stringify(Object.fromEntries(wallets)) : '';
+  const saveWallets = () => {
+    if (!walletFile) return;
+    const now = JSON.stringify(Object.fromEntries(wallets));
+    if (now === lastSaved) return;
+    try { mkdirSync(folder, { recursive: true }); writeFileSync(walletFile, now); lastSaved = now; } catch { /* tried again soon */ }
+  };
+  if (walletFile) { setInterval(saveWallets, 20_000).unref(); process.once('SIGTERM', () => { saveWallets(); process.exit(0); }); }
   const countryOf = (value) => (typeof value === 'string' && /^[A-Z]{2}$/.test(value) ? value : undefined);
   // Songs and filters on a live. The host picks them; each viewer's phone plays the song itself, timed to the host, and
   // draws the filter over the video. Only songs from Huddle's own library (server/music), which are free to use.
@@ -560,6 +572,8 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
 
   return {
     /** Deletes the account's coins, plan, purchases and live state. Apple subscriptions are cancelled in iPhone Settings. */
+    /** Writes coins and earnings to disk now, as the server stops. */
+    save: saveWallets,
     forget(id) { wallets.delete(id); if (hostSince.delete(id)) saveHosts(); connectOnline.delete(id); groupLives.delete(id); lastNames.delete(id); charityTotals.delete(id); },
     handle,
     /** Live Connect providers online now, for the counts by topic. */

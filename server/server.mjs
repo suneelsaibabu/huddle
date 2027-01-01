@@ -117,7 +117,7 @@ export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProx
     try { return { json: JSON.parse(Buffer.concat(chunks)) }; } catch { return { json: undefined }; }
   };
 
-  return createServer(async (req, res) => {
+  const server = createServer(async (req, res) => {
     try {
       // Huddle on the web (the local preview, later Huddle's own web address) may call the server. Only the listed
       // addresses: sign-in is a token in the Authorization header, never a cookie, so other sites can't act for anyone.
@@ -250,6 +250,9 @@ export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProx
       if (!res.headersSent) reply(res, 500, { error: 'Server error' });
     }
   });
+  // Coins and earnings are written to disk as the server stops, so nothing is lost.
+  server.on('close', () => talk.save?.());
+  return server;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

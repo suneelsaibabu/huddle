@@ -225,7 +225,7 @@ class AppModel {
   showsReviews = false;
   reviewItemID?: string;
   /** The page open over the Live tab: CineChat, Star Live, Live Connect, or signing up to go live on one. */
-  livePage?: 'cinechat' | 'golive' | 'stars' | 'star' | 'following' | 'me' | 'connect' | 'apply-connect' | 'apply-star' | 'call' | 'plans' | 'dating' | 'date';
+  livePage?: 'cinechat' | 'golive' | 'stars' | 'star' | 'following' | 'me' | 'connect' | 'apply-connect' | 'apply-star' | 'call' | 'plans' | 'dating' | 'date' | 'host-plan';
   /** The tab open on Live's first page. Reels first: everyone's lives. */
   liveTab: 'stars' | 'reels' | 'connect' = 'reels';
   /** What the live screen is doing: connecting in a topic, online as a provider or star, or watching a live. */

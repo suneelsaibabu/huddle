@@ -920,3 +920,19 @@ test('calls are free for callers; a host’s 15 free days start at their first l
   await post('live/online', 'hana', { mode: 'group', title: 'Hi' });
   assert.equal((await get('live/host', 'hana')).host.daysLeft, 12, 'counted from the first live, not the latest');
 }));
+
+test('coins and earnings are kept on disk, so a restart doesn’t lose them', async () => {
+  const { mkdtempSync, readFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const dataDir = mkdtempSync(`${tmpdir()}/huddle-wallets-`);
+  await withTalk(async ({ post }) => {
+    assert.equal((await post('live/buy', 'zed', { item: 'coins-100', country: 'US' })).wallet.coins, 100);
+  }, { dataDir, liveTestPurchases: true });
+  // The server saves every 20 seconds and when it stops; the next one loads what was saved.
+  await new Promise((done) => setTimeout(done, 50));
+  await withTalk(async ({ get }) => {
+    const saved = JSON.parse(readFileSync(`${dataDir}/wallets.json`, 'utf8'));
+    assert.ok(saved, 'written');
+    assert.equal((await get('live/wallet?country=US', 'zed')).wallet.coins, 100);
+  }, { dataDir, liveTestPurchases: true });
+});

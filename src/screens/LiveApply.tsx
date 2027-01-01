@@ -18,6 +18,7 @@ import { VerifiedBadge } from '../ui/VerifiedBadge.tsx';
 import { homeCountry, topicIcons } from './LiveConnect.tsx';
 import { talkFetch } from './MovieTalk.tsx';
 import { AIWriteButton } from '../ui/AIWrite.tsx';
+import { hostDaysTitle, useHostDays } from './HostPlan.tsx';
 
 /** This person's own sign-up, from Huddle's server: undefined while loading, null if they haven't signed up. */
 /** Where the phone keeps the last sign-up it sent. */
@@ -90,7 +91,7 @@ export function GoLiveSheet({ close }: { close: () => void }) {
       </View>
     }>
       <View style={{ paddingHorizontal: 14, paddingBottom: insets.bottom + 16 }}>
-        <HostDaysCard />
+        <HostDaysCard onPress={() => go(() => app.set({ livePage: 'host-plan' }))} />
         {options.map((option, index) => (
           <Pressable key={option.id} role="button" onPress={option.press}
             style={({ pressed }) => [styles.row, { gap: 14, paddingVertical: 14, paddingHorizontal: 4, borderRadius: 14, backgroundColor: pressed ? '#FFFFFF0D' : 'transparent' }]}>
@@ -400,34 +401,24 @@ function Stepper({ at, isDone }: { at: number; isDone: boolean }) {
 
 /** Where a sent sign-up is: waiting, approved or declined, with what can be done next. */
 /** "Don't show me in the gender filter": people who pick Women or Men don't find this host, only people who pick Anyone. */
-type HostDays = { days: number; isStarted: boolean; daysLeft: number; isOver: boolean };
-
-/**
- * A host's free days, at the top of Go Live: "Become a host · 15 days free" before the first live, then how many are
- * left. The server counts them. After them, going live stays open until a host plan is on sale.
- */
-function HostDaysCard() {
-  const [host, setHost] = useState<HostDays>();
-  useEffect(() => {
-    let isDone = false;
-    void talkFetch('live/host').then(async (response) => { if (response.ok && !isDone) setHost(((await response.json()) as { host: HostDays }).host); }).catch(() => {});
-    return () => { isDone = true; };
-  }, []);
+/** A host's free days, at the top of Go Live. Tapping it opens Being a host: how it works, plans and earnings. */
+function HostDaysCard({ onPress }: { onPress: () => void }) {
+  const host = useHostDays();
   if (!host) return null;
-  const title = !host.isStarted ? t('Become a host · {days} days free', { days: String(host.days) })
-    : host.isOver ? t('Your {days} free host days are over', { days: String(host.days) })
-    : host.daysLeft === 1 ? t('1 free host day left') : t('{count} free host days left', { count: String(host.daysLeft) });
   const detail = !host.isStarted ? t('Your free days start the first time you go live. Watching lives is always free.')
     : host.isOver ? t('Host plans are coming soon. You can keep going live for now.')
     : t('Go live as much as you like. Watching lives is always free.');
   return (
-    <View style={[styles.row, { gap: 12, padding: 14, marginBottom: 6, borderRadius: 18, borderWidth: 1, borderColor: '#8E7CFF59', backgroundColor: '#8E7CFF1F' }]}>
+    <Pressable role="button" accessibilityLabel={`${hostDaysTitle(host)}. ${t('See how hosting works')}`} onPress={onPress}
+      style={({ pressed }) => [styles.row, { gap: 12, padding: 14, marginBottom: 6, borderRadius: 18, borderWidth: 1, borderColor: '#8E7CFF59', backgroundColor: pressed ? '#8E7CFF38' : '#8E7CFF1F' }]}>
       <View style={[styles.center, { width: 40, height: 40, borderRadius: 12, backgroundColor: '#8E7CFF59' }]}><Icon name="sparkle" size={18} color={color.white} /></View>
       <View style={{ flex: 1, gap: 2 }}>
-        <T bold size={15}>{title}</T>
+        <T bold size={15}>{hostDaysTitle(host)}</T>
         <T size={12} tone={color.soft} style={{ lineHeight: 17 }}>{detail}</T>
+        <T bold size={12} tone="#C9BFFF">{t('How hosting works, plans and earnings')}</T>
       </View>
-    </View>
+      <Icon name="next" size={15} color={color.soft} />
+    </Pressable>
   );
 }
 
