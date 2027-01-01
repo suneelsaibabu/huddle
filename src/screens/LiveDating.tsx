@@ -156,7 +156,7 @@ export function LiveDating() {
         )}
         {profile && (
           <View>
-            <InfoLine icon="heart" label={t('Show me')} value={wantText(profile.want)} />
+            <InfoLine icon="handshake" label={t('Show me')} value={wantText(profile.want)} />
             <InfoLine icon="person" label={t('Ages')} value={`${profile.ageMin}–${profile.ageMax}`} />
             <InfoLine icon="globe" label={t('Where')} value={profile.scope === 'near' ? t('Within {amount} {unit}', { amount: String(roughDistance(profile.distance ?? 25, profile.place?.country).amount), unit: roughDistance(profile.distance ?? 25, profile.place?.country).unit }) : profile.scope === 'world' ? t('Anywhere') : t('My country')} isLast />
           </View>
