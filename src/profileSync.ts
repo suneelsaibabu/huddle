@@ -33,12 +33,12 @@ async function send(changes?: Partial<PublicProfile>): Promise<string | undefine
     if ((!me.photo || !hasPhotoFile(me.photo)) && now.photo) {
       const { talkURL } = await import('./screens/MovieTalk.tsx');
       const name = await savePhotoFrom(talkURL(`people/photo/${now.photo}`), { authorization: `Bearer ${await app.aiServer.talkPass(false)}` }).catch(() => undefined);
-      if (name) { save('huddle.publicPhoto', { file: name, id: now.photo }); app.setProfilePhoto(name); return undefined; }
+      if (name) { save('huddle.publicPhoto2', { file: name, id: now.photo }); app.setProfilePhoto(name); return undefined; }
     }
     // The photo: sent again only when it's a new one, or the server no longer has the one sent before.
     let photo: string | undefined;
     if (me.photo) {
-      const sent = await load<SentPhoto>('huddle.publicPhoto');
+      const sent = await load<SentPhoto>('huddle.publicPhoto2');
       photo = sent?.file === me.photo && sent.id === now.photo ? sent.id : await sendPhoto(me.photo, talkFetch);
     }
     const next: PublicProfile = { ...now, ...changes, name: me.name, photo };
@@ -54,10 +54,15 @@ async function send(changes?: Partial<PublicProfile>): Promise<string | undefine
 async function sendPhoto(file: string, talkFetch: (path: string, init?: RequestInit) => Promise<Response>) {
   try {
     const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
-    const made = await manipulateAsync(photoURI(file), [{ resize: { width: 720 } }], { compress: 0.7, format: SaveFormat.JPEG, base64: true });
-    if (!made.base64) return undefined;
+    // Sharp enough to open full screen: about 1080 px, smaller only if the server's 400 KB limit needs it.
+    let made: { base64?: string } = {};
+    for (const [size, compress] of [[1080, 0.8], [1080, 0.65], [900, 0.6]] as const) {
+      made = await manipulateAsync(photoURI(file), [{ resize: { width: size } }], { compress, format: SaveFormat.JPEG, base64: true });
+      if (made.base64 && made.base64.length <= 500_000) break;
+    }
+    if (!made.base64 || made.base64.length > 500_000) return undefined;
     const answer = (await (await talkFetch('people/photo', { method: 'POST', body: JSON.stringify({ image: made.base64 }) })).json()) as { photo?: string };
-    if (answer.photo) save('huddle.publicPhoto', { file, id: answer.photo });
+    if (answer.photo) save('huddle.publicPhoto2', { file, id: answer.photo });
     return answer.photo;
   } catch {
     return undefined;
