@@ -12,7 +12,13 @@ android {
 
 dependencies {
   // Calls arrive as Huddle's pushes: this reads them before expo-notifications does.
-  implementation project(':expo-notifications')
+  // expo-notifications comes ready-built (from its own local Maven folder) unless it is built from source.
+  if (findProject(':expo-notifications') != null) {
+    implementation project(':expo-notifications')
+  } else {
+    def notifications = new groovy.json.JsonSlurper().parse(new File(rootDir, '../node_modules/expo-notifications/package.json'))
+    implementation "host.exp.exponent:expo.modules.notifications:${notifications.version}"
+  }
   implementation 'com.google.firebase:firebase-messaging:25.0.1'
   implementation 'androidx.core:core:1.17.0'
 }
