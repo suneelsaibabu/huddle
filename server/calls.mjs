@@ -142,6 +142,8 @@ export function makeCalls({ file, now = Date.now } = {}) {
         changed();
         return { call: shown(call, id, nameOf) };
       }
+      // Answered twice (iPhone's call screen, then Huddle trying again): the call that's on is the answer.
+      if (call && call.to === id && call.state === 'live') return { call: shown(call, id, nameOf) };
       if (!call || call.to !== id || call.state !== 'ringing') return { problem: 'gone' };
       call.state = 'live'; call.answeredAt = now();
       changed();

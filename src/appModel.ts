@@ -1,4 +1,5 @@
 import { addUse, countUse, setUsageCounter, usageDay, type Feature } from './core/usage.ts';
+import { AppState } from 'react-native';
 import { androidCalls, phoneCalls } from '../modules/huddle-calls/index.ts';
 import type { TalkInbox } from './core/movieTalk.ts';
 import type { LiveMovies } from './core/liveMovies.ts';
@@ -745,19 +746,31 @@ class AppModel {
     });
     phoneCalls.addListener('cancelled', ({ callID }) => { if (this.incomingCall?.id === callID) { this.incomingCall = undefined; this.changed(); } void this.loadCalls(); });
     phoneCalls.start();
+    AppState.addEventListener('change', (now) => { if (now === 'active') this.retryPhoneAnswer(); });
     sendToken(phoneCalls.token());
   }
   /** Answered on iPhone's call screen, maybe before Huddle had finished opening: waits for it, then joins. */
+  private answeringOnPhone?: string;
   private async answerFromPhone(callID: string) {
-    for (let tries = 0; tries < 20 && (!this.aiServer || !this.profile); tries += 1) await new Promise((done) => setTimeout(done, 500));
+    this.answeringOnPhone = callID;
+    for (let tries = 0; tries < 40 && (!this.aiServer || !this.profile); tries += 1) await new Promise((done) => setTimeout(done, 500));
     if (!this.aiServer) return;
-    try {
-      const ringing = (await this.aiServer.ringingCalls()).find((one) => one.id === callID);
-      if (!ringing) { phoneCalls?.end(callID); return; }
-      this.incomingCall = ringing;
-      await this.answerIncoming(true);
-    } catch { phoneCalls?.end(callID); }
+    // Huddle may have just woken in the background, with the network not ready yet: it keeps trying, and tries again
+    // when Huddle comes to the front, instead of leaving iPhone's call on with no sound.
+    for (let tries = 0; tries < 8 && this.answeringOnPhone === callID; tries += 1) {
+      try {
+        const call = await this.aiServer.callState(callID);
+        if (['answered', 'missed', 'declined'].includes(call.state)) { this.answeringOnPhone = undefined; phoneCalls?.end(callID); void this.loadCalls(); return; }
+        await this.aiServer.answerCall(callID);
+        this.answeringOnPhone = undefined;
+        this.incomingCall = undefined;
+        this.set({ call: { name: call.with.name, isVideo: call.isVideo, friend: { callID, isOutgoing: false, username: call.with.username, isGroup: call.isGroup } } });
+        return;
+      } catch { await new Promise((done) => setTimeout(done, 1500)); }
+    }
   }
+  /** Back to Huddle with iPhone's call answered but not joined yet: join it now. */
+  retryPhoneAnswer() { if (this.answeringOnPhone && !this.call) void this.answerFromPhone(this.answeringOnPhone); }
   async answerFromNotification(callID?: string) {
     for (let tries = 0; tries < 20 && (!this.aiServer || !this.profile); tries += 1) await new Promise((done) => setTimeout(done, 500));
     if (!this.aiServer || this.call) return;

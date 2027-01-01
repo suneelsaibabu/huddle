@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from '
 import { Image, Pressable, ScrollView, Share, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
+import { load, save } from '../storage.ts';
 import { app, useApp, type GroupPage } from '../appModel.ts';
 import type { GroupChat } from '../core/aiServer.ts';
 import { groupKinds, groupProblems, iconOf, inviteMessage, isTravel, kindNames, tidyInvite, tripTags, type Group, type GroupKind, type GroupMember, type GroupMessage, type GroupTrip, type TripTag } from '../core/groups.ts';
@@ -325,9 +326,19 @@ function JoinWithCode({ joined }: { joined: (group: Group) => void }) {
 }
 
 /** The chat: everyone's messages with their names, replies and photos. Long-press a message to reply, report or, for admins, delete it. */
-/** Chats opened since Huddle started, so opening one again shows it at once. The newest 20. */
+/**
+ * The phone's copy of the last 20 chats opened, kept between launches, so a chat shows at once instead of loading dots,
+ * then updates from the server. Each keeps its last 60 messages; very big pictures are left out of the copy.
+ */
 const openedChats = new Map<string, GroupChat>();
-const keepOpened = (id: string, chat: GroupChat) => { openedChats.delete(id); openedChats.set(id, chat); if (openedChats.size > 20) openedChats.delete(openedChats.keys().next().value!); };
+let isSaving: ReturnType<typeof setTimeout> | undefined;
+const keepOpened = (id: string, chat: GroupChat) => {
+  const light = { ...chat, version: undefined, messages: chat.messages.slice(-60).map((one) => (one.picture && one.picture.length > 150_000 ? { ...one, picture: undefined } : one)) };
+  openedChats.delete(id); openedChats.set(id, light);
+  if (openedChats.size > 20) openedChats.delete(openedChats.keys().next().value!);
+  if (!isSaving) isSaving = setTimeout(() => { isSaving = undefined; save('openedChats', [...openedChats.entries()]); }, 1500);
+};
+void load<[string, GroupChat][]>('openedChats').then((kept) => { for (const [id, chat] of kept ?? []) if (!openedChats.has(id)) openedChats.set(id, chat); }).catch(() => {});
 
 function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }) {
   const chatVersion = useRef<string | undefined>(undefined);

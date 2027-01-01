@@ -110,6 +110,11 @@ final class HuddleCallCenter: NSObject, PKPushRegistryDelegate, CXProviderDelega
   }
 
   func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
+    // Answered on iPhone's call screen: iPhone owns the sound from here. The call's audio waits for it to be turned on
+    // (didActivate) instead of turning it on itself, which Apple doesn't allow and which left calls silent.
+    let audio = LKRTCAudioSession.sharedInstance()
+    audio.useManualAudio = true
+    audio.isAudioEnabled = false
     emit("answer", ["callID": calls[action.callUUID] ?? ""])
     action.fulfill()
   }
@@ -117,6 +122,7 @@ final class HuddleCallCenter: NSObject, PKPushRegistryDelegate, CXProviderDelega
   func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
     let callID = calls.removeValue(forKey: action.callUUID) ?? ""
     emit("end", ["callID": callID])
+    if calls.isEmpty { LKRTCAudioSession.sharedInstance().useManualAudio = false }
     action.fulfill()
   }
 
@@ -128,9 +134,15 @@ final class HuddleCallCenter: NSObject, PKPushRegistryDelegate, CXProviderDelega
   // iPhone's call screen turns the sound on and off for a call: the call's audio (WebRTC) has to be told, or a call
   // answered there can be silent.
   func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
-    LKRTCAudioSession.sharedInstance().audioSessionDidActivate(audioSession)
+    let audio = LKRTCAudioSession.sharedInstance()
+    audio.audioSessionDidActivate(audioSession)
+    audio.isAudioEnabled = true
   }
   func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) {
-    LKRTCAudioSession.sharedInstance().audioSessionDidDeactivate(audioSession)
+    let audio = LKRTCAudioSession.sharedInstance()
+    audio.audioSessionDidDeactivate(audioSession)
+    audio.isAudioEnabled = false
+    // Calls made from Huddle (not through iPhone's call screen) turn their own sound on again.
+    audio.useManualAudio = false
   }
 }
