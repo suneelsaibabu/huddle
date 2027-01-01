@@ -33,8 +33,8 @@ function BubbleGlow() {
       <Defs>
         {/* Matte black: flat, no shine. */}
         <LinearGradient id={id} x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#2C2C30" />
-          <Stop offset="1" stopColor="#2C2C30" />
+          <Stop offset="0" stopColor="#141416" />
+          <Stop offset="1" stopColor="#141416" />
         </LinearGradient>
       </Defs>
       <Rect width="100%" height="100%" fill={`url(#${id})`} />
