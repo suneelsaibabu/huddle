@@ -511,8 +511,6 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
           )}
           {!!problem && <T size={13} tone={color.dangerText} style={{ paddingHorizontal: 14 }}>{t(problem)}</T>}
           {!!offer && <SplitOffer amount={offer.amount} title={offer.title} add={() => void addOffer()} close={() => setOffer(undefined)} isAdding={isAddingSplit} />}
-          {/* Messages I've set to send later: only I see them, until they send. */}
-          {!!waiting.length && <View style={{ paddingHorizontal: 12 }}><ScheduledCards list={waiting} open={setSchedulingHere} /></View>}
           <Composer schedule={() => setSchedulingHere('new')} predict={group && !group.isDirect && !group.isSelf ? () => go({ name: 'predict', id }) : undefined} send={send} sendVoice={async (voice) => { try { setChat(await app.aiServer!.sendToGroup({ id, text: '', voice, ...(replyTo && { replyTo: replyTo.id }) })); setReplyTo(undefined); setProblem(undefined); } catch (error) { setProblem(problemOf(error)); throw error; } }} text={draft} setText={setDraft} placeholder={t(group?.isDirect ? 'Message' : 'Message the group')} />
         </View>
       )}
@@ -525,7 +523,7 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
       {forwarding && <ForwardSheet fromID={id} close={() => setForwarding(undefined)} pick={(to) => forwardTo(to, forwarding)} />}
       {showsAI && <ChatAI chatID={id} isGroup={!group?.isDirect} close={() => setShowsAI(false)} putInBox={setDraft} sendPicture={(picture) => { setShowsAI(false); void send('', picture); }} />}
       {viewing && <PhotoViewer uri={viewing} close={() => setViewing(undefined)} />}
-      {schedulingHere && group && <ScheduleSheet chatID={id} to={app.namedGroup(group).name} editing={schedulingHere === 'new' ? undefined : schedulingHere} close={() => setSchedulingHere(undefined)} changed={setWaiting} />}
+      {schedulingHere && group && <ScheduleSheet key={schedulingHere === 'new' ? 'new' : schedulingHere.id} chatID={id} to={app.namedGroup(group).name} editing={schedulingHere === 'new' ? undefined : schedulingHere} waiting={waiting} reopen={setSchedulingHere} close={() => setSchedulingHere(undefined)} changed={setWaiting} />}
     </KeyboardScreen>
   );
 }
@@ -874,7 +872,7 @@ function ContactInfo({ id, group, other, messages, act, go }: { id: string; grou
           <ScheduledCards list={scheduledList} open={setScheduling} />
         </View>
       )}
-      {scheduling && <ScheduleSheet chatID={id} to={named.name} editing={scheduling === 'new' ? undefined : scheduling} close={() => setScheduling(undefined)} changed={setScheduledList} />}
+      {scheduling && <ScheduleSheet key={scheduling === 'new' ? 'new' : scheduling.id} chatID={id} to={named.name} editing={scheduling === 'new' ? undefined : scheduling} close={() => setScheduling(undefined)} changed={setScheduledList} />}
       {!!photos.length && (
         <View style={{ gap: 8 }}>
           <T bold size={15}>{t('Photos')}</T>

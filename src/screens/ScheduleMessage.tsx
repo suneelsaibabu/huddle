@@ -46,8 +46,9 @@ export function useScheduled(chatID: string) {
 }
 
 /** The sheet to write or change a scheduled message. */
-export function ScheduleSheet({ chatID, to, editing, close, changed }: {
+export function ScheduleSheet({ chatID, to, editing, close, changed, waiting, reopen }: {
   chatID: string; to: string; editing?: ScheduledMessage; close: () => void; changed: (list: ScheduledMessage[]) => void;
+  /** Messages already waiting in this chat, shown under a new one so they can be changed; tapping one opens it. */ waiting?: ScheduledMessage[]; reopen?: (one: ScheduledMessage) => void;
 }) {
   const [text, setText] = useState(editing?.text ?? '');
   const [day, setDay] = useState(editing ? dayOf(editing.at) : '');
@@ -153,6 +154,12 @@ export function ScheduleSheet({ chatID, to, editing, close, changed }: {
           style={({ pressed }) => [styles.row, styles.center, { gap: 8, height: 52, borderRadius: 26, backgroundColor: pressed ? '#C7C7CC' : '#F5F5F7' }]}>
           {isSaving ? <AIWave size={5} tint="#000000" /> : <><Icon name="clock" size={17} color="#000000" /><T bold size={16} tone="#000000">{at ? t('Schedule · {when}', { when: whenText(at) }) : t('Schedule')}</T></>}
         </Pressable>
+        {!editing && !!waiting?.length && reopen && (
+          <View style={{ gap: 8, paddingTop: 6 }}>
+            <T bold size={15}>{t('Waiting to send')}</T>
+            <ScheduledCards list={waiting} open={reopen} />
+          </View>
+        )}
         {editing && (
           <Pressable role="button" onPress={() => void cancel()} style={[styles.center, { height: 46 }]}>
             <T bold size={15} tone={color.dangerText}>{t('Cancel this message')}</T>

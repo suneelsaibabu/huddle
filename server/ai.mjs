@@ -729,7 +729,7 @@ Anything else, answer it briefly and helpfully, like a friendly assistant.${befo
       const message = await callClaude(haiku, {
         max_tokens: 300,
         system: `${rules}\nSomeone in a chat app says a message they want sent later${to ? ` to ${to}` : ''}, and when. It is now ${today} where they are.
-- message: just the words to send, written as they'd send them, in the language they spoke, with the time words taken out ("wish him happy birthday" becomes "Happy birthday!"). "" if they didn't say one.
+- message: the words to send, ready to go, in the language they spoke. Never repeat their request back ("schedule a message to Sundar on Friday" is not a message). If they say the exact words, use them without the time words. If they describe it instead ("wish him happy birthday", "a birthday night wish", "tell her I'm running late"), write that message for them: short, warm and natural, as a friend would text${to ? `, to ${to}` : ''} ("Happy birthday, Sundar! Have a great night 🎂"). "" only if nothing to send was said at all.
 - day: YYYY-MM-DD ("tomorrow", "Friday" means the next Friday, "on the 8th"); "" if not said.
 - time: HH:MM in 24 hours ("midnight" is 00:00 of that day, "morning" 09:00, "evening" 18:00, "night" 21:00); "" if not said.
 Never make up a day or time they didn't say.`,

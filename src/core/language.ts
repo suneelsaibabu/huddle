@@ -950,6 +950,7 @@ export const words: Record<string, [te: string, hi: string, es: string, it: stri
   'Pick a day within a year.': ['ఒక సంవత్సరంలోపు రోజు ఎంచుకోండి.', 'एक साल के भीतर का दिन चुनें।', 'Elige un día dentro de un año.', 'Scegli un giorno entro un anno.'],
   'Couldn’t schedule it. Try again.': ['షెడ్యూల్ కాలేదు. మళ్లీ ప్రయత్నించండి.', 'शेड्यूल नहीं हो सका। फिर कोशिश करें।', 'No se pudo programar. Inténtalo de nuevo.', 'Impossibile programmarlo. Riprova.'],
   'Couldn’t cancel it. Try again.': ['రద్దు కాలేదు. మళ్లీ ప్రయత్నించండి.', 'रद्द नहीं हो सका। फिर कोशिश करें।', 'No se pudo cancelar. Inténtalo de nuevo.', 'Impossibile annullarlo. Riprova.'],
+  'Waiting to send': ['పంపడానికి వేచి ఉన్నవి', 'भेजने के इंतज़ार में', 'Esperando para enviar', 'In attesa di invio'],
   'Accept': ['అంగీకరించండి', 'स्वीकार करें', 'Aceptar', 'Accetta'],
   'Decline': ['తిరస్కరించండి', 'मना करें', 'Rechazar', 'Rifiuta'],
   'Couldn’t send. Try again.': ['పంపలేకపోయాం. మళ్ళీ ప్రయత్నించండి.', 'भेज नहीं पाए। फिर से कोशिश करें।', 'No se pudo enviar. Inténtalo de nuevo.', 'Impossibile inviare. Riprova.'],
