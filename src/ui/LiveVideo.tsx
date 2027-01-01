@@ -141,7 +141,12 @@ export function CallRoom({ pass, isVideo, isMuted, isCameraOff, isSpeakerOn, fal
       // LiveKit sets iPhone's sound up again, preferring the loudspeaker, each time the call's audio starts or changes,
       // which undid the switch. Its automatic setup is told to use this choice too, so it sticks.
       try { kit.native.AudioDeviceModule.setAutomaticAudioSessionConfiguration({ recording: sound, recordingWithoutVoiceProcessing: sound, playout: sound, deactivateOnStop: true }); } catch { /* older LiveKit: the line below still switches it */ }
-      void AudioSession.setAppleAudioConfiguration(sound).catch(() => {}).then(() => AudioSession.selectAudioOutput(isSpeakerOn ? 'force_speaker' : 'default')).catch(() => {});
+      const apply = () => void AudioSession.setAppleAudioConfiguration(sound).catch(() => {}).then(() => AudioSession.selectAudioOutput(isSpeakerOn ? 'force_speaker' : 'default')).catch(() => {});
+      apply();
+      // The call's sound engine starts a moment after joining, and again when the other person's sound arrives, and
+      // can move the sound back then: the choice is set again after each of those.
+      const timers = [1200, 3000, 6000].map((wait) => setTimeout(apply, wait));
+      return () => timers.forEach(clearTimeout);
     }
   }, [kit, isStarted, isSpeakerOn]);
   // Android: picking an output by hand overrides the automatic order, so Bluetooth and headphones have to be picked too.

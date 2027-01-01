@@ -266,7 +266,6 @@ export function Call({ session, name, isVideo, friend }: { session?: ChatSession
   const [people, setPeople] = useState<NonNullable<CallRecord['people']>>([]);
   const [hadOthers, setHadOthers] = useState(false);
   const isWaiting = isGroup && !hadOthers && state === 'live';
-  useRingback((!!friend?.isOutgoing && state === 'ringing') || (isWaiting && !!friend?.isOutgoing));
   useEffect(() => {
     if (!friend) return;
     let isDone = false;
@@ -301,6 +300,7 @@ export function Call({ session, name, isVideo, friend }: { session?: ChatSession
   const [isMuted, setMuted] = useState(false);
   // Voice calls start on the earpiece, video calls on the loudspeaker.
   const [isSpeakerOn, setSpeaker] = useState(isVideo);
+  useRingback((!!friend?.isOutgoing && state === 'ringing') || (isWaiting && !!friend?.isOutgoing), isSpeakerOn);
   const [isCameraOff, setCameraOff] = useState(false);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);

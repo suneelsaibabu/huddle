@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import * as Application from 'expo-application';
 import { load, save } from './storage.ts';
 
@@ -16,7 +16,7 @@ function noteOf(error: unknown, where: string): CrashNote {
   const made = error instanceof Error ? error : new Error(String(error));
   return {
     message: made.message.slice(0, 300), stack: made.stack?.slice(0, 1500), where,
-    platform: `${Platform.OS} ${Platform.Version}`, version: `${Application.nativeApplicationVersion ?? '?'} (${Application.nativeBuildVersion ?? '?'})`, at: Date.now(),
+    platform: `${Platform.OS} ${Platform.Version} ${phoneModel()}`.trim(), version: `${Application.nativeApplicationVersion ?? '?'} (${Application.nativeBuildVersion ?? '?'})`, at: Date.now(),
   };
 }
 
@@ -37,6 +37,32 @@ export async function flush() {
 
 export function reportCrash(error: unknown, where: string) { void keep(noteOf(error, where)); }
 
+/** The phone's make and model, from Android (iPhone doesn't say). */
+function phoneModel() {
+  const about = Platform.constants as { Brand?: string; Model?: string };
+  return [about.Brand, about.Model].filter(Boolean).join(' ').slice(0, 60);
+}
+
+/**
+ * Some crashes happen below JavaScript (the phone runs out of memory drawing pictures, say), where no error reaches
+ * Huddle. So Huddle notes which screen part was last on, and whether it was left normally. If Huddle closed while a
+ * part was on, the next time it opens it sends "closed suddenly" with that part's name.
+ */
+const trailKey = 'huddle.trail';
+let trail: { where: string; at: number } | undefined;
+export function markWhere(where: string) {
+  trail = { where, at: Date.now() };
+  save(trailKey, trail);
+}
+function watchTrail() {
+  void load<{ where: string; at: number }>(trailKey).then((last) => {
+    if (last && Date.now() - last.at < 30 * 60_000 && !trail) void keep(noteOf(new Error('Huddle closed suddenly'), `after: ${last.where}`));
+    if (!trail) save(trailKey, undefined);
+  });
+  // Leaving Huddle normally clears it: only a sudden close leaves it behind.
+  AppState.addEventListener('change', (now) => { if (now !== 'active') { trail = undefined; save(trailKey, undefined); } });
+}
+
 /** Starts keeping errors that would close the app, and sends any kept from before. */
 export function watchCrashes(sender: (note: CrashNote) => Promise<unknown>) {
   send = sender;
@@ -50,6 +76,7 @@ export function watchCrashes(sender: (note: CrashNote) => Promise<unknown>) {
       before(error, isFatal);
     });
   }
+  watchTrail();
   void flush();
 }
 

@@ -1,6 +1,6 @@
 import { useScreenSize } from '../ui/screenSize.ts';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Guard } from '../crashes.tsx';
+import { Guard, markWhere } from '../crashes.tsx';
 import { MovableWords, middle, type WordsAt } from '../ui/MovableWords.tsx';
 import { Animated, Image, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Modal } from '../ui/Modal.tsx';
@@ -343,6 +343,7 @@ function TopicEditor({ close }: { close: () => void }) {
 /** What's trending in reviews, swiped to on Status. The Reviews chip opens the full screen. */
 function ReviewsCard() {
   const now = useNow(false);
+  useEffect(() => { markWhere('Status: reviews'); }, []);
   const { width } = useScreenSize();
   const hot = hotToday(app.reviews, now);
   useEffect(() => { void app.loadAllReviewItems('Deals'); void app.loadNearbyEvents(); }, []);
@@ -702,6 +703,7 @@ function EventRow({ event, isFirst }: { event: LiveEvent; isFirst: boolean }) {
 /** The big picture on the Reviews card: one item at a time, fading to the next every few seconds, with dots to show where it is. */
 function HeroShow({ items, width, hot }: { items: ReviewItem[]; width: number; hot: Set<string> }) {
   const [at, setAt] = useState(0);
+  useEffect(() => { markWhere('Status: big poster'); }, []);
   const [fade] = useState(() => new Animated.Value(1));
   // Holding the dots and sliding goes back and forth through the posters, and stops the turning until a moment after letting go.
   const [isScrubbing, setScrubbing] = useState(false);
@@ -709,7 +711,8 @@ function HeroShow({ items, width, hot }: { items: ReviewItem[]; width: number; h
   const shown = items[at % Math.max(items.length, 1)];
   const key = items.map((item) => item.id).join(',');
   // Every poster is loaded ahead, so sliding along the dots shows each at once.
-  useEffect(() => { void WebImage.prefetch(items.flatMap((item) => (item.image ? [item.image] : [])), 'disk').catch(() => {}); }, [key]);
+  // Only the next few, to disk, so a phone with less memory isn't loading every poster at once.
+  useEffect(() => { void WebImage.prefetch(items.flatMap((item) => (item.image ? [item.image] : [])).slice(0, 4), 'disk').catch(() => {}); }, [key]);
   const hold = (isHeld: boolean) => {
     if (isHeld) { fade.stopAnimation(); fade.setValue(1); setHeldHeight(tall); }
     setScrubbing(isHeld);

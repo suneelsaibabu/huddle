@@ -29,16 +29,19 @@ export function useRingtone(isRinging: boolean) {
 }
 
 const ringbackSound = require('../../assets/sounds/ringback.wav');
-/** The caller's ringback, "tuu… tuu…", while their friend's phone rings. Quiet, with no buzz. */
-export function useRingback(isRinging: boolean) {
+/**
+ * The caller's ringback, "tring-tring", while their friend's phone rings. Quiet, with no buzz. It plays where the call
+ * will: the earpiece, or the loudspeaker when that's on, and it keeps playing when you leave Huddle, as a phone call does.
+ */
+export function useRingback(isRinging: boolean, isSpeakerOn = false) {
   useEffect(() => {
     if (!isRinging || !audio) return;
     let player: import('expo-audio').AudioPlayer | undefined;
     let isOver = false;
-    void audio.setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false }).catch(() => {}).then(() => {
+    void audio.setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true, shouldPlayInBackground: true, shouldRouteThroughEarpiece: !isSpeakerOn, interruptionMode: 'doNotMix' }).catch(() => {}).then(() => {
       if (isOver) return;
       try { player = audio.createAudioPlayer(ringbackSound); player.loop = true; player.volume = 0.6; player.play(); } catch { /* the screen still says Ringing */ }
     });
     return () => { isOver = true; try { player?.pause(); player?.remove(); } catch { /* already gone */ } };
-  }, [isRinging]);
+  }, [isRinging, isSpeakerOn]);
 }

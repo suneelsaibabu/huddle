@@ -66,6 +66,7 @@ export function makePush({ file, now = Date.now, fetcher = fetch, log = console.
       for (const [other, person] of Object.entries(saved.people)) if (other !== id) person.phones = person.phones.filter((one) => one.token !== token);
       const person = (saved.people[id] ??= { phones: [] });
       person.phones = [{ token, at: now() }, ...person.phones.filter((one) => one.token !== token)].slice(0, mostPhones);
+      console.log(`Notifications: a phone checked in (${person.phones.length} for this person).`);
       if (typeof body?.hidesPreviews === 'boolean') person.hidesPreviews = body.hidesPreviews;
       if (/^[a-z]{2}$/.test(body?.language ?? '')) person.language = body.language;
       changed();
