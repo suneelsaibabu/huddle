@@ -2,7 +2,7 @@
 // then chat with everyone in it. Travel groups also have Trips, to find people on the same flight, such as to help an
 // elder. Each page here swipes right to go back one page; sheets drag down to close.
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Dimensions, Image, Keyboard, Modal, Pressable, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
+import { Dimensions, Image, Keyboard, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { load, save } from '../storage.ts';
@@ -356,6 +356,14 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
   const [note, setNote] = useState<string>();
   const [forwarding, setForwarding] = useState<GroupMessage>();
   const [editingID, setEditingID] = useState<string>();
+  // While a message is edited, the message box becomes a clear Editing bar with Cancel and Save.
+  const [editWords, setEditWords] = useState({ words: '', isBusy: false });
+  const saveEdit = () => {
+    const message = messages.find((one) => one.id === editingID);
+    const words = editWords.words.trim();
+    setEditingID(undefined);
+    if (message && words && words !== message.text) void change(message, 'edit', { text: words });
+  };
   const [showsAI, setShowsAI] = useState(false);
   const [viewing, setViewing] = useState<string>();
   const [draft, setDraft] = useState('');
@@ -483,7 +491,7 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
                 <View key={message.id} style={{ gap: 6 }} onLayout={(event) => { rowTops.current[message.id] = event.nativeEvent.layout.y; }}>
                   {isNewDay && <T size={12} tone={color.faint} style={{ alignSelf: 'center', paddingVertical: 6 }}>{dayOf(message.at)}</T>}
                   {editingID === message.id ? (
-                    <EditInPlace text={message.text ?? ''} cancel={() => setEditingID(undefined)} scrollTo={(y) => scroll.current?.scrollTo({ y: Math.max(0, (rowTops.current[message.id] ?? 0) + y), animated: true })}
+                    <EditInPlace hasBar onWords={(words, isBusy) => setEditWords({ words, isBusy })} text={message.text ?? ''} cancel={() => setEditingID(undefined)} scrollTo={(y) => scroll.current?.scrollTo({ y: Math.max(0, (rowTops.current[message.id] ?? 0) + y), animated: true })}
                       rewrite={(words, how) => app.rewriteText(words, how).catch(() => undefined)}
                       save={(words) => { setEditingID(undefined); if (words.trim() && words.trim() !== message.text) void change(message, 'edit', { text: words.trim() }); }} />
                   ) : (
@@ -511,7 +519,23 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
           )}
           {!!problem && <T size={13} tone={color.dangerText} style={{ paddingHorizontal: 14 }}>{t(problem)}</T>}
           {!!offer && <SplitOffer amount={offer.amount} title={offer.title} add={() => void addOffer()} close={() => setOffer(undefined)} isAdding={isAddingSplit} />}
-          <Composer schedule={() => setSchedulingHere('new')} predict={group && !group.isDirect && !group.isSelf ? () => go({ name: 'predict', id }) : undefined} send={send} sendVoice={async (voice) => { try { setChat(await app.aiServer!.sendToGroup({ id, text: '', voice, ...(replyTo && { replyTo: replyTo.id }) })); setReplyTo(undefined); setProblem(undefined); } catch (error) { setProblem(problemOf(error)); throw error; } }} text={draft} setText={setDraft} placeholder={t(group?.isDirect ? 'Message' : 'Message the group')} />
+          {editingID ? (
+            <View style={[styles.row, { gap: 10, paddingHorizontal: 12 }]}>
+              <Pressable role="button" onPress={() => setEditingID(undefined)}
+                style={({ pressed }) => [styles.center, { height: 50, paddingHorizontal: 22, borderRadius: 25, borderWidth: 1, borderColor: '#FFFFFF33', backgroundColor: pressed ? '#262628' : '#151517' }]}>
+                <T bold size={16}>{t('Cancel')}</T>
+              </Pressable>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <T bold size={14} numberOfLines={1}>{t('Editing message')}</T>
+                <T size={12} tone={color.muted} numberOfLines={1}>{t('Change the words above, then Save')}</T>
+              </View>
+              <Pressable role="button" accessibilityLabel={t('Save')} disabled={editWords.isBusy || !editWords.words.trim()} onPress={saveEdit}
+                style={({ pressed }) => [styles.row, { gap: 8, height: 50, paddingHorizontal: 24, borderRadius: 25, backgroundColor: pressed ? '#C7C7CC' : '#F5F5F7', opacity: editWords.isBusy || !editWords.words.trim() ? 0.5 : 1 }]}>
+                <Icon name="check" size={16} color="#000000" />
+                <T bold size={16} tone="#000000">{t('Save')}</T>
+              </Pressable>
+            </View>
+          ) : <Composer schedule={() => setSchedulingHere('new')} predict={group && !group.isDirect && !group.isSelf ? () => go({ name: 'predict', id }) : undefined} send={send} sendVoice={async (voice) => { try { setChat(await app.aiServer!.sendToGroup({ id, text: '', voice, ...(replyTo && { replyTo: replyTo.id }) })); setReplyTo(undefined); setProblem(undefined); } catch (error) { setProblem(problemOf(error)); throw error; } }} text={draft} setText={setDraft} placeholder={t(group?.isDirect ? 'Message' : 'Message the group')} />}
         </View>
       )}
       {picked && (
@@ -651,6 +675,16 @@ function Composer({ send, sendVoice, placeholder, text, setText, predict, schedu
   // Where the + list sits: just above the message box, measured when it opens.
   const [addAbove, setAddAbove] = useState<number>();
   const boxRef = useRef<ComponentRef<typeof View>>(null);
+  // A photo or document picker can't open while the + list is still closing on iPhone: it gets stuck, and every try after
+  // fails with "different document picking in progress". So what was tapped runs once the list has fully closed.
+  const pending = useRef<(() => void) | undefined>(undefined);
+  const runPending = () => { const work = pending.current; pending.current = undefined; work?.(); };
+  const afterClose = (work: () => void) => {
+    pending.current = work;
+    setShowsAdd(false);
+    // Only iPhone says when a Modal has closed; elsewhere, a moment is enough.
+    if (Platform.OS !== 'ios') setTimeout(runPending, 80);
+  };
   const openAdd = () => {
     Keyboard.dismiss();
     const box = boxRef.current;
@@ -742,14 +776,14 @@ function Composer({ send, sendVoice, placeholder, text, setText, predict, schedu
   return (
     <View style={{ gap: 8, paddingHorizontal: 12 }}>
       {/* The + list floats over the chat; a tap anywhere else on the screen closes it. */}
-      <Modal visible={showsAdd && addAbove !== undefined} transparent animationType="fade" onRequestClose={() => setShowsAdd(false)}>
+      <Modal visible={showsAdd && addAbove !== undefined} transparent animationType="fade" onRequestClose={() => setShowsAdd(false)} onDismiss={runPending}>
         <Pressable accessibilityLabel={t('Close')} onPress={() => setShowsAdd(false)} style={StyleSheet.absoluteFill} />
         <View style={{ position: 'absolute', left: 12, right: 12, bottom: addAbove ?? 0, borderRadius: 24, borderWidth: 1, borderColor: '#FFFFFF1F', backgroundColor: '#0A0A0B', overflow: 'hidden' }}>
-          <AddRow first icon="image" label="Photo" onPress={() => void photo()} />
-          <AddRow icon="doc" label="Document" onPress={() => void document()} />
+          <AddRow first icon="image" label="Photo" onPress={() => afterClose(() => void photo())} />
+          <AddRow icon="doc" label="Document" onPress={() => afterClose(() => void document())} />
           {/* GIFs and stickers open from the smiley in the message box, so they're not repeated here. */}
-          {schedule && <AddRow icon="clock" label="Schedule a message" onPress={() => { setShowsAdd(false); schedule(); }} />}
-          {predict && <AddRow icon="sparkle" label="Prediction game" onPress={() => { setShowsAdd(false); predict(); }} />}
+          {schedule && <AddRow icon="clock" label="Schedule a message" onPress={() => afterClose(schedule)} />}
+          {predict && <AddRow icon="sparkle" label="Prediction game" onPress={() => afterClose(predict)} />}
         </View>
       </Modal>
       {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}

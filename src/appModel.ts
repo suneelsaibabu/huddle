@@ -701,6 +701,8 @@ class AppModel {
     } catch { /* the saved list stays */ }
   }
   get shownCalls() { return this.callHistory.filter((call) => !this.callChoices.hidden.includes(call.id)).map((call) => ({ ...call, with: { ...call.with, name: this.nameFor(call.with.username, call.with.name) } })); }
+  /** When a missed-call alert was tapped: Calls opens on its Missed list. */
+  missedOpenedAt?: number;
   get missedCalls() { return missedSince(this.shownCalls, this.callChoices.seenAt); }
   setCallChoices(next: Partial<AppModel['callChoices']>) { this.callChoices = { ...this.callChoices, ...next }; save('callChoices', this.callChoices); this.changed(); }
   // Notifications
@@ -779,7 +781,7 @@ class AppModel {
     try {
       const ringing = (await this.aiServer.ringingCalls()).find((one) => !callID || one.id === callID);
       // Already over: the calls list shows it as missed.
-      if (!ringing) { void this.checkRinging(); void this.loadCalls(); return; }
+      if (!ringing) { void this.checkRinging(); void this.loadCalls(); this.missedOpenedAt = Date.now(); this.closeGroups(); this.set({ tab: 'calls' }); return; }
       this.incomingCall = ringing;
       await this.answerIncoming();
     } catch { void this.checkRinging(); }
@@ -787,6 +789,10 @@ class AppModel {
   private sendPushAddress() { if (this.pushToken) void this.aiServer?.pushOn(this.pushToken, this.hidesPreviews, this.language).catch((error) => void this.aiServer?.pushProblem(`address not sent: ${(error as { code?: string }).code ?? String(error).slice(0, 80)}`).catch(() => {})); }
   /** Opens the chat, call or page a tapped notification is about. */
   openNotification(data: PushData) {
+    // Whatever was open on top closes first, so the chat or the calls list the alert is about is what shows.
+    this.showsSettings = false; this.showsPlans = false; this.sheet = undefined; this.livePage = undefined; this.pageChatID = undefined; this.findsBusinesses = false; this.openChatID = undefined;
+    // A missed call opens Calls on the Missed list.
+    if (data.kind === 'missed-call') { this.missedOpenedAt = Date.now(); this.closeGroups(); this.set({ tab: 'calls' }); void this.loadCalls(); return; }
     if (data.kind === 'splits' && data.group) { this.set({ tab: 'chats' }); this.groupPages = []; this.openGroupPage({ name: 'splits', id: data.group }); return; }
     if (data.kind === 'chat' && data.group) { this.set({ tab: 'chats' }); this.groupPages = []; this.openGroupPage({ name: 'chat', id: data.group }); void this.loadGroups(); }
     // Tapping a call's notification answers it, as on WhatsApp, instead of opening Huddle to answer a second time.

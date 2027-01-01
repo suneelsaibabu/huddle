@@ -240,7 +240,7 @@ function Bubble({ session, message, isMine, scrollTo }: { session: ChatSession; 
     rewrite={(text, how) => session.rewriteText(text, how)} />;
   const words = isText ? body.text : body.kind === 'voice' ? session.voiceTexts[message.id]?.text : undefined;
   if (!words) return content;
-  const canEdit = isMine && isText && Date.now() - message.sentAt < editableMs;
+  const canEdit = isMine && isText && isStillEditable(message.sentAt);
   return (
     <>
       <Pressable onPress={() => Keyboard.dismiss()} onLongPress={() => setMenu(true)} delayLongPress={350} accessibilityHint={t('Hold to reply, forward, copy or edit')}>{content}</Pressable>
@@ -308,7 +308,11 @@ function SeenLine({ session, message }: { session: ChatSession; message: ChatMes
 const seenBlue = '#53BDFF';
 
 /** One's own message edited right in the chat: its words in a big box, and each table cell in its own box. */
-export function EditInPlace({ text, save, cancel, scrollTo, rewrite }: { text: string; save: (text: string) => void; cancel: () => void; scrollTo: (y: number) => void;
+/** A message can be edited for a while after it's sent. */
+const isStillEditable = (sentAt: number) => Date.now() - sentAt < editableMs;
+
+export function EditInPlace({ text, save, cancel, scrollTo, rewrite, onWords, hasBar }: { text: string; save: (text: string) => void; cancel: () => void; scrollTo: (y: number) => void;
+  /** The words as they are now, for a Save bar outside the card. */ onWords?: (words: string, isBusy: boolean) => void; /** Cancel and Save are in a bar at the bottom instead. */ hasBar?: boolean;
   rewrite: (text: string, how?: string) => Promise<string | undefined> }) {
   const [parts, setParts] = useState(() => segmentsOf(text));
   // AI can fix the words, or change them as asked; Undo puts back what was there.
@@ -337,6 +341,7 @@ export function EditInPlace({ text, save, cancel, scrollTo, rewrite }: { text: s
   const line = '#FFFFFF17';
   const box = { borderWidth: 1, borderColor: line, backgroundColor: raised, color: color.white, borderRadius: 10, fontSize: 14, padding: 8 } as const;
   const words = textOf(parts);
+  useEffect(() => { onWords?.(words, isRewriting); }, [words, isRewriting]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <View onStartShouldSetResponder={() => true} onLayout={(event) => { top.current = event.nativeEvent.layout.y; if (!placed.current) { placed.current = true; scrollTo(Math.max(0, top.current - 8)); } }}
       style={{ alignSelf: 'stretch', gap: 16, padding: 14, borderRadius: 24, borderWidth: 1, borderColor: '#FFFFFF1F', backgroundColor: '#0A0A0B' }}>
@@ -412,7 +417,7 @@ export function EditInPlace({ text, save, cancel, scrollTo, rewrite }: { text: s
         </View>
       </View>
       {/* Cancel or Save, side by side and big enough to hit, as on Status. */}
-      <View style={[styles.row, { gap: 10, paddingTop: 12, borderTopWidth: 1, borderColor: line }]}>
+      {!hasBar && <View style={[styles.row, { gap: 10, paddingTop: 12, borderTopWidth: 1, borderColor: line }]}>
         <Pressable role="button" onPress={cancel}
           style={({ pressed }) => [styles.center, { flex: 1, height: 48, borderRadius: 24, borderWidth: 1, borderColor: '#FFFFFF33', backgroundColor: pressed ? '#262628' : undefined }]}>
           <T bold size={16} style={{ lineHeight: 20 }}>{t('Cancel')}</T>
@@ -422,7 +427,7 @@ export function EditInPlace({ text, save, cancel, scrollTo, rewrite }: { text: s
           <Icon name="send" size={15} color="#000000" />
           <T bold size={16} tone="#000000" style={{ lineHeight: 20 }}>{t('Save')}</T>
         </Pressable>
-      </View>
+      </View>}
     </View>
   );
 }

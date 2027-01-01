@@ -6,7 +6,7 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 
-export type PushData = { kind?: 'chat' | 'call' | 'friends' | 'business' | 'business-inbox' | 'splits'; group?: string; call?: string; page?: string };
+export type PushData = { kind?: 'chat' | 'call' | 'missed-call' | 'friends' | 'business' | 'business-inbox' | 'splits'; group?: string; call?: string; page?: string };
 
 /** `isOnScreen` says whether what an alert is about is already showing, so it doesn't pop up over it. */
 export function setUpNotifications(isOnScreen: (data: PushData) => boolean) {

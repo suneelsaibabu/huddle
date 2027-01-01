@@ -48,7 +48,10 @@ export function Calls() {
     return () => subscription.remove();
   }, [canFillScreen]);
   useApp();
-  const [filter, setFilter] = useState<CallFilter>('All');
+  const [filter, setFilter] = useState<CallFilter>(() => (app.missedOpenedAt && Date.now() - app.missedOpenedAt < 10_000 ? 'Missed' : 'All'));
+  // A tapped missed-call alert opens the Missed list (each tap once, even if Calls was already open).
+  const [missedSeenAt, setMissedSeenAt] = useState(app.missedOpenedAt);
+  if (app.missedOpenedAt !== missedSeenAt) { setMissedSeenAt(app.missedOpenedAt); setFilter('Missed'); }
   const [query, setQuery] = useState('');
   const [picksFriend, setPicksFriend] = useState(false);
   const [person, setPerson] = useState<{ username: string; name: string }>();

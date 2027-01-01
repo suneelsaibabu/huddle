@@ -341,7 +341,11 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
     const peer = calls.peerOf(id, body?.call);
     const stillRinging = calls.isGroupCall(body?.call) ? calls.ringingOn(body.call) : [];
     const result = end();
-    if (before?.state === 'ringing' && before.isOutgoing && peer) stopRingingFor([peer], before.id, friends.nameOf(id), before.isVideo);
+    if (before?.state === 'ringing' && before.isOutgoing && peer) {
+      stopRingingFor([peer], before.id, friends.nameOf(id), before.isVideo);
+      // Never answered: the friend gets a Missed call alert, and tapping it opens their Missed calls.
+      notify([peer], { title: friends.nameOf(id), body: (language) => said(before.isVideo ? 'Missed video call' : 'Missed voice call', language), data: { kind: 'missed-call', call: before.id } });
+    }
     // The last one left a group call: anyone it was still ringing for stops ringing.
     if (result?.isOver && stillRinging.length) stopRingingFor(stillRinging.filter((who) => who !== id), body.call, '', before?.isVideo);
     return result;
