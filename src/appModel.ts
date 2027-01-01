@@ -735,12 +735,24 @@ class AppModel {
       await this.answerIncoming(true);
     } catch { phoneCalls?.end(callID); }
   }
+  private async answerFromNotification(callID?: string) {
+    for (let tries = 0; tries < 20 && (!this.aiServer || !this.profile); tries += 1) await new Promise((done) => setTimeout(done, 500));
+    if (!this.aiServer || this.call) return;
+    try {
+      const ringing = (await this.aiServer.ringingCalls()).find((one) => !callID || one.id === callID);
+      // Already over: the calls list shows it as missed.
+      if (!ringing) { void this.checkRinging(); void this.loadCalls(); return; }
+      this.incomingCall = ringing;
+      await this.answerIncoming();
+    } catch { void this.checkRinging(); }
+  }
   private sendPushAddress() { if (this.pushToken) void this.aiServer?.pushOn(this.pushToken, this.hidesPreviews, this.language).catch(() => {}); }
   /** Opens the chat, call or page a tapped notification is about. */
   openNotification(data: PushData) {
     if (data.kind === 'splits' && data.group) { this.set({ tab: 'chats' }); this.groupPages = []; this.openGroupPage({ name: 'splits', id: data.group }); return; }
     if (data.kind === 'chat' && data.group) { this.set({ tab: 'chats' }); this.groupPages = []; this.openGroupPage({ name: 'chat', id: data.group }); void this.loadGroups(); }
-    else if (data.kind === 'call') void this.checkRinging();
+    // Tapping a call's notification answers it, as on WhatsApp, instead of opening Huddle to answer a second time.
+    else if (data.kind === 'call') void this.answerFromNotification(data.call);
     else if (data.kind === 'business' && data.page) this.set({ tab: 'chats', pageChatID: data.page });
     else this.set({ tab: 'chats' });
   }
