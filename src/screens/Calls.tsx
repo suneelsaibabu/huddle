@@ -1,7 +1,7 @@
 import { useScreenSize } from '../ui/screenSize.ts';
-import { phoneCalls } from '../../modules/huddle-calls/index.ts';
+import { androidCalls, phoneCalls } from '../../modules/huddle-calls/index.ts';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, PanResponder, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Animated, AppState, PanResponder, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { app, useApp } from '../appModel.ts';
@@ -21,6 +21,12 @@ import { setOnCall } from '../voice';
 const photoIn = (person: { photo?: string }) => (person.photo ? `data:image/jpeg;base64,${person.photo}` : undefined);
 
 export function Calls() {
+  const [canFillScreen, setCanFillScreen] = useState(() => { try { return androidCalls?.canFillScreen() ?? true; } catch { return true; } });
+  useEffect(() => {
+    if (canFillScreen || !androidCalls) return;
+    const subscription = AppState.addEventListener('change', (now) => { if (now === 'active') { try { setCanFillScreen(androidCalls?.canFillScreen() ?? true); } catch { /* an older build */ } } });
+    return () => subscription.remove();
+  }, [canFillScreen]);
   useApp();
   const [filter, setFilter] = useState<CallFilter>('All');
   const [query, setQuery] = useState('');
@@ -79,6 +85,14 @@ export function Calls() {
         ))}
       </View>
 
+      {!canFillScreen && (
+        // Android 14 and newer can stop calls filling the screen: then a call only shows as a notification.
+        <View style={[styles.box, { gap: 8, padding: 14 }]}>
+          <T bold size={15}>{t('Let calls fill the screen')}</T>
+          <T size={13} tone={color.muted}>{t('So a friend’s call shows full screen, even when your phone is locked.')}</T>
+          <Button small label="Turn on" icon="phone" onPress={() => { try { androidCalls?.openFillScreenSettings(); } catch { /* an older build */ } }} />
+        </View>
+      )}
       {!calls.length ? (
         <View style={[styles.box, { gap: 8, padding: 16 }]}>
           <T bold size={16}>{t('No calls yet')}</T>
@@ -90,7 +104,9 @@ export function Calls() {
           <View key={day.title} style={{ gap: 2 }}>
             <T bold size={15} style={{ marginTop: 6 }}>{t(day.title)}</T>
             {day.calls.map((call) => (
-              <CallRow key={call.id} call={call} open={() => setPerson(call.with)} callBack={() => ring(call.with, call.isVideo)}
+              <CallRow key={call.id} call={call}
+                open={() => (call.isGroup && call.group ? app.openGroupPage({ name: 'chat', id: call.group }) : call.with.username && setPerson({ username: call.with.username, name: call.with.name }))}
+                callBack={() => (call.isGroup && call.group ? void app.callGroup(call.group, call.with.name, call.isVideo) : call.with.username && ring({ username: call.with.username, name: call.with.name }, call.isVideo))}
                 remove={() => app.setCallChoices({ hidden: [...app.callChoices.hidden, call.id] })} />
             ))}
           </View>
@@ -105,7 +121,6 @@ export function Calls() {
           </View>
         </View>
       ) : <Pressable role="button" onPress={() => setClearing(true)} style={{ alignSelf: 'center', padding: 12 }}><T size={14} tone={color.muted}>{t('Clear call history')}</T></Pressable>)}
-      <T size={12} tone={color.faint}>{t('Calls ring while Huddle is open. Sound and video are coming next.')}</T>
 
       {picksFriend && (
         <Sheet title="New call" close={() => setPicksFriend(false)}>
@@ -189,13 +204,15 @@ function CallRow({ call, open, callBack, remove }: { call: CallRecord; open: () 
 export function IncomingCall({ call }: { call: CallRecord }) {
   const insets = useSafeAreaInsets();
   useEffect(() => { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); }, [call.id]);
+  // Android: the call's notification stops ringing once this screen has it (answered, declined or gone).
+  useEffect(() => { try { androidCalls?.stop(call.id); } catch { /* an older build */ } }, [call.id]);
   useRingtone(true);
   return (
     <View style={{ flex: 1, backgroundColor: color.black, paddingTop: insets.top + 60, paddingBottom: insets.bottom + 40, paddingHorizontal: 32, justifyContent: 'space-between' }}>
       <View style={{ alignItems: 'center', gap: 14 }}>
-        <Avatar name={call.with.name} size={120} photo={photoIn(call.with) ?? app.photoOf(call.with.username)} />
+        <Avatar name={call.with.name} size={120} photo={call.isGroup ? undefined : photoIn(call.with) ?? app.photoOf(call.with.username)} />
         <Title>{call.with.name}</Title>
-        <T tone={color.muted}>{t(call.isVideo ? 'Huddle video call' : 'Huddle voice call')}</T>
+        <T tone={color.muted}>{call.isGroup ? `${call.from?.name ?? ''} · ${t(call.isVideo ? 'Group video call' : 'Group voice call')}` : t(call.isVideo ? 'Huddle video call' : 'Huddle voice call')}</T>
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
         <View style={{ alignItems: 'center', gap: 8 }}>
@@ -214,15 +231,20 @@ export function IncomingCall({ call }: { call: CallRecord }) {
 
 /** A call screen. With a friend it is a real call through Huddle's server: it rings (the caller hears ringback), then
  *  sound and video go through LiveKit once they answer. Mute, camera and the loudspeaker work on the real call. */
-export function Call({ session, name, isVideo, friend }: { session?: ChatSession; name: string; isVideo: boolean; friend?: { callID: string; isOutgoing: boolean; username?: string } }) {
+export function Call({ session, name, isVideo, friend }: { session?: ChatSession; name: string; isVideo: boolean; friend?: { callID: string; isOutgoing: boolean; username?: string; isGroup?: boolean } }) {
   const insets = useSafeAreaInsets();
   const [startedAt] = useState(Date.now);
   const [now, setNow] = useState(startedAt);
-  const [state, setState] = useState<CallRecord['state']>(friend ? (friend.isOutgoing ? 'ringing' : 'live') : 'live');
-  const [answeredAt, setAnsweredAt] = useState<number | undefined>(friend?.isOutgoing ? undefined : startedAt);
+  const isGroup = !!friend?.isGroup;
+  const [state, setState] = useState<CallRecord['state']>(friend && friend.isOutgoing && !isGroup ? 'ringing' : 'live');
+  const [answeredAt, setAnsweredAt] = useState<number | undefined>(friend?.isOutgoing && !isGroup ? undefined : startedAt);
   const [media, setMedia] = useState<CallRecord['media']>();
   const [isConnected, setConnected] = useState(false);
-  useRingback(!!friend?.isOutgoing && state === 'ringing');
+  // A group call: who else is on it now. Until someone joins, the one who started it hears it ringing.
+  const [people, setPeople] = useState<NonNullable<CallRecord['people']>>([]);
+  const [hadOthers, setHadOthers] = useState(false);
+  const isWaiting = isGroup && !hadOthers && state === 'live';
+  useRingback((!!friend?.isOutgoing && state === 'ringing') || (isWaiting && !!friend?.isOutgoing));
   useEffect(() => {
     if (!friend) return;
     let isDone = false;
@@ -231,6 +253,7 @@ export function Call({ session, name, isVideo, friend }: { session?: ChatSession
       setState(call.state);
       if (call.state === 'live') setAnsweredAt((at) => at ?? Date.now());
       if (call.media) setMedia((was) => was ?? call.media);
+      if (call.isGroup) { setPeople(call.people ?? []); if (call.people?.length) setHadOthers(true); }
       // Declined, missed or hung up by the other person: show it a moment, then close.
       if (['answered', 'missed', 'declined'].includes(call.state)) { isDone = true; if (friend) phoneCalls?.end(friend.callID); setTimeout(() => { app.set({ call: undefined }); void app.loadCalls(); }, 1600); }
     }).catch(() => {});
@@ -242,6 +265,17 @@ export function Call({ session, name, isVideo, friend }: { session?: ChatSession
     if (friend) void app.aiServer?.endCall(friend.callID).catch(() => {}).finally(() => void app.loadCalls());
     app.set({ call: undefined });
   };
+  // A group call ends for you when everyone else has left, or when no one joined while it rang.
+  const hangUpRef = useRef(hangUp);
+  useEffect(() => { hangUpRef.current = hangUp; });
+  useEffect(() => {
+    if (!isGroup || state !== 'live') return;
+    if (hadOthers && !people.length) { const timer = setTimeout(() => hangUpRef.current(), 4000); return () => clearTimeout(timer); }
+    if (!hadOthers) {
+      const timer = setTimeout(() => { setState('missed'); setTimeout(() => hangUpRef.current(), 1600); }, Math.max(0, startedAt + 47_000 - Date.now()));
+      return () => clearTimeout(timer);
+    }
+  }, [isGroup, state, hadOthers, people.length, startedAt]);
   const [isMuted, setMuted] = useState(false);
   // Voice calls start on the earpiece, video calls on the loudspeaker.
   const [isSpeakerOn, setSpeaker] = useState(isVideo);
@@ -300,7 +334,7 @@ export function Call({ session, name, isVideo, friend }: { session?: ChatSession
       {/* The real call: sound, and on a video call their camera across the screen, under the buttons. It stays connected when made small. */}
       {!!friend && state === 'live' && !!media && (
         <View pointerEvents={isSmall ? 'none' : 'auto'} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-          <CallRoom pass={media} isVideo={isVideo} isMuted={isMuted} isCameraOff={isCameraOff} isSpeakerOn={isSpeakerOn} headsetIn={() => setSpeaker(false)} fallback={null} connected={setConnected} isSmall={isSmall} />
+          <CallRoom pass={media} isGroup={isGroup} isVideo={isVideo} isMuted={isMuted} isCameraOff={isCameraOff} isSpeakerOn={isSpeakerOn} headsetIn={() => setSpeaker(false)} fallback={null} connected={setConnected} isSmall={isSmall} />
         </View>
       )}
       {isSmall ? (
@@ -336,14 +370,24 @@ export function Call({ session, name, isVideo, friend }: { session?: ChatSession
       </View>
       <View pointerEvents="none" style={[styles.center, { flex: 1, gap: isShort ? 8 : 14, opacity: isVideo && isConnected ? 0 : 1 }]}>
         <View style={[styles.center, { width: face * 1.8, height: isVideo ? face : face * 1.8 }]}>
-          {!isVideo && [1.8, 1.46, 1.2].map((scale) => scale * face).map((size) => (
+          {!isVideo && !(isGroup && people.length) && [1.8, 1.46, 1.2].map((scale) => scale * face).map((size) => (
             <View key={size} style={{ position: 'absolute', width: size, height: size, borderRadius: size / 2, borderWidth: 1.5, borderColor: color.line }} />
           ))}
-          <Avatar name={name} size={face} photo={app.photoOf(friend?.username)} />
+          {isGroup && people.length ? (
+            // A group voice call: a face for each person on it.
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 14, width: width - 60 }}>
+              {people.slice(0, 7).map((one, index) => (
+                <View key={`${one.username ?? one.name}-${index}`} style={{ alignItems: 'center', gap: 6, width: 84 }}>
+                  <Avatar name={one.name} size={64} photo={photoIn(one) ?? app.photoOf(one.username)} />
+                  <T size={13} numberOfLines={1}>{one.username ? app.nameFor(one.username, one.name) : one.name}</T>
+                </View>
+              ))}
+            </View>
+          ) : <Avatar name={name} size={face} photo={isGroup ? undefined : app.photoOf(friend?.username)} />}
         </View>
         <Title>{name}</Title>
         <T tone={state === 'declined' || state === 'missed' ? color.dangerText : color.muted} style={{ fontVariant: ['tabular-nums'] }}>
-          {state === 'ringing' ? t('Ringing…') : state === 'declined' ? t('Declined') : state === 'missed' ? t(friend?.isOutgoing ? 'No answer' : 'Call ended') : state === 'answered' ? t('Call ended')
+          {isWaiting ? t('Calling…') : isGroup && state === 'live' ? `${t('{count} on the call', { count: String(people.length + 1) })} · ${clock}` : state === 'ringing' ? t('Ringing…') : state === 'declined' ? t('Declined') : state === 'missed' ? t(friend?.isOutgoing ? 'No answer' : 'Call ended') : state === 'answered' ? t('Call ended')
             : `${t(isVideo ? 'Video call' : 'Voice call')} · ${clock}`}
         </T>
         {isMuted && <T bold size={13} style={{ backgroundColor: color.line, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 14, overflow: 'hidden' }}>{t('You’re muted')}</T>}

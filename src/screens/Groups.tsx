@@ -414,13 +414,20 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
         </Pressable>
         {isMember && !!group && !group.isSelf && <ChromeRound icon="receipt" label="Splits" finish="chrome" size={38} onPress={() => go({ name: 'splits', id })} />}
         {isMember && !!group && <PlainButton icon="sparkle" label="Huddle AI" onPress={() => setShowsAI(true)} style={{ minWidth: 40 }} />}
-        {isMember && !!group && isTravel(group.kind) && !group.isDirect && <Button small label="Trips" icon="car" finish="graphite" onPress={() => go({ name: 'trips', id })} />}
-        {isMember && !!group && !group.isDirect && <Button small label="Games" icon="star" finish="graphite" onPress={() => go({ name: 'games', id })} />}
+        {isMember && !!group && isTravel(group.kind) && !group.isDirect && <ChromeRound icon="car" label="Trips" finish="chrome" size={38} onPress={() => go({ name: 'trips', id })} />}
+        {isMember && !!group && !group.isDirect && <ChromeRound icon="star" label="Games" finish="chrome" size={38} onPress={() => go({ name: 'games', id })} />}
         {/* A chat between two friends can call: friends only, the server checks. */}
         {!!group?.isDirect && !group.isSelf && (
           <>
             <PlainButton icon="video" label="Video call" onPress={() => void app.callFriend({ chat: id }, group.name, true).then((wrong) => wrong && setNote(t(wrong)))} style={{ minWidth: 40 }} />
             <PlainButton icon="phone" label="Voice call" onPress={() => void app.callFriend({ chat: id }, group.name, false).then((wrong) => wrong && setNote(t(wrong)))} style={{ minWidth: 40 }} />
+          </>
+        )}
+        {/* A group call: everyone in the group rings, up to 8 on the call. */}
+        {isMember && !!group && !group.isDirect && !group.isSelf && (
+          <>
+            <PlainButton icon="video" label="Group video call" onPress={() => void app.callGroup(id, group.name, true).then((wrong) => wrong && setNote(t(wrong)))} style={{ minWidth: 36 }} />
+            <PlainButton icon="phone" label="Group voice call" onPress={() => void app.callGroup(id, group.name, false).then((wrong) => wrong && setNote(t(wrong)))} style={{ minWidth: 36 }} />
           </>
         )}
       </View>

@@ -76,9 +76,10 @@ Ticketmaster (events), OpenAI (speech to text in Expo Go only), TMDB (movie fact
 ## Calls
 
 - Sound and video in friend calls, through LiveKit (needs a Huddle test build; Expo Go can't do live audio).
-- Ringing when Huddle is closed: a call notification with Huddle's ring is built (2026-12-30). Next: Apple's full call screen (CallKit + VoIP push) with the phone's own ringtone.
+- Ringing when Huddle is closed: iPhone's own call screen (CallKit + VoIP push) is built; each iPhone must open Huddle once to register. Android rings full screen with the phone's ringtone (2027-01-01).
+- Group voice and video calls, up to 8 people, are built (2027-01-01). Later: add someone to a call that's on, a call link, and more than 8 people.
 - Notifications still to add: a reply to your review, a followed star going live.
-- Call links to share, and group calls.
+- Call links to share.
 - Call counts on the owner dashboard (the server already counts today's calls, answered and missed).
 
 

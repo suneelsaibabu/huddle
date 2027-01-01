@@ -1,6 +1,7 @@
 // Call history: real calls between friends only, from Huddle's server. Missed calls, favorites and the day groups.
 export type CallState = 'ringing' | 'live' | 'answered' | 'missed' | 'declined';
-export type CallRecord = { id: string; isVideo: boolean; at: number; isOutgoing: boolean; with: { username: string; name: string; photo?: string }; state: CallState; seconds?: number; /** Once answered: where to join for sound and video, and the pass in. */ media?: { url: string; token: string } };
+export type CallRecord = { id: string; isVideo: boolean; at: number; isOutgoing: boolean; with: { username?: string; name: string; photo?: string }; state: CallState; seconds?: number;
+  /** A group call: the group, who started it, and who is on it now. */ isGroup?: boolean; group?: string; from?: { username?: string; name: string; photo?: string }; people?: { username?: string; name: string; photo?: string }[]; /** Once answered: where to join for sound and video, and the pass in. */ media?: { url: string; token: string } };
 export type CallFilter = 'All' | 'Missed' | 'Video' | 'Voice';
 export const callFilters: CallFilter[] = ['All', 'Missed', 'Video', 'Voice'];
 
@@ -24,13 +25,13 @@ export function lengthText(seconds: number) {
 export const filterCalls = (calls: CallRecord[], filter: CallFilter, query = '') => {
   const words = query.trim().toLowerCase().replace(/^@/, '');
   return calls.filter((call) => (filter === 'All' || (filter === 'Missed' ? isMissed(call) : filter === 'Video' ? call.isVideo : !call.isVideo))
-    && (!words || call.with.name.toLowerCase().includes(words) || call.with.username.includes(words)));
+    && (!words || call.with.name.toLowerCase().includes(words) || (call.with.username ?? '').includes(words)));
 };
 
 /** Starred people first, then the ones you call most, at most 8. */
 export function favoritesOf(calls: CallRecord[], starred: string[], friends: { username: string; name: string }[]) {
   const counts = new Map<string, number>();
-  for (const call of calls) counts.set(call.with.username, (counts.get(call.with.username) ?? 0) + 1);
+  for (const call of calls) if (call.with.username && !call.isGroup) counts.set(call.with.username, (counts.get(call.with.username) ?? 0) + 1);
   const known = new Map(friends.map((one) => [one.username, one]));
   const often = [...counts.entries()].filter(([username, count]) => count >= 2 && !starred.includes(username) && known.has(username)).sort((a, b) => b[1] - a[1]).map(([username]) => username);
   return [...starred.filter((username) => known.has(username)), ...often].slice(0, 8).map((username) => known.get(username)!);

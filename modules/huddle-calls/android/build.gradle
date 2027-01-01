@@ -1,0 +1,18 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'org.huddlechat.calls'
+version = '1.0.0'
+
+android {
+  namespace "org.huddlechat.calls"
+}
+
+dependencies {
+  // Calls arrive as Huddle's pushes: this reads them before expo-notifications does.
+  implementation project(':expo-notifications')
+  implementation 'com.google.firebase:firebase-messaging:25.0.1'
+  implementation 'androidx.core:core:1.17.0'
+}

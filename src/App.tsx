@@ -50,6 +50,7 @@ import { Icon, type IconName } from './ui/icons.tsx';
 import { T, TabBarSpace, scrollPageToTop, styles } from './ui/kit.tsx';
 import { color } from './ui/theme.ts';
 import { watchCrashes } from './crashes.tsx';
+import { androidCalls, callLinkIn } from '../modules/huddle-calls/index.ts';
 
 export default function App() {
   const [fontsLoaded, fontProblem] = useFonts({ SpaceGrotesk_700Bold });
@@ -181,11 +182,20 @@ function Screens() {
   useLiveInbox();
   // An invite link opens Huddle with the friend's code ready in the Invite sheet.
   useEffect(() => {
-    const take = (url?: string | null) => { const code = inviteCodeIn(url); if (code) app.set({ pendingInvite: code }); };
+    const take = (url?: string | null) => {
+      // Android's call notification: the full-screen call shows it ringing; Answer answers it.
+      const call = callLinkIn(url);
+      if (call?.answer) { void app.answerFromNotification(call.answer); return; }
+      if (call?.ring) { void app.checkRinging(); return; }
+      const code = inviteCodeIn(url); if (code) app.set({ pendingInvite: code });
+    };
     void Linking.getInitialURL().then(take, () => {});
     const subscription = Linking.addEventListener('url', ({ url }) => take(url));
     return () => subscription.remove();
   }, []);
+  // Opened over the lock screen for a call: once no call is ringing or on, Huddle goes back behind the lock.
+  const isOnCall = !!app.call || !!app.incomingCall;
+  useEffect(() => { if (!isOnCall) { try { androidCalls?.showOverLock(false); } catch { /* an older build */ } } }, [isOnCall]);
   if (!app.profile) return <SignIn />;
   if (app.incomingCall && !app.call) return <IncomingCall call={app.incomingCall} />;
   const page = openPage();

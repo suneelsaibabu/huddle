@@ -101,8 +101,8 @@ function Tracks({ kit, sends, isSolo, fallback, canSwap, over, onlyTheirs }: { k
  * A call between two friends: sound always, cameras on a video call. The mic, camera and loudspeaker follow the call
  * screen's buttons. Voice calls start on the earpiece and video calls on the loudspeaker, as on other phones.
  */
-export function CallRoom({ pass, isVideo, isMuted, isCameraOff, isSpeakerOn, fallback, connected, headsetIn, isSmall = false }: {
-  /** Made small: only their camera shows. */ isSmall?: boolean;
+export function CallRoom({ pass, isVideo, isMuted, isCameraOff, isSpeakerOn, fallback, connected, headsetIn, isSmall = false, isGroup = false }: {
+  /** Made small: only their camera shows. */ isSmall?: boolean; /** A group call: everyone's camera in a grid. */ isGroup?: boolean;
   pass?: VideoPass | null; isVideo: boolean; isMuted: boolean; isCameraOff: boolean; isSpeakerOn: boolean; fallback: ReactNode; /** Headphones or Bluetooth came in during the call: the loudspeaker should go off. */ headsetIn?: () => void; /** Says when the other person's sound has arrived. */ connected?: (isConnected: boolean) => void;
 }) {
   const kit = liveKit();
@@ -169,7 +169,7 @@ export function CallRoom({ pass, isVideo, isMuted, isCameraOff, isSpeakerOn, fal
     <View style={{ flex: 1 }}>
       <LiveKitRoom serverUrl={pass.url} token={pass.token} connect audio video={isVideo && !isCameraOff} options={{ adaptiveStream: true, dynacast: true }}>
         <CallControls kit={kit} isMuted={isMuted} isCameraOff={!isVideo || isCameraOff} connected={connected} />
-        {isVideo ? <Tracks kit={kit} sends={!isCameraOff} fallback={fallback} canSwap onlyTheirs={isSmall} /> : fallback}
+        {isVideo && isGroup ? <GroupTracks kit={kit} isSmall={isSmall} fallback={fallback} /> : isVideo ? <Tracks kit={kit} sends={!isCameraOff} fallback={fallback} canSwap onlyTheirs={isSmall} /> : fallback}
       </LiveKitRoom>
     </View>
   );
@@ -183,6 +183,43 @@ function CallControls({ kit, isMuted, isCameraOff, connected }: { kit: NonNullab
   const isConnected = others.length > 0;
   useEffect(() => { connected?.(isConnected); }, [connected, isConnected]);
   return null;
+}
+
+/**
+ * A group video call: everyone on it in a grid, you too, up to 8. Someone with the camera off shows as their first
+ * letter. Made small, only the first other person shows.
+ */
+function GroupTracks({ kit, isSmall, fallback }: { kit: NonNullable<typeof loaded>; isSmall: boolean; fallback: ReactNode }) {
+  const { VideoTrack, isTrackReference } = kit.native;
+  const all = kit.native.useTracks([{ source: kit.client.Track.Source.Camera, withPlaceholder: true }]).slice(0, 8);
+  // Others first, you last, as on WhatsApp.
+  const tiles = [...all.filter((one) => !one.participant.isLocal), ...all.filter((one) => one.participant.isLocal)];
+  if (tiles.length < 2) return <>{fallback}</>;
+  const shown = isSmall ? tiles.filter((one) => !one.participant.isLocal).slice(0, 1) : tiles;
+  const count = shown.length;
+  const columns = count <= 2 ? 1 : 2;
+  const rows = Math.ceil(count / columns);
+  return (
+    <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 2, backgroundColor: '#000000' }}>
+      {shown.map((one) => {
+        const name = one.participant.name && one.participant.name !== 'Huddle' ? one.participant.name : '';
+        return (
+          <View key={`${one.participant.identity}-${one.participant.isLocal}`}
+            style={{ width: columns === 1 ? '100%' : '49.7%', height: `${100 / rows - 0.4}%`, backgroundColor: '#16171C', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+            {isTrackReference(one) && !one.publication.isMuted
+              ? <VideoTrack trackRef={one} objectFit="cover" mirror={one.participant.isLocal} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+              : <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: '#2C2C31', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#FFFFFF', fontSize: 26, fontWeight: '700' }}>{(one.participant.isLocal ? t('You') : name || '?').slice(0, 1).toUpperCase()}</Text></View>}
+            {!isSmall && (
+              <View style={{ position: 'absolute', left: 8, bottom: 8, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: '#00000088', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                {!one.participant.isMicrophoneEnabled && <Icon name="micOff" size={12} color="#FFFFFF" />}
+                <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }} numberOfLines={1}>{one.participant.isLocal ? t('You') : name}</Text>
+              </View>
+            )}
+          </View>
+        );
+      })}
+    </View>
+  );
 }
 
 /**

@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- A friend's call fills the screen, even when the phone is locked, as on WhatsApp. -->
+  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <application>
+    <!-- Higher than expo-notifications' own (-1), so a ringing call reaches Huddle's call screen first. -->
+    <service android:name="org.huddlechat.calls.HuddleMessagingService" android:exported="false">
+      <intent-filter android:priority="10">
+        <action android:name="com.google.firebase.MESSAGING_EVENT" />
+      </intent-filter>
+    </service>
+    <receiver android:name="org.huddlechat.calls.HuddleDeclineReceiver" android:exported="false" />
+  </application>
+</manifest>

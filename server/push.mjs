@@ -17,6 +17,8 @@ const words = {
   File: { te: 'ఫైల్', hi: 'फ़ाइल', es: 'Archivo', it: 'File' },
   'Incoming voice call': { te: 'వాయిస్ కాల్ వస్తోంది', hi: 'वॉइस कॉल आ रही है', es: 'Llamada de voz entrante', it: 'Chiamata vocale in arrivo' },
   'Incoming video call': { te: 'వీడియో కాల్ వస్తోంది', hi: 'वीडियो कॉल आ रही है', es: 'Videollamada entrante', it: 'Videochiamata in arrivo' },
+  'Group voice call': { te: 'గ్రూప్ వాయిస్ కాల్', hi: 'ग्रुप वॉइस कॉल', es: 'Llamada de voz de grupo', it: 'Chiamata vocale di gruppo' },
+  'Group video call': { te: 'గ్రూప్ వీడియో కాల్', hi: 'ग्रुप वीडियो कॉल', es: 'Videollamada de grupo', it: 'Videochiamata di gruppo' },
   'Friend request': { te: 'స్నేహ అభ్యర్థన', hi: 'दोस्ती का अनुरोध', es: 'Solicitud de amistad', it: 'Richiesta di amicizia' },
   'wants to be friends on Huddle': { te: 'Huddleలో మీతో స్నేహం చేయాలనుకుంటున్నారు', hi: 'Huddle पर आपसे दोस्ती करना चाहते हैं', es: 'quiere ser tu amigo en Huddle', it: 'vuole essere tuo amico su Huddle' },
   'accepted your friend request': { te: 'మీ స్నేహ అభ్యర్థనను అంగీకరించారు', hi: 'ने आपका दोस्ती का अनुरोध स्वीकार किया', es: 'aceptó tu solicitud de amistad', it: 'ha accettato la tua richiesta di amicizia' },
@@ -93,6 +95,8 @@ export function makePush({ file, now = Date.now, fetcher = fetch, log = console.
         const text = person.hidesPreviews && !isCall ? said('New message', person.language) : clean(inTheirs(body), 180);
         const badge = badgeOf?.(id);
         for (const phone of person.phones) {
+          // A call that stopped ringing: a silent note that takes Android's call notification away. No words, no sound.
+          if (kind === 'call-ended') { messages.push({ to: phone.token, data, priority: 'high', ttl: 60, _contentAvailable: true }); continue; }
           messages.push({
             to: phone.token, title: clean(inTheirs(title), 80), body: text, data, priority: 'high',
             sound: isCall ? 'ring.wav' : 'ting.wav', ...(Number.isInteger(badge) && { badge }),

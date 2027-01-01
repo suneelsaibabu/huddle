@@ -304,19 +304,43 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
     notify(about.ids, { title: about.isDirect ? about.from : about.name, body: about.isDirect ? what : (language) => `${about.from}: ${what(language)}`, data: { kind: 'chat', group: body.id } });
   };
   /** A friend's call: rings on their phone even when Huddle is closed. */
+  /** Rings one person: iPhone's own call screen where it can, else a ringing notification (on Android, a full-screen call). */
+  const ringOne = (to, callID, name, isVideo, words) => {
+    // On an iPhone with Huddle's newer build: iPhone's own call screen and ringtone, even when Huddle is closed.
+    if (voip?.canRing(to)) { void voip.ring(to, { callID, name, isVideo }); return; }
+    notify([to], { kind: 'call', title: name, body: (language) => said(words, language), data: { kind: 'call', call: callID, isVideo: !!isVideo, name, key: calls.declineKeyOf(callID, to) } });
+  };
   const alertCall = (id, to, result, isVideo) => {
     if (result?.call?.state !== 'ringing') return result;
-    // On an iPhone with Huddle's newer build: iPhone's own call screen and ringtone, even when Huddle is closed.
-    if (voip?.canRing(to)) { void voip.ring(to, { callID: result.call.id, name: friends.nameOf(id), isVideo }); return result; }
-    notify([to], { kind: 'call', title: friends.nameOf(id), body: (language) => said(isVideo ? 'Incoming video call' : 'Incoming voice call', language), data: { kind: 'call', call: result.call.id } });
+    ringOne(to, result.call.id, friends.nameOf(id), isVideo, isVideo ? 'Incoming video call' : 'Incoming voice call');
     return result;
+  };
+  /** A group call: rings every member of the group who hasn't muted it or blocked the caller; joins the call if one is on. */
+  const startGroupCall = (id, body) => {
+    const info = groups.splitInfo(id, body?.group);
+    if (!info?.isMember || info.isDirect || info.isSelf) throw new Problem(400, 'request');
+    const others = groups.alertFor(body.group, id)?.ids ?? [];
+    const result = callsAnswer(calls.startGroup(id, body.group, info.name, others, body?.isVideo));
+    const name = `${friends.nameOf(id)} · ${info.name}`;
+    for (const who of result.ring) ringOne(who, result.call.id, name, body?.isVideo, body?.isVideo ? 'Group video call' : 'Group voice call');
+    return withMedia(id, { call: result.call });
+  };
+  /** Stops a call ringing on these people's phones: iPhone's call screen, and Android's call notification. */
+  const stopRingingFor = (ids, callID, name, isVideo) => {
+    for (const who of ids) {
+      if (voip?.canRing(who)) void voip.ring(who, { callID, name, isVideo, ended: true });
+      else notify([who], { kind: 'call-ended', title: '', body: '', data: { kind: 'call-ended', call: callID } });
+    }
   };
   /** Hanging up before the friend answers stops iPhone's call screen ringing on their phone. */
   const stopRinging = (id, body, end) => {
     const before = calls.state(id, body, personOf)?.call;
     const peer = calls.peerOf(id, body?.call);
+    const stillRinging = calls.isGroupCall(body?.call) ? calls.ringingOn(body.call) : [];
     const result = end();
-    if (before?.state === 'ringing' && before.isOutgoing && peer && voip?.canRing(peer)) void voip.ring(peer, { callID: before.id, name: friends.nameOf(id), isVideo: before.isVideo, ended: true });
+    if (before?.state === 'ringing' && before.isOutgoing && peer) stopRingingFor([peer], before.id, friends.nameOf(id), before.isVideo);
+    // The last one left a group call: anyone it was still ringing for stops ringing.
+    if (result?.isOver && stillRinging.length) stopRingingFor(stillRinging.filter((who) => who !== id), body.call, '', before?.isVideo);
     return result;
   };
   const sms = makeSMS({ ...twilio, allowsTestCodes: testData, now });
@@ -364,7 +388,7 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
   /** Once a call is answered, each side gets its own pass into the call's private LiveKit room, for sound and video. */
   const withMedia = (id, result) => {
     if (result?.call?.state !== 'live' || !livekit?.url || !livekit.key || !livekit.secret) return result;
-    return { ...result, media: { url: livekit.url, token: liveKitToken({ key: livekit.key, secret: livekit.secret, room: `call-${result.call.id}`, identity: id, name: 'Huddle', canPublish: true, now: now() }) } };
+    return { ...result, media: { url: livekit.url, token: liveKitToken({ key: livekit.key, secret: livekit.secret, room: `call-${result.call.id}`, identity: id, name: result.call.isGroup ? (friends.nameOf(id) || 'Huddle') : 'Huddle', canPublish: true, now: now() }) } };
   };
   const callsAnswer = (result) => { if (result.problem) throw new Problem(result.problem === 'gone' ? 404 : result.problem === 'too-many' ? 429 : 400, result.problem); return result; };
   /** Who a call goes to: a friend by username, or the other person in a chat between two friends. */
@@ -1755,6 +1779,8 @@ Also give up to 4 similar products people might like instead, each with its bran
     const isKnown = !!id && Object.hasOwn(saved.phones, id);
     try {
       if (method === 'POST' && path === 'accounts') return { status: 200, body: join(address) };
+      // Decline on a call notification: the call's own one-time key, not the phone's sign-in.
+      if (method === 'POST' && path === 'calls/decline-key') { callsAnswer(calls.declineByKey(body, personOf)); return { status: 200, body: { ok: true } }; }
       if (!isKnown) throw new Problem(401, 'phone');
       const work = { 'GET use': () => ({}), 'POST ask': () => ask(id, body), 'POST doc': () => editDoc(id, body), 'POST recall': () => recall(id, body), 'POST groups/ask': () => chatAsk(id, body), 'POST places': () => places(id, body), 'POST events': () => events(id, body), 'POST news': () => news(id, body), 'POST news/summary': () => newsSummary(id, body), 'POST news/digest': () => newsDigest(id, body), 'POST plan': () => buy(id, body), 'POST words': () => moreWords(id, body), 'POST hear': () => hearSpeech(id, body), 'GET bookings': () => bookingsOf(id), 'POST movies': () => liveMovies(id, body), 'POST reviews/items': () => reviewItems(id, body), 'POST reviews/pictures': () => reviewPictures(id, body), 'POST bookings': () => keepBookings(id, body), 'POST reviews/product': () => productSearch(id, body), 'POST reviews/stats': () => dealStats?.record(id, body.events, text(body.country, 2), body.near) ?? { looking: {} }, 'POST reviews/vote': () => pollStats?.vote(id, body) ?? { error: 'Polls aren’t on right now.' }, 'POST reviews/poll': () => pollStats?.totals(id, body) ?? { counts: {} }, 'POST reviews/looking': () => dealStats?.lookingAt(body.items, text(body.country, 2)) ?? { looking: {} },
         'POST pages': async () => pagesAnswer(await pages.publish(id, body)), 'POST pages/mine': () => pages.mine(id, body), 'POST pages/closed': () => pagesAnswer(pages.setClosed(id, body)),
@@ -1781,7 +1807,7 @@ Also give up to 4 similar products people might like instead, each with its bran
         'POST friends/block': () => friendsAnswer(friends.block(id, body)),
         'POST friends/chat': () => { const [other] = friendIDs(id, [body?.username]); return groupsAnswer(groups.friendChat(id, other, { mine: friends.nameOf(id), theirs: friends.nameOf(other) })); },
         'POST friends/group': () => groupsAnswer(groups.withFriends(id, body, friends.nameOf(id), friendIDs(id, body?.usernames).map((one) => ({ id: one, name: friends.nameOf(one) })))),
-        'POST calls/start': () => { const to = callee(id, body); return alertCall(id, to, callsAnswer(calls.start(id, to, body?.isVideo)), !!body?.isVideo); },
+        'POST calls/start': () => { if (body?.group) return startGroupCall(id, body); const to = callee(id, body); return alertCall(id, to, callsAnswer(calls.start(id, to, body?.isVideo)), !!body?.isVideo); },
         'POST push/token': () => push?.register(id, body) ?? { ok: false }, 'POST push/off': () => push?.unregister(id, body) ?? { ok: true }, 'POST push/problem': () => { log(`Notifications not on for a phone: ${text(body?.why, 160)}`); return { ok: true }; }, 'GET calls/ringing': () => calls.ringing(id, personOf),
         'POST calls/state': () => withMedia(id, callsAnswer(calls.state(id, body, personOf))), 'POST calls/answer': () => withMedia(id, callsAnswer(calls.answer(id, body, personOf))),
         'POST calls/decline': () => callsAnswer(calls.decline(id, body, personOf)), 'POST calls/end': () => stopRinging(id, body, () => callsAnswer(calls.end(id, body, personOf))), 'POST push/voip': () => voip?.register(id, body) ?? { ok: false },

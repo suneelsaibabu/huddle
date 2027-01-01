@@ -61,3 +61,4 @@ A to-do list. Tick each box when it's done.
 - [ ] Owner: add testers' Gmail addresses (up to 100) and share the opt-in link.
 - [ ] Later builds: a Google service-account key so Claude can send builds with `eas submit` (owner makes the key).
 - [ ] Before public release: Google Play billing, store page, data-safety form, content rating.
+- [ ] Play Console, App content > Full-screen intent: declare that Huddle is a calling app (friends' voice and video calls ring full screen, like a phone call). Without it, Android 14 and newer show calls only as a notification. Claude fills the form; owner presses Submit.

@@ -1,7 +1,10 @@
 {
-  "platforms": ["apple"],
+  "platforms": ["apple", "android"],
   "apple": {
     "modules": ["HuddleCallsModule"],
     "appDelegateSubscribers": ["HuddleCallsAppDelegate"]
+  },
+  "android": {
+    "modules": ["org.huddlechat.calls.HuddleRingModule"]
   }
 }

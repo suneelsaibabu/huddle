@@ -1,5 +1,5 @@
 import { addUse, countUse, setUsageCounter, usageDay, type Feature } from './core/usage.ts';
-import { phoneCalls } from '../modules/huddle-calls/index.ts';
+import { androidCalls, phoneCalls } from '../modules/huddle-calls/index.ts';
 import type { TalkInbox } from './core/movieTalk.ts';
 import type { LiveMovies } from './core/liveMovies.ts';
 import { buyLinkOf, cleanUpEveryMs, missingPictures, withoutUncheckedPictures, withoutUnreleasedBuys, likedChipsIn, noLikes, type ReviewLikes, needsSummary, pollTitles, refreshSlot, reviewCategories, summaryAsk, summaryFrom, type ReviewCategory, type ReviewData, type ReviewItem, type ReviewPoll } from './core/reviews.ts';
@@ -203,7 +203,7 @@ class AppModel {
   get speechTranscribe() { return this.aiServer ? (audio: string, format: string) => this.aiServer!.hear(audio, format, this.speechLanguage ?? this.language) : undefined; }
   setMyMessagesLeft(isLeft: boolean) { this.myMessagesLeft = isLeft; save('myMessagesLeft.v2', isLeft); this.changed(); }
   /** A call with a friend, or with a business, which has only a name. */
-  call?: { session?: ChatSession; name: string; isVideo: boolean; /** A real call with a friend, through Huddle's server. */ friend?: { callID: string; isOutgoing: boolean; username?: string } };
+  call?: { session?: ChatSession; name: string; isVideo: boolean; /** A real call with a friend, through Huddle's server. */ friend?: { callID: string; isOutgoing: boolean; username?: string; isGroup?: boolean } };
   /** A friend's call ringing on this phone now. */
   incomingCall?: import('./core/calls.ts').CallRecord;
   /** Real calls with friends, newest first, kept on the phone too. */
@@ -707,6 +707,8 @@ class AppModel {
     this.pushToken = await pushAddress((why) => void this.aiServer?.pushProblem(why).catch(() => {}));
     this.sendPushAddress();
     this.setUpPhoneCalls();
+    // Android: Decline on a call notification tells this server, without opening Huddle.
+    if (serverURL) { try { androidCalls?.setServer(serverURL); } catch { /* an older build */ } }
   }
   /** On iPhone: a friend's call rings with iPhone's own call screen and ringtone, even when Huddle is closed or locked. */
   private isPhoneCallsSetUp = false;
@@ -735,7 +737,7 @@ class AppModel {
       await this.answerIncoming(true);
     } catch { phoneCalls?.end(callID); }
   }
-  private async answerFromNotification(callID?: string) {
+  async answerFromNotification(callID?: string) {
     for (let tries = 0; tries < 20 && (!this.aiServer || !this.profile); tries += 1) await new Promise((done) => setTimeout(done, 500));
     if (!this.aiServer || this.call) return;
     try {
@@ -783,6 +785,17 @@ class AppModel {
       return (error as { code?: string }).code === 'not-friends' ? 'You can call only your friends.' : 'Couldn’t start the call. Try again.';
     }
   }
+  /** Starts a group call, or joins the one already on in that group. Everyone in the group rings. */
+  async callGroup(group: string, name: string, isVideo: boolean): Promise<string | undefined> {
+    if (!this.aiServer) return 'Calls need Huddle’s server.';
+    try {
+      const call = await this.aiServer.startCall({ group }, isVideo);
+      this.set({ call: { name, isVideo, friend: { callID: call.id, isOutgoing: true, isGroup: true } } });
+      return undefined;
+    } catch (error) {
+      return (error as { code?: string }).code === 'full' ? 'This call is full: 8 people at most.' : 'Couldn’t start the call. Try again.';
+    }
+  }
   async answerIncoming(fromPhone = false) {
     const ringing = this.incomingCall;
     if (!ringing || !this.aiServer) return;
@@ -791,7 +804,7 @@ class AppModel {
       await this.aiServer.answerCall(ringing.id);
       // Answered in Huddle: iPhone's call screen goes. Answered there, it stays as the call's place in iPhone until hang-up.
       if (!fromPhone) phoneCalls?.end(ringing.id);
-      this.set({ call: { name: ringing.with.name, isVideo: ringing.isVideo, friend: { callID: ringing.id, isOutgoing: false, username: ringing.with.username } } });
+      this.set({ call: { name: ringing.with.name, isVideo: ringing.isVideo, friend: { callID: ringing.id, isOutgoing: false, username: ringing.with.username, isGroup: ringing.isGroup } } });
     } catch { this.changed(); void this.loadCalls(); }
   }
   async declineIncoming() {

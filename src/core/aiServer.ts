@@ -290,7 +290,7 @@ export class AIServer {
   async friendChat(username: string): Promise<GroupChat> { return this.call('friends/chat', 'POST', { username }, true); }
   async friendGroup(name: string, usernames: string[], picture?: string): Promise<Group> { return (await this.call('friends/group', 'POST', { name, usernames, ...(picture && { picture }) }, true) as { group: Group }).group; }
   /** Calls between friends: ring by username, or the other person in a chat between two. */
-  async startCall(to: { username?: string; chat?: string }, isVideo: boolean): Promise<{ id: string; state: CallState; isBusy?: boolean }> { return (await this.call('calls/start', 'POST', { ...to, isVideo }, true) as { call: { id: string; state: CallState; isBusy?: boolean } }).call; }
+  async startCall(to: { username?: string; chat?: string; group?: string }, isVideo: boolean): Promise<{ id: string; state: CallState; isBusy?: boolean }> { return (await this.call('calls/start', 'POST', { ...to, isVideo }, true) as { call: { id: string; state: CallState; isBusy?: boolean } }).call; }
   /** Keeps this phone's push address on the server, so messages and calls notify it. */
   async pushOn(token: string, hidesPreviews: boolean, language: string) { await this.call('push/token', 'POST', { token, hidesPreviews, language }, true); }
   /** This phone stops getting notifications, as on signing out. */
