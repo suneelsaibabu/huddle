@@ -360,6 +360,8 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
   const [draft, setDraft] = useState('');
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const isMember = chat !== undefined;
+  // Where each message sits in the chat, so Edit with AI moves to that message and not to the top.
+  const rowTops = useRef<Record<string, number>>({});
   const change = async (message: GroupMessage, action: 'edit' | 'unsend' | 'react' | 'hide', extra: { text?: string; emoji?: string } = {}) => {
     setPicked(undefined);
     try { setChat(await app.aiServer!.changeGroupMessage({ id, message: message.id, action, ...extra })); } catch (error) { setNote(problemOf(error)); }
@@ -475,14 +477,14 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
               const isNewDay = !before || new Date(before.at).toDateString() !== new Date(message.at).toDateString();
               const isSameSender = !isNewDay && before?.from === message.from && message.at - before.at < 5 * 60_000;
               return (
-                <View key={message.id} style={{ gap: 6 }}>
+                <View key={message.id} style={{ gap: 6 }} onLayout={(event) => { rowTops.current[message.id] = event.nativeEvent.layout.y; }}>
                   {isNewDay && <T size={12} tone={color.faint} style={{ alignSelf: 'center', paddingVertical: 6 }}>{dayOf(message.at)}</T>}
                   {editingID === message.id ? (
-                    <EditInPlace text={message.text ?? ''} cancel={() => setEditingID(undefined)} scrollTo={(y) => scroll.current?.scrollTo({ y, animated: true })}
+                    <EditInPlace text={message.text ?? ''} cancel={() => setEditingID(undefined)} scrollTo={(y) => scroll.current?.scrollTo({ y: Math.max(0, (rowTops.current[message.id] ?? 0) + y), animated: true })}
                       rewrite={(words, how) => app.rewriteText(words, how).catch(() => undefined)}
                       save={(words) => { setEditingID(undefined); if (words.trim() && words.trim() !== message.text) void change(message, 'edit', { text: words.trim() }); }} />
                   ) : (
-                  <Bubble chatID={id} message={message} isGroup={!group.isDirect} showsName={!group.isDirect && !isSameSender} onLongPress={() => { void Haptics.selectionAsync(); setPicked(message); }}
+                  <Bubble chatID={id} message={message} sendPicture={(picture) => void send('', picture)} isGroup={!group.isDirect} showsName={!group.isDirect && !isSameSender} onLongPress={() => { void Haptics.selectionAsync(); setPicked(message); }}
                     react={(emoji) => void change(message, 'react', { emoji })} viewPhoto={setViewing}
                     openFile={async () => { if (!message.file) return; const failed = await openFile(`group-${message.id}`, message.file.name, async () => (await app.aiServer!.groupFile(id, message.id)).data); if (failed) setNote(t(failed)); }} />
                   )}
@@ -516,14 +518,14 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
           unsend={() => void change(picked, 'unsend')} hide={() => void change(picked, 'hide')} report={() => void report(picked)} adminDelete={() => void remove(picked)} />
       )}
       {forwarding && <ForwardSheet fromID={id} close={() => setForwarding(undefined)} pick={(to) => forwardTo(to, forwarding)} />}
-      {showsAI && <ChatAI chatID={id} isGroup={!group?.isDirect} close={() => setShowsAI(false)} putInBox={setDraft} />}
+      {showsAI && <ChatAI chatID={id} isGroup={!group?.isDirect} close={() => setShowsAI(false)} putInBox={setDraft} sendPicture={(picture) => { setShowsAI(false); void send('', picture); }} />}
       {viewing && <PhotoViewer uri={viewing} close={() => setViewing(undefined)} />}
     </KeyboardScreen>
   );
 }
 
-function Bubble({ chatID, message, isGroup, showsName, onLongPress, openFile, react, viewPhoto }: {
-  chatID: string; message: GroupMessage; /** In a group, friends' messages keep room for their face; a one-to-one chat has none, so they sit at the edge. */ isGroup: boolean; showsName: boolean; onLongPress: () => void; openFile: () => Promise<void>; react: (emoji: string) => void; viewPhoto: (uri: string) => void;
+function Bubble({ chatID, message, isGroup, showsName, onLongPress, openFile, react, viewPhoto, sendPicture }: {
+  chatID: string; message: GroupMessage; /** A table drawn on with the pencil goes back into the chat as a photo. */ sendPicture?: (picture: string) => void; /** In a group, friends' messages keep room for their face; a one-to-one chat has none, so they sit at the edge. */ isGroup: boolean; showsName: boolean; onLongPress: () => void; openFile: () => Promise<void>; react: (emoji: string) => void; viewPhoto: (uri: string) => void;
 }) {
   const isMine = message.isMine;
   const isBig = !message.reply && !message.isUnsent && isOnlyEmoji(message.text) && !message.picture && !message.file && !message.gif;
@@ -588,7 +590,7 @@ function Bubble({ chatID, message, isGroup, showsName, onLongPress, openFile, re
               )}
               {!!message.text && !message.prediction && (isBig ? <T size={48} style={{ lineHeight: 58 }}>{message.text}</T>
                 // A table, list, steps or code show in their shape, as in Huddle AI's answers.
-                : hasShape(message.text) ? <MessageText text={message.text} size={16} /> : <T size={16} style={{ lineHeight: 22 }}>{message.text}</T>)}
+                : hasShape(message.text) ? <MessageText text={message.text} size={16} drawn={sendPicture} /> : <T size={16} style={{ lineHeight: 22 }}>{message.text}</T>)}
             </>
           )}
           {time}
@@ -638,6 +640,8 @@ function Composer({ send, sendVoice, placeholder, text, setText, predict }: {
   predict?: () => void;
 }) {
   const [isSending, setSending] = useState(false);
+  // Only a photo, document or GIF shows Sending…: words go too fast for a line that would move the box.
+  const [isSendingMedia, setSendingMedia] = useState(false);
   const [showsAdd, setShowsAdd] = useState(false);
   // Where the + list sits: just above the message box, measured when it opens.
   const [addAbove, setAddAbove] = useState<number>();
@@ -705,8 +709,12 @@ function Composer({ send, sendVoice, placeholder, text, setText, predict }: {
   };
   const go = async (picture?: string, file?: { name: string; data: string }, gif?: GroupMessage['gif'], words = text.trim()) => {
     if ((!words && !picture && !file && !gif) || isSending) return;
-    setSending(true); setProblem(undefined);
-    try { await send(gif ? '' : words, picture, file, gif); if (!gif && words === text.trim()) setText(''); } catch { /* shown above */ } finally { setSending(false); }
+    // Words leave the box at once, as in other chat apps, so the box doesn't jump while it sends; they come back if it fails.
+    const isWords = !picture && !file && !gif;
+    const typed = text;
+    if (isWords && words === text.trim()) setText('');
+    setSending(true); setSendingMedia(!isWords); setProblem(undefined);
+    try { await send(gif ? '' : words, picture, file, gif); if (!isWords && !gif && words === text.trim()) setText(''); } catch { if (isWords) setText(typed); } finally { setSending(false); setSendingMedia(false); }
   };
   const photo = async () => {
     setShowsAdd(false);
@@ -739,7 +747,7 @@ function Composer({ send, sendVoice, placeholder, text, setText, predict }: {
         </View>
       </Modal>
       {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
-      {(isSending || isPolishing) && <View style={[styles.row, { gap: 8 }]}><AIWave size={4} /><T size={12} tone={color.muted}>{t(isPolishing ? 'Huddle AI is fixing it…' : 'Sending…')}</T></View>}
+      {(isSendingMedia || isPolishing) && <View style={[styles.row, { gap: 8 }]}><AIWave size={4} /><T size={12} tone={color.muted}>{t(isPolishing ? 'Huddle AI is fixing it…' : 'Sending…')}</T></View>}
       <View ref={boxRef} collapsable={false} style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
         {recorded && !note ? (
           <>

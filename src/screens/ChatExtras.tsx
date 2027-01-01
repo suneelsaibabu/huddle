@@ -138,7 +138,8 @@ export function ForwardSheet({ fromID, close, pick }: { fromID: string; close: (
  * Huddle AI inside a chat, for this person alone. Huddle's server reads only the messages they can see (from when they
  * joined, nothing deleted). A summary covers one day: today, or the day they pick or name ("what did we say on Monday?").
  */
-export function ChatAI({ chatID, isGroup, close, putInBox }: { chatID: string; isGroup: boolean; close: () => void; putInBox: (text: string) => void }) {
+export function ChatAI({ chatID, isGroup, close, putInBox, sendPicture }: { chatID: string; isGroup: boolean; close: () => void; putInBox: (text: string) => void;
+  /** A table in an answer, drawn on with the pencil, is sent into the chat as a photo. */ sendPicture?: (picture: string) => void }) {
   const [question, setQuestion] = useState('');
   const [asked, setAsked] = useState<string>();
   const [answer, setAnswer] = useState<{ text: string; day?: string; count: number; kind: 'summary' | 'ask' | 'reply' | 'write' }>();
@@ -192,7 +193,7 @@ export function ChatAI({ chatID, isGroup, close, putInBox }: { chatID: string; i
           {earlier.map((one, index) => (
             <View key={index} style={{ gap: 8, opacity: 0.6 }}>
               <View style={{ alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18, backgroundColor: '#232428' }}><T>{t(one.asked)}</T></View>
-              <MessageText text={one.answer} size={15} fold={400} />
+              <MessageText text={one.answer} size={15} fold={400} drawn={sendPicture} />
             </View>
           ))}
           <View style={{ alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18, backgroundColor: '#232428' }}><T>{t(asked)}</T></View>
@@ -203,7 +204,7 @@ export function ChatAI({ chatID, isGroup, close, putInBox }: { chatID: string; i
             ) : (
               <View style={{ gap: 10 }}>
                 {!!answer.day && answer.kind !== 'reply' && <T size={12} tone={color.muted}>{t('{day} · {count} messages', { day: dayName(answer.day), count: answer.count })}</T>}
-                <MessageText text={answer.text} size={16} fold={1600} />
+                <MessageText text={answer.text} size={16} fold={1600} drawn={sendPicture} />
                 <View style={[styles.row, { gap: 8 }]}>
                   <Pressable role="button" onPress={() => { putInBox(answer.text); close(); }} style={({ pressed }) => [styles.row, { gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: pressed ? '#D1D1D6' : color.white }]}>
                     <Icon name="compose" size={14} color={color.ink} /><T bold size={14} tone={color.ink}>{t(answer.kind === 'reply' ? 'Use as my reply' : 'Put in message box')}</T>

@@ -927,6 +927,8 @@ export const words: Record<string, [te: string, hi: string, es: string, it: stri
   'Highlighter': ['హైలైటర్', 'हाइलाइटर', 'Marcador', 'Evidenziatore'],
   'Eraser': ['ఎరేజర్', 'इरेज़र', 'Borrador', 'Gomma'],
   'Draw with your finger. Undo takes back the last line.': ['వేలితో గీయండి. Undo చివరి గీతను తీసేస్తుంది.', 'उंगली से ड्रॉ करें। Undo आख़िरी लाइन हटा देता है।', 'Dibuja con el dedo. Deshacer quita la última línea.', 'Disegna con il dito. Annulla toglie l\'ultima linea.'],
+  'Draw on it and send': ['దానిపై గీసి పంపండి', 'उस पर ड्रॉ करके भेजें', 'Dibuja encima y envía', 'Disegna sopra e invia'],
+  'Highlight': ['హైలైట్', 'हाइलाइट', 'Resaltar', 'Evidenzia'],
   'Accept': ['అంగీకరించండి', 'स्वीकार करें', 'Aceptar', 'Accetta'],
   'Decline': ['తిరస్కరించండి', 'मना करें', 'Rechazar', 'Rifiuta'],
   'Couldn’t send. Try again.': ['పంపలేకపోయాం. మళ్ళీ ప్రయత్నించండి.', 'भेज नहीं पाए। फिर से कोशिश करें।', 'No se pudo enviar. Inténtalo de nuevo.', 'Impossibile inviare. Riprova.'],

@@ -1,12 +1,14 @@
 // AI answers in the shape they were asked for: bullet lists, numbered steps, "Label: value" forms, tables and code.
 // It reads the small part of markdown AI is asked to use, and shows anything else as plain words.
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { t } from '../core/language.ts';
 import { T } from './kit.tsx';
 import { color } from './theme.ts';
 
-import { blocksOf, columnWidths, isLong } from '../core/richText.ts';
+import { blocksOf, columnWidths, isLong, isWide } from '../core/richText.ts';
+import { AIWave } from './AIWave.tsx';
+import { Icon } from './icons.tsx';
 
 /** Links in words: a web address, www. address or [label](address), each tappable, in the link blue. */
 const linkPattern = /\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]+)\)|((?:https?:\/\/|www\.)[^\s<>"]+[^\s<>".,;:!?)\]}'’”])/gi;
@@ -101,18 +103,57 @@ export function RichText({ text, size = 15 }: { text: string; size?: number }) {
 }
 
 /** A message in a chat: in its shape, and folded when it's long, with Show all to open it. */
-/** `fold` is how tall it shows before Show all. */
-export function MessageText({ text, size = 15, fold = 300 }: { text: string; size?: number; fold?: number }) {
+/** `fold` is how tall it shows before Show all. With `drawn`, a table or code gets a pencil: it becomes a picture to
+ * circle or highlight in the photo editor, and the drawn picture is given back (as base64 JPEG) to send. */
+export function MessageText({ text, size = 15, fold = 300, drawn }: { text: string; size?: number; fold?: number; drawn?: (picture: string) => void }) {
   const long = isLong(text);
   const [isOpen, setOpen] = useState(false);
+  const shape = useRef<ComponentRef<typeof View>>(null);
+  const [isDrawing, setDrawing] = useState(false);
+  const canDraw = !!drawn && Platform.OS !== 'web' && isWide(text);
+  const draw = async () => {
+    if (isDrawing || !drawn) return;
+    setDrawing(true);
+    try { const picture = await drawOnView(shape); if (picture) drawn(picture); } catch { /* nothing sent */ } finally { setDrawing(false); }
+  };
   return (
     <View style={{ gap: 6 }}>
-      <View style={long && !isOpen ? { maxHeight: fold, overflow: 'hidden' } : undefined}><RichText text={text} size={size} /></View>
-      {long && (
-        <Pressable role="button" onPress={() => setOpen(!isOpen)} hitSlop={8}>
-          <T bold size={13} tone={color.bright}>{isOpen ? t('Show less') : t('Show all')}</T>
-        </Pressable>
-      )}
+      <View style={long && !isOpen ? { maxHeight: fold, overflow: 'hidden' } : undefined}>
+        <View ref={shape} collapsable={false} style={canDraw ? { backgroundColor: '#1C1C1E', padding: 4, borderRadius: 8 } : undefined}><RichText text={text} size={size} /></View>
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+        {long && (
+          <Pressable role="button" onPress={() => setOpen(!isOpen)} hitSlop={8}>
+            <T bold size={13} tone={color.bright}>{isOpen ? t('Show less') : t('Show all')}</T>
+          </Pressable>
+        )}
+        {canDraw && (
+          <Pressable role="button" accessibilityLabel={t('Draw on it and send')} onPress={() => void draw()} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            {isDrawing ? <AIWave size={3} /> : <Icon name="compose" size={14} color={color.bright} />}
+            <T bold size={13} tone={color.bright}>{t('Highlight')}</T>
+          </Pressable>
+        )}
+      </View>
     </View>
   );
+}
+
+/** Takes a picture of a view, opens it in the photo editor to draw on, and gives back the drawn picture as base64 JPEG. */
+async function drawOnView(view: RefObject<ComponentRef<typeof View> | null>): Promise<string | undefined> {
+  const [{ makeImageFromView, ImageFormat }, { File, Paths }, { editPhoto }, { manipulateAsync, SaveFormat }] = await Promise.all([
+    import('@shopify/react-native-skia'), import('expo-file-system'), import('../screens/PhotoEditor.tsx'), import('expo-image-manipulator')]);
+  // Skia's snapshot takes any native view; its types only name older component kinds.
+  const image = await makeImageFromView(view as unknown as RefObject<number>);
+  if (!image) return undefined;
+  const file = new File(Paths.cache, `table-${Date.now()}.png`);
+  file.create({ overwrite: true });
+  file.write(image.encodeToBytes(ImageFormat.PNG));
+  const edited = await editPhoto(file.uri);
+  if (!edited) return undefined;
+  // Small enough for one chat message, as with any photo.
+  for (const compress of [0.8, 0.6, 0.45]) {
+    const made = await manipulateAsync(edited, [{ resize: { width: Math.min(1080, image.width()) } }], { compress, format: SaveFormat.JPEG, base64: true });
+    if (made.base64 && made.base64.length <= 380_000) return made.base64;
+  }
+  return undefined;
 }
