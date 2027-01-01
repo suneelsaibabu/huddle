@@ -149,3 +149,8 @@ While testing, first purchases are test purchases, so rewards are test credit to
 - Huddle's 40% pays for live video, bank payout fees (about $0.25 a payout plus about $2 a month per paid host with Stripe Connect), safety checks and running the app.
 - **Withdraw:** a minimum of about $10 in each country's money, up to once a week. Not built yet: it needs Stripe Connect and a lawyer first. Until then earnings are counted and kept on the server (server/data/wallets.json).
 - The "Being a host" page shows the split to hosts, so they can see what the store takes, what they get and what Huddle keeps.
+
+## Scheduled messages (2027-01-01)
+- Anyone can schedule a message in a chat, from a minute to a year ahead; up to 20 waiting per chat. Free.
+- The server sends them at their time (checked every 20 seconds), even when the phone is off. Kept in server/data/scheduled.json; deleted with the account.
+- Saying it ("wish Sundar happy birthday Friday at midnight") uses Claude Haiku once to pick out the words, day and time: about 0.05 cents, counted as one AI answer for the day. Typing it costs nothing.

@@ -1,6 +1,7 @@
 // Huddle AI on the server: asks Claude and finds places with Huddle's own keys, which never reach a phone.
 // It keeps how many answers each phone used and the shared news, never what was asked. One small file is enough for testing; use a database before launch.
 import { makeGroups } from './groups.mjs';
+import { makeScheduled } from './scheduled.mjs';
 import { makeSplits } from './splits.mjs';
 import { splitCategories } from '../src/core/splits.ts';
 import { makeFiles } from './files.mjs';
@@ -310,6 +311,8 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
     if (voip?.canRing(to)) { void voip.ring(to, { callID, name, isVideo }); return; }
     notify([to], { kind: 'call', title: name, body: (language) => said(words, language), data: { kind: 'call', call: callID, isVideo: !!isVideo, name, key: calls.declineKeyOf(callID, to) } });
   };
+  // Messages set to send later: the server sends them at their time, with the usual alert to the chat.
+  const scheduled = makeScheduled({ file: groupsFile ? joinPath(dirname(groupsFile), 'scheduled.json') : undefined, now, groups, sent: (from, body) => alertMessage(from, body) });
   const alertCall = (id, to, result, isVideo) => {
     if (result?.call?.state !== 'ringing') return result;
     ringOne(to, result.call.id, friends.nameOf(id), isVideo, isVideo ? 'Incoming video call' : 'Incoming voice call');
@@ -367,7 +370,7 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
   const deleteAccount = (id) => {
     if (now() - (deletedAt.get(id) ?? 0) < 60_000) throw new Problem(429, 'too-fast');
     deletedAt.set(id, now());
-    groups.forget(id); splits.forget(id); friends.forget(id); push?.forget(id); voip?.forget(id); files.forget(id); calls.forget(id); pages.forget(id); ads.forget(id); referrals?.forget?.(id);
+    groups.forget(id); scheduled.forget(id); splits.forget(id); friends.forget(id); push?.forget(id); voip?.forget(id); files.forget(id); calls.forget(id); pages.forget(id); ads.forget(id); referrals?.forget?.(id);
     if (saved.bookings?.[id]) { delete saved.bookings[id]; keep(); }
     return { ok: true };
   };
@@ -709,6 +712,37 @@ Anything else, answer it briefly and helpfully, like a friendly assistant.${befo
     const found = people.find((one) => one.name.toLowerCase() === low) ?? people.find((one) => one.name.toLowerCase().split(' ')[0] === low.split(' ')[0])
       ?? people.find((one) => one.name.toLowerCase().startsWith(low) || low.startsWith(one.name.toLowerCase()));
     return found?.key ?? `new:${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+  };
+  // "Wish Sundar happy birthday on Friday at midnight": the message and its time, read by AI from what was said.
+  const scheduleReadSchema = strictObject({ message: string, day: string, time: string });
+  const scheduleRead = (id, body) => {
+    const said = text(body?.text, 1000);
+    if (!said) throw new Problem(400, 'request');
+    const offset = Number.isInteger(body?.offset) && Math.abs(body.offset) <= 14 * 60 ? body.offset : 0;
+    const local = new Date(now() + offset * 60_000);
+    const today = `${local.toISOString().slice(0, 10)}, a ${local.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })}, ${local.toISOString().slice(11, 16)}`;
+    const to = text(body?.to, 60);
+    const use = useOf(id);
+    if (!isFree(id) && answersLeft(use, now()) < 1) throw new Problem(429, 'limit');
+    const counts = countsFor(use, now());
+    return paid(id, price(haiku, 1500, 300), counts, async (costs) => {
+      const message = await callClaude(haiku, {
+        max_tokens: 300,
+        system: `${rules}\nSomeone in a chat app says a message they want sent later${to ? ` to ${to}` : ''}, and when. It is now ${today} where they are.
+- message: just the words to send, written as they'd send them, in the language they spoke, with the time words taken out ("wish him happy birthday" becomes "Happy birthday!"). "" if they didn't say one.
+- day: YYYY-MM-DD ("tomorrow", "Friday" means the next Friday, "on the 8th"); "" if not said.
+- time: HH:MM in 24 hours ("midnight" is 00:00 of that day, "morning" 09:00, "evening" 18:00, "night" 21:00); "" if not said.
+Never make up a day or time they didn't say.`,
+        metadata: { user_id: id }, output_config: { effort: 'low', format: { type: 'json_schema', schema: scheduleReadSchema } },
+        messages: [{ role: 'user', content: `<said>${said.replace(/[<>]/g, ' ')}</said>` }],
+      }, costs);
+      const found = JSON.parse(message.content.filter((block) => block.type === 'text').pop()?.text ?? '{}');
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(found.day ?? '') ? found.day : '';
+      const time = /^\d{2}:\d{2}$/.test(found.time ?? '') ? found.time : '';
+      // The phone's own time turned into an exact moment: the day and time where they are, less their time zone.
+      const at = day ? Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10), time ? +time.slice(0, 2) : 9, time ? +time.slice(3, 5) : 0) - offset * 60_000 : undefined;
+      return { message: text(found.message, 2000), ...(day && { day }), ...(time && { time }), ...(at && { at }) };
+    });
   };
   const splitAsk = (id, body) => {
     const said = text(body?.text, 1500);
@@ -1794,7 +1828,9 @@ Also give up to 4 similar products people might like instead, each with its bran
         'POST pages/inbox': () => pages.inbox(id, body), 'POST pages/thread': () => pagesAnswer(pages.thread(id, body)), 'POST pages/reply': () => { const sent = pagesAnswer(pages.reply(id, body)); const about = pages.alertOfReply(body); if (about) notify([about.to], { title: about.business, body: text(body?.text, 180), data: { kind: 'business', page: about.page } }); return sent; },
         'POST business/ask': () => askPage(id, body), 'POST seats/read': () => readSeatPlan(id, body), 'POST usage': () => usage?.record(id, body) ?? { ok: true }, 'POST crash': () => logCrash(body), 'POST schedule/read': () => readSchedule(id, body), 'POST ads': async () => adsAnswer(await placeAd(id, body)), 'POST groups/create': () => groupsAnswer(groups.create(id, body)), 'POST groups/find': () => groupsAnswer(groups.find(id, body)), 'GET groups/mine': () => groups.mine(id), 'POST groups/full-photo': () => groupsAnswer(groups.fullPhoto(id, body)), 'POST me/photo': () => groupsAnswer(groups.setPhoto(id, body)),
         'POST groups/get': () => groupsAnswer(groups.get(id, body)), 'POST groups/join': () => groupsAnswer(groups.join(id, body)), 'POST groups/leave': () => groups.leave(id, body),
-        'POST groups/messages': () => groupsAnswer(groups.messages(id, body)), 'POST groups/send': () => { const sent = groupsAnswer(groups.send(id, body)); alertMessage(id, body); return sent; }, 'POST groups/members': () => groupsAnswer(groups.members(id, body)), 'POST groups/change': () => groupsAnswer(groups.change(id, body)), 'POST groups/privacy': () => groups.privacy(id, body),
+        'POST groups/messages': () => groupsAnswer(groups.messages(id, body)), 'POST groups/send': () => { const sent = groupsAnswer(groups.send(id, body)); alertMessage(id, body); return sent; },
+        'POST groups/scheduled': () => groupsAnswer(scheduled.list(id, body)), 'POST groups/schedule': () => groupsAnswer(scheduled.add(id, body)),
+        'POST groups/reschedule': () => groupsAnswer(scheduled.change(id, body)), 'POST groups/unschedule': () => groupsAnswer(scheduled.remove(id, body)), 'POST groups/schedule/read': () => scheduleRead(id, body), 'POST groups/members': () => groupsAnswer(groups.members(id, body)), 'POST groups/change': () => groupsAnswer(groups.change(id, body)), 'POST groups/privacy': () => groups.privacy(id, body),
         'POST groups/edit': () => groupsAnswer(groups.edit(id, body)), 'POST groups/admin': () => groupsAnswer(groups.admin(id, body)), 'POST groups/choose': () => groupsAnswer(groups.choose(id, body)),
         'POST groups/report': async () => groupsAnswer(await groups.report(id, body)), 'POST groups/trips': () => groupsAnswer(groups.trips(id, body)), 'POST groups/trip': () => groupsAnswer(groups.postTrip(id, body)),
         'POST groups/untrip': () => groupsAnswer(groups.removeTrip(id, body)), 'POST groups/predictions': () => groupsAnswer(groups.predictions(id, body)), 'POST groups/predict': () => groupsAnswer(groups.askPrediction(id, body)), 'POST groups/guess': () => groupsAnswer(groups.guess(id, body)), 'POST splits/view': () => splitsAnswer(splits.view(id, body)), 'POST splits/add': () => splitsAnswer(splits.add(id, body)), 'POST splits/edit': () => splitsAnswer(splits.edit(id, body)), 'POST splits/remove': () => splitsAnswer(splits.remove(id, body)), 'POST splits/restore': () => splitsAnswer(splits.restore(id, body)),

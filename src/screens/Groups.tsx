@@ -16,6 +16,7 @@ import { FileBadge, openFile } from './FileViewer';
 import { tidyGroupName } from '../core/groupName.ts';
 import { Icon } from '../ui/icons.tsx';
 import { MessageText } from '../ui/RichText.tsx';
+import { ScheduledCards, ScheduleSheet, useScheduled, type ScheduledMessage } from './ScheduleMessage.tsx';
 import { hasShape, isWide } from '../core/richText.ts';
 import { AIWave } from '../ui/AIWave.tsx';
 import { Avatar, Button, Choice, Field, KeyboardScreen, Metal, PlainButton, RoundButton, T, Title, Wallpaper, styles, dismissMode } from '../ui/kit.tsx';
@@ -362,6 +363,8 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
   const isMember = chat !== undefined;
   // Where each message sits in the chat, so Edit with AI moves to that message and not to the top.
   const rowTops = useRef<Record<string, number>>({});
+  const [waiting, setWaiting] = useScheduled(id);
+  const [schedulingHere, setSchedulingHere] = useState<ScheduledMessage | 'new'>();
   const change = async (message: GroupMessage, action: 'edit' | 'unsend' | 'react' | 'hide', extra: { text?: string; emoji?: string } = {}) => {
     setPicked(undefined);
     try { setChat(await app.aiServer!.changeGroupMessage({ id, message: message.id, action, ...extra })); } catch (error) { setNote(problemOf(error)); }
@@ -508,7 +511,9 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
           )}
           {!!problem && <T size={13} tone={color.dangerText} style={{ paddingHorizontal: 14 }}>{t(problem)}</T>}
           {!!offer && <SplitOffer amount={offer.amount} title={offer.title} add={() => void addOffer()} close={() => setOffer(undefined)} isAdding={isAddingSplit} />}
-          <Composer predict={group && !group.isDirect && !group.isSelf ? () => go({ name: 'predict', id }) : undefined} send={send} sendVoice={async (voice) => { try { setChat(await app.aiServer!.sendToGroup({ id, text: '', voice, ...(replyTo && { replyTo: replyTo.id }) })); setReplyTo(undefined); setProblem(undefined); } catch (error) { setProblem(problemOf(error)); throw error; } }} text={draft} setText={setDraft} placeholder={t(group?.isDirect ? 'Message' : 'Message the group')} />
+          {/* Messages I've set to send later: only I see them, until they send. */}
+          {!!waiting.length && <View style={{ paddingHorizontal: 12 }}><ScheduledCards list={waiting} open={setSchedulingHere} /></View>}
+          <Composer schedule={() => setSchedulingHere('new')} predict={group && !group.isDirect && !group.isSelf ? () => go({ name: 'predict', id }) : undefined} send={send} sendVoice={async (voice) => { try { setChat(await app.aiServer!.sendToGroup({ id, text: '', voice, ...(replyTo && { replyTo: replyTo.id }) })); setReplyTo(undefined); setProblem(undefined); } catch (error) { setProblem(problemOf(error)); throw error; } }} text={draft} setText={setDraft} placeholder={t(group?.isDirect ? 'Message' : 'Message the group')} />
         </View>
       )}
       {picked && (
@@ -520,6 +525,7 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
       {forwarding && <ForwardSheet fromID={id} close={() => setForwarding(undefined)} pick={(to) => forwardTo(to, forwarding)} />}
       {showsAI && <ChatAI chatID={id} isGroup={!group?.isDirect} close={() => setShowsAI(false)} putInBox={setDraft} sendPicture={(picture) => { setShowsAI(false); void send('', picture); }} />}
       {viewing && <PhotoViewer uri={viewing} close={() => setViewing(undefined)} />}
+      {schedulingHere && group && <ScheduleSheet chatID={id} to={app.namedGroup(group).name} editing={schedulingHere === 'new' ? undefined : schedulingHere} close={() => setSchedulingHere(undefined)} changed={setWaiting} />}
     </KeyboardScreen>
   );
 }
@@ -633,7 +639,8 @@ function GroupVoice({ chatID, message }: { chatID: string; message: GroupMessage
 }
 
 /** Like the main chat's: + opens Photo, Document and GIFs; the smile opens stickers; then the box and Send. */
-function Composer({ send, sendVoice, placeholder, text, setText, predict }: {
+function Composer({ send, sendVoice, placeholder, text, setText, predict, schedule }: {
+  /** Opens Schedule a message. */ schedule?: () => void;
   send: (text: string, picture?: string, file?: { name: string; data: string }, gif?: GroupMessage['gif']) => Promise<void>; sendVoice: (note: VoiceNote) => Promise<void>;
   placeholder: string; text: string; setText: (text: string) => void;
   /** In a group: start a Prediction game, which comes into the chat as a card. */
@@ -743,6 +750,7 @@ function Composer({ send, sendVoice, placeholder, text, setText, predict }: {
           <AddRow first icon="image" label="Photo" onPress={() => void photo()} />
           <AddRow icon="doc" label="Document" onPress={() => void document()} />
           {/* GIFs and stickers open from the smiley in the message box, so they're not repeated here. */}
+          {schedule && <AddRow icon="clock" label="Schedule a message" onPress={() => { setShowsAdd(false); schedule(); }} />}
           {predict && <AddRow icon="sparkle" label="Prediction game" onPress={() => { setShowsAdd(false); predict(); }} />}
         </View>
       </Modal>
@@ -817,7 +825,7 @@ function Composer({ send, sendVoice, placeholder, text, setText, predict }: {
   );
 }
 
-const AddRow = ({ icon, label, detail, onPress, first }: { icon: 'image' | 'doc' | 'smile' | 'sparkle'; label: string; detail?: string; onPress: () => void; first?: boolean }) => (
+const AddRow = ({ icon, label, detail, onPress, first }: { icon: 'image' | 'doc' | 'smile' | 'sparkle' | 'clock'; label: string; detail?: string; onPress: () => void; first?: boolean }) => (
   <Pressable role="button" accessibilityLabel={t(label)} onPress={onPress}
     style={({ pressed }) => [styles.row, { gap: 14, minHeight: 56, paddingHorizontal: 16, paddingVertical: 8, borderTopWidth: first ? 0 : 1, borderColor: '#FFFFFF12', backgroundColor: pressed ? '#1C1C1E' : undefined }]}>
     <View style={[styles.center, { width: 34, height: 34, borderRadius: 11, backgroundColor: '#151517', borderWidth: 1, borderColor: '#FFFFFF17' }]}><Icon name={icon} size={17} color={color.white} /></View>
@@ -835,16 +843,13 @@ function ContactInfo({ id, group, other, messages, act, go }: { id: string; grou
   // The picture shown at the top, full size: yours in your own chat, the friend's, or the group's.
   const own = named.isSelf ? myPhoto() : named.isDirect ? named.photo : named.picture;
   const shownPhoto = own ? (own.startsWith('data:') || own.startsWith('file:') || own.startsWith('http') ? own : `data:image/jpeg;base64,${own}`) : named.isDirect ? app.photoOf(named.withUsername) : undefined;
-  const [summary, setSummary] = useState<string>();
-  const [isSumming, setSumming] = useState(false);
+  // Schedule a message to this friend: Huddle sends it at its time. (Summary is in Huddle AI in the chat.)
+  const [scheduledList, setScheduledList] = useScheduled(id);
+  const [scheduling, setScheduling] = useState<ScheduledMessage | 'new'>();
   const [note, setNote] = useState<string>();
   const photos = messages.filter((one) => one.picture && !one.isUnsent).reverse();
   const docs = messages.filter((one) => one.file && !one.isUnsent).reverse();
   const call = (isVideo: boolean) => void app.callFriend({ chat: id }, named.name, isVideo).then((wrong) => wrong && setNote(t(wrong)));
-  const sumUp = async () => {
-    setSumming(true);
-    try { const found = await app.aiServer!.askChat({ id, kind: 'summary', offset: -new Date().getTimezoneOffset(), language: app.language }); setSummary(found.count ? found.text : t('No messages today yet.')); } catch { setSummary(t('AI couldn’t answer this time. Try again.')); } finally { setSumming(false); }
-  };
   return (
     <Scroll>
       <Header title={t('Contact info')} />
@@ -856,19 +861,20 @@ function ContactInfo({ id, group, other, messages, act, go }: { id: string; grou
         {!!presenceOf(group) && <T size={14} tone={group.isOnline ? readBlue : color.muted}>{presenceOf(group)}</T>}
       </View>
       <View style={[styles.row, { gap: 10 }]}>
-        {([['phone', 'Audio', () => call(false)], ['video', 'Video', () => call(true)], ['sparkle', 'Summary', () => void sumUp()]] as const).map(([icon, label, onPress]) => (
+        {([['phone', 'Audio', () => call(false)], ['video', 'Video', () => call(true)], ['clock', 'Schedule', () => setScheduling('new')]] as const).map(([icon, label, onPress]) => (
           <Pressable key={label} role="button" onPress={onPress} style={({ pressed }) => [styles.center, { flex: 1, gap: 6, height: 72, borderRadius: 16, borderWidth: 1, borderColor: '#FFFFFF17', backgroundColor: pressed ? '#262628' : '#151517' }]}>
             <Icon name={icon} size={20} color={color.white} /><T bold size={13}>{t(label)}</T>
           </Pressable>
         ))}
       </View>
       {!!note && <T size={13} tone={color.dangerText}>{note}</T>}
-      {(isSumming || summary) && (
-        <View style={[styles.box, { padding: 14, gap: 8 }]}>
-          <T bold size={15}>{t('Today’s summary')}</T>
-          {isSumming ? <AIWave size={5} /> : <T size={14} tone={color.soft}>{summary}</T>}
+      {!!scheduledList.length && (
+        <View style={{ gap: 8 }}>
+          <T bold size={15}>{t('Scheduled')}</T>
+          <ScheduledCards list={scheduledList} open={setScheduling} />
         </View>
       )}
+      {scheduling && <ScheduleSheet chatID={id} to={named.name} editing={scheduling === 'new' ? undefined : scheduling} close={() => setScheduling(undefined)} changed={setScheduledList} />}
       {!!photos.length && (
         <View style={{ gap: 8 }}>
           <T bold size={15}>{t('Photos')}</T>
