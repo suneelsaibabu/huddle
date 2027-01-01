@@ -125,3 +125,6 @@ Ticketmaster (events), OpenAI (speech to text in Expo Go only), TMDB (movie fact
 
 ## CineChat (switched off for now)
 - CineChat is hidden from the Live tab; its code stays (commented out in src/screens/Live.tsx) to bring back later.
+
+## Songs on a live (planned)
+- Hosts add songs to their live while live. Start with a royalty-free music library only, not film or label songs (those need licence deals). No paid music service is signed up for until Suneel says yes.
