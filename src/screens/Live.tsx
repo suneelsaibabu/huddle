@@ -33,12 +33,13 @@ export function Live() {
   useApp();
   const insets = useSafeAreaInsets();
   const barSpace = useContext(TabBarSpace);
-  const counts = useRoomCounts();
+  // CineChat is off for now (its code stays, to bring back later):
+  // const counts = useRoomCounts();
   const { online } = useConnectOnline();
   const country = homeCountry();
-  const inRooms = Object.values(counts).reduce((sum, room) => sum + room.online, 0);
+  // const inRooms = Object.values(counts).reduce((sum, room) => sum + room.online, 0);
   const connect = countOnline(online, { scope: 'my', country });
-  const requests = app.liveInbox?.incoming.length ?? 0;
+  // const requests = app.liveInbox?.incoming.length ?? 0;
   const { live } = useStarsLive();
   const stars = live.filter((one) => one.isStar);
   const followed = useFollowedLive();
@@ -46,24 +47,24 @@ export function Live() {
   const [isChoosing, setChoosing] = useState(false);
   const showsTip = useGoLiveTip();
   const tab = app.liveTab;
-  const open = (livePage: 'cinechat' | 'connect' | 'dating') => { void Haptics.selectionAsync(); app.set({ livePage }); };
+  const open = (livePage: 'connect' | 'dating') => { void Haptics.selectionAsync(); app.set({ livePage }); };
   const pickTab = (liveTab: typeof tab) => { void Haptics.selectionAsync(); app.set({ liveTab }); };
   const tabs: { id: typeof tab; label: string; count?: number }[] = [
     { id: 'stars', label: t('Stars'), count: stars.length }, { id: 'reels', label: t('Reels'), count: live.length - stars.length }, { id: 'connect', label: t('Connect') },
   ];
-  const cineChat = (
-    <View style={{ height: 124, flexDirection: 'row' }}>
-      <CategoryTile icon="film" tint="#FF453A" title="CineChat" about={t('Movie talk rooms by language')} note={requests > 0 ? t('{count} new chat requests', { count: String(requests) }) : undefined}
-        count={inRooms} label={t('in rooms')} onPress={() => open('cinechat')} accessibilityLabel={t('Open CineChat')} />
-    </View>
-  );
+  //   const cineChat = (
+  //     <View style={{ height: 124, flexDirection: 'row' }}>
+  //       <CategoryTile icon="film" tint="#FF453A" title="CineChat" about={t('Movie talk rooms by language')} note={requests > 0 ? t('{count} new chat requests', { count: String(requests) }) : undefined}
+  //         count={inRooms} label={t('in rooms')} onPress={() => open('cinechat')} accessibilityLabel={t('Open CineChat')} />
+  //     </View>
+  //   );
   return (
     <View style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: 16, paddingTop: insets.top + 16, gap: 12 }}>
         <View style={[styles.row, { gap: 10, paddingHorizontal: 4 }]}>
           <T bold size={30}>{t('Live')}</T>
-          <GoLiveButton open={() => { showsTip.done(); setChoosing(true); }} />
           <View style={{ flex: 1 }} />
+          <GoLiveButton open={() => { showsTip.done(); setChoosing(true); }} />
           {/* Your one Huddle profile: what people see in CineChat, Live and Dating, your followers and who you follow. */}
           <Pressable role="button" accessibilityLabel={t('Your profile')} hitSlop={6} onPress={() => { void Haptics.selectionAsync(); app.set({ livePage: 'me' }); }}
             style={({ pressed }) => ({ padding: 2, borderRadius: 22, borderWidth: 1.5, borderColor: '#FFFFFF55', opacity: pressed ? 0.7 : 1 })}>
@@ -72,8 +73,8 @@ export function Live() {
         </View>
         {/* Once, the first time: what the red button does. */}
         {showsTip.isOn && (
-          <View style={{ alignItems: 'flex-start', marginTop: -6 }}>
-            <View style={{ width: 12, height: 12, marginLeft: 130, marginBottom: -6, transform: [{ rotate: '45deg' }], backgroundColor: '#F5F5F7' }} />
+          <View style={{ alignItems: 'flex-end', marginTop: -6 }}>
+            <View style={{ alignSelf: 'flex-end', width: 12, height: 12, marginRight: 90, marginBottom: -6, transform: [{ rotate: '45deg' }], backgroundColor: '#F5F5F7' }} />
             <Pressable role="button" accessibilityLabel={t('Got it')} onPress={showsTip.done}
               style={[styles.row, { gap: 10, maxWidth: 290, paddingVertical: 10, paddingLeft: 14, paddingRight: 10, borderRadius: 16, backgroundColor: '#F5F5F7' }]}>
               <T size={14} tone="#000000" style={{ flex: 1, lineHeight: 19 }}>{t('Tap Go live to go live to everyone, take one-to-one calls, or ask for the blue tick.')}</T>
@@ -82,15 +83,15 @@ export function Live() {
           </View>
         )}
         {followed.length > 0 && <FollowedLiveRow live={followed} open={(page) => (page === 'stars' ? pickTab('reels') : open('connect'))} />}
-        {/* Stars, Reels and Connect. */}
-        <View role="tablist" style={[styles.row, { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.edge }]}>
+        {/* Stars, Reels and Connect, as one pill: the open one raised. */}
+        <View role="tablist" style={[styles.row, { padding: 4, borderRadius: 24, backgroundColor: '#1C1C1E', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF24' }]}>
           {tabs.map((one) => {
             const isOn = tab === one.id;
             return (
               <Pressable key={one.id} role="tab" aria-selected={isOn} accessibilityLabel={one.label} onPress={() => pickTab(one.id)}
-                style={[styles.row, styles.center, { flex: 1, gap: 6, height: 44, borderBottomWidth: 2.5, borderBottomColor: isOn ? color.white : 'transparent' }]}>
+                style={[styles.row, styles.center, { flex: 1, gap: 6, height: 38, borderRadius: 19, backgroundColor: isOn ? '#3A3A3C' : 'transparent', borderWidth: isOn ? 1 : 0, borderColor: '#FFFFFF33' }]}>
                 {one.id === 'stars' && <Icon name="star" size={14} color={isOn ? '#F5C451' : color.muted} filled={isOn} />}
-                <T bold size={16} tone={isOn ? color.white : color.muted}>{one.label}</T>
+                <T bold size={15} tone={isOn ? color.white : color.muted}>{one.label}</T>
                 {!!one.count && <View style={{ minWidth: 18, paddingHorizontal: 5, borderRadius: 9, backgroundColor: '#E5484D' }}><T bold size={11} style={{ textAlign: 'center', lineHeight: 17 }}>{String(one.count)}</T></View>}
               </Pressable>
             );
@@ -99,13 +100,13 @@ export function Live() {
       </View>
       <View style={{ flex: 1, paddingTop: 10 }}>
         {tab === 'stars' ? <StarsList live={stars} />
-          : tab === 'reels' ? <ReelsList live={live} banner={cineChat} />
+          : tab === 'reels' ? <ReelsList live={live} />
           : (
             <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingBottom: barSpace + 24, gap: 12 }}>
               <View style={{ flex: 1, gap: 12, minHeight: 380 }}>
-                <CategoryTile icon="video" tint="#F5F5F7" title={t('Live Connect')} isNew about={t('Instant video with someone new. Verified people only.')} count={connect.people + connect.groups} label={t('online')}
+                <CategoryTile icon="video" tint="#4FD1C5" title={t('Live Connect')} about={t('Meet someone now on video')} count={connect.people + connect.groups} label={t('online')}
                   onPress={() => open('connect')} accessibilityLabel={t('Open Live Connect')} />
-                <CategoryTile icon="handshake" tint="#FF375F" title={t('Find a friend')} about={t('See people’s profiles and add them as friends.')} count={dating} label={t('here now')}
+                <CategoryTile icon="person" tint="#FF9F6B" title={t('Find a friend')} about={t('See profiles and add')} count={dating} label={t('here now')}
                   onPress={() => open('dating')} accessibilityLabel={t('Open Find a friend')} />
               </View>
             </ScrollView>
@@ -195,10 +196,10 @@ function CategoryTile({ icon, tint, title, about, note, count, label, isNew, onP
 }) {
   return (
     <Pressable role="button" accessibilityLabel={accessibilityLabel} onPress={onPress}
-      style={({ pressed }) => ({ flex: 1, justifyContent: 'space-between', padding: 14, borderRadius: 22, overflow: 'hidden', backgroundColor: pressed ? '#16171B' : '#0E0F12', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF2E', transform: [{ scale: pressed ? 0.98 : 1 }] })}>
+      style={({ pressed }) => ({ flex: 1, justifyContent: 'space-between', padding: 16, borderRadius: 26, overflow: 'hidden', backgroundColor: pressed ? `${tint}33` : `${tint}1F`, borderWidth: 1, borderColor: `${tint}59`, transform: [{ scale: pressed ? 0.98 : 1 }] })}>
       {/* A soft glow of the category's colour from the top corner. */}
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: '70%' }}>
-        <Gradient vertical from={`${tint}1F`} to="#00000000" radius={0} />
+        <Gradient vertical from={`${tint}40`} to="#00000000" radius={0} />
       </View>
       <View style={[styles.row, { alignItems: 'flex-start', justifyContent: 'space-between' }]}>
         <View style={[styles.center, { width: 46, height: 46, borderRadius: 23, backgroundColor: isNew ? '#F5F5F7' : `${tint}24`, borderWidth: isNew ? 0 : 1, borderColor: `${tint}55` }]}>

@@ -118,3 +118,10 @@ Ticketmaster (events), OpenAI (speech to text in Expo Go only), TMDB (movie fact
 ## Live Reels
 - Auto-translated captions on lives, so a Telugu live can be followed in Hindi or English.
 - Interest is learned only on each phone (watch, skip, follow). Later: learn from searches too, and keep it with the account so a new phone starts where the old one left off.
+
+## Speed in India (planned, not set up)
+- A CDN for Reels and Live video, so videos don't stall in India.
+- A server closer to India for chats, for example in a Mumbai region. Nothing paid is switched on and no server moves until Suneel says yes.
+
+## CineChat (switched off for now)
+- CineChat is hidden from the Live tab; its code stays (commented out in src/screens/Live.tsx) to bring back later.

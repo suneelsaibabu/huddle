@@ -11,8 +11,9 @@ import { liveTitleLength, liveTitleProblem } from '../core/liveTitle.ts';
 import { charityGoals, charityWhyLength, type Charity, type CharityLive } from '../core/charity.ts';
 import { CharityPicker, TestBadge } from './LiveCharity.tsx';
 import { load, save } from '../storage.ts';
-import { LanguageChips, myLiveLanguages } from './LiveReels.tsx';
+import { LanguageDropdown, myLiveLanguages } from './LiveReels.tsx';
 import { AIWave } from '../ui/AIWave.tsx';
+import { Dropdown } from '../ui/Dropdown.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { Avatar, T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
@@ -102,22 +103,14 @@ export function GoLiveSetup() {
 
         <View style={{ gap: 10 }}>
           <T bold size={16}>{t('Topic')}</T>
-          <View style={[styles.row, { gap: 8, flexWrap: 'wrap' }]}>
-            {connectTopics.map((one) => {
-              const isOn = topic === one.id;
-              return (
-                <Pressable key={one.id} role="button" aria-selected={isOn} onPress={() => { void Haptics.selectionAsync(); setTopic(isOn ? undefined : one.id); }}
-                  style={{ height: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: 'center', backgroundColor: isOn ? '#F5F5F7' : 'transparent', borderWidth: 1, borderColor: isOn ? '#F5F5F7' : '#FFFFFF33' }}>
-                  <T bold size={14} tone={isOn ? '#000000' : color.white}>{t(one.title)}</T>
-                </Pressable>
-              );
-            })}
-          </View>
+          <Dropdown title={t('Topic')} value={topic ? t(connectTopics.find((one) => one.id === topic)?.title ?? '') : t('No topic')} isOn={!!topic}
+            choices={[{ id: 'none', label: t('No topic') }, ...connectTopics.map((one) => ({ id: one.id, label: t(one.title), also: one.title }))]}
+            picked={topic ?? 'none'} pick={(id) => setTopic(id === 'none' ? undefined : (id as ConnectTopic))} />
         </View>
 
         <View style={{ gap: 10 }}>
           <T bold size={16}>{t('Language of your live')}</T>
-          <LanguageChips languages={languages} picked={language} pick={setLanguage} />
+          <LanguageDropdown picked={language} pick={setLanguage} />
           <T size={13} tone={color.muted} style={{ lineHeight: 18 }}>{t('People who speak it see your live first. You can change it during the live.')}</T>
         </View>
 

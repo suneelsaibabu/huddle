@@ -1,7 +1,6 @@
 // Star Live: verified stars live with their fans. Who's live comes from Huddle's server; a star gets their tick only
 // after approval on the Mac review page, so nobody here is made up.
 import { useContext, useEffect, useState } from 'react';
-import * as Haptics from 'expo-haptics';
 import { type StarField } from '../core/liveConnect.ts';
 import { LiveFace, StarRow, useFollowing, useStarSearch } from './LiveStars.tsx';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
@@ -13,8 +12,10 @@ import { Icon } from '../ui/icons.tsx';
 import { T, TabBarSpace, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { VerifiedBadge } from '../ui/VerifiedBadge.tsx';
+import { Dropdown } from '../ui/Dropdown.tsx';
 import { talkFetch } from './MovieTalk.tsx';
 import { FollowButton } from './LiveFollow.tsx';
+import { pastelOf } from './LiveReels.tsx';
 
 /** A star live now, as the server lists them. */
 export type StarOnAir = { id: string; name: string; title: string; viewers: number; startedAt: number; isStar?: boolean; isOfficial?: boolean; isCharity?: boolean; topic?: string; country?: string; language?: string };
@@ -124,17 +125,8 @@ export function StarsList({ live }: { live: StarOnAir[] }) {
             style={{ flex: 1, color: color.white, fontSize: 16 }} />
           {!!words && <Pressable role="button" accessibilityLabel={t('Clear')} hitSlop={8} onPress={() => setWords('')}><Icon name="close" size={16} color={color.muted} /></Pressable>}
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-          {fields.map((one) => {
-            const isOn = field === one;
-            return (
-              <Pressable key={one ?? 'all'} role="tab" aria-selected={isOn} onPress={() => { void Haptics.selectionAsync(); setField(one); }}
-                style={{ height: 34, paddingHorizontal: 14, borderRadius: 17, justifyContent: 'center', borderWidth: 1, borderColor: isOn ? '#F5F5F7' : color.edge, backgroundColor: isOn ? '#F5F5F7' : 'transparent' }}>
-                <T bold size={13} tone={isOn ? '#000000' : color.white}>{t(fieldTabs[one ?? 'all'])}</T>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+        <Dropdown compact icon="star" title={t('Kind of star')} value={t(fieldTabs[field ?? 'all'])} isOn={!!field}
+          choices={fields.map((one) => ({ id: one ?? 'all', label: t(fieldTabs[one ?? 'all']) }))} picked={field ?? 'all'} pick={(id) => setField(id === 'all' ? undefined : (id as StarField))} />
 
         {isSearching ? (
           <>
@@ -148,10 +140,11 @@ export function StarsList({ live }: { live: StarOnAir[] }) {
           </>
         ) : (
           <>
-            {liveFollowed.length > 0 && <Section title={t('Your follows · live')} />}
-            {liveFollowed.map((one) => <LiveCard key={one.id} live={one} isFollowed />)}
-            {liveOthers.length > 0 && <Section title={t('Stars live now')} />}
-            {liveOthers.map((one) => <LiveCard key={one.id} live={one} />)}
+            {live.length > 0 && <Section title={t('Stars live now')} />}
+            {/* Stars live now, two to a row, each a soft colour of its own; the ones you follow first. */}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+              {[...liveFollowed, ...liveOthers].map((one) => <StarTile key={one.id} live={one} />)}
+            </View>
             {live.length === 0 && (
               <View style={{ alignItems: 'center', gap: 8, paddingVertical: 26, paddingHorizontal: 20, borderRadius: 22, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card }}>
                 <View style={[styles.center, { width: 52, height: 52, borderRadius: 16, backgroundColor: color.surface, borderWidth: 1, borderColor: color.edge }]}><Icon name="live" size={24} color={color.bright} /></View>
@@ -188,5 +181,23 @@ export function StarsList({ live }: { live: StarOnAir[] }) {
           </>
         )}
       </ScrollView>
+  );
+}
+
+/** A star live now, as a small tinted card: their name and blue tick at the bottom, watching on top. */
+function StarTile({ live }: { live: StarOnAir }) {
+  const tint = pastelOf(live.id);
+  return (
+    <Pressable role="button" accessibilityLabel={t('Watch {name} live', { name: live.name })} onPress={() => watch(live.id, live.name, live.isStar, live.topic)}
+      style={({ pressed }) => ({ width: '48.5%', height: 96, padding: 12, justifyContent: 'space-between', borderRadius: 22, overflow: 'hidden', backgroundColor: pressed ? `${tint}40` : `${tint}2E`, borderWidth: 1, borderColor: `${tint}66` })}>
+      <View style={[styles.row, { gap: 5, alignSelf: 'flex-start', height: 22, paddingHorizontal: 8, borderRadius: 11, backgroundColor: '#E5484D' }]}>
+        <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: color.white }} />
+        <T bold size={11}>{live.viewers >= 1000 ? `${(live.viewers / 1000).toFixed(1)}k` : String(live.viewers)}</T>
+      </View>
+      <View style={[styles.row, { gap: 5 }]}>
+        <T bold size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{live.name}</T>
+        <VerifiedBadge size={15} />
+      </View>
+    </Pressable>
   );
 }

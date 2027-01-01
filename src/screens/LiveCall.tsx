@@ -3,7 +3,7 @@
 // in Huddle's own build, and Expo Go shows the person's picture instead.
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
@@ -25,7 +25,8 @@ import { GiftButton, GiftPop, GiftSheet, type GiftPopItem } from './LiveGifts.ts
 import { Gradient, talkFetch } from './MovieTalk.tsx';
 import { homeCountry, topicIcons } from './LiveConnect.tsx';
 import { Coin, liveCountry, useLiveWallet } from './LivePlans.tsx';
-import { LanguageChips, myLiveLanguages, noteLive } from './LiveReels.tsx';
+import { languageChoices, myLiveLanguages, noteLive } from './LiveReels.tsx';
+import { PickerSheet } from '../ui/Dropdown.tsx';
 import { liveLanguageName } from '../core/liveReels.ts';
 
 /** What the live screen is doing. */
@@ -39,7 +40,7 @@ type Call = { id: string; topic?: ConnectTopic; startedAt: number; endsAt?: numb
 
 const topicTitle = (id?: string) => t(connectTopics.find((one) => one.id === id)?.title ?? 'Live');
 /** Why a live is reported. */
-const liveReasons = ['Nudity or sexual', 'Hate, bullying or threats', 'Violence or danger', 'Asked for contact details or money', 'Misleading fundraiser', 'Looks under 18', 'Something else'] as const;
+export const liveReasons = ['Nudity or sexual', 'Hate, bullying or threats', 'Violence or danger', 'Asked for contact details or money', 'Misleading fundraiser', 'Looks under 18', 'Something else'] as const;
 const reasons = ['Asked for contact details or money', 'Sexual or flirting', 'Hate, bullying or threats', 'Looks under 18', 'Something else'] as const;
 
 /** Seconds since a time, as 3:07. */
@@ -289,13 +290,7 @@ function Hosting({ start }: { start: Extract<LiveCallStart, { kind: 'host' }> })
       )}
       {!canPlayVideo() && <VideoNote isLower={isGroup} />}
       {pops[0] && <GiftPop key={pops[0].id} item={pops[0]} onDone={() => setPops((before) => before.slice(1))} />}
-      {isPickingLanguage && (
-        <SwipeSheet close={() => setPickingLanguage(false)} style={{ maxHeight: '70%', paddingBottom: 30 }} header={<T bold size={18} style={{ paddingHorizontal: 18, paddingVertical: 12 }}>{t('Language of your live')}</T>}>
-          <ScrollView contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 10 }}>
-            <LanguageChips languages={myLiveLanguages()} picked={language} pick={changeLanguage} />
-          </ScrollView>
-        </SwipeSheet>
-      )}
+      {isPickingLanguage && <PickerSheet title={t('Language of your live')} choices={languageChoices(myLiveLanguages())} picked={language} pick={changeLanguage} close={() => setPickingLanguage(false)} searchLabel={t('Search languages')} />}
     </Stage>
     </KeyboardAvoidingView>
   );
