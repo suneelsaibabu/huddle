@@ -212,7 +212,7 @@ function Header({ title, back }: { title: string; back: () => void }) {
   );
 }
 
-function InfoLine({ icon, label, value, isLast }: { icon: 'heart' | 'person' | 'globe'; label: string; value: string; isLast?: boolean }) {
+function InfoLine({ icon, label, value, isLast }: { icon: 'handshake' | 'person' | 'globe'; label: string; value: string; isLast?: boolean }) {
   return (
     <View style={[styles.row, { gap: 12, minHeight: 48, borderBottomWidth: isLast ? 0 : StyleSheet.hairlineWidth, borderBottomColor: color.hairline }]}>
       <Icon name={icon} size={17} color={color.soft} />
