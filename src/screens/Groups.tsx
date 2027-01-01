@@ -2,7 +2,7 @@
 // then chat with everyone in it. Travel groups also have Trips, to find people on the same flight, such as to help an
 // elder. Each page here swipes right to go back one page; sheets drag down to close.
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Image, Pressable, ScrollView, Share, TextInput, View } from 'react-native';
+import { Dimensions, Image, Keyboard, Modal, Pressable, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { load, save } from '../storage.ts';
@@ -635,6 +635,15 @@ function Composer({ send, sendVoice, placeholder, text, setText, predict }: {
 }) {
   const [isSending, setSending] = useState(false);
   const [showsAdd, setShowsAdd] = useState(false);
+  // Where the + list sits: just above the message box, measured when it opens.
+  const [addAbove, setAddAbove] = useState<number>();
+  const boxRef = useRef<ComponentRef<typeof View>>(null);
+  const openAdd = () => {
+    Keyboard.dismiss();
+    const box = boxRef.current;
+    if (!box) return;
+    box.measureInWindow((_x: number, y: number) => { setAddAbove(Dimensions.get('window').height - y + 8); setShowsAdd(true); });
+  };
   const [showsStickers, setShowsStickers] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [isPolishing, setPolishing] = useState(false);
@@ -715,17 +724,19 @@ function Composer({ send, sendVoice, placeholder, text, setText, predict }: {
   };
   return (
     <View style={{ gap: 8, paddingHorizontal: 12 }}>
-      {showsAdd && (
-        <View style={{ borderRadius: 24, borderWidth: 1, borderColor: '#FFFFFF1F', backgroundColor: '#0A0A0B', overflow: 'hidden' }}>
+      {/* The + list floats over the chat; a tap anywhere else on the screen closes it. */}
+      <Modal visible={showsAdd && addAbove !== undefined} transparent animationType="fade" onRequestClose={() => setShowsAdd(false)}>
+        <Pressable accessibilityLabel={t('Close')} onPress={() => setShowsAdd(false)} style={StyleSheet.absoluteFill} />
+        <View style={{ position: 'absolute', left: 12, right: 12, bottom: addAbove ?? 0, borderRadius: 24, borderWidth: 1, borderColor: '#FFFFFF1F', backgroundColor: '#0A0A0B', overflow: 'hidden' }}>
           <AddRow first icon="image" label="Photo" onPress={() => void photo()} />
           <AddRow icon="doc" label="Document" onPress={() => void document()} />
           {/* GIFs and stickers open from the smiley in the message box, so they're not repeated here. */}
           {predict && <AddRow icon="sparkle" label="Prediction game" onPress={() => { setShowsAdd(false); predict(); }} />}
         </View>
-      )}
+      </Modal>
       {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
       {(isSending || isPolishing) && <View style={[styles.row, { gap: 8 }]}><AIWave size={4} /><T size={12} tone={color.muted}>{t(isPolishing ? 'Huddle AI is fixing it…' : 'Sending…')}</T></View>}
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
+      <View ref={boxRef} collapsable={false} style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
         {recorded && !note ? (
           <>
             <RoundButton icon="trash" label="Delete voice note" onPress={cancelNote} disabled={isSending} />
@@ -744,7 +755,7 @@ function Composer({ send, sendVoice, placeholder, text, setText, predict }: {
           </>
         ) : (
           <>
-            <RoundButton icon={showsAdd ? 'close' : 'plus'} label={showsAdd ? 'Close' : 'Add a photo, document or GIF'} selected={showsAdd} onPress={() => setShowsAdd(!showsAdd)} disabled={isSending} />
+            <RoundButton icon={showsAdd ? 'close' : 'plus'} label={showsAdd ? 'Close' : 'Add a photo, document or GIF'} selected={showsAdd} onPress={openAdd} disabled={isSending} />
             <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-end', borderRadius: 24, borderWidth: 1, borderColor: isListening ? '#8FA2FF' : '#FFFFFF1A', backgroundColor: '#1C1C21' }}>
               <TextInput accessibilityLabel={t('Message')} placeholder={isListening ? t('Listening…') : placeholder} placeholderTextColor={color.faint} value={text} onChangeText={(value) => { setProblem(undefined); setText(value); }} onFocus={() => setShowsAdd(false)} multiline maxLength={2000}
                 keyboardAppearance="dark" style={{ flex: 1, minWidth: 0, minHeight: 44, maxHeight: 120, paddingLeft: 16, paddingRight: 4, paddingTop: 12, paddingBottom: 10, fontSize: 16, color: color.white }} />

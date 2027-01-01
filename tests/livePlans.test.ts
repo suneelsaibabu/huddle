@@ -72,3 +72,15 @@ test('a host gets 15 free days from their first live', () => {
   assert.equal(hostDays(start, start + 15 * DAY).isOver, true);
   assert.equal(hostDays(start, start + 15 * DAY).daysLeft, 0);
 });
+
+test('a payment splits between the app store, the host and Huddle, and adds up', async () => {
+  const { paymentSplit, hostShare, hostEarns, withdrawMinimum, coinsWorth } = await import('../src/core/livePlans.ts');
+  const split = paymentSplit(0.99);
+  assert.deepEqual(split, { store: 0.15, host: 0.5, huddle: 0.34 });
+  assert.equal(Math.round((split.store + split.host + split.huddle) * 100) / 100, 0.99);
+  assert.equal(hostShare, 0.51);
+  assert.equal(hostEarns(100), 51);
+  assert.equal(withdrawMinimum('US'), 10);
+  assert.equal(withdrawMinimum('IN'), 490);
+  assert.equal(coinsWorth(1000, 'US'), 9.9);
+});

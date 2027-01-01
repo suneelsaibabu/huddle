@@ -18,7 +18,7 @@ import { VerifiedBadge } from '../ui/VerifiedBadge.tsx';
 import { homeCountry, topicIcons } from './LiveConnect.tsx';
 import { talkFetch } from './MovieTalk.tsx';
 import { AIWriteButton } from '../ui/AIWrite.tsx';
-import { hostDaysTitle, useHostDays } from './HostPlan.tsx';
+import { hostDaysTitle } from './HostPlan.tsx';
 
 /** This person's own sign-up, from Huddle's server: undefined while loading, null if they haven't signed up. */
 /** Where the phone keeps the last sign-up it sent. */
@@ -401,21 +401,16 @@ function Stepper({ at, isDone }: { at: number; isDone: boolean }) {
 
 /** Where a sent sign-up is: waiting, approved or declined, with what can be done next. */
 /** "Don't show me in the gender filter": people who pick Women or Men don't find this host, only people who pick Anyone. */
-/** A host's free days, at the top of Go Live. Tapping it opens Being a host: how it works, plans and earnings. */
+/** At the top of Go Live: hosting is free. Tapping it opens Being a host: how it works, where payments go, earnings. */
 function HostDaysCard({ onPress }: { onPress: () => void }) {
-  const host = useHostDays();
-  if (!host) return null;
-  const detail = !host.isStarted ? t('Your free days start the first time you go live. Watching lives is always free.')
-    : host.isOver ? t('Host plans are coming soon. You can keep going live for now.')
-    : t('Go live as much as you like. Watching lives is always free.');
   return (
-    <Pressable role="button" accessibilityLabel={`${hostDaysTitle(host)}. ${t('See how hosting works')}`} onPress={onPress}
+    <Pressable role="button" accessibilityLabel={`${hostDaysTitle()}. ${t('See how hosting works')}`} onPress={onPress}
       style={({ pressed }) => [styles.row, { gap: 12, padding: 14, marginBottom: 6, borderRadius: 18, borderWidth: 1, borderColor: '#8E7CFF59', backgroundColor: pressed ? '#8E7CFF38' : '#8E7CFF1F' }]}>
       <View style={[styles.center, { width: 40, height: 40, borderRadius: 12, backgroundColor: '#8E7CFF59' }]}><Icon name="sparkle" size={18} color={color.white} /></View>
       <View style={{ flex: 1, gap: 2 }}>
-        <T bold size={15}>{hostDaysTitle(host)}</T>
-        <T size={12} tone={color.soft} style={{ lineHeight: 17 }}>{detail}</T>
-        <T bold size={12} tone="#C9BFFF">{t('How hosting works, plans and earnings')}</T>
+        <T bold size={15}>{hostDaysTitle()}</T>
+        <T size={12} tone={color.soft} style={{ lineHeight: 17 }}>{t('Earn from gifts fans send. Watching lives is always free.')}</T>
+        <T bold size={12} tone="#C9BFFF">{t('How you earn, what we take, and withdrawing')}</T>
       </View>
       <Icon name="next" size={15} color={color.soft} />
     </Pressable>

@@ -665,9 +665,9 @@ test('gifts on a live: coins move, the host earns their share, everyone sees it,
   assert.equal(line.gift, 'popcorn');
   assert.equal(line.name, 'Fan');
   assert.deepEqual(chat.topGifters, [{ name: 'Fan', coins: 50 }]);
-  assert.equal(chat.earned, 32, 'the host earns 65%, rounded down');
+  assert.equal(chat.earned, 25, 'the host earns 51% (60% of what’s left after the store’s 15%), rounded down');
   assert.equal((await get(`live/chat/${id}`, 'fan')).earned, undefined, 'only the host sees earnings');
-  assert.equal((await get('live/wallet', 'host4')).wallet.earned, 32);
+  assert.equal((await get('live/wallet', 'host4')).wallet.earned, 25);
 }, { liveTestPurchases: true }));
 
 test('Dating nearby: the closest fit is matched first, and only city, state and a rounded distance are shown', () => withTalk(async ({ post, get }) => {

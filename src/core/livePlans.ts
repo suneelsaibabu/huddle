@@ -93,8 +93,10 @@ export function spendingLimitsIn(country?: string) {
 
 /** A person's Live Connect account: trial, plan, coins, what they bought, and their spending limit. */
 /**
- * Gifts fans send on a live or a call, in coins. The host earns `hostShare` of each gift's coins; Huddle keeps the
- * rest. Earnings are counted, not paid out, until payouts are set up.
+ * Gifts fans send on a live or a call, in coins. Hosting is free: instead of a host plan, Huddle keeps part of what
+ * fans pay. Apple or Google take `storeFee` of every payment first; the host gets `hostCut` of what's left, and
+ * Huddle keeps the rest to pay for video, payouts and the app. Earnings are counted, not paid out, until payouts
+ * are set up.
  */
 export const liveGifts = [
   { id: 'rose', emoji: '🌹', name: 'Rose', coins: 10 },
@@ -106,7 +108,23 @@ export const liveGifts = [
 ] as const;
 export type LiveGiftID = (typeof liveGifts)[number]['id'];
 export const giftOf = (id: unknown) => liveGifts.find((one) => one.id === id);
-export const hostShare = 0.65;
+/** Apple's and Google's fee on every payment in the app (their small-business rate, for apps under $1M a year). */
+export const storeFee = 0.15;
+/** What the host gets of the money left after the store's fee. */
+export const hostCut = 0.6;
+/** The host's share of each gift's coins: 60% of the 85% left after the store, so 51%. */
+export const hostShare = Math.round((1 - storeFee) * hostCut * 100) / 100;
+/** The smallest amount a host can withdraw, in each country's money (about $10). */
+export const withdrawMinimum = (country?: string) => Math.round(livePriceIn(country).coins100 * 10);
+/** Where a fan's payment goes: the app store, the host and Huddle. Rounded so the three add up to the payment. */
+export function paymentSplit(amount: number) {
+  const round = (value: number) => Math.round(value * 100) / 100;
+  const store = round(amount * storeFee);
+  const host = round((amount - store) * hostCut);
+  return { store, host, huddle: round(amount - store - host) };
+}
+/** What a host's earned coins are worth in their country's money, at the price fans pay for coins. */
+export const coinsWorth = (coins: number, country?: string) => Math.round(((coins * livePriceIn(country).coins100) / 100) * 100) / 100;
 /** What the host earns from a gift, in whole coins. */
 export const hostEarns = (coins: number) => Math.floor(coins * hostShare);
 
