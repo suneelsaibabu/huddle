@@ -3,7 +3,7 @@
 // Only the writer sees a waiting message; it can be changed or cancelled until it sends.
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Switch, TextInput, View } from 'react-native';
 import { app } from '../appModel.ts';
 import { localeOf, t, type Language } from '../core/language.ts';
 import { AIWave } from '../ui/AIWave.tsx';
@@ -14,7 +14,7 @@ import { SwipeSheet } from '../ui/SwipeSheet.tsx';
 import { color } from '../ui/theme.ts';
 import { listen, type Voice } from '../voice';
 
-export type ScheduledMessage = { id: string; text: string; at: number };
+export type ScheduledMessage = { id: string; text: string; at: number; kind?: 'message' | 'reminder'; tellMe?: boolean };
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const dayOf = (at: number) => { const d = new Date(at); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -54,6 +54,8 @@ export function ScheduleSheet({ chatID, to, editing, close, changed, waiting, re
   const [day, setDay] = useState(editing ? dayOf(editing.at) : '');
   const [clock, setClock] = useState(editing ? clockOf(editing.at) : '09:00');
   const [showsOther, setShowsOther] = useState(!!editing && !quickTimes.includes(clockOf(editing.at)));
+  const [isReminder, setReminder] = useState(editing?.kind === 'reminder');
+  const [tellMe, setTellMe] = useState(editing?.tellMe ?? true);
   const [problem, setProblem] = useState<string>();
   const [isSaving, setSaving] = useState(false);
   const [isListening, setListening] = useState(false);
@@ -82,6 +84,7 @@ export function ScheduleSheet({ chatID, to, editing, close, changed, waiting, re
     try {
       const found = await app.aiServer!.readScheduleWords({ text: said, to, offset: -new Date().getTimezoneOffset() });
       if (found.message) setText(found.message);
+      if (found.isReminder) setReminder(true);
       if (found.at && found.at > Date.now()) { setDay(dayOf(found.at)); setClock(clockOf(found.at)); setShowsOther(!quickTimes.includes(clockOf(found.at))); }
       else if (!found.day) setProblem('Pick the day below.');
     } catch { setProblem('AI couldn’t read that. Type it, then pick the day and time.'); } finally { setReading(false); }
@@ -94,7 +97,7 @@ export function ScheduleSheet({ chatID, to, editing, close, changed, waiting, re
     if (isTooSoon(at)) { setProblem('Pick a time later than now.'); return; }
     setSaving(true); setProblem(undefined);
     try {
-      const found = editing ? await app.aiServer!.reschedule({ id: chatID, scheduled: editing.id, text: text.trim(), at }) : await app.aiServer!.schedule({ id: chatID, text: text.trim(), at });
+      const found = editing ? await app.aiServer!.reschedule({ id: chatID, scheduled: editing.id, text: text.trim(), at, kind: isReminder ? 'reminder' : 'message', tellMe: !isReminder && tellMe }) : await app.aiServer!.schedule({ id: chatID, text: text.trim(), at, kind: isReminder ? 'reminder' : 'message', tellMe: !isReminder && tellMe });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       changed(found.scheduled); close();
     } catch (error) {
@@ -110,14 +113,27 @@ export function ScheduleSheet({ chatID, to, editing, close, changed, waiting, re
   return (
     <SwipeSheet close={close} avoidsKeyboard style={{ maxHeight: '92%' }} header={(
       <View style={{ paddingHorizontal: 20, paddingBottom: 8, gap: 2 }}>
-        <T bold size={22}>{t(editing ? 'Change scheduled message' : 'Schedule a message')}</T>
-        <T size={13} tone={color.muted}>{t('To {name}. Huddle sends it for you, even if your phone is off.', { name: to })}</T>
+        <T bold size={22}>{isReminder ? t(editing ? 'Change reminder' : 'Remind me') : t(editing ? 'Change scheduled message' : 'Schedule a message')}</T>
+        <T size={13} tone={color.muted}>{isReminder ? t('Only you get it: an alert on your phone at that time.') : t('To {name}. Huddle sends it for you, even if your phone is off.', { name: to })}</T>
       </View>
     )}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 30, gap: 14 }}>
+        {/* Send a message to the chat, or a reminder just for me. */}
+        <View style={[styles.row, { padding: 4, borderRadius: 24, backgroundColor: '#1C1C1E' }]}>
+          {([[false, 'send', 'Send a message'], [true, 'bell', 'Remind me']] as const).map(([reminder, icon, label]) => {
+            const isOn = isReminder === reminder;
+            return (
+              <Pressable key={label} role="radio" aria-checked={isOn} onPress={() => { void Haptics.selectionAsync(); setReminder(reminder); }}
+                style={[styles.row, { flex: 1, gap: 7, height: 38, borderRadius: 19, justifyContent: 'center', backgroundColor: isOn ? '#F5F5F7' : 'transparent' }]}>
+                <Icon name={icon} size={15} color={isOn ? '#000000' : color.white} />
+                <T bold size={14} tone={isOn ? '#000000' : color.white}>{t(label)}</T>
+              </Pressable>
+            );
+          })}
+        </View>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
           <TextInput accessibilityLabel={t('Message')} value={text} onChangeText={(value) => { setProblem(undefined); setText(value); }} multiline maxLength={2000}
-            placeholder={t(isListening ? 'Listening…' : 'Type it, or tap the mic and say it, like “wish happy birthday Friday at midnight”')} placeholderTextColor={color.faint} keyboardAppearance="dark"
+            placeholder={t(isListening ? 'Listening…' : isReminder ? 'What to remind you, like “call Sundar about the trip”' : 'Type it, or tap the mic and say it, like “wish happy birthday Friday at midnight”')} placeholderTextColor={color.faint} keyboardAppearance="dark"
             style={{ flex: 1, minHeight: 70, maxHeight: 160, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: isListening ? '#8FA2FF' : '#FFFFFF1A', backgroundColor: '#1C1C21', color: color.white, fontSize: 16 }} />
           <Pressable role="button" accessibilityLabel={t(isListening ? 'Stop listening' : 'Say it')} onPress={speak} disabled={isReading}
             style={({ pressed }) => [styles.center, { width: 48, height: 48, borderRadius: 24, backgroundColor: isListening ? '#F5F5F7' : pressed ? '#2C2C2E' : '#1C1C1E', borderWidth: 1, borderColor: '#FFFFFF26' }]}>
@@ -149,20 +165,30 @@ export function ScheduleSheet({ chatID, to, editing, close, changed, waiting, re
           {showsOther && <ClockPicker clock={clock} change={setClock} />}
         </View>
 
+        {!isReminder && (
+          <View style={[styles.row, { gap: 12, padding: 14, borderRadius: 16, backgroundColor: '#141416' }]}>
+            <Icon name="bell" size={18} color="#C9BFFF" />
+            <View style={{ flex: 1 }}>
+              <T bold size={14}>{t('Tell me when it’s sent')}</T>
+              <T size={12} tone={color.muted}>{t('An alert on your phone')}</T>
+            </View>
+            <Switch value={tellMe} onValueChange={(value) => { void Haptics.selectionAsync(); setTellMe(value); }} accessibilityLabel={t('Tell me when it’s sent')} />
+          </View>
+        )}
         {!!problem && <T size={13} tone={color.dangerText}>{t(problem)}</T>}
         <Pressable role="button" onPress={() => void save()} disabled={isSaving || isReading}
           style={({ pressed }) => [styles.row, styles.center, { gap: 8, height: 52, borderRadius: 26, backgroundColor: pressed ? '#C7C7CC' : '#F5F5F7' }]}>
-          {isSaving ? <AIWave size={5} tint="#000000" /> : <><Icon name="clock" size={17} color="#000000" /><T bold size={16} tone="#000000">{at ? t('Schedule · {when}', { when: whenText(at) }) : t('Schedule')}</T></>}
+          {isSaving ? <AIWave size={5} tint="#000000" /> : <><Icon name={isReminder ? 'bell' : 'clock'} size={17} color="#000000" /><T bold size={16} tone="#000000">{isReminder ? (at ? t('Remind me · {when}', { when: whenText(at) }) : t('Remind me')) : at ? t('Schedule · {when}', { when: whenText(at) }) : t('Schedule')}</T></>}
         </Pressable>
         {!editing && !!waiting?.length && reopen && (
           <View style={{ gap: 8, paddingTop: 6 }}>
-            <T bold size={15}>{t('Waiting to send')}</T>
+            <T bold size={15}>{t('Waiting')}</T>
             <ScheduledCards list={waiting} open={reopen} />
           </View>
         )}
         {editing && (
           <Pressable role="button" onPress={() => void cancel()} style={[styles.center, { height: 46 }]}>
-            <T bold size={15} tone={color.dangerText}>{t('Cancel this message')}</T>
+            <T bold size={15} tone={color.dangerText}>{t(isReminder ? 'Cancel this reminder' : 'Cancel this message')}</T>
           </Pressable>
         )}
       </ScrollView>
@@ -202,10 +228,10 @@ export function ScheduledCards({ list, open }: { list: ScheduledMessage[]; open:
       {list.map((one) => (
         <Pressable key={one.id} role="button" accessibilityLabel={`${t('Scheduled')}: ${one.text}. ${whenText(one.at)}`} onPress={() => open(one)}
           style={({ pressed }) => [styles.row, { gap: 10, padding: 12, borderRadius: 16, borderWidth: 1, borderStyle: 'dashed', borderColor: '#8E7CFF80', backgroundColor: pressed ? '#8E7CFF33' : '#8E7CFF1F' }]}>
-          <Icon name="clock" size={16} color="#C9BFFF" />
+          <Icon name={one.kind === 'reminder' ? 'bell' : 'clock'} size={16} color="#C9BFFF" />
           <View style={{ flex: 1, minWidth: 0 }}>
             <T bold size={14} numberOfLines={1}>{one.text}</T>
-            <T size={12} tone="#C9BFFF">{t('Scheduled · {when}', { when: whenText(one.at) })}</T>
+            <T size={12} tone="#C9BFFF">{t(one.kind === 'reminder' ? 'Reminder · {when}' : 'Scheduled · {when}', { when: whenText(one.at) })}</T>
           </View>
           <T bold size={12} tone={color.bright}>{t('Edit')}</T>
         </Pressable>

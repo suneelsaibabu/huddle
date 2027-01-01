@@ -49,3 +49,18 @@ test('waiting messages are kept on disk, and go when the account is deleted', ()
   again.forget('ann');
   assert.equal(makeScheduled({ file, now: () => time, groups: chats(), every: 0 }).list('ann', { id: 'c1' }).scheduled.length, 0);
 });
+
+test('a reminder alerts only its writer and sends nothing; a message can tell its writer when it has gone', () => {
+  let time = 2_000_000;
+  const groups = chats();
+  const mine = [];
+  const scheduled = makeScheduled({ now: () => time, groups, alert: (from, about) => mine.push({ from, ...about }), every: 0 });
+  scheduled.add('ann', { id: 'c1', kind: 'reminder', text: 'Call Sundar', at: time + 5 * minute });
+  scheduled.add('ann', { id: 'c1', text: 'Happy birthday!', at: time + 5 * minute });
+  scheduled.add('ann', { id: 'c1', text: 'Quiet one', at: time + 5 * minute, tellMe: false });
+  assert.equal(scheduled.list('ann', { id: 'c1' }).scheduled.find((one) => one.kind === 'reminder').tellMe, false);
+  time += 6 * minute;
+  scheduled.sendDue();
+  assert.deepEqual(groups.sent.map((one) => one.text).sort(), ['Happy birthday!', 'Quiet one'], 'the reminder is never sent to the chat');
+  assert.deepEqual(mine.map((one) => `${one.kind}:${one.text}`).sort(), ['reminder:Call Sundar', 'sent:Happy birthday!']);
+});

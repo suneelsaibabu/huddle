@@ -312,7 +312,15 @@ export function makeAI({ claude, hear, readVideo = videoFrames, placesKey, event
     notify([to], { kind: 'call', title: name, body: (language) => said(words, language), data: { kind: 'call', call: callID, isVideo: !!isVideo, name, key: calls.declineKeyOf(callID, to) } });
   };
   // Messages set to send later: the server sends them at their time, with the usual alert to the chat.
-  const scheduled = makeScheduled({ file: groupsFile ? joinPath(dirname(groupsFile), 'scheduled.json') : undefined, now, groups, sent: (from, body) => alertMessage(from, body) });
+  const scheduled = makeScheduled({ file: groupsFile ? joinPath(dirname(groupsFile), 'scheduled.json') : undefined, now, groups, sent: (from, body) => alertMessage(from, body),
+    // Alerts just for the writer: a reminder at its time, or "Sent to Sundar" when a scheduled message goes. Tapping opens the chat.
+    alert: (from, { kind, chat, text }) => {
+      const other = groups.otherInDirect(from, chat);
+      const name = other ? friends.nameOf(other) : groups.alertFor(chat, from)?.name ?? '';
+      notify([from], kind === 'reminder'
+        ? { title: (language) => `⏰ ${said('Reminder', language)}`, body: text, data: { kind: 'chat', group: chat } }
+        : { title: (language) => `${said('Sent to', language)} ${name}`.trim(), body: `“${text}”`, data: { kind: 'chat', group: chat } });
+    } });
   const alertCall = (id, to, result, isVideo) => {
     if (result?.call?.state !== 'ringing') return result;
     ringOne(to, result.call.id, friends.nameOf(id), isVideo, isVideo ? 'Incoming video call' : 'Incoming voice call');
@@ -718,7 +726,7 @@ Anything else, answer it briefly and helpfully, like a friendly assistant.${befo
     return found?.key ?? `new:${name.charAt(0).toUpperCase()}${name.slice(1)}`;
   };
   // "Wish Sundar happy birthday on Friday at midnight": the message and its time, read by AI from what was said.
-  const scheduleReadSchema = strictObject({ message: string, day: string, time: string });
+  const scheduleReadSchema = strictObject({ message: string, day: string, time: string, isReminder: { type: 'boolean' } });
   const scheduleRead = (id, body) => {
     const said = text(body?.text, 1000);
     if (!said) throw new Problem(400, 'request');
@@ -734,6 +742,7 @@ Anything else, answer it briefly and helpfully, like a friendly assistant.${befo
         max_tokens: 300,
         system: `${rules}\nSomeone in a chat app says a message they want sent later${to ? ` to ${to}` : ''}, and when. It is now ${today} where they are.
 - message: the words to send, ready to go, in the language they spoke. Never repeat their request back ("schedule a message to Sundar on Friday" is not a message). If they say the exact words, use them without the time words. If they describe it instead ("wish him happy birthday", "a birthday night wish", "tell her I'm running late"), write that message for them: short, warm and natural, as a friend would text${to ? `, to ${to}` : ''} ("Happy birthday, Sundar! Have a great night 🎂"). "" only if nothing to send was said at all.
+- isReminder: true when they want a reminder just for themselves ("remind me to call Sundar at 6"), not a message sent to someone. Then message is the short reminder in their words ("Call Sundar").
 - day: YYYY-MM-DD ("tomorrow", "Friday" means the next Friday, "on the 8th"); "" if not said.
 - time: HH:MM in 24 hours ("midnight" is 00:00 of that day, "morning" 09:00, "evening" 18:00, "night" 21:00); "" if not said.
 Never make up a day or time they didn't say.`,
@@ -745,7 +754,7 @@ Never make up a day or time they didn't say.`,
       const time = /^\d{2}:\d{2}$/.test(found.time ?? '') ? found.time : '';
       // The phone's own time turned into an exact moment: the day and time where they are, less their time zone.
       const at = day ? Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10), time ? +time.slice(0, 2) : 9, time ? +time.slice(3, 5) : 0) - offset * 60_000 : undefined;
-      return { message: text(found.message, 2000), ...(day && { day }), ...(time && { time }), ...(at && { at }) };
+      return { message: text(found.message, 2000), isReminder: found.isReminder === true, ...(day && { day }), ...(time && { time }), ...(at && { at }) };
     });
   };
   const splitAsk = (id, body) => {

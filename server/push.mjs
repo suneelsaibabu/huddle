@@ -21,6 +21,8 @@ const words = {
   'Group video call': { te: 'గ్రూప్ వీడియో కాల్', hi: 'ग्रुप वीडियो कॉल', es: 'Videollamada de grupo', it: 'Videochiamata di gruppo' },
   'Missed voice call': { te: 'మిస్డ్ వాయిస్ కాల్', hi: 'मिस्ड वॉइस कॉल', es: 'Llamada de voz perdida', it: 'Chiamata vocale persa' },
   'Missed video call': { te: 'మిస్డ్ వీడియో కాల్', hi: 'मिस्ड वीडियो कॉल', es: 'Videollamada perdida', it: 'Videochiamata persa' },
+  Reminder: { te: 'రిమైండర్', hi: 'रिमाइंडर', es: 'Recordatorio', it: 'Promemoria' },
+  'Sent to': { te: 'పంపబడింది:', hi: 'भेजा गया:', es: 'Enviado a', it: 'Inviato a' },
   'Friend request': { te: 'స్నేహ అభ్యర్థన', hi: 'दोस्ती का अनुरोध', es: 'Solicitud de amistad', it: 'Richiesta di amicizia' },
   'wants to be friends on Huddle': { te: 'Huddleలో మీతో స్నేహం చేయాలనుకుంటున్నారు', hi: 'Huddle पर आपसे दोस्ती करना चाहते हैं', es: 'quiere ser tu amigo en Huddle', it: 'vuole essere tuo amico su Huddle' },
   'accepted your friend request': { te: 'మీ స్నేహ అభ్యర్థనను అంగీకరించారు', hi: 'ने आपका दोस्ती का अनुरोध स्वीकार किया', es: 'aceptó tu solicitud de amistad', it: 'ha accettato la tua richiesta di amicizia' },

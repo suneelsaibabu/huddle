@@ -362,12 +362,19 @@ function ProfileForm({ profile, files, isNew, close, saved, removed }: { profile
         {isNew && (
           <View style={{ gap: 6 }}>
             <T bold size={26} style={{ lineHeight: 32 }}>{t('Meet someone new on a video call')}</T>
-            <T size={14} tone={color.muted} style={{ lineHeight: 20 }}>{t('Free, for people 18 and over. Only your first name, age and a few words show.')}</T>
+            <View style={{ gap: 8, paddingTop: 4 }}>
+              {(['Free, for everyone 18 and over', 'Others see only your first name, age, photos and a few words about you', 'Your phone number and exact location are never shown'] as const).map((line) => (
+                <View key={line} style={[styles.row, { gap: 10, alignItems: 'flex-start' }]}>
+                  <View style={{ marginTop: 2 }}><Icon name="check" size={15} color="#34C759" /></View>
+                  <T size={14} tone={color.soft} style={{ flex: 1, lineHeight: 20 }}>{t(line)}</T>
+                </View>
+              ))}
+            </View>
           </View>
         )}
         <Group label={t('Photos')}>
           <PhotoSlots slots={slots} add={() => void addPhoto()} choose={(slot) => (slot.status === 'failed' ? void retry(slot) : setChoosing(slot))} />
-          <T size={12} tone={color.faint} style={{ lineHeight: 17 }}>{t('Add 1 to 3 photos. The first is your main photo. Your face, clearly: no nudity, no children alone, no one else, no contact details.')}</T>
+          <T size={12} tone={color.faint} style={{ lineHeight: 17 }}>{t('Add 1 to 3 photos of you. The first one is your main photo, so show your face clearly. Not allowed: nudity, photos of only children, other people, or phone numbers and links.')}</T>
         </Group>
         {/* Who they are comes from their one Huddle profile; Dating keeps only its own photos and preferences. */}
         <Pressable role="button" onPress={() => app.set({ livePage: 'me' })} style={[styles.row, { gap: 12, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card }]}>

@@ -1,6 +1,8 @@
 // Messages written now and sent later: "Happy birthday!" at midnight on Friday. Huddle's server keeps them and sends
 // them at their time, even when the phone is off. Only the person who wrote one sees it until it sends; they can change
 // or cancel it before then. Kept in scheduled.json beside the chats.
+// A reminder is the same, but it isn't sent to anyone: at its time only its writer gets an alert ("Call Sundar").
+// A message can also tell its writer when it has gone (`tellMe`).
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -10,15 +12,15 @@ const day = 24 * 60 * minute;
 /** The soonest a message can be set for, and the furthest ahead. */
 export const scheduleLimits = { soonest: minute, furthest: 366 * day, perChat: 20, mostText: 2000 };
 
-export function makeScheduled({ file, now = Date.now, groups, sent = () => {}, every = 20_000 } = {}) {
-  /** @type {{ id: string; from: string; chat: string; text: string; at: number; made: number }[]} */
+export function makeScheduled({ file, now = Date.now, groups, sent = () => {}, alert = () => {}, every = 20_000 } = {}) {
+  /** @type {{ id: string; from: string; chat: string; text: string; at: number; made: number; kind?: 'message' | 'reminder'; tellMe?: boolean }[]} */
   let list = [];
   if (file && existsSync(file)) { try { const saved = JSON.parse(readFileSync(file, 'utf8')); if (Array.isArray(saved)) list = saved; } catch { /* starts empty */ } }
   const save = () => {
     if (!file) return;
     try { mkdirSync(dirname(file), { recursive: true }); writeFileSync(`${file}.new`, JSON.stringify(list)); renameSync(`${file}.new`, file); } catch { /* tried again next change */ }
   };
-  const view = (one) => ({ id: one.id, text: one.text, at: one.at });
+  const view = (one) => ({ id: one.id, text: one.text, at: one.at, kind: one.kind ?? 'message', tellMe: !!one.tellMe });
   const mine = (from, chat) => list.filter((one) => one.from === from && one.chat === chat).sort((a, b) => a.at - b.at).map(view);
   const cleanText = (text) => (typeof text === 'string' ? text.trim().slice(0, scheduleLimits.mostText) : '');
   const timeProblem = (at) => (typeof at !== 'number' || !Number.isFinite(at) ? 'request' : at < now() + scheduleLimits.soonest ? 'too-soon' : at > now() + scheduleLimits.furthest ? 'too-far' : undefined);
@@ -33,8 +35,12 @@ export function makeScheduled({ file, now = Date.now, groups, sent = () => {}, e
     save();
     for (const one of due) {
       try {
+        // A reminder alerts only its writer, if they're still in the chat.
+        if (one.kind === 'reminder') { if (isMember(one.from, one.chat)) alert(one.from, { kind: 'reminder', chat: one.chat, text: one.text }); continue; }
         const result = groups.send(one.from, { id: one.chat, text: one.text });
-        if (!result?.problem) sent(one.from, { id: one.chat, text: one.text });
+        if (result?.problem) continue;
+        sent(one.from, { id: one.chat, text: one.text });
+        if (one.tellMe) alert(one.from, { kind: 'sent', chat: one.chat, text: one.text });
       } catch { /* dropped */ }
     }
   };
@@ -55,7 +61,7 @@ export function makeScheduled({ file, now = Date.now, groups, sent = () => {}, e
       const wrong = timeProblem(body?.at);
       if (wrong) return { problem: wrong };
       if (list.filter((one) => one.from === from && one.chat === chat).length >= scheduleLimits.perChat) return { problem: 'too-many' };
-      list.push({ id: randomBytes(8).toString('hex'), from, chat, text, at: Math.round(body.at), made: now() });
+      list.push({ id: randomBytes(8).toString('hex'), from, chat, text, at: Math.round(body.at), made: now(), kind: body?.kind === 'reminder' ? 'reminder' : 'message', tellMe: body?.kind !== 'reminder' && body?.tellMe !== false });
       save();
       return { scheduled: mine(from, chat) };
     },
@@ -68,6 +74,9 @@ export function makeScheduled({ file, now = Date.now, groups, sent = () => {}, e
       if (!text) return { problem: 'request' };
       if (wrong) return { problem: wrong };
       one.text = text; one.at = Math.round(at);
+      if (body.kind === 'reminder' || body.kind === 'message') one.kind = body.kind;
+      if (typeof body.tellMe === 'boolean') one.tellMe = body.tellMe;
+      if (one.kind === 'reminder') one.tellMe = false;
       save();
       return { scheduled: mine(from, one.chat) };
     },

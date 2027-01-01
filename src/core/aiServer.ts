@@ -234,12 +234,12 @@ export class AIServer {
   }
   async sendToGroup(body: { id: string; text: string; picture?: string; file?: { name: string; data: string }; replyTo?: string; gif?: { url: string; width: number; height: number }; voice?: { audio: string; seconds: number; bars: number[] }; isForwarded?: boolean }): Promise<GroupChat> { return this.call('groups/send', 'POST', body, true); }
   /** Messages I've set to send later in a chat, which only I see until they send. */
-  async scheduledIn(id: string): Promise<{ scheduled: { id: string; text: string; at: number }[] }> { return this.call('groups/scheduled', 'POST', { id }, true); }
-  async schedule(body: { id: string; text: string; at: number }): Promise<{ scheduled: { id: string; text: string; at: number }[] }> { return this.call('groups/schedule', 'POST', body, true); }
-  async reschedule(body: { id: string; scheduled: string; text?: string; at?: number }): Promise<{ scheduled: { id: string; text: string; at: number }[] }> { return this.call('groups/reschedule', 'POST', body, true); }
-  async unschedule(body: { id: string; scheduled: string }): Promise<{ scheduled: { id: string; text: string; at: number }[] }> { return this.call('groups/unschedule', 'POST', body, true); }
+  async scheduledIn(id: string): Promise<{ scheduled: { id: string; text: string; at: number; kind?: 'message' | 'reminder'; tellMe?: boolean }[] }> { return this.call('groups/scheduled', 'POST', { id }, true); }
+  async schedule(body: { id: string; text: string; at: number; kind?: 'message' | 'reminder'; tellMe?: boolean }): Promise<{ scheduled: { id: string; text: string; at: number; kind?: 'message' | 'reminder'; tellMe?: boolean }[] }> { return this.call('groups/schedule', 'POST', body, true); }
+  async reschedule(body: { id: string; scheduled: string; text?: string; at?: number; kind?: 'message' | 'reminder'; tellMe?: boolean }): Promise<{ scheduled: { id: string; text: string; at: number; kind?: 'message' | 'reminder'; tellMe?: boolean }[] }> { return this.call('groups/reschedule', 'POST', body, true); }
+  async unschedule(body: { id: string; scheduled: string }): Promise<{ scheduled: { id: string; text: string; at: number; kind?: 'message' | 'reminder'; tellMe?: boolean }[] }> { return this.call('groups/unschedule', 'POST', body, true); }
   /** What someone said, read by AI into the message to send and when. */
-  async readScheduleWords(body: { text: string; to: string; offset: number }): Promise<{ message: string; day?: string; time?: string; at?: number }> { return this.call('groups/schedule/read', 'POST', body, true); }
+  async readScheduleWords(body: { text: string; to: string; offset: number }): Promise<{ message: string; isReminder?: boolean; day?: string; time?: string; at?: number }> { return this.call('groups/schedule/read', 'POST', body, true); }
   /** Edit or unsend my message, react to any (the same emoji again takes it back), or hide one just for me. */
   async changeGroupMessage(body: { id: string; message: string; action: 'edit' | 'unsend' | 'react' | 'hide'; text?: string; emoji?: string }): Promise<GroupChat> { return this.call('groups/change', 'POST', body, true); }
   /** Huddle AI in a chat, for me alone: a day's summary (today unless I pick one), a question, or a reply to send. */
