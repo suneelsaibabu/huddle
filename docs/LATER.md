@@ -131,6 +131,6 @@ Ticketmaster (events), OpenAI (speech to text in Expo Go only), TMDB (movie fact
 - How it works: the host picks a song and it just plays, with no tags to fill in. A simple on/off switch, and a volume slider for the song (no automatic lowering when the host talks).
 - Filters for the live video, picked by the host.
 
-## Hiding and blocking on Live (planned)
-- A three-dots menu on a live: "Don't show this" and "Block this host".
-- Blocking hides that host's lives and reels from the viewer's feed. Unblock from the same menu, or from a "Blocked" list in Settings at any time.
+## Hiding and blocking on Live (built in iPhone build 65 / Android build 31)
+- Three-dots menu on a live: "Don't show this", "Block this host" and Report. Settings › Blocked lists everyone blocked, with Unblock.
+- Later: unblock from the host's profile page too.

@@ -863,3 +863,14 @@ test('profiles stay through a server restart: the secret behind each person’s 
   makeTalk({ folder });
   assert.equal(readFileSync(join(folder, 'talk-salt'), 'utf8'), salt, 'the same after a restart');
 });
+
+test('blocking a host hides their lives; the Blocked list shows them and unblock brings them back', () => withTalk(async ({ post, get }) => {
+  await post('live/online', 'host9', { mode: 'group', title: 'Evening songs' });
+  const id = (await get('stars/live', 'viewer')).live[0].id;
+  await post('block', 'viewer', { who: id, name: 'host9' });
+  assert.equal((await get('stars/live', 'viewer')).live.length, 0, 'gone from the feed');
+  assert.deepEqual((await get('blocks', 'viewer')).blocked, [{ id, name: 'host9' }]);
+  await post('unblock', 'viewer', { who: id });
+  assert.equal((await get('blocks', 'viewer')).blocked.length, 0);
+  assert.equal((await get('stars/live', 'viewer')).live.length, 1, 'back after unblocking');
+}));

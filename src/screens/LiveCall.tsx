@@ -25,7 +25,7 @@ import { GiftButton, GiftPop, GiftSheet, type GiftPopItem } from './LiveGifts.ts
 import { Gradient, talkFetch } from './MovieTalk.tsx';
 import { homeCountry, topicIcons } from './LiveConnect.tsx';
 import { Coin, liveCountry, useLiveWallet } from './LivePlans.tsx';
-import { languageChoices, myLiveLanguages, noteLive } from './LiveReels.tsx';
+import { LiveMenu, languageChoices, myLiveLanguages, noteLive } from './LiveReels.tsx';
 import { PickerSheet } from '../ui/Dropdown.tsx';
 import { liveLanguageName } from '../core/liveReels.ts';
 
@@ -305,6 +305,7 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
   const [video, setVideo] = useState<VideoPass | null>(null);
   const [problem, setProblem] = useState<string>();
   const now = useNow(true);
+  const [showsMenu, setShowsMenu] = useState(false);
   // What this person likes, for Reels: a live left within 10 seconds is a skip, a longer one a watch, a follow more.
   const topicNow = useRef(start.topic);
   useEffect(() => { if (live?.topic) topicNow.current = live.topic; }, [live?.topic]);
@@ -340,6 +341,9 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
       <TopBar>
         <LiveTag since={live?.startedAt} now={now} />
         <Glass><Icon name="person" size={13} color={color.white} /><T bold size={13}>{t('{count} watching', { count: String(live?.viewers ?? 1) })}</T></Glass>
+        <Pressable role="button" accessibilityLabel={t('More')} hitSlop={8} onPress={() => setShowsMenu(true)}>
+          <Glass><Icon name="moreVertical" size={15} color={color.white} /></Glass>
+        </Pressable>
       </TopBar>
       <LiveLayer hostId={start.id} hostName={start.name} canGift onGift={(item) => setPops((before) => [...before, item])}>
         <View style={[styles.row, { gap: 12, marginTop: 10 }]}>
@@ -365,6 +369,7 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
           onReport={(why) => void talkFetch(`live/report/${encodeURIComponent(start.id)}`, { method: 'POST', body: JSON.stringify({ why }) }).catch(() => {}).finally(leave)}
           onBlock={() => void talkFetch(`live/block/${encodeURIComponent(start.id)}`, { method: 'POST', body: '{}' }).catch(() => {}).finally(leave)} />
       )}
+      {showsMenu && <LiveMenu live={{ id: start.id, name: start.name, title: live?.title ?? '', viewers: live?.viewers ?? 0, startedAt: live?.startedAt ?? 0 }} close={() => setShowsMenu(false)} onDone={leave} />}
     </Stage>
     </KeyboardAvoidingView>
   );

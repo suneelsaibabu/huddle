@@ -15,7 +15,7 @@ import { VerifiedBadge } from '../ui/VerifiedBadge.tsx';
 import { Dropdown } from '../ui/Dropdown.tsx';
 import { talkFetch } from './MovieTalk.tsx';
 import { FollowButton } from './LiveFollow.tsx';
-import { pastelOf } from './LiveReels.tsx';
+import { LiveMenu, isShown, pastelOf, useHidden } from './LiveReels.tsx';
 
 /** A star live now, as the server lists them. */
 export type StarOnAir = { id: string; name: string; title: string; viewers: number; startedAt: number; isStar?: boolean; isOfficial?: boolean; isCharity?: boolean; topic?: string; country?: string; language?: string };
@@ -105,7 +105,10 @@ export function StarLive() {
 }
 
 /** The Stars tab: blue-tick stars live now, search, who you follow and the stars to follow. */
-export function StarsList({ live }: { live: StarOnAir[] }) {
+export function StarsList({ live: all }: { live: StarOnAir[] }) {
+  useHidden();
+  const live = all.filter(isShown);
+  const [menu, setMenu] = useState<StarOnAir>();
   const barSpace = useContext(TabBarSpace);
   const [words, setWords] = useState('');
   const [field, setField] = useState<StarField>();
@@ -118,6 +121,7 @@ export function StarsList({ live }: { live: StarOnAir[] }) {
   const offFollowed = (following ?? []).filter((one) => !one.isLive);
   const toFollow = (stars ?? []).filter((one) => !followedIDs.has(one.id));
   return (
+    <>
       <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: barSpace + 24, gap: 10 }}>
         <View style={[styles.row, { gap: 10, height: 46, paddingHorizontal: 16, borderRadius: 23, backgroundColor: '#1C1C1E' }]}>
           <Icon name="search" size={18} color={color.muted} />
@@ -143,7 +147,7 @@ export function StarsList({ live }: { live: StarOnAir[] }) {
             {live.length > 0 && <Section title={t('Stars live now')} />}
             {/* Stars live now, two to a row, each a soft colour of its own; the ones you follow first. */}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-              {[...liveFollowed, ...liveOthers].map((one) => <StarTile key={one.id} live={one} />)}
+              {[...liveFollowed, ...liveOthers].map((one) => <StarTile key={one.id} live={one} openMenu={() => setMenu(one)} />)}
             </View>
             {live.length === 0 && (
               <View style={{ alignItems: 'center', gap: 8, paddingVertical: 26, paddingHorizontal: 20, borderRadius: 22, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card }}>
@@ -181,11 +185,13 @@ export function StarsList({ live }: { live: StarOnAir[] }) {
           </>
         )}
       </ScrollView>
+      {menu && <LiveMenu live={menu} close={() => setMenu(undefined)} />}
+    </>
   );
 }
 
 /** A star live now, as a small tinted card: their name and blue tick at the bottom, watching on top. */
-function StarTile({ live }: { live: StarOnAir }) {
+function StarTile({ live, openMenu }: { live: StarOnAir; openMenu: () => void }) {
   const tint = pastelOf(live.id);
   return (
     <Pressable role="button" accessibilityLabel={t('Watch {name} live', { name: live.name })} onPress={() => watch(live.id, live.name, live.isStar, live.topic)}
@@ -194,6 +200,9 @@ function StarTile({ live }: { live: StarOnAir }) {
         <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: color.white }} />
         <T bold size={11}>{live.viewers >= 1000 ? `${(live.viewers / 1000).toFixed(1)}k` : String(live.viewers)}</T>
       </View>
+      <Pressable role="button" accessibilityLabel={t('More')} hitSlop={10} onPress={openMenu} style={[styles.center, { position: 'absolute', top: 8, right: 8, width: 30, height: 30, borderRadius: 15, backgroundColor: '#00000040' }]}>
+        <Icon name="moreVertical" size={16} color={color.white} />
+      </Pressable>
       <View style={[styles.row, { gap: 5 }]}>
         <T bold size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{live.name}</T>
         <VerifiedBadge size={15} />

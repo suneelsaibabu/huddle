@@ -104,6 +104,29 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
   if (saltFile && !existsSync(saltFile)) { mkdirSync(folder, { recursive: true }); writeFileSync(saltFile, salt, { mode: 0o600 }); }
   const idOf = (pass) => createHash('sha256').update(`talk:${salt}:${pass}`).digest('base64url').slice(0, 16);
   const blocks = (a, b) => !!blocked.get(a)?.has(b);
+  // Who each person blocked, with the name they had, kept on disk so a block lasts through server restarts and the
+  // Blocked list in Settings can show names.
+  const blockFile = folder && joinPath(folder, 'blocks.json');
+  const blockedNames = new Map(); // blocked person → the name they had when blocked
+  try {
+    if (blockFile && existsSync(blockFile)) {
+      const kept = JSON.parse(readFileSync(blockFile, 'utf8'));
+      for (const [who, list] of Object.entries(kept.blocked ?? {})) blocked.set(who, new Set(list));
+      for (const [who, name] of Object.entries(kept.names ?? {})) blockedNames.set(who, name);
+    }
+  } catch { /* starts empty */ }
+  const saveBlocks = () => {
+    if (!blockFile) return;
+    try {
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(blockFile, JSON.stringify({ blocked: Object.fromEntries([...blocked].map(([who, list]) => [who, [...list]])), names: Object.fromEntries(blockedNames) }), { mode: 0o600 });
+    } catch { /* tried again at the next change */ }
+  };
+  const addBlock = (me, who, name) => {
+    blocked.set(me, new Set([...(blocked.get(me) ?? []), who]));
+    if (name) blockedNames.set(who, String(name).replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim().slice(0, 60));
+    saveBlocks();
+  };
 
   const roomFor = (name) => {
     let room = rooms.get(name);
@@ -372,7 +395,7 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
   };
   /** Going online, matching people with providers, and calls: see golive.mjs. */
   const goLive = makeGoLive({ now, usage, referrals, livekit, allowsTestPurchases, ...(charities && { charities }), applicationOf: (id) => applications.get(id), blocks,
-    block: (me, who) => blocked.set(me, new Set([...(blocked.get(me) ?? []), who])), isBlocked: (id) => (blockedUntil.get(id) ?? 0) > now() });
+    block: (me, who) => addBlock(me, who), isBlocked: (id) => (blockedUntil.get(id) ?? 0) > now() });
   /** CineChat Live: one live at a time in a room, with a host and up to 3 speakers. See roomlive.mjs. */
   const roomLive = makeRoomLive({ now, livekit, judge, isNew: isNewPass, planOf: planOfPass, isVideoPaused, isOwner: isOwnerPass, blockedUntil: (id) => blockedUntil.get(id) ?? 0,
     report: (one) => { cases.set(one.id, { ...one, sentAt: now(), reports: 1, status: 'waiting', verdict: 'unsure', at: now() }); if (cases.size > 2000) cases.delete(cases.keys().next().value); } });
@@ -411,11 +434,11 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
   const spotlight = makeSpotlight({ key: moviesKey, now, ...(spotlightFetcher && { fetcher: spotlightFetcher }) });
   /** Video dates between people, and a private chat when both tap the heart: see dating.mjs. */
   const dating = makeDating({ now, blocks, passFor: goLive.passFor, addReport: goLive.addReport,
-    block: (me, who) => blocked.set(me, new Set([...(blocked.get(me) ?? []), who])), isBlocked: (id) => (blockedUntil.get(id) ?? 0) > now(),
+    block: (me, who) => addBlock(me, who), isBlocked: (id) => (blockedUntil.get(id) ?? 0) > now(),
     startChat: (a, b, names) => startChat(a, b, names, 'dating'),
     closeChats: (a, b) => { for (const [id, thread] of threads) if (thread.people.includes(a) && thread.people.includes(b)) threads.delete(id); } });
   /** Everyone's public profile and who follows whom: see people.mjs. */
-  const people = makePeople({ file: folder && joinPath(folder, 'people.json'), now, blocks, block: (me, who) => blocked.set(me, new Set([...(blocked.get(me) ?? []), who])), followersOf, followingOf,
+  const people = makePeople({ file: folder && joinPath(folder, 'people.json'), now, blocks, block: (me, who) => addBlock(me, who), followersOf, followingOf,
     cardOf: (id, me) => starCard(id, me), startChat: (a, b, names) => startChat(a, b, names, 'friends'), addReport: goLive.addReport });
 
   /** What the phone sees of its own sign-up. */
@@ -563,7 +586,7 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
       if (!request || request.to !== me || request.status !== 'waiting' || !['accept', 'decline', 'block'].includes(answer)) { reply(res, 400, { error: 'Bad request' }); return true; }
       if (answer === 'block') {
         request.status = 'blocked';
-        blocked.set(me, new Set([...(blocked.get(me) ?? []), request.from]));
+        addBlock(me, request.from, request.fromName);
         reply(res, 200, {});
         return true;
       }
@@ -580,11 +603,28 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
     if (path === 'block' && req.method === 'POST') {
       const body = await bodyOf(req, res);
       if (!body) return true;
-      const { who } = body.json ?? {};
+      const { who, name: theirName } = body.json ?? {};
       if (!isId(who) || who === me) { reply(res, 400, { error: 'Bad request' }); return true; }
-      blocked.set(me, new Set([...(blocked.get(me) ?? []), who]));
+      addBlock(me, who, theirName);
       for (const [id, thread] of threads) if (thread.people.includes(me) && thread.people.includes(who)) threads.delete(id);
       for (const request of requests.values()) if (request.from === who && request.to === me && request.status === 'waiting') request.status = 'blocked';
+      reply(res, 200, {});
+      return true;
+    }
+
+    // The people this person blocked, for Settings, and unblocking one of them.
+    if (path === 'blocks' && req.method === 'GET') {
+      reply(res, 200, { blocked: [...(blocked.get(me) ?? [])].map((id) => ({ id, name: blockedNames.get(id) ?? people.nameOf(id) ?? goLive.nameOf(id) ?? 'Someone' })) });
+      return true;
+    }
+    if (path === 'unblock' && req.method === 'POST') {
+      const body = await bodyOf(req, res);
+      if (!body) return true;
+      const { who } = body.json ?? {};
+      if (!isId(who)) { reply(res, 400, { error: 'Bad request' }); return true; }
+      blocked.get(me)?.delete(who);
+      if (blocked.get(me)?.size === 0) blocked.delete(me);
+      saveBlocks();
       reply(res, 200, {});
       return true;
     }
@@ -601,7 +641,7 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
       for (const [id, thread] of threads) if (thread.people.includes(me)) threads.delete(id);
       dropMedia((one) => one.by === me || !threads.has(one.threadId));
       for (const [id, request] of requests) if (request.from === me || request.to === me) requests.delete(id);
-      blocked.delete(me);
+      blocked.delete(me); saveBlocks();
       asked.delete(me);
       reply(res, 200, {});
       return true;
@@ -654,7 +694,7 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
   /** Deletes the account from CineChat, Live and dating: sign-ups, follows, private chats, requests, blocks and room messages. */
   talk.forget = (pass) => {
     const me = idOf(pass);
-    applications.delete(me); applied.delete(me); asked.delete(me); strikes.delete(me); blockedUntil.delete(me); reportsAgainst.delete(me); blocked.delete(me);
+    applications.delete(me); applied.delete(me); asked.delete(me); strikes.delete(me); blockedUntil.delete(me); reportsAgainst.delete(me); blocked.delete(me); saveBlocks();
     for (const who of blocked.values()) who.delete(me);
     for (const id of followingOf.get(me) ?? []) followersOf.get(id)?.delete(me);
     for (const id of followersOf.get(me) ?? []) followingOf.get(id)?.delete(me);

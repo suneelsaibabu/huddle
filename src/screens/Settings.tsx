@@ -13,6 +13,7 @@ import { Button, Choice, RoundButton, T, Title, styles, dismissMode } from '../u
 import { color } from '../ui/theme.ts';
 import { AdChoicesBox } from './Ads.tsx';
 import { MoreLanguages } from './LanguagePicker.tsx';
+import { BlockedList } from './BlockedList.tsx';
 
 const facts = () => [
   'Your friend sees AI results only when you tap Share or send @AI in the chat.',
@@ -29,6 +30,7 @@ export function Settings() {
   const insets = useSafeAreaInsets();
   const [reading, setReading] = useState<PolicyPage>();
   const [isForgetting, setForgetting] = useState(false);
+  const [showsBlocked, setShowsBlocked] = useState(false);
   const [isDeleting, setDeleting] = useState(false);
   return (
     <View style={{ flex: 1 }}>
@@ -40,6 +42,7 @@ export function Settings() {
         <Heading text="Your Huddle profile" />
         <View style={[styles.box, { paddingVertical: 4 }]}>
           <PolicyRow label="Profile, followers and who can see it" onPress={() => app.set({ showsSettings: false, tab: 'live', livePage: 'me' })} />
+          <PolicyRow label="Blocked" onPress={() => setShowsBlocked(true)} />
         </View>
 
         <Heading text="Language" />
@@ -106,6 +109,7 @@ export function Settings() {
         </Pressable>
         {isDeleting && <DeleteAccount close={() => setDeleting(false)} />}
         {isForgetting && <ForgetCineChat close={() => setForgetting(false)} />}
+        {showsBlocked && <BlockedList close={() => setShowsBlocked(false)} />}
         {!!reading && <Policy page={reading} close={() => setReading(undefined)} />}
       </ScrollView>
     </View>

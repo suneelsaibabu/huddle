@@ -1,7 +1,7 @@
 // Live Reels: everyone's lives, with "My country" and "World", and language chips. The order comes from
 // core/liveReels.ts: language first, then region, then what this person likes, learned on this phone.
 import * as Haptics from 'expo-haptics';
-import { useContext, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { app } from '../appModel.ts';
 import { t } from '../core/language.ts';
@@ -30,6 +30,64 @@ export function noteLive(topic: string | undefined, what: 'watch' | 'skip' | 'fo
   save('liveInterest', interest);
 }
 
+// Lives this person chose not to see ("Don't show this"), and hosts they just blocked, so both go at once.
+let hiddenLives: string[] = [];
+const justBlocked = new Set<string>();
+const listeners = new Set<() => void>();
+const tell = () => { for (const listener of listeners) listener(); };
+void load<string[]>('hiddenLives').then((kept) => { if (kept) { hiddenLives = [...new Set([...kept, ...hiddenLives])].slice(-200); tell(); } }).catch(() => {});
+const liveKey = (live: { id: string; startedAt: number }) => `${live.id}:${live.startedAt}`;
+/** Whether a live shows in Reels and Stars: not hidden, and its host not just blocked. */
+export const isShown = (live: { id: string; startedAt: number }) => !justBlocked.has(live.id) && !hiddenLives.includes(liveKey(live));
+/** Redraws when a live is hidden or a host blocked. */
+export function useHidden() {
+  const [, redraw] = useState(0);
+  useEffect(() => { const listener = () => redraw((n) => n + 1); listeners.add(listener); return () => { listeners.delete(listener); }; }, []);
+}
+export function hideLive(live: { id: string; startedAt: number }) { hiddenLives = [...hiddenLives, liveKey(live)].slice(-200); save('hiddenLives', hiddenLives); tell(); }
+/** Blocks a host: their lives and reels leave the feed, and they can't reach this person. Undone from Settings. */
+export async function blockHost(id: string, name: string) {
+  justBlocked.add(id); tell();
+  try { await talkFetch('block', { method: 'POST', body: JSON.stringify({ who: id, name }) }); } catch { /* tried when the feed is next looked at */ }
+}
+export function unblocked(id: string) { justBlocked.delete(id); tell(); }
+
+/** The three-dots menu on a live: don't show it, block the host, or report it. */
+export function LiveMenu({ live, close, onDone }: { live: StarOnAir; close: () => void; /** After hiding or blocking, such as leaving the live. */ onDone?: () => void }) {
+  const [step, setStep] = useState<'menu' | 'report' | 'blocked'>('menu');
+  const row = (icon: IconName, label: string, onPress: () => void, isRed?: boolean) => (
+    <Pressable role="button" onPress={onPress} style={({ pressed }) => [styles.row, { gap: 14, paddingHorizontal: 18, minHeight: 54, backgroundColor: pressed ? '#2C2C2E' : 'transparent' }]}>
+      <Icon name={icon} size={20} color={isRed ? '#FF6961' : color.white} />
+      <T size={16} tone={isRed ? '#FF6961' : color.white} style={{ flex: 1 }}>{label}</T>
+    </Pressable>
+  );
+  return (
+    <SwipeSheet close={close} style={{ paddingBottom: 30 }} header={<T bold size={18} numberOfLines={1} style={{ paddingHorizontal: 18, paddingVertical: 12 }}>{step === 'report' ? t('Report {name}’s live', { name: live.name }) : live.name}</T>}>
+      {step === 'menu' && (
+        <>
+          {row('eyeOff', t('Don’t show this'), () => { void Haptics.selectionAsync(); hideLive(live); close(); onDone?.(); })}
+          {row('close', t('Block this host'), () => { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); void blockHost(live.id, live.name); setStep('blocked'); }, true)}
+          {row('flag', t('Report'), () => setStep('report'), true)}
+        </>
+      )}
+      {step === 'report' && liveReasons.map((reason) => (
+        <Pressable key={reason} role="button" onPress={() => { void talkFetch(`live/report/${encodeURIComponent(live.id)}`, { method: 'POST', body: JSON.stringify({ why: reason }) }).catch(() => {}); close(); }}
+          style={({ pressed }) => [{ paddingHorizontal: 18, paddingVertical: 15, backgroundColor: pressed ? '#2C2C2E' : 'transparent' }]}>
+          <T size={16}>{t(reason)}</T>
+        </Pressable>
+      ))}
+      {step === 'blocked' && (
+        <View style={{ gap: 12, paddingHorizontal: 18, paddingBottom: 6 }}>
+          <T size={15} tone={color.soft} style={{ lineHeight: 21 }}>{t('Blocked. You won’t see {name}’s lives or reels. Unblock anytime in Settings › Blocked.', { name: live.name })}</T>
+          <Pressable role="button" onPress={() => { close(); onDone?.(); }} style={[styles.center, { height: 48, borderRadius: 24, backgroundColor: '#F5F5F7' }]}>
+            <T bold size={16} tone="#000000">{t('Done')}</T>
+          </Pressable>
+        </View>
+      )}
+    </SwipeSheet>
+  );
+}
+
 const phoneLanguage = () => { try { return phoneLanguageCode(Intl.DateTimeFormat().resolvedOptions().locale); } catch { return undefined; } };
 /** This person's languages for Live, most wanted first: the phone's, then the app's, then their country's. */
 export const myLiveLanguages = () => languageChips(homeCountry(), phoneLanguage(), app.language);
@@ -50,7 +108,7 @@ function SideButton({ icon, label, onPress }: { icon: IconName; label: string; o
 }
 
 /** One live in Reels, as a big tinted card: who's watching and for how long, gift, share and report, and the host with Add. */
-function ReelCard({ live, tag, now, report }: { live: StarOnAir; tag?: string; now: number; report: () => void }) {
+function ReelCard({ live, tag, now, openMenu }: { live: StarOnAir; tag?: string; now: number; openMenu: () => void }) {
   const tint = pastelOf(live.id);
   const minutes = Math.max(0, Math.floor((now - live.startedAt) / 60_000));
   return (
@@ -77,7 +135,7 @@ function ReelCard({ live, tag, now, report }: { live: StarOnAir; tag?: string; n
       <View style={{ position: 'absolute', right: 12, top: 52, gap: 10 }}>
         <SideButton icon="gift" label={t('Send a gift')} onPress={() => watch(live)} />
         <SideButton icon="share" label={t('Share')} onPress={() => void Share.share({ message: t('{name} is live on Huddle: {title}', { name: live.name, title: live.title || t('Live') }) })} />
-        <SideButton icon="flag" label={t('Report')} onPress={report} />
+        <SideButton icon="moreVertical" label={t('More')} onPress={openMenu} />
       </View>
       <View style={[styles.row, { gap: 10, position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: '#00000073' }]}>
         <View style={[styles.center, { width: 36, height: 36, borderRadius: 18, backgroundColor: tint }]}><T bold size={14} tone="#000000">{initials(live.name)}</T></View>
@@ -96,18 +154,14 @@ export function ReelsList({ live }: { live: StarOnAir[] }) {
   const barSpace = useContext(TabBarSpace);
   const [scope, setScope] = useState<'country' | 'world'>('country');
   const [language, setLanguage] = useState<string>();
-  const [reporting, setReporting] = useState<StarOnAir>();
+  const [menu, setMenu] = useState<StarOnAir>();
+  useHidden();
   const now = useNow(true);
   const country = homeCountry();
   const appLanguage = app.language;
   const languages = useMemo(() => languageChips(country, phoneLanguage(), appLanguage), [country, appLanguage]);
-  const order = reelsOrder(live.map((one) => ({ ...one, isStar: !!one.isStar })), { scope, language, country, languages, interest });
+  const order = reelsOrder(live.filter(isShown).map((one) => ({ ...one, isStar: !!one.isStar })), { scope, language, country, languages, interest });
   const countryName = (() => { try { return country ? new Intl.DisplayNames([app.language], { type: 'region' }).of(country) : undefined; } catch { return country; } })();
-  const report = (why: string) => {
-    const one = reporting;
-    setReporting(undefined);
-    if (one) void talkFetch(`live/report/${encodeURIComponent(one.id)}`, { method: 'POST', body: JSON.stringify({ why }) }).catch(() => {});
-  };
   return (
     <>
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: barSpace + 24, gap: 12 }}>
@@ -130,7 +184,7 @@ export function ReelsList({ live }: { live: StarOnAir[] }) {
           choices={[{ id: 'all', label: t('All languages') }, ...languageChoices(languages)]} picked={language ?? 'all'} pick={(id) => setLanguage(id === 'all' ? undefined : id)} />
       )}
       {order.map((one) => (
-        <ReelCard key={one.id} live={one} now={now} report={() => setReporting(one)}
+        <ReelCard key={one.id} live={one} now={now} openMenu={() => setMenu(one)}
           tag={[liveLanguageName(one.language) && t(liveLanguageName(one.language)!), scope === 'world' && one.country && one.country !== country ? one.country : undefined].filter(Boolean).join(' · ') || undefined} />
       ))}
       {order.length === 0 && (
@@ -143,15 +197,7 @@ export function ReelsList({ live }: { live: StarOnAir[] }) {
         </View>
       )}
     </ScrollView>
-    {reporting && (
-      <SwipeSheet close={() => setReporting(undefined)} style={{ paddingBottom: 30 }} header={<T bold size={18} style={{ paddingHorizontal: 18, paddingVertical: 12 }}>{t('Report {name}’s live', { name: reporting.name })}</T>}>
-        {liveReasons.map((reason) => (
-          <Pressable key={reason} role="button" onPress={() => report(reason)} style={({ pressed }) => [{ paddingHorizontal: 18, paddingVertical: 15, backgroundColor: pressed ? '#2C2C2E' : 'transparent' }]}>
-            <T size={16}>{t(reason)}</T>
-          </Pressable>
-        ))}
-      </SwipeSheet>
-    )}
+    {menu && <LiveMenu live={menu} close={() => setMenu(undefined)} />}
     </>
   );
 }
