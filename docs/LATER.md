@@ -136,3 +136,9 @@ Ticketmaster (events), OpenAI (speech to text in Expo Go only), TMDB (movie fact
 ## Hiding and blocking on Live (built in iPhone build 65 / Android build 31)
 - Three-dots menu on a live: "Don't show this", "Block this host" and Report. Settings › Blocked lists everyone blocked, with Unblock.
 - Later: unblock from the host's profile page too.
+
+## Share your live (planned, not in builds 66/32)
+In Suneel's words: "వాళ్ళ లైఫ్‌ని స్పెసిఫిక్‌గా ఫ్రెండ్స్‌కి కూడా షేర్ చేయాలంటే, లైవ్ కార్డ్స్ లాగా వాట్సాప్‌లోనో, ఇన్‌స్టాగ్రామ్‌లో షేర్ చేయడానికి ఉండొచ్చు."
+- A **Share live** button for the host makes a live card: photo, name, topic and "Live now".
+- Share it to WhatsApp, an Instagram story or other apps. The link opens that live in Huddle, or the download page for people without the app.
+- Post the same card to the host's own Huddle Status, so their contacts see they're live.

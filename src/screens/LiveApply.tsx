@@ -404,7 +404,7 @@ function GenderFilterRow({ hides, change }: { hides: boolean; change: (hides: bo
     <View style={[styles.row, { gap: 12, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card }]}>
       <View style={{ flex: 1, gap: 2 }}>
         <T bold size={15}>{t('Don’t show me in the gender filter')}</T>
-        <T size={12} tone={color.muted}>{t('People who pick Women or Men won’t see you. You still show for Anyone.')}</T>
+        <T size={12} tone={color.muted}>{t('Your live still shows to everyone as usual. It just won’t appear when someone filters by Women or Men.')}</T>
       </View>
       <Switch value={hides} onValueChange={change} accessibilityLabel={t('Don’t show me in the gender filter')} />
     </View>
