@@ -4,7 +4,7 @@
 import * as Haptics from 'expo-haptics';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { FlatList, PanResponder, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '../core/language.ts';
 import { clockOffset, liveFilters, songPosition, type LiveFilter, type LiveStage } from '../core/liveStage.ts';
@@ -19,6 +19,21 @@ import { Slider } from './PhotoEditor.tsx';
 
 const audio: typeof import('expo-audio') | null = requireOptionalNativeModule('ExpoAudio') ? require('expo-audio') : null;
 type Song = { id: string; title: string; mood: string; seconds: number; url: string };
+
+/** Moves a player's volume to `target` over about a third of a second, so louder or softer is smooth, not a jump. */
+const ramps = new WeakMap<object, ReturnType<typeof setInterval>>();
+function rampTo(player: import('expo-audio').AudioPlayer, target: number) {
+  clearInterval(ramps.get(player));
+  const step = () => {
+    try {
+      const gap = target - player.volume;
+      if (Math.abs(gap) < 0.02) { player.volume = target; clearInterval(ramps.get(player)); return; }
+      player.volume = player.volume + gap * 0.35;
+    } catch { clearInterval(ramps.get(player)); }
+  };
+  ramps.set(player, setInterval(step, 30));
+  step();
+}
 
 /** Plays the live's song on this phone, in step with the host, while it's on and not muted here. */
 export function useLiveSong(stage: LiveStage | undefined, offset: number, isMutedHere = false) {
@@ -38,7 +53,7 @@ export function useLiveSong(stage: LiveStage | undefined, offset: number, isMute
     try {
       if (!stage.isOn || isMutedHere) { now.player.pause(); return; }
       stopSong();
-      now.player.volume = stage.volume;
+      rampTo(now.player, stage.volume);
       const at = songPosition(stage, Date.now(), offset);
       if (!now.player.playing || Math.abs(now.player.currentTime - at) > 1.5) void now.player.seekTo(at);
       if (!now.player.playing) now.player.play();
@@ -96,7 +111,18 @@ export function HostStage() {
   const [sheet, setSheet] = useState<'songs' | 'filters'>();
   const [problem, setProblem] = useState<string>();
   const volumeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const volumeNow = useRef<number | undefined>(undefined);
+  const [isSmall, setSmall] = useState(false);
   useLiveSong(stage, offset);
+  // Swipe the song card up to tuck it away under the top bar; pull the small tab down, or tap it, to bring it back.
+  const [swipe] = useState(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_event, move) => Math.abs(move.dy) > 12 && Math.abs(move.dy) > Math.abs(move.dx),
+    onPanResponderRelease: (_event, move) => { if (move.dy < -24) { void Haptics.selectionAsync(); setSmall(true); } },
+  }));
+  const [pullDown] = useState(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_event, move) => move.dy > 8,
+    onPanResponderRelease: (_event, move) => { if (move.dy > 16) { void Haptics.selectionAsync(); setSmall(false); } },
+  }));
   const send = async (change: Partial<{ song: string | null; isOn: boolean; volume: number; filter: LiveFilter }>) => {
     const askedAt = Date.now();
     try {
@@ -105,25 +131,36 @@ export function HostStage() {
       if (!answer.stage) { setProblem(answer.error ?? t('Something went wrong. Try again.')); return; }
       setProblem(undefined);
       setOffset(clockOffset(answer.stage.now, askedAt, Date.now()));
-      setStage(answer.stage);
+      setStage(volumeNow.current === undefined ? answer.stage : { ...answer.stage, volume: volumeNow.current });
     } catch { setProblem(t('Something went wrong. Try again.')); }
   };
   const changeVolume = (volume: number) => {
+    volumeNow.current = volume;
     setStage((before) => before && { ...before, volume });
     clearTimeout(volumeTimer.current);
-    volumeTimer.current = setTimeout(() => void send({ volume }), 300);
+    volumeTimer.current = setTimeout(() => { void send({ volume }).finally(() => { if (volumeNow.current === volume) volumeNow.current = undefined; }); }, 300);
   };
   useEffect(() => () => clearTimeout(volumeTimer.current), []);
   const isFiltered = !!stage && stage.filter !== 'none';
   return (
     <>
       <FilterLayer filter={stage?.filter} />
-      <View pointerEvents="box-none" style={{ position: 'absolute', right: 14, top, gap: 12 }}>
+      <View pointerEvents="box-none" style={{ position: 'absolute', right: 14, top: Math.max(top, 130) + 52, gap: 12 }}>
         <SideButton icon="music" label={t('Add a song')} isOn={!!stage?.isOn} onPress={() => setSheet('songs')} />
         <SideButton icon="sparkle" label={t('Filters')} isOn={isFiltered} onPress={() => setSheet('filters')} />
       </View>
-      {!!stage?.song && (
-        <View style={{ position: 'absolute', left: 14, right: 72, top, gap: 4, paddingTop: 10, paddingBottom: 4, borderRadius: 20, backgroundColor: '#1C1C1EE6', borderWidth: 1, borderColor: '#8E7CFF80' }}>
+      {!!stage?.song && isSmall && (
+        <View {...pullDown.panHandlers} style={{ position: 'absolute', left: 14, top }}>
+          <Pressable role="button" accessibilityLabel={t('Show the song')} onPress={() => { void Haptics.selectionAsync(); setSmall(false); }}
+            style={[styles.row, { gap: 6, height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: '#1C1C1EE6', borderWidth: 1, borderColor: '#8E7CFF80' }]}>
+            <Icon name="music" size={13} color="#C9BFFF" />
+            <T bold size={12} numberOfLines={1} style={{ maxWidth: 150 }}>{stage.song.title}</T>
+            <Icon name="down" size={12} color={color.soft} />
+          </Pressable>
+        </View>
+      )}
+      {!!stage?.song && !isSmall && (
+        <View {...swipe.panHandlers} style={{ position: 'absolute', left: 14, right: 72, top, gap: 4, paddingTop: 10, paddingBottom: 4, borderRadius: 20, backgroundColor: '#1C1C1EE6', borderWidth: 1, borderColor: '#8E7CFF80' }}>
           <View style={[styles.row, { gap: 10, paddingHorizontal: 12 }]}>
             <View style={[styles.center, { width: 36, height: 36, borderRadius: 11, backgroundColor: '#8E7CFF59' }]}><Icon name="music" size={17} color="#C9BFFF" /></View>
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -133,26 +170,29 @@ export function HostStage() {
             <Switch value={stage.isOn} onValueChange={(isOn) => { void Haptics.selectionAsync(); setStage({ ...stage, isOn }); void send({ isOn }); }} accessibilityLabel={t('Song on or off')} />
           </View>
           <Slider label={t('Volume')} value={stage.volume} low={0} high={1} change={(value) => changeVolume(value)} />
+          <Pressable role="button" accessibilityLabel={t('Hide the song card')} hitSlop={6} onPress={() => { void Haptics.selectionAsync(); setSmall(true); }} style={{ alignItems: 'center', paddingBottom: 4 }}>
+            <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: '#FFFFFF40' }} />
+          </Pressable>
         </View>
       )}
       {!!problem && <T size={12} tone="#FF6961" style={{ position: 'absolute', left: 14, top: top + (stage?.song ? 112 : 0), maxWidth: 240 }}>{problem}</T>}
       {sheet === 'songs' && <SongSheet picked={stage?.song?.id} close={() => setSheet(undefined)} pick={(id) => void send(id ? { song: id, isOn: true } : { song: null, isOn: false })} />}
       {sheet === 'filters' && (
         <SwipeSheet close={() => setSheet(undefined)} style={{ paddingBottom: 34 }} header={<T bold size={18} style={{ paddingHorizontal: 18, paddingVertical: 12 }}>{t('Filters')}</T>}>
-          <View style={[styles.row, { justifyContent: 'space-around', paddingHorizontal: 10 }]}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingHorizontal: 18 }}>
             {liveFilters.map((one) => {
               const isOn = (stage?.filter ?? 'none') === one.id;
               return (
                 <Pressable key={one.id} role="button" aria-selected={isOn} accessibilityLabel={t(one.name)} onPress={() => { void Haptics.selectionAsync(); setStage((before) => before && { ...before, filter: one.id }); void send({ filter: one.id }); }}
-                  style={{ alignItems: 'center', gap: 8 }}>
+                  style={{ alignItems: 'center', gap: 8, width: 66 }}>
                   <View style={{ width: 58, height: 58, borderRadius: 29, overflow: 'hidden', borderWidth: 3, borderColor: isOn ? color.white : 'transparent', backgroundColor: '#5A6B7D' }}>
-                    <View style={[StyleSheet.absoluteFill, { backgroundColor: one.id === 'mono' ? '#8A8A8A' : one.tint }]} />
+                    <View style={[StyleSheet.absoluteFill, { backgroundColor: one.blend === 'saturation' ? '#8A8A8A' : one.tint }]} />
                   </View>
-                  <T bold={isOn} size={13} tone={isOn ? color.white : color.soft}>{t(one.name)}</T>
+                  <T bold={isOn} size={12} numberOfLines={1} tone={isOn ? color.white : color.soft}>{t(one.name)}</T>
                 </Pressable>
               );
             })}
-          </View>
+          </ScrollView>
         </SwipeSheet>
       )}
     </>

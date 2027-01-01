@@ -7,7 +7,7 @@ export const connectTopics = [
   { id: 'friendship', title: 'Friendship', about: 'Easy chats and new friends' },
   { id: 'travel', title: 'Travel', about: 'Travelers live from where they are' },
   { id: 'general', title: 'General talk', about: 'Chit chat, news, movies and sports' },
-  { id: 'love', title: 'Love and relationships', about: 'Advice on dating, family and confidence' },
+  { id: 'love', title: 'Love and relationships', about: 'Advice on friendship, family and confidence' },
   { id: 'fitness', title: 'Fitness', about: 'Live workouts, yoga and coaching' },
 ] as const;
 export type ConnectTopic = (typeof connectTopics)[number]['id'];

@@ -397,7 +397,7 @@ function EditProfile({ saved, close, done }: { saved?: MyProfile; close: () => v
         <T bold size={22} style={{ flex: 1 }}>{saved ? t('Edit profile') : t('Make your profile')}</T>
       </View>
       <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 40, gap: 18 }}>
-        <T size={13} tone={color.muted} style={{ lineHeight: 19 }}>{t('Your one profile for all of Huddle: Chats, CineChat, Live and Dating use this name and photo. Your phone number is only seen by people who already have it.')}</T>
+        <T size={13} tone={color.muted} style={{ lineHeight: 19 }}>{t('Your one profile for all of Huddle: Chats, CineChat, Live and Find a friend use this name and photo. Your phone number is only seen by people who already have it.')}</T>
         <Pressable role="button" onPress={() => void photo()} style={{ alignSelf: 'center', alignItems: 'center', gap: 8 }}>
           <Avatar name={form.name || '?'} isMe size={96} />
           <T bold size={14} tone={color.soft}>{app.profile?.photo ? t('Change photo') : t('Add a photo')}</T>

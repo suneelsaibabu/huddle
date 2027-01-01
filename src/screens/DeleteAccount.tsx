@@ -15,7 +15,7 @@ const goes = [
   'Your profile, name, photo and phone number',
   'Your messages and files in chats and groups, for everyone',
   'Your friends, friend requests and call history',
-  'Your CineChat, Live and dating profiles, followers and coins',
+  'Your CineChat, Live and Find a friend profiles, followers and coins',
   'Everything Huddle saved on this phone',
 ];
 

@@ -1,3 +1,5 @@
+import { looks, type LookId } from './photoLooks.ts';
+
 // What's playing and how the video looks on a live: the host's song (on or off, how loud) and filter. Every phone
 // plays the song itself, at the same place in it as the host, worked out from the server's clock.
 
@@ -12,16 +14,12 @@ export type LiveStage = {
   /** The server's clock when it answered. */
   now: number;
 };
-export type LiveFilter = 'none' | 'warm' | 'cool' | 'glow' | 'mono';
+export type LiveFilter = LookId;
 
-/** The filters, as a colour laid over the video, and how it's laid: tinted, or drained to grey. */
-export const liveFilters: { id: LiveFilter; name: string; tint: string; blend?: 'saturation' | 'soft-light' }[] = [
-  { id: 'none', name: 'None', tint: '#00000000' },
-  { id: 'warm', name: 'Warm', tint: '#FF9F4A40', blend: 'soft-light' },
-  { id: 'cool', name: 'Cool', tint: '#4A9FFF40', blend: 'soft-light' },
-  { id: 'glow', name: 'Glow', tint: '#FF7AC638', blend: 'soft-light' },
-  { id: 'mono', name: 'Mono', tint: '#808080', blend: 'saturation' },
-];
+/** The same looks as photos on Status, laid over the live video as a colour: tinted, drained to grey, and so on. */
+export const liveFilters: { id: LiveFilter; name: string; tint: string; blend?: NonNullable<(typeof looks)[number]['over']>['blend'] }[] =
+  looks.map((one) => ({ id: one.id, name: one.id === 'none' ? 'None' : one.name, tint: one.over?.color ?? '#00000000', blend: one.over?.blend }));
+export const liveFilterIds: readonly string[] = looks.map((one) => one.id);
 
 /**
  * Where in the song to be now, in seconds: the time since it started, by the server's clock, wrapped round the song's

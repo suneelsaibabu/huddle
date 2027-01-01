@@ -878,7 +878,7 @@ test('blocking a host hides their lives; the Blocked list shows them and unblock
 test('a host picks a song and filter; viewers get them with the server time, to play in step', () => withTalk(async ({ post, get }) => {
   const { songs, filters } = await get('live/music', 'dj');
   assert.ok(songs.length >= 4 && songs[0].url.startsWith('/live-music/'));
-  assert.ok(filters.includes('mono'));
+  assert.ok(filters.includes('mono') && filters.includes('golden'), 'the same looks as Status');
   assert.equal((await post('live/stage', 'dj', { song: songs[0].id, isOn: true })).error, 'You’re not live.');
   await post('live/online', 'dj', { mode: 'group', title: 'Songs' });
   const stage = (await post('live/stage', 'dj', { song: songs[0].id, isOn: true, volume: 0.4, filter: 'warm' })).stage;

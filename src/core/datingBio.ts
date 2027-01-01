@@ -25,9 +25,9 @@ export function bioAsk(ask: BioAsk, language: string) {
   if (ask.kind === 'write') {
     const interests = ask.interests.filter((one) => (bioInterests as readonly string[]).includes(one)).slice(0, 3);
     const tone = (bioTones as readonly string[]).includes(ask.tone) ? ask.tone.toLowerCase() : 'friendly';
-    return `Write a short, ${tone} "about me" line for a dating profile. ${interests.length ? `They like: ${interests.join(', ')}. Use only these.` : 'Keep it general.'} ${rules}`;
+    return `Write a short, ${tone} "about me" line for a Find a friend profile, where people meet new friends on video. ${interests.length ? `They like: ${interests.join(', ')}. Use only these.` : 'Keep it general.'} ${rules}`;
   }
-  return `Here is the "about me" line from someone's dating profile. ${howTo[ask.change] ?? howTo['Make it better']}. Keep its language unless it's mixed. ${rules}\n\n<bio>\n${ask.text.slice(0, 500)}\n</bio>`;
+  return `Here is the "about me" line from someone's Find a friend profile. ${howTo[ask.change] ?? howTo['Make it better']}. Keep its language unless it's mixed. ${rules}\n\n<bio>\n${ask.text.slice(0, 500)}\n</bio>`;
 }
 
 /** AI's answer as a bio: unwrapped, cut to fit, and only if it passes the same checks as the profile itself. */

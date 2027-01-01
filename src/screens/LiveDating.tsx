@@ -879,7 +879,7 @@ export function DatingDate() {
   if (ended) {
     return (
       <Stage tone={ended.matched ? '#4A0F22' : '#1A1B22'}>
-        <Message icon={ended.matched ? 'heart' : 'hangUp'} title={ended.matched ? t('You and {name} matched', { name: ended.name }) : t('{name} left the date', { name: ended.name })}
+        <Message icon={ended.matched ? 'heart' : 'hangUp'} title={ended.matched ? t('You and {name} matched', { name: ended.name }) : t('{name} left the call', { name: ended.name })}
           note={ended.matched ? `${t('Your chat is in Matches on the Find a friend page.')}\n\n${t('Meeting in person? Meet somewhere public, tell a friend where you’re going, get there and back on your own, and don’t share your home address. Video call again first if you’re unsure.')}` : undefined}
           action={ended.matched && ended.chat ? t('Message {name}', { name: ended.name }) : t('Next person')}
           onAction={() => (ended.matched && ended.chat ? openChat(ended.chat, ended.withId, ended.name) : next())} onDone={backToDating} />

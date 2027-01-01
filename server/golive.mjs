@@ -9,6 +9,7 @@ import { productOf } from './catalog.mjs';
 import { createHmac, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join as joinPath } from 'node:path';
+import { liveFilterIds } from '../src/core/liveStage.ts';
 import { offApp } from '../src/core/dating.ts';
 import { charityProblem, donationProblem } from '../src/core/charity.ts';
 import { makeCharities } from './charities.mjs';
@@ -66,7 +67,7 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
   // Songs and filters on a live. The host picks them; each viewer's phone plays the song itself, timed to the host, and
   // draws the filter over the video. Only songs from Huddle's own library (server/music), which are free to use.
   const library = (() => { try { return JSON.parse(readFileSync(new URL('./music/library.json', import.meta.url), 'utf8')).songs ?? []; } catch { return []; } })();
-  const liveFilters = ['none', 'warm', 'cool', 'glow', 'mono'];
+  const liveFilters = liveFilterIds;
   const stageView = (host) => {
     const stage = host?.stage;
     const song = stage?.song && library.find((one) => one.id === stage.song);

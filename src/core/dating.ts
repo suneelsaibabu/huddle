@@ -47,7 +47,7 @@ export function datingProblem(profile: Partial<DatingProfile> | undefined): stri
   if (!profile || typeof profile !== 'object') return 'Fill in your Find a friend profile.';
   const { name, age, gender, want, ageMin, ageMax, scope, bio, photos } = profile;
   if (typeof name !== 'string' || !name.trim()) return 'Add your first name.';
-  if (typeof age !== 'number' || !Number.isInteger(age) || age < datingAges.min) return 'Dating is for people 18 and over.';
+  if (typeof age !== 'number' || !Number.isInteger(age) || age < datingAges.min) return 'Find a friend is for people 18 and over.';
   if (age > datingAges.max) return 'Check your age.';
   if (!['f', 'm', 'x'].includes(gender ?? '')) return 'Pick who you are.';
   if (!['f', 'm', 'all'].includes(want ?? '')) return 'Pick who you want to meet.';
