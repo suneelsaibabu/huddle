@@ -568,7 +568,7 @@ function BillSheet({ id, view, start, close, done }: { id: string; view: SplitsV
   const isSeveral = payers.length > 1;
   const nameOf = (key: string) => people.find((one) => one.key === key)?.name ?? t('Someone');
   const draft = (): BillDraft => ({
-    title: title.trim(), category, day, amount,
+    title: title.trim() || (category ? t(category) : t('Expense')), category, day, amount,
     paid: isSeveral ? Object.fromEntries(payers.map((key) => [key, centsOf(paid[key] ?? '') ?? 0])) : { [payers[0] ?? view.me]: amount },
     people: inSplit, method,
     values: Object.fromEntries(inSplit.map((key) => [key, method === 'exact' ? centsOf(values[key] ?? '') ?? 0 : Number(values[key] ?? 0) || 0])),
@@ -795,7 +795,7 @@ function BillSheet({ id, view, start, close, done }: { id: string; view: SplitsV
       )}
       {!!problem && <T size={13} tone={color.dangerText}>{problem}</T>}
       <Pill label={isSaving ? 'Saving…' : isShort && method === 'exact' && left > 0 ? t('{amount} left', { amount: money(left) }) : start.editing ? t('Save {amount}', { amount: total }) : receipt ? t('Add {amount} to Splits', { amount: total }) : t('Add {amount}', { amount: total })}
-        height={50} radius={16} size={16} disabled={isSaving || !amount || !title.trim() || isShort} onPress={() => void save()} />
+        height={50} radius={16} size={16} disabled={isSaving || !amount || isShort} onPress={() => void save()} />
     </Sheet>
   );
 }

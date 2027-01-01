@@ -52,7 +52,10 @@ export function presenceOf(group: Pick<Group, 'isOnline' | 'lastSeen'>): string 
 /** What a message says in one line, for menus and replies. */
 export const lineOf = (message: GroupMessage) => (message.isUnsent ? t('This message was deleted') : message.text || (message.gif ? 'GIF' : message.file ? `📄 ${message.file.name}` : `📷 ${t('Photo')}`));
 /** A message of one to three emoji alone shows big, as in other chat apps. */
-export const isOnlyEmoji = (text?: string) => !!text && text.length <= 24 && /^(\p{Extended_Pictographic}|\p{Emoji_Component}|‍|️|\s)+$/u.test(text) && [...text.replace(/\s/g, '')].filter((one) => /\p{Extended_Pictographic}/u.test(one)).length <= 3;
+export const isOnlyEmoji = (text?: string) => !!text && text.length <= 24 && /^(\p{Extended_Pictographic}|\p{Emoji_Component}|‍|️|\s)+$/u.test(text) && [...text.replace(/\s/g, '')].filter((one) => /\p{Extended_Pictographic}/u.test(one)).length <= 3
+  // Digits, # and * count as emoji parts, so "18" or a phone number would show huge with no bubble: those need a real emoji
+  // (or a keycap such as 1️⃣, or a flag), and no bare digit.
+  && /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u.test(text) && !/[0-9#*]/.test(text.replace(/[0-9#*]\uFE0F?\u20E3/g, ''));
 
 const quickReactions = ['❤️', '😂', '👍', '😮', '😢', '🙏'];
 
