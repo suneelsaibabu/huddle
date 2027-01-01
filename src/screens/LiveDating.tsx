@@ -226,7 +226,7 @@ function InfoLine({ icon, label, value, isLast }: { icon: 'heart' | 'person' | '
 function Rules() {
   return (
     <View style={{ gap: 8, marginTop: 8 }}>
-      <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6 }}>{t('Dating rules').toUpperCase()}</T>
+      <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6 }}>{t('Rules').toUpperCase()}</T>
       {[t('Everyone is 18 or over.'), t('No nudity or sexual content on video.'), t('Never ask for or send money.'), t('Be who you say you are.'), t('Report anything that feels wrong. It ends the date and blocks them.')].map((rule) => (
         <View key={rule} style={[styles.row, { gap: 10, alignItems: 'flex-start' }]}>
           <View style={{ width: 5, height: 5, borderRadius: 3, marginTop: 8, backgroundColor: color.soft }} />
@@ -328,7 +328,7 @@ function ProfileForm({ profile, files, isNew, close, saved, removed }: { profile
   const pick = <V,>(set: (value: V) => void, value: V) => { void Haptics.selectionAsync(); set(value); };
 
   const send = async () => {
-    const wrong = datingProblem(form) ?? (agreed ? undefined : 'Agree to the dating rules first.');
+    const wrong = datingProblem(form) ?? (agreed ? undefined : 'Agree to the rules first.');
     if (wrong) { setProblem(t(wrong)); return; }
     setSaving(true);
     try {
@@ -439,7 +439,7 @@ function ProfileForm({ profile, files, isNew, close, saved, removed }: { profile
           <View style={[styles.center, { width: 24, height: 24, borderRadius: 7, borderWidth: 1.5, borderColor: agreed ? color.white : color.faint, backgroundColor: agreed ? color.white : 'transparent' }]}>
             {agreed && <Icon name="check" size={15} color="#000000" />}
           </View>
-          <T size={14} style={{ flex: 1, lineHeight: 20 }}>{t('I’m 18 or over and I’ll follow the dating rules.')}</T>
+          <T size={14} style={{ flex: 1, lineHeight: 20 }}>{t('I’m 18 or over and I’ll follow the rules.')}</T>
         </Pressable>
 
         {!!problem && <T size={13} tone={color.dangerText}>{problem}</T>}

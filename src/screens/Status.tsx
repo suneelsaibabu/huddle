@@ -349,24 +349,24 @@ function ReviewsCard() {
   // The newest from every category, taking turns, so one category doesn't fill the card.
   const latestOf = (category: ReviewCategory) => {
     const { trending, older } = itemsIn(app.reviews, category, now);
-    return trending.length ? trending : [...older].sort((a, b) => b.releaseDate.localeCompare(a.releaseDate));
+    return trending.length ? trending : [...older].sort((a, b) => (b.releaseDate ?? '').localeCompare(a.releaseDate ?? ''));
   };
   // Deals get their own row.
   const deals = latestOf('Deals').filter((item) => item.price || !item.isSample).slice(0, 8);
   const lists = reviewCategories.filter((category) => category !== 'Deals').map((category) => {
     const { trending, older } = itemsIn(app.reviews, category, now);
-    return (trending.length ? trending : [...older].sort((a, b) => b.releaseDate.localeCompare(a.releaseDate))).slice(0, 4);
+    return (trending.length ? trending : [...older].sort((a, b) => (b.releaseDate ?? '').localeCompare(a.releaseDate ?? ''))).slice(0, 4);
   });
   const mixed = [0, 1, 2, 3].flatMap((i) => lists.flatMap((list) => (list[i] ? [list[i]!] : [])));
   // The top picture plays the newest movies one by one; with no movies yet, the newest of anything.
-  const movies = [...latestOf('Movies')].sort((a, b) => b.releaseDate.localeCompare(a.releaseDate));
+  const movies = [...latestOf('Movies')].sort((a, b) => (b.releaseDate ?? '').localeCompare(a.releaseDate ?? ''));
   const heroes = (movies.length ? [...movies.filter((item) => item.image), ...movies.filter((item) => !item.image)] : mixed).slice(0, 6);
   const rest = mixed.filter((item) => !heroes.includes(item)).slice(0, 10);
-  const soon = reviewCategories.flatMap((category) => itemsIn(app.reviews, category, now).upcoming).sort((a, b) => a.releaseDate.localeCompare(b.releaseDate)).slice(0, 3);
+  const soon = reviewCategories.flatMap((category) => itemsIn(app.reviews, category, now).upcoming).sort((a, b) => (a.releaseDate ?? '').localeCompare(b.releaseDate ?? '')).slice(0, 3);
   const heroWidth = width - 40 - 2;
   const poll = (['Deals', 'Movies', 'Music', 'Phones', 'Gifts'] as ReviewCategory[]).map((category) => pollIn(app.reviews, category, now)).find(Boolean);
   const gifts = latestOf('Gifts').filter((item) => !rest.includes(item) && !heroes.includes(item)).slice(0, 8);
-  const rating = (item: ReviewItem) => item.ratingCount ? `★ ${item.avgRating.toFixed(1)}` : t('New');
+  const rating = (item: ReviewItem) => item.ratingCount && Number.isFinite(item.avgRating) ? `★ ${item.avgRating.toFixed(1)}` : t('New');
   return (
     <View style={{ gap: 14 }}>
       <View style={[styles.row, { justifyContent: 'space-between' }]}>
@@ -709,7 +709,7 @@ function HeroShow({ items, width, hot }: { items: ReviewItem[]; width: number; h
   const shown = items[at % Math.max(items.length, 1)];
   const key = items.map((item) => item.id).join(',');
   // Every poster is loaded ahead, so sliding along the dots shows each at once.
-  useEffect(() => { void WebImage.prefetch(items.flatMap((item) => (item.image ? [item.image] : [])), 'memory-disk').catch(() => {}); }, [key]);
+  useEffect(() => { void WebImage.prefetch(items.flatMap((item) => (item.image ? [item.image] : [])), 'disk').catch(() => {}); }, [key]);
   const hold = (isHeld: boolean) => {
     if (isHeld) { fade.stopAnimation(); fade.setValue(1); setHeldHeight(tall); }
     setScrubbing(isHeld);
