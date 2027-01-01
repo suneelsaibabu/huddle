@@ -14,7 +14,7 @@ export const sheetBlack = '#0A0A0B';
  * pulls it down with the finger, and letting go far or fast enough puts it away; a short drag springs it back. Tapping the dim
  * space above, or the phone's back, puts it away too. Every sheet of this kind uses it, so all of them close the same way.
  */
-export function SwipeSheet({ close, header, children, style, avoidsKeyboard }: {
+export function SwipeSheet({ close, header, children, style, avoidsKeyboard, dragsAnywhere }: {
   close: () => void;
   /** The sheet's top, under the grab bar: dragging here pulls the sheet down. */
   header?: ReactNode;
@@ -23,6 +23,9 @@ export function SwipeSheet({ close, header, children, style, avoidsKeyboard }: {
   style?: StyleProp<ViewStyle>;
   /** Moves the sheet up over the keyboard, for a sheet with a text box. */
   avoidsKeyboard?: boolean;
+  /** For a sheet with no up-and-down scrolling, such as photos: dragging down anywhere on it pulls it down, while sideways
+   *  swipes still go to what's inside. */
+  dragsAnywhere?: boolean;
 }) {
   const { height: screen } = useWindowDimensions();
   const y = useSharedValue(screen);
@@ -31,14 +34,17 @@ export function SwipeSheet({ close, header, children, style, avoidsKeyboard }: {
     'worklet';
     y.set(withTiming(screen, { duration: 200 }, (isDone) => { if (isDone) scheduleOnRN(close); }));
   };
-  const drag = usePanGesture({
-    onUpdate: (event) => { 'worklet'; y.set(Math.max(0, event.translationY)); },
-    onDeactivate: (event) => {
+  const follow = {
+    onUpdate: (event: { translationY: number }) => { 'worklet'; y.set(Math.max(0, event.translationY)); },
+    onDeactivate: (event: { translationY: number; velocityY: number }) => {
       'worklet';
       if (event.translationY > 110 || event.velocityY > 900) shut();
       else y.set(withSpring(0, { damping: 22, stiffness: 260 }));
     },
-  });
+  };
+  const drag = usePanGesture(follow);
+  // Anywhere on the sheet: it starts only on a clear move down, and gives way to a sideways swipe.
+  const dragAll = usePanGesture({ ...follow, activeOffsetY: [-10000, 12], failOffsetX: [-14, 14], enabled: !!dragsAnywhere });
   const moves = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
   const dims = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [0, screen], [1, 0]) }));
   const body = (
@@ -59,7 +65,8 @@ export function SwipeSheet({ close, header, children, style, avoidsKeyboard }: {
         </GestureDetector>
         {/* A tap on the sheet's empty space puts the keyboard away. Buttons and text boxes inside still get their own taps. */}
         {/* On the web there's no phone keyboard, and putting it away would take the click away from the text box. */}
-        {Platform.OS === 'web' ? children : <Pressable accessible={false} onPress={() => Keyboard.dismiss()} style={{ flexShrink: 1 }}>{children}</Pressable>}
+        {dragsAnywhere ? <GestureDetector gesture={dragAll}><View style={{ flexShrink: 1 }}>{children}</View></GestureDetector>
+          : Platform.OS === 'web' ? children : <Pressable accessible={false} onPress={() => Keyboard.dismiss()} style={{ flexShrink: 1 }}>{children}</Pressable>}
       </Animated.View>
     </>
   );

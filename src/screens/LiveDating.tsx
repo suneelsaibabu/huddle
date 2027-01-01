@@ -972,7 +972,7 @@ function PhotoViewer({ photos, first, close }: { photos: string[]; first: number
   const insets = useSafeAreaInsets();
   const size = width - 28;
   return (
-    <SwipeSheet close={close} header={<View style={{ height: 4 }} />}>
+    <SwipeSheet close={close} dragsAnywhere header={<View style={{ height: 4 }} />}>
       <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} contentOffset={{ x: first * size, y: 0 }} style={{ marginHorizontal: 14 }}>
         {photos.map((id) => <DatingPhoto key={id} id={id} style={{ width: size, height: size * 1.25, borderRadius: 18 }} />)}
       </ScrollView>
