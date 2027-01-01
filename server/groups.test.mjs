@@ -260,3 +260,16 @@ test('your own picture: the people you chat with see it, in the chat and the mem
   groups.setPhoto('ben', { picture: null });
   assert.equal(groups.mine('ana').groups.find((one) => one.isDirect).photo, undefined);
 });
+
+test('an open chat asking again gets only "same" until something changes', () => {
+  const groups = made();
+  const { group } = groups.create('ana', { name: 'Runners', kind: 'Sports and fitness', about: 'Runs', city: 'Dallas', myName: 'Ana' });
+  groups.send('ana', { id: group.id, text: 'Hi' });
+  const first = groups.messages('ana', { id: group.id });
+  assert.ok(first.version && first.messages.length);
+  assert.deepEqual(groups.messages('ana', { id: group.id, known: first.version }), { same: true, version: first.version });
+  groups.send('ana', { id: group.id, text: 'Again' });
+  const next = groups.messages('ana', { id: group.id, known: first.version });
+  assert.notEqual(next.version, first.version);
+  assert.equal(next.messages.at(-1).text, 'Again');
+});

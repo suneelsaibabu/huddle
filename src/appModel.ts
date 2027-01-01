@@ -679,14 +679,23 @@ class AppModel {
   /** The person's groups, from Huddle's server. Kept on the phone too, so the list shows at once next time. */
   async loadGroups() {
     if (!this.aiServer || !this.profile) return;
-    try { this.myGroups = (await this.aiServer.myGroups()).map((group) => this.namedGroup(group)); save('myGroups', this.myGroups); this.changed(); } catch { /* the saved list stays */ }
+    try {
+      const fresh = (await this.aiServer.myGroups()).map((group) => this.namedGroup(group));
+      // Unchanged: nothing is saved or redrawn, so refreshing often doesn't slow Huddle.
+      if (JSON.stringify(fresh) === JSON.stringify(this.myGroups)) return;
+      this.myGroups = fresh; save('myGroups', this.myGroups); this.changed();
+    } catch { /* the saved list stays */ }
   }
   /** A chat with a friend shows the name saved in your contacts. */
   namedGroup<G extends { name: string; withUsername?: string }>(group: G): G { return group.withUsername ? { ...group, name: this.nameFor(group.withUsername, group.name) } : group;
   }
   async loadCalls() {
     if (!this.aiServer || !this.profile) return;
-    try { this.callHistory = await this.aiServer.callHistory(); save('callHistory', this.callHistory); this.changed(); } catch { /* the saved list stays */ }
+    try {
+      const fresh = await this.aiServer.callHistory();
+      if (JSON.stringify(fresh) === JSON.stringify(this.callHistory)) return;
+      this.callHistory = fresh; save('callHistory', this.callHistory); this.changed();
+    } catch { /* the saved list stays */ }
   }
   get shownCalls() { return this.callHistory.filter((call) => !this.callChoices.hidden.includes(call.id)).map((call) => ({ ...call, with: { ...call.with, name: this.nameFor(call.with.username, call.with.name) } })); }
   get missedCalls() { return missedSince(this.shownCalls, this.callChoices.seenAt); }
@@ -832,10 +841,11 @@ class AppModel {
   async loadFriends() {
     if (!this.aiServer || !this.profile) return;
     try {
+      const before = JSON.stringify(this.friends);
       this.friends = await this.aiServer.friends();
       // Friends who haven't saved your number see the name on your profile.
       if (!this.friends.name && this.profile.name && this.friends.username) this.friends = await this.aiServer.setUsername(this.friends.username, this.profile.name);
-      this.changed();
+      if (JSON.stringify(this.friends) !== before) this.changed();
       if (this.friends.hasPhone && !this.hasMatchedContacts) { this.hasMatchedContacts = true; void this.matchContacts(false); }
     } catch { /* tried again when Chats opens */ }
   }

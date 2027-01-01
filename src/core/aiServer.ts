@@ -3,7 +3,7 @@ import type { CallRecord, CallState } from './calls.ts';
 import type { Group, GroupKind, GroupMember, GroupMessage, GroupTrip, TripTag } from './groups.ts';
 import type { PredictionBoard } from './predictions.ts';
 import type { BillDraft, MySplits, PaidHow, Receipt, SplitAsk, SplitsView } from './splits.ts';
-export type GroupChat = { group: Group; messages: GroupMessage[] };
+export type GroupChat = { group: Group; messages: GroupMessage[]; /** The server's name for this copy of the chat. */ version?: string };
 import type { Referral } from './referral.ts';
 import { countUse, type Feature } from './usage.ts';
 import type { PlanKind, PlanReading } from './seatPlans.ts';
@@ -227,7 +227,11 @@ export class AIServer {
   async getGroup(body: { id?: string; invite?: string }): Promise<Group> { return (await this.call('groups/get', 'POST', body, true) as { group: Group }).group; }
   async joinGroup(body: { id?: string; invite?: string; myName: string }): Promise<GroupChat> { return this.call('groups/join', 'POST', body, true); }
   async leaveGroup(id: string) { await this.call('groups/leave', 'POST', { id }, true); }
-  async groupMessages(id: string, myName: string): Promise<GroupChat> { return this.call('groups/messages', 'POST', { id, myName }, true); }
+  /** The chat, or `undefined` when it hasn't changed since the copy named `known`. */
+  async groupMessages(id: string, myName: string, known?: string): Promise<GroupChat | undefined> {
+    const answer = await this.call('groups/messages', 'POST', { id, myName, ...(known && { known }) }, true) as GroupChat & { same?: boolean };
+    return answer.same ? undefined : answer;
+  }
   async sendToGroup(body: { id: string; text: string; picture?: string; file?: { name: string; data: string }; replyTo?: string; gif?: { url: string; width: number; height: number }; voice?: { audio: string; seconds: number; bars: number[] }; isForwarded?: boolean }): Promise<GroupChat> { return this.call('groups/send', 'POST', body, true); }
   /** Edit or unsend my message, react to any (the same emoji again takes it back), or hide one just for me. */
   async changeGroupMessage(body: { id: string; message: string; action: 'edit' | 'unsend' | 'react' | 'hide'; text?: string; emoji?: string }): Promise<GroupChat> { return this.call('groups/change', 'POST', body, true); }

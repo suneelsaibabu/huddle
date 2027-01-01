@@ -325,9 +325,16 @@ function JoinWithCode({ joined }: { joined: (group: Group) => void }) {
 }
 
 /** The chat: everyone's messages with their names, replies and photos. Long-press a message to reply, report or, for admins, delete it. */
+/** Chats opened since Huddle started, so opening one again shows it at once. The newest 20. */
+const openedChats = new Map<string, GroupChat>();
+const keepOpened = (id: string, chat: GroupChat) => { openedChats.delete(id); openedChats.set(id, chat); if (openedChats.size > 20) openedChats.delete(openedChats.keys().next().value!); };
+
 function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }) {
+  const chatVersion = useRef<string | undefined>(undefined);
   const insets = useSafeAreaInsets();
-  const [chat, setChat] = useState<GroupChat>();
+  // A chat opened before shows at once from this phone's copy, then updates.
+  const [chat, setChat] = useState<GroupChat | undefined>(() => openedChats.get(id));
+  useEffect(() => { if (chat) keepOpened(id, chat); }, [id, chat]);
   const [preview, setPreview] = useState<Group>();
   const [problem, setProblem] = useState<string>();
   const [replyTo, setReplyTo] = useState<GroupMessage>();
@@ -350,7 +357,7 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
     void app.loadGroups();
   };
   usePoll(async () => {
-    try { setChat(await app.aiServer!.groupMessages(id, myName())); setProblem(undefined); } catch (error) {
+    try { const fresh = await app.aiServer!.groupMessages(id, myName(), chatVersion.current); if (fresh) { chatVersion.current = fresh.version; setChat(fresh); } setProblem(undefined); } catch (error) {
       if ((error as { code?: string }).code === 'gone' && !isMember) {
         // Not a member yet: show what the group is, with Join.
         try { setPreview(await app.aiServer!.getGroup({ id })); } catch (inner) { setProblem(problemOf(inner)); }
@@ -878,7 +885,8 @@ function GroupInfo({ id, go }: { id: string; go: (page: GroupPage) => void }) {
   const load = async () => {
     try {
       const [chat, list] = await Promise.all([app.aiServer!.groupMessages(id, myName()), app.aiServer!.groupMembers(id)]);
-      setGroup(chat.group); setMembers(list); setShared(chat.messages);
+      if (chat) { setGroup(chat.group); setShared(chat.messages); }
+      setMembers(list);
     } catch (error) { setProblem(problemOf(error)); }
   };
   // Loaded once when it opens, and again after each change.

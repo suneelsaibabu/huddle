@@ -246,7 +246,11 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
       me.got = group.seq ?? 0;
       wasActive(id);
       changed();
-      return { group: inside(group, id), messages: welcome(group, id) };
+      // An open chat asks every few seconds: when nothing changed since the phone's copy, only "same" goes back, so
+      // the phone downloads and redraws nothing.
+      const answer = { group: inside(group, id), messages: welcome(group, id) };
+      const version = createHash('sha1').update(JSON.stringify(answer)).digest('hex').slice(0, 16);
+      return body?.known === version ? { same: true, version } : { ...answer, version };
     },
     /** `prediction` comes only from the Prediction game here, never from a phone: it makes the message a card to guess on. */
     send(id, body, prediction) {
