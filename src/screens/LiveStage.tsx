@@ -114,23 +114,49 @@ export function HostStage() {
   const volumeNow = useRef<number | undefined>(undefined);
   const [isSmall, setSmall] = useState(false);
   useLiveSong(stage, offset);
-  // Drag the song card anywhere on the screen with a finger; it stays where it's let go, kept on screen.
-  // Tap the little bar at its bottom to shrink it to a small tab; pull the tab down, or tap it, to bring it back.
+  // Like WhatsApp's video-call window: drag the song card by its top row anywhere on the screen. Push it past the left or
+  // right edge and it tucks away there, leaving a small arrow; tap or pull the arrow to bring it back.
+  // Tap the little bar at its bottom to shrink it to a small tab at the top instead.
+  const cardWidth = Math.min(Dimensions.get('window').width - 100, 300);
   const [place] = useState(() => new Animated.ValueXY({ x: 0, y: 0 }));
+  const [tucked, setTucked] = useState<'left' | 'right'>();
+  const [tuckedY, setTuckedY] = useState(0);
+  const lastY = useRef(0);
+  const showCard = () => { void Haptics.selectionAsync(); setTucked(undefined); Animated.spring(place, { toValue: { x: 0, y: lastY.current }, useNativeDriver: true, speed: 18, bounciness: 5 }).start(); };
+  // eslint-disable-next-line react-hooks/refs -- the card's last height is read only inside the drag, never while drawing
   const [swipe] = useState(() => {
     let from = { x: 0, y: 0 };
     return PanResponder.create({
-      onMoveShouldSetPanResponder: (_event, move) => Math.abs(move.dy) > 6 || Math.abs(move.dx) > 6,
+      // Any drag that starts on the top row moves the card, before the switch can take it.
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponderCapture: (_event, move) => Math.abs(move.dx) > 6 || Math.abs(move.dy) > 6,
       onPanResponderGrant: () => { place.stopAnimation((now) => { from = now; }); },
       onPanResponderMove: (_event, move) => place.setValue({ x: from.x + move.dx, y: from.y + move.dy }),
+      onPanResponderTerminationRequest: () => false,
       onPanResponderRelease: (_event, move) => {
         const screen = Dimensions.get('window');
-        const x = Math.min(Math.max(from.x + move.dx, -8), 50);
-        const y = Math.min(Math.max(from.y + move.dy, -40), screen.height - 420);
-        Animated.spring(place, { toValue: { x, y }, useNativeDriver: true, speed: 20, bounciness: 4 }).start();
+        const width = Math.min(screen.width - 100, 300);
+        const x = from.x + move.dx, y = Math.min(Math.max(from.y + move.dy, -40), screen.height - 380);
+        lastY.current = y;
+        const left = 14 + x;
+        // Mostly off an edge, or flung at it: tuck it away on that side.
+        const side = left + width * 0.45 < 0 || move.vx < -1.2 ? 'left' : left + width * 0.55 > screen.width || move.vx > 1.2 ? 'right' : undefined;
+        if (side) {
+          void Haptics.selectionAsync();
+          setTucked(side); setTuckedY(y);
+          Animated.spring(place, { toValue: { x: side === 'left' ? -(width + 20) : screen.width - 14 + 6, y }, useNativeDriver: true, speed: 18, bounciness: 2 }).start();
+          return;
+        }
+        Animated.spring(place, { toValue: { x: Math.min(Math.max(x, -6), screen.width - width - 20), y }, useNativeDriver: true, speed: 20, bounciness: 4 }).start();
       },
     });
   });
+  // Pulling the arrow back onto the screen brings the card out too.
+  // eslint-disable-next-line react-hooks/refs -- runs only when the arrow is let go
+  const [pullOut] = useState(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onPanResponderRelease: () => showCard(),
+  }));
   const [pullDown] = useState(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_event, move) => move.dy > 8,
     onPanResponderRelease: (_event, move) => { if (move.dy > 16) { void Haptics.selectionAsync(); setSmall(false); } },
@@ -172,8 +198,8 @@ export function HostStage() {
         </View>
       )}
       {!!stage?.song && !isSmall && (
-        <Animated.View {...swipe.panHandlers} style={{ transform: place.getTranslateTransform(), position: 'absolute', left: 14, right: 72, top, gap: 4, paddingTop: 10, paddingBottom: 4, borderRadius: 20, backgroundColor: '#1C1C1EE6', borderWidth: 1, borderColor: '#8E7CFF80' }}>
-          <View style={[styles.row, { gap: 10, paddingHorizontal: 12 }]}>
+        <Animated.View style={{ transform: place.getTranslateTransform(), position: 'absolute', left: 14, width: cardWidth, top, gap: 4, paddingTop: 10, paddingBottom: 4, borderRadius: 20, backgroundColor: '#1C1C1EE6', borderWidth: 1, borderColor: '#8E7CFF80' }}>
+          <View {...swipe.panHandlers} style={[styles.row, { gap: 10, paddingHorizontal: 12 }]}>
             <View style={[styles.center, { width: 36, height: 36, borderRadius: 11, backgroundColor: '#8E7CFF59' }]}><Icon name="music" size={17} color="#C9BFFF" /></View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <T bold size={14} numberOfLines={1}>{stage.song.title}</T>
@@ -186,6 +212,14 @@ export function HostStage() {
             <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: '#FFFFFF40' }} />
           </Pressable>
         </Animated.View>
+      )}
+      {!!stage?.song && !isSmall && tucked && (
+        <View {...pullOut.panHandlers} accessible role="button" accessibilityLabel={t('Show the song')}
+          style={[styles.center, { position: 'absolute', [tucked]: 0, top: top + tuckedY + 30, width: 30, height: 64, backgroundColor: '#1C1C1EE6', borderColor: '#8E7CFF80', borderWidth: 1,
+            ...(tucked === 'left' ? { borderTopRightRadius: 16, borderBottomRightRadius: 16, borderLeftWidth: 0 } : { borderTopLeftRadius: 16, borderBottomLeftRadius: 16, borderRightWidth: 0 }) }]}>
+          <Icon name={tucked === 'left' ? 'forward' : 'back'} size={16} color="#C9BFFF" />
+          <Icon name="music" size={12} color="#C9BFFF" />
+        </View>
       )}
       {!!problem && <T size={12} tone="#FF6961" style={{ position: 'absolute', left: 14, top: top + (stage?.song ? 112 : 0), maxWidth: 240 }}>{problem}</T>}
       {sheet === 'songs' && <SongSheet picked={stage?.song?.id} close={() => setSheet(undefined)} pick={(id) => void send(id ? { song: id, isOn: true } : { song: null, isOn: false })} />}
