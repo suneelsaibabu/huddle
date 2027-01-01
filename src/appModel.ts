@@ -694,7 +694,9 @@ class AppModel {
   // Notifications
 
   /** This phone's push address, once notifications are allowed. */
-  private pushToken?: string;
+  pushToken?: string;
+  /** Notifications are off for Huddle on this phone: calls can't ring while Huddle is closed. */
+  notificationsOff = false;
   private isPushSetUp = false;
   /** Asks to allow notifications once signed in, gives the server this phone's address, and opens what a tapped one is about. */
   async startPush() {
@@ -704,7 +706,8 @@ class AppModel {
       setUpNotifications((data) => data.kind === 'chat' && this.showsGroups && this.groupPages.some((page) => page.name === 'chat' && page.id === data.group));
       onNotificationTap((data) => this.openNotification(data));
     }
-    this.pushToken = await pushAddress((why) => void this.aiServer?.pushProblem(why).catch(() => {}));
+    this.pushToken = await pushAddress((why) => { if (why === 'said no' || why === 'turned off') this.notificationsOff = true; this.changed(); void this.aiServer?.pushProblem(why).catch(() => {}); });
+    if (this.pushToken && this.notificationsOff) { this.notificationsOff = false; this.changed(); }
     this.sendPushAddress();
     this.setUpPhoneCalls();
     // Android: Decline on a call notification tells this server, without opening Huddle.
@@ -768,6 +771,8 @@ class AppModel {
     if (!this.aiServer || this.call) return;
     try {
       const ringing = (await this.aiServer.ringingCalls())[0];
+      // This iPhone rings with iPhone's own call screen and ringtone (CallKit): no second, in-app ring as well.
+      if (ringing && phoneCalls?.token()) { if (this.incomingCall) { this.incomingCall = undefined; this.changed(); } return; }
       if (ringing?.id !== this.incomingCall?.id) {
         if (!ringing && this.incomingCall) void this.loadCalls();
         this.incomingCall = ringing; this.changed();

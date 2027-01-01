@@ -20,6 +20,7 @@ import { newsFeed } from '../core/listing.ts';
 import { GroupRow } from './Groups.tsx';
 import { isBusinessMatch } from './FindBusinesses.tsx';
 import { AINote, ChatOptions } from './ChatOptions.tsx';
+import { NotificationsOffNote } from './Calls.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { Avatar, Button, Metal, PlainButton, PrivateBox, RoundButton, SwipePages, T, TabBarSpace, Title, styles, dismissMode, useScrollToTop } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
@@ -100,6 +101,7 @@ export function Chats() {
           </PrivateBox>
         )}
         <AINote />
+        <NotificationsOffNote />
         {/* One row that scrolls sideways, as in other chat apps, instead of wrapping onto a second line. */}
         {!app.showsArchived && !query && (
           <ScrollView ref={chipRow} horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>

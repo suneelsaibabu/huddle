@@ -4,6 +4,7 @@
 import AVFoundation
 import CallKit
 import PushKit
+import livekit_react_native_webrtc
 
 final class HuddleCallCenter: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
   static let shared = HuddleCallCenter()
@@ -11,7 +12,12 @@ final class HuddleCallCenter: NSObject, PKPushRegistryDelegate, CXProviderDelega
   private var registry: PKPushRegistry?
   private let provider: CXProvider
   /** This phone's VoIP push token, in hex, once iOS gives it. */
-  private(set) var token: String?
+  private var givenToken: String?
+  var token: String? {
+    if let givenToken { return givenToken }
+    guard let data = registry?.pushToken(for: .voIP) else { return nil }
+    return data.map { String(format: "%02x", $0) }.joined()
+  }
   /** CallKit's id for each ringing or answered call, by Huddle's call id. */
   private var calls: [UUID: String] = [:]
   /** Things that happened before the app's JavaScript was listening, such as answering from the lock screen. */
@@ -52,12 +58,12 @@ final class HuddleCallCenter: NSObject, PKPushRegistryDelegate, CXProviderDelega
 
   func pushRegistry(_ registry: PKPushRegistry, didUpdate pushCredentials: PKPushCredentials, for type: PKPushType) {
     let hex = pushCredentials.token.map { String(format: "%02x", $0) }.joined()
-    token = hex
+    givenToken = hex
     emit("token", ["token": hex])
   }
 
   func pushRegistry(_ registry: PKPushRegistry, didInvalidatePushTokenFor type: PKPushType) {
-    token = nil
+    givenToken = nil
   }
 
   func pushRegistry(_ registry: PKPushRegistry, didReceiveIncomingPushWith payload: PKPushPayload, for type: PKPushType, completion: @escaping () -> Void) {
@@ -119,6 +125,12 @@ final class HuddleCallCenter: NSObject, PKPushRegistryDelegate, CXProviderDelega
     action.fulfill()
   }
 
-  func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {}
-  func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) {}
+  // iPhone's call screen turns the sound on and off for a call: the call's audio (WebRTC) has to be told, or a call
+  // answered there can be silent.
+  func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
+    LKRTCAudioSession.sharedInstance().audioSessionDidActivate(audioSession)
+  }
+  func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) {
+    LKRTCAudioSession.sharedInstance().audioSessionDidDeactivate(audioSession)
+  }
 }

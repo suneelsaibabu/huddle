@@ -1,7 +1,7 @@
 import { useScreenSize } from '../ui/screenSize.ts';
 import { androidCalls, phoneCalls } from '../../modules/huddle-calls/index.ts';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, AppState, PanResponder, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Animated, AppState, Linking, PanResponder, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { app, useApp } from '../appModel.ts';
@@ -19,6 +19,26 @@ import { setOnCall } from '../voice';
 /** Real calls with friends: favorites, recent calls by day, missed calls, and a call back on each row. */
 /** A picture sent with a call, ready for an Avatar. */
 const photoIn = (person: { photo?: string }) => (person.photo ? `data:image/jpeg;base64,${person.photo}` : undefined);
+
+/** Notifications are off for Huddle: friends' calls can't ring while it's closed. One tap opens Huddle's settings. */
+export function NotificationsOffNote() {
+  useApp();
+  const isOff = app.notificationsOff;
+  // Back from Settings with notifications on: Huddle sends this phone's address at once, and the note goes.
+  useEffect(() => {
+    if (!isOff) return;
+    const subscription = AppState.addEventListener('change', (now) => { if (now === 'active') void app.startPush(); });
+    return () => subscription.remove();
+  }, [isOff]);
+  if (!isOff) return null;
+  return (
+    <View style={[styles.box, { gap: 8, padding: 14 }]}>
+      <T bold size={15}>{t('Turn on notifications')}</T>
+      <T size={13} tone={color.muted}>{t('Notifications are off for Huddle, so friends’ calls can’t ring when Huddle is closed.')}</T>
+      <Button small label="Open Settings" icon="bell" onPress={() => void Linking.openSettings().catch(() => {})} />
+    </View>
+  );
+}
 
 export function Calls() {
   const [canFillScreen, setCanFillScreen] = useState(() => { try { return androidCalls?.canFillScreen() ?? true; } catch { return true; } });
@@ -85,6 +105,7 @@ export function Calls() {
         ))}
       </View>
 
+      <NotificationsOffNote />
       {!canFillScreen && (
         // Android 14 and newer can stop calls filling the screen: then a call only shows as a notification.
         <View style={[styles.box, { gap: 8, padding: 14 }]}>
@@ -205,8 +226,9 @@ export function IncomingCall({ call }: { call: CallRecord }) {
   const insets = useSafeAreaInsets();
   useEffect(() => { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); }, [call.id]);
   // Android: the call's notification stops ringing once this screen has it (answered, declined or gone).
-  useEffect(() => { try { androidCalls?.stop(call.id); } catch { /* an older build */ } }, [call.id]);
-  useRingtone(true);
+  useEffect(() => () => { try { androidCalls?.stop(call.id); } catch { /* an older build */ } }, [call.id]);
+  // Android rings with the phone's own ringtone, from the call's notification; Huddle's ring is only for a phone it can't reach.
+  useRingtone(!(androidCalls && app.pushToken));
   return (
     <View style={{ flex: 1, backgroundColor: color.black, paddingTop: insets.top + 60, paddingBottom: insets.bottom + 40, paddingHorizontal: 32, justifyContent: 'space-between' }}>
       <View style={{ alignItems: 'center', gap: 14 }}>

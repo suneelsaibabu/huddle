@@ -31,6 +31,9 @@ function liveKit() {
   return loaded;
 }
 
+/** The call sound's starts and stops, one after another. */
+let audioTurns: Promise<unknown> = Promise.resolve();
+
 /** Whether video can play here: Huddle's own build, not Expo Go. */
 export const canPlayVideo = () => !!liveKit();
 
@@ -111,14 +114,17 @@ export function CallRoom({ pass, isVideo, isMuted, isCameraOff, isSpeakerOn, fal
     if (!kit) return;
     const { AudioSession } = kit.native;
     let isOver = false;
-    void (async () => {
+    // Calls one after another: this call's sound starts only once the last call's has finished stopping, or that stop
+    // would silence this call. Starts and stops take turns.
+    const starting = audioTurns.then(async () => {
       try {
         await AudioSession.configureAudio({ ios: { defaultOutput: isVideo ? 'speaker' : 'earpiece' }, android: { preferredOutputList: isVideo ? ['bluetooth', 'headset', 'speaker', 'earpiece'] : ['bluetooth', 'headset', 'earpiece', 'speaker'], audioTypeOptions: kit.native.AndroidAudioTypePresets.communication } });
         await AudioSession.startAudioSession();
       } catch { /* The call still connects; the phone picks where sound plays. */ }
-      if (!isOver) setStarted(true);
-    })();
-    return () => { isOver = true; void AudioSession.stopAudioSession().catch(() => {}); };
+    });
+    audioTurns = starting;
+    void starting.then(() => { if (!isOver) setStarted(true); });
+    return () => { isOver = true; audioTurns = audioTurns.then(() => AudioSession.stopAudioSession()).catch(() => {}); };
   }, [kit, isVideo]);
   // The loudspeaker, or back to the earpiece (or headphones, when they're in).
   useEffect(() => {

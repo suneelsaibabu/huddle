@@ -17,7 +17,7 @@ import androidx.core.app.Person
 /** Rings a friend's call: a call notification that fills the screen and plays the phone's own ringtone until answered. */
 object HuddleRinger {
   private const val channelID = "huddle-ringing"
-  /** Huddle is on screen: it shows its own incoming-call screen, so no second ring. */
+  /** Huddle is on screen. It still rings here, with the phone's ringtone; Huddle's screen has the buttons. */
   @Volatile var isAppShown = false
   private fun idOf(callID: String) = 7000 + (callID.hashCode() and 0xFFFF)
 
@@ -46,7 +46,6 @@ object HuddleRinger {
   }
 
   fun ring(context: Context, callID: String, name: String, isVideo: Boolean, key: String) {
-    if (isAppShown) return
     makeChannel(context)
     val id = idOf(callID)
     val ring = open(context, "huddle://call?ring=$callID", id) ?: return
