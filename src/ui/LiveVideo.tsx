@@ -123,8 +123,16 @@ export function CallRoom({ pass, isVideo, isMuted, isCameraOff, isSpeakerOn, fal
   // The loudspeaker, or back to the earpiece (or headphones, when they're in).
   useEffect(() => {
     if (!kit || !isStarted) return;
-    const route = Platform.OS === 'ios' ? (isSpeakerOn ? 'force_speaker' : 'default') : (isSpeakerOn ? 'speaker' : 'earpiece');
-    void kit.native.AudioSession.selectAudioOutput(route).catch(() => {});
+    const { AudioSession } = kit.native;
+    if (Platform.OS === 'ios') {
+      // On iPhone, "default" alone stays on the loudspeaker while the session says "default to speaker" or is in video mode,
+      // so turning the speaker off did nothing. Set the session for the earpiece (voice chat) or the speaker (video chat) first.
+      void AudioSession.setAppleAudioConfiguration({
+        audioCategory: 'playAndRecord',
+        audioCategoryOptions: ['allowBluetooth', 'allowBluetoothA2DP', 'allowAirPlay', ...(isSpeakerOn ? ['defaultToSpeaker' as const] : [])],
+        audioMode: isSpeakerOn ? 'videoChat' : 'voiceChat',
+      }).catch(() => {}).then(() => AudioSession.selectAudioOutput(isSpeakerOn ? 'force_speaker' : 'default')).catch(() => {});
+    } else void AudioSession.selectAudioOutput(isSpeakerOn ? 'speaker' : 'earpiece').catch(() => {});
   }, [kit, isStarted, isSpeakerOn]);
   if (!kit || !pass || !isStarted) return <View style={{ flex: 1 }}>{fallback}</View>;
   const { LiveKitRoom } = kit.native;
