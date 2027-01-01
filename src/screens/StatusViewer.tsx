@@ -25,8 +25,9 @@ import { MusicPicker } from './MusicPicker.tsx';
 import { setSongMuted, useSong } from '../ui/songPlayer.ts';
 import { tidyAllWords, type PostWords } from '../core/postWords.ts';
 import { WordsLayer } from '../ui/PostWords.tsx';
+import { MovableWords, type WordsAt } from '../ui/MovableWords.tsx';
 
-export type StoryItem = { id: string; kind: 'text' | 'image' | 'video'; text?: string; uri?: string; /** A video's trim, look and sound. */ edit?: import('../postMedia.ts').VideoEdit; /** A text status's background. */ background?: string; time: string; url?: string; source?: string; card?: PostCard; font?: string; /** A song on it: its preview plays while it shows. */ song?: Song; /** Words on a photo or video, where they were put. */ words?: PostWords[] };
+export type StoryItem = { id: string; kind: 'text' | 'image' | 'video'; text?: string; uri?: string; /** A video's trim, look and sound. */ edit?: import('../postMedia.ts').VideoEdit; /** A text status's background. */ background?: string; time: string; url?: string; source?: string; card?: PostCard; font?: string; /** A song on it: its preview plays while it shows. */ song?: Song; /** Words on a photo or video, where they were put. */ words?: PostWords[]; /** Where a text status's words were dragged. */ textAt?: WordsAt };
 export type StoryPerson = { id: string; name: string; isMe?: boolean; items: StoryItem[] };
 
 /** Photos and words stay this long. Videos play to their end, at most 30 seconds. */
@@ -300,11 +301,27 @@ function StillContent({ item, paused, finished }: { item: StoryItem; paused: boo
     return <Image source={{ uri: item.uri }} accessibilityLabel={item.text || t('Photo')} resizeMode="contain" style={StyleSheet.absoluteFill} />;
   }
   if (item.card) return <CardContent card={item.card} />;
+  if (item.textAt && item.text) return <PlacedWords item={item} at={item.textAt} />;
   return (
     <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', padding: 32 }]}>
       <StatusBackdrop id={item.background} fallback={color.surface} />
       <T bold={!item.font} size={item.font ? 30 : 26} tone={inkOn(item.background)} style={[{ textAlign: 'center', lineHeight: item.font ? 40 : 36 }, fontStyle(item.font), glowOn(item.background)]}>{item.text}</T>
       {!!item.source && <T size={13} tone={color.muted} style={{ marginTop: 14 }}>{item.source}</T>}
+    </View>
+  );
+}
+
+/** A text status whose words were dragged: they sit in the same frame, and the same place, as when it was made. */
+function PlacedWords({ item, at }: { item: StoryItem; at: WordsAt }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <StatusBackdrop id={item.background} fallback={color.surface} />
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { top: insets.top + 64, bottom: 170 }]}>
+        <MovableWords at={at}>
+          <T bold={!item.font} size={item.font ? 30 : 26} tone={inkOn(item.background)} style={[{ textAlign: 'center', lineHeight: item.font ? 40 : 36 }, fontStyle(item.font), glowOn(item.background)]}>{item.text}</T>
+        </MovableWords>
+      </View>
     </View>
   );
 }

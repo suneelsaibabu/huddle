@@ -1,5 +1,7 @@
 import { useScreenSize } from '../ui/screenSize.ts';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Guard } from '../crashes.tsx';
+import { MovableWords, middle, type WordsAt } from '../ui/MovableWords.tsx';
 import { Animated, Image, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Modal } from '../ui/Modal.tsx';
 import type { LiveEvent } from '../core/events.ts';
@@ -68,6 +70,7 @@ export function Status() {
   const [isChoosing, setChoosing] = useState(false);
   /** A song picked from the Music button: it opens the words screen with the song on it. */
   const [song, setSong] = useState<Song>();
+  const [textAt, setTextAt] = useState<WordsAt>();
   const [isPickingSong, setPickingSong] = useState(false);
 
   useEffect(() => { if (app.statusStart) app.set({ statusStart: undefined }); }, []);
@@ -108,8 +111,8 @@ export function Status() {
         music={app.music.on ? () => { setChoosing(false); setPickingSong(true); } : undefined} />}
       {isPickingSong && <MusicPicker close={() => setPickingSong(false)} pick={(picked) => { setPickingSong(false); setSong(picked); setText(''); setTimeout(() => setPreviewing(true), 450); }} />}
       {/* Post opens the status full screen, to pick a background and font and see it as friends will, then post it there. */}
-      {isPreviewing && <TextStudio text={text} font={font} background={background} song={song} close={(next) => { setText(next.text); setFont(next.font); setBackground(next.background); setSong(next.song); setPreviewing(false); }}
-        post={(next) => { app.post(next.text.trim(), undefined, undefined, undefined, next.font, next.background, next.song); setText(''); setFont(undefined); setBackground(undefined); setSong(undefined); setPreviewing(false); }} />}
+      {isPreviewing && <TextStudio text={text} font={font} background={background} song={song} textAt={textAt} close={(next) => { setText(next.text); setFont(next.font); setBackground(next.background); setSong(next.song); setTextAt(next.textAt); setPreviewing(false); }}
+        post={(next) => { app.post(next.text.trim(), undefined, undefined, undefined, next.font, next.background, next.song, undefined, next.text.trim() ? next.textAt ?? middle : undefined); setText(''); setFont(undefined); setBackground(undefined); setSong(undefined); setTextAt(undefined); setPreviewing(false); }} />}
       {!!mediaProblem && <T size={13} tone={color.dangerText}>{t(mediaProblem)}</T>}
       {/* Words typed in the box go with the photo or video as its caption, as one post. */}
       {media && <NewStatus media={media} caption={text.trim()} cancel={() => setMedia(undefined)} share={(caption, edited, picked, words) => { app.post(caption, undefined, edited, undefined, undefined, undefined, picked, words); setMedia(undefined); setText(''); setFont(undefined); }} />}
@@ -135,8 +138,8 @@ export function Status() {
       {isEditing ? <TopicEditor close={() => { setEditing(false); setCard(0); }} /> : (
         <Swiper names={['Reviews', ...topics.map((topic) => topic.name)]} edit={() => setEditing(true)} moved={setCard} tapFirst={() => app.openReviews()}>
           {[
-            <ReviewsCard key="reviews" />,
-            ...topics.map((topic, i) => <News key={topic.id} topic={topic.name} post={post} isNear={Math.abs(i + 1 - card) <= 1} />),
+            <Guard key="reviews" where="Status: reviews"><ReviewsCard /></Guard>,
+            ...topics.map((topic, i) => <Guard key={topic.id} where="Status: news"><News topic={topic.name} post={post} isNear={Math.abs(i + 1 - card) <= 1} /></Guard>),
           ]}
         </Swiper>
       )}
@@ -154,7 +157,7 @@ function People({ shown, show, create, useSong: startWith }: { shown?: string; s
   const business = businesses.find((item) => item.id === shown);
   // Oldest first, as in other apps, so updates play in the order they were posted.
   const mine: StoryPerson = { id: me, name: app.profile?.name ?? '', isMe: true, items: [...app.posts].reverse().map((item) => ({
-    id: item.id, kind: item.media?.kind ?? 'text', text: item.text, uri: item.media && mediaURI(item.media), edit: item.media?.edit, time: timeLabel(item.at), url: item.url, source: item.source, card: item.card, font: item.font, background: item.background, song: item.song, words: item.words,
+    id: item.id, kind: item.media?.kind ?? 'text', text: item.text, textAt: item.textAt, uri: item.media && mediaURI(item.media), edit: item.media?.edit, time: timeLabel(item.at), url: item.url, source: item.source, card: item.card, font: item.font, background: item.background, song: item.song, words: item.words,
   })) };
   // Huddle's own status: short tips about the app, full screen like everyone else's. Business videos are in Business cards.
   const huddleStory: StoryPerson = { id: huddle, name: 'Huddle', items: huddleTips.map((tip, i) => ({ id: `huddle-${i}`, kind: 'text' as const, text: t(tip.text), background: tip.background, time: t('Huddle') })) };
@@ -703,7 +706,7 @@ function HeroShow({ items, width, hot }: { items: ReviewItem[]; width: number; h
   // Holding the dots and sliding goes back and forth through the posters, and stops the turning until a moment after letting go.
   const [isScrubbing, setScrubbing] = useState(false);
   const [restarts, setRestarts] = useState(0);
-  const shown = items[at % items.length]!;
+  const shown = items[at % Math.max(items.length, 1)];
   const key = items.map((item) => item.id).join(',');
   // Every poster is loaded ahead, so sliding along the dots shows each at once.
   useEffect(() => { void WebImage.prefetch(items.flatMap((item) => (item.image ? [item.image] : [])), 'memory-disk').catch(() => {}); }, [key]);
@@ -725,15 +728,16 @@ function HeroShow({ items, width, hot }: { items: ReviewItem[]; width: number; h
     }
     return () => { clearTimeout(wait); if (timer) clearInterval(timer); };
   }, [key, fade, items.length, isScrubbing, restarts]);
-  const rating = shown.ratingCount ? `★ ${shown.avgRating.toFixed(1)}` : t('New');
+  const rating = !shown ? '' : shown.ratingCount && Number.isFinite(shown.avgRating) ? `★ ${shown.avgRating.toFixed(1)}` : t('New');
   // The card takes each picture's own shape, so it fills the card with no empty sides: a tall poster makes a tall card.
   // Until a picture loads, movies are poster-shaped (2:3) and others a wide box. Past just over half the screen, the picture is trimmed a little.
   const [shapes, setShapes] = useState<Record<string, number>>({});
   const screenHeight = useScreenSize().height;
-  const shape = (shown.image && shapes[shown.image]) || (shown.category === 'Movies' ? 2 / 3 : 16 / 10);
+  const shape = (shown?.image && shapes[shown.image]) || (shown?.category === 'Movies' ? 2 / 3 : 16 / 10);
   // While sliding along the dots the card keeps its height, so nothing below it jumps up and down.
   const [heldHeight, setHeldHeight] = useState<number>();
   const tall = heldHeight ?? Math.round(Math.min(Math.max(width / shape, 180), screenHeight * 0.58));
+  if (!shown) return null;
   return (
     <View style={{ gap: 8 }}>
       <Pressable role="button" accessibilityLabel={shown.title} onPress={() => app.openReviews(shown.id)} style={({ pressed }) => ({ borderRadius: 20, overflow: 'hidden', opacity: pressed ? 0.85 : 1 })}>
@@ -756,7 +760,7 @@ function HeroShow({ items, width, hot }: { items: ReviewItem[]; width: number; h
   );
 }
 
-type Styled = { text: string; font?: string; background?: string; /** A song on the status, as in Instagram. */ song?: Song };
+type Styled = { text: string; font?: string; background?: string; /** A song on the status, as in Instagram. */ song?: Song; /** Where the words were dragged. */ textAt?: WordsAt };
 /**
  * A text status full screen, as friends will see it: tap a background or a font below and it changes at once, so each
  * can be tried. Post posts it; ✕ goes back to the box, keeping what was picked.
@@ -771,7 +775,7 @@ function TextStudio(props: StudioProps) {
   );
 }
 
-function StudioScreen({ text: startText, font: startFont, background: startBackground, song: startSong, close, post }: StudioProps) {
+function StudioScreen({ text: startText, font: startFont, background: startBackground, song: startSong, textAt: startAt, close, post }: StudioProps) {
   const insets = useSafeAreaInsets();
   const [text, setText] = useState(startText);
   const [font, setFont] = useState(startFont);
@@ -779,6 +783,10 @@ function StudioScreen({ text: startText, font: startFont, background: startBackg
   const [tab, setTab] = useState<'background' | 'font'>('background');
   const [song, setSong] = useState(startSong);
   const [isPickingSong, setPickingSong] = useState(false);
+  const [textAt, setTextAt] = useState(startAt);
+  // Typing opens the box; otherwise the words can be dragged anywhere, as in Instagram, and a tap opens them again.
+  const [isWriting, setWriting] = useState(!startText && !startSong);
+  const showsBox = isWriting || !text.trim();
   // The song plays here too, as friends will hear it. It waits while another song is being picked.
   useSong(song?.preview, isPickingSong, song?.start);
   const canPost = !!text.trim() || !!song;
@@ -788,19 +796,31 @@ function StudioScreen({ text: startText, font: startFont, background: startBackg
   return (
       <View style={{ flex: 1, backgroundColor: '#000000' }}>
         <StatusBackdrop id={background} fallback={color.surface} />
+        {/* The words, dragged anywhere on the status in the same frame friends see them in. A tap opens them to type. */}
+        {!showsBox && (
+          <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { top: insets.top + 64, bottom: 170, zIndex: 1 }]}>
+            <MovableWords at={textAt} move={setTextAt} tap={() => setWriting(true)}>
+              <T bold={!font || font === 'clean'} size={font && font !== 'clean' ? 30 : 26} tone={ink} style={[{ textAlign: 'center', lineHeight: font && font !== 'clean' ? 40 : 36 }, fontStyle(font), glowOn(background)]}>{text}</T>
+            </MovableWords>
+          </View>
+        )}
         {/* The song's card, dragged anywhere on the status. */}
         {song && <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { top: insets.top + 64, bottom: 170, zIndex: 1 }]}><SongLayer song={song} change={setSong} pick={() => setPickingSong(true)} /></View>}
         <View style={[styles.row, { position: 'absolute', left: 16, right: 16, top: insets.top + 10, zIndex: 2 }]}>
-          <PlainButton icon="close" label="Back" tone="#FFFFFF" onPress={() => close({ text, font, background, song })} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#00000066' }} />
+          <PlainButton icon="close" label="Back" tone="#FFFFFF" onPress={() => close({ text, font, background, song, textAt })} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#00000066' }} />
           <View style={{ flex: 1 }} />
           {/* AI writes the status, or changes what's typed. Its words land here to edit or post; it never posts by itself. */}
           <DictateButton text={text} setText={setText} size={40} tone="glass" tipBelow style={{ marginRight: 8 }} />
+          {/* With a song, the words can be cleared in one tap, keeping only the song. Up here so it never covers the song's card. */}
+          {song && !!text.trim() && (
+            <PlainButton icon="trash" label="Clear words" tone="#FFFFFF" onPress={() => { setText(''); setTextAt(undefined); }} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#00000066', marginRight: 8 }} />
+          )}
           {(app.music.onPosts || song) && (
             <PlainButton icon="music" label={song ? 'Change song' : 'Add a song'} tone="#FFFFFF" onPress={() => { Keyboard.dismiss(); setPickingSong(true); }} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#00000066', marginRight: 8 }} />
           )}
           <StatusAI text={text} setText={setText} font={font} setFont={setFont} setNote={() => {}} openStudio={() => {}} />
           <View style={{ width: 8 }} />
-          <Pressable role="button" accessibilityLabel={t('Post')} disabled={!canPost} onPress={() => post({ text, font, background, song })}
+          <Pressable role="button" accessibilityLabel={t('Post')} disabled={!canPost} onPress={() => { Keyboard.dismiss(); post({ text, font, background, song, textAt }); }}
             style={({ pressed }) => [styles.center, { height: 40, paddingHorizontal: 22, borderRadius: 20, backgroundColor: pressed ? '#C7C7CC' : '#F5F5F7', opacity: canPost ? 1 : 0.5 }]}>
             <T bold size={15} tone="#000000">{t('Post')}</T>
           </Pressable>
@@ -809,22 +829,16 @@ function StudioScreen({ text: startText, font: startFont, background: startBackg
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <Pressable accessible={false} onPress={Keyboard.dismiss} style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 32, gap: 22 }}>
           {/* A song status on its own shows the big album picture; with words, the song is a sticker under them. */}
-          <TextInput value={text} onChangeText={setText} multiline maxLength={140} keyboardAppearance="dark" accessibilityLabel={t('Post an update')} autoFocus={!startText && !startSong}
+          {showsBox && <TextInput value={text} onChangeText={setText} multiline maxLength={140} keyboardAppearance="dark" accessibilityLabel={t('Post an update')} autoFocus={isWriting}
+            onFocus={() => setWriting(true)} onBlur={() => setWriting(false)}
             placeholder={t(song ? 'Add words, if you like' : 'Type a status')} placeholderTextColor={ink === '#FFFFFF' ? '#FFFFFF80' : '#11111466'}
-            style={[{ textAlign: 'center', fontSize: font && font !== 'clean' ? 30 : 26, lineHeight: font && font !== 'clean' ? 40 : 36, fontWeight: font && font !== 'clean' ? 'normal' : '700', color: ink }, fontStyle(font), glowOn(background)]} />
+            style={[{ textAlign: 'center', fontSize: font && font !== 'clean' ? 30 : 26, lineHeight: font && font !== 'clean' ? 40 : 36, fontWeight: font && font !== 'clean' ? 'normal' : '700', color: ink }, fontStyle(font), glowOn(background)]} />}
         </Pressable>
         {isPickingSong && <MusicPicker close={() => setPickingSong(false)} pick={(picked) => { setSong(picked); setPickingSong(false); }} />}
         {/* The background and font bar rises above the keyboard, so a colour can be picked while typing. */}
         {/* Laid over the status, not under it, so the words sit in the middle of the whole screen, as friends will see them,
             and the song's card stays where it was put against them. */}
         <View style={{ ...(!isTyping && { position: 'absolute', left: 0, right: 0, bottom: 0 }), gap: 10, paddingTop: 12, paddingBottom: insets.bottom + 14, backgroundColor: '#000000B3' }}>
-          {/* With a song, the words can be cleared in one tap, keeping only the song. */}
-          {song && !!text.trim() && (
-            <Pressable role="button" accessibilityLabel={t('Clear words')} hitSlop={8} onPress={() => setText('')}
-              style={[styles.row, { gap: 6, alignSelf: 'center', height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: '#FFFFFF1F' }]}>
-              <Icon name="close" size={12} color="#FFFFFF" /><T bold size={13}>{t('Clear words')}</T>
-            </Pressable>
-          )}
           {song && <SongPartBar song={song} change={setSong} />}
           <View style={[styles.row, { gap: 8, justifyContent: 'center' }]}>
             {(['background', 'font'] as const).map((one) => {

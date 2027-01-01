@@ -59,7 +59,7 @@ export type Profile = { id: string; name: string; phone: string; country?: strin
 export type LiveRoom = { server: string; code: string };
 /** A deal, release or review shared to Status: what it is, its photo, and the price or the stars given. */
 export type PostCard = { itemId: string; title: string; category: string; image?: string; price?: string; wasPrice?: string; store?: string; stars?: number; review?: string; rating?: number };
-export type Post = { id: string; text: string; at: number; source?: string; /** A photo or video, kept in the app's folder. */ media?: Media; /** The article a posted story came from. */ url?: string; card?: PostCard; /** A song on it, as in Instagram: its preview plays while friends watch. */ song?: Song; /** Words put on a photo or video, each where it was dragged. */ words?: PostWords[]; /** A text status's font, from statusFonts. */ font?: string; /** A text status's background, from statusBackgrounds. */ background?: string };
+export type Post = { id: string; text: string; at: number; source?: string; /** A photo or video, kept in the app's folder. */ media?: Media; /** The article a posted story came from. */ url?: string; card?: PostCard; /** A song on it, as in Instagram: its preview plays while friends watch. */ song?: Song; /** Words put on a photo or video, each where it was dragged. */ words?: PostWords[]; /** A text status's font, from statusFonts. */ font?: string; /** A text status's background, from statusBackgrounds. */ background?: string; /** Where a text status's words were dragged, as shares of its frame. */ textAt?: { x: number; y: number } };
 /** Kept on this phone. The friend isn't told. `mutedUntil: null` means always. */
 type ChatChoices = { mutedUntil?: number | null; isArchived?: boolean };
 type AIChoices = { /** Missing until the person chooses. */ readsChats?: boolean; privateIdeas: boolean; /** Counts, with no name, what's shown, opened and bought in Reviews. On unless turned off. */ helpsReviews?: boolean; /** Counts, with no name, which parts of Huddle are used. On unless turned off. */ helpsHuddle?: boolean };
@@ -1259,7 +1259,7 @@ class AppModel {
 
   // Status
 
-  post(text: string, source?: string, media?: Media, url?: string, font?: string, background?: string, song?: Song, words?: PostWords[]) { this.keepPosts([{ id: makeID(), text, source, at: Date.now(), ...(media && { media }), ...(url && { url }), ...(font && font !== 'clean' && { font }), ...(background && !media && { background }), ...(song && { song }), ...(media && words?.length && { words }) }, ...this.posts]); }
+  post(text: string, source?: string, media?: Media, url?: string, font?: string, background?: string, song?: Song, words?: PostWords[], textAt?: { x: number; y: number }) { this.keepPosts([{ id: makeID(), text, source, at: Date.now(), ...(media && { media }), ...(url && { url }), ...(font && font !== 'clean' && { font }), ...(background && !media && { background }), ...(song && { song }), ...(media && words?.length && { words }), ...(textAt && !media && text && { textAt }) }, ...this.posts]); }
   /** Whether Huddle's server has songs (Apple Music), and whether they can go on photos, videos and words or only on their own. */
   music = { on: false, onPosts: false };
   private hasAskedMusic = false;

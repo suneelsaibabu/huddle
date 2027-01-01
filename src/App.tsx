@@ -49,11 +49,12 @@ import { GoLiveSetup } from './screens/GoLiveSetup.tsx';
 import { Icon, type IconName } from './ui/icons.tsx';
 import { T, TabBarSpace, scrollPageToTop, styles } from './ui/kit.tsx';
 import { color } from './ui/theme.ts';
+import { watchCrashes } from './crashes.tsx';
 
 export default function App() {
   const [fontsLoaded, fontProblem] = useFonts({ SpaceGrotesk_700Bold });
   const { isLoaded } = useApp();
-  useEffect(() => { void app.start(); }, []);
+  useEffect(() => { void app.start(); const server = app.aiServer; if (server) watchCrashes((note) => server.reportCrash(note)); }, []);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>

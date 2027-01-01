@@ -109,6 +109,13 @@ class Problem extends Error {
  */
 const monthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 /** The first date after "released" in a text, such as "released in the United States on December 18, 2026", as YYYY-MM-DD. */
+/** An error from someone's phone: only what broke, where, and the app version, written to the server's log to be fixed. */
+function logCrash(body) {
+  const text = (value, most) => String(value ?? '').replace(/[\r\n]+/g, ' | ').slice(0, most);
+  console.error(`App error [${text(body?.where, 40)}] ${text(body?.platform, 30)} v${text(body?.version, 30)}: ${text(body?.message, 300)} :: ${text(body?.stack, 1500)}`);
+  return { ok: true };
+}
+
 export function releaseDateIn(text) {
   const after = /\breleas(?:ed|e date)\b([^]{0,140})/i.exec(text)?.[1] ?? '';
   const months = monthNames.join('|');
@@ -1759,7 +1766,7 @@ Also give up to 4 similar products people might like instead, each with its bran
         'POST pages/stats': () => pagesAnswer(pages.stats(id, body)), 'POST pages/posts': () => pagesAnswer(pages.posts(id, body)), 'POST pages/unpost': () => pagesAnswer(pages.cancelPost(id, body)), 'GET pages/updates': () => pagesAnswer(pages.updates(id)), 'POST pages/seats': () => pagesAnswer(pages.seats(id, body)), 'POST pages/book': () => pagesAnswer(pages.bookSeats(id, body)),
         'POST pages/release': () => pagesAnswer(pages.releaseSeats(id, body)), 'POST pages/seatbook': () => pagesAnswer(pages.seatBookings(id, body)), 'POST pages/status': () => pagesAnswer(pages.status(id, body)),
         'POST pages/inbox': () => pages.inbox(id, body), 'POST pages/thread': () => pagesAnswer(pages.thread(id, body)), 'POST pages/reply': () => { const sent = pagesAnswer(pages.reply(id, body)); const about = pages.alertOfReply(body); if (about) notify([about.to], { title: about.business, body: text(body?.text, 180), data: { kind: 'business', page: about.page } }); return sent; },
-        'POST business/ask': () => askPage(id, body), 'POST seats/read': () => readSeatPlan(id, body), 'POST usage': () => usage?.record(id, body) ?? { ok: true }, 'POST schedule/read': () => readSchedule(id, body), 'POST ads': async () => adsAnswer(await placeAd(id, body)), 'POST groups/create': () => groupsAnswer(groups.create(id, body)), 'POST groups/find': () => groupsAnswer(groups.find(id, body)), 'GET groups/mine': () => groups.mine(id), 'POST groups/full-photo': () => groupsAnswer(groups.fullPhoto(id, body)), 'POST me/photo': () => groupsAnswer(groups.setPhoto(id, body)),
+        'POST business/ask': () => askPage(id, body), 'POST seats/read': () => readSeatPlan(id, body), 'POST usage': () => usage?.record(id, body) ?? { ok: true }, 'POST crash': () => logCrash(body), 'POST schedule/read': () => readSchedule(id, body), 'POST ads': async () => adsAnswer(await placeAd(id, body)), 'POST groups/create': () => groupsAnswer(groups.create(id, body)), 'POST groups/find': () => groupsAnswer(groups.find(id, body)), 'GET groups/mine': () => groups.mine(id), 'POST groups/full-photo': () => groupsAnswer(groups.fullPhoto(id, body)), 'POST me/photo': () => groupsAnswer(groups.setPhoto(id, body)),
         'POST groups/get': () => groupsAnswer(groups.get(id, body)), 'POST groups/join': () => groupsAnswer(groups.join(id, body)), 'POST groups/leave': () => groups.leave(id, body),
         'POST groups/messages': () => groupsAnswer(groups.messages(id, body)), 'POST groups/send': () => { const sent = groupsAnswer(groups.send(id, body)); alertMessage(id, body); return sent; }, 'POST groups/members': () => groupsAnswer(groups.members(id, body)), 'POST groups/change': () => groupsAnswer(groups.change(id, body)), 'POST groups/privacy': () => groups.privacy(id, body),
         'POST groups/edit': () => groupsAnswer(groups.edit(id, body)), 'POST groups/admin': () => groupsAnswer(groups.admin(id, body)), 'POST groups/choose': () => groupsAnswer(groups.choose(id, body)),
