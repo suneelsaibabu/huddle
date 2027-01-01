@@ -227,7 +227,7 @@ function Rules() {
   return (
     <View style={{ gap: 8, marginTop: 8 }}>
       <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6 }}>{t('Rules').toUpperCase()}</T>
-      {[t('Everyone is 18 or over.'), t('No nudity or sexual content on video.'), t('Never ask for or send money.'), t('Be who you say you are.'), t('Report anything that feels wrong. It ends the date and blocks them.')].map((rule) => (
+      {[t('Everyone is 18 or over.'), t('No nudity or sexual content on video.'), t('Never ask for or send money.'), t('Be who you say you are.'), t('Report anything that feels wrong. It ends the call and blocks them.')].map((rule) => (
         <View key={rule} style={[styles.row, { gap: 10, alignItems: 'flex-start' }]}>
           <View style={{ width: 5, height: 5, borderRadius: 3, marginTop: 8, backgroundColor: color.soft }} />
           <T size={14} tone={color.soft} style={{ flex: 1, lineHeight: 20 }}>{rule}</T>
@@ -944,7 +944,7 @@ export function DatingDate() {
         <SwipeSheet close={() => setReporting(false)} header={
           <View style={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: 10, gap: 4 }}>
             <T bold size={18}>{t('Report {name}', { name: other.name })}</T>
-            <T size={13} tone={color.muted}>{t('The date ends and you won’t meet them again. Huddle looks at every report.')}</T>
+            <T size={13} tone={color.muted}>{t('The call ends and you won’t meet them again. Huddle looks at every report.')}</T>
           </View>
         }>
           <View style={{ paddingHorizontal: 14, paddingBottom: 24, gap: 8 }}>
