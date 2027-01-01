@@ -455,7 +455,7 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
                       rewrite={(words, how) => app.rewriteText(words, how).catch(() => undefined)}
                       save={(words) => { setEditingID(undefined); if (words.trim() && words.trim() !== message.text) void change(message, 'edit', { text: words.trim() }); }} />
                   ) : (
-                  <Bubble chatID={id} message={message} showsName={!group.isDirect && !isSameSender} onLongPress={() => { void Haptics.selectionAsync(); setPicked(message); }}
+                  <Bubble chatID={id} message={message} isGroup={!group.isDirect} showsName={!group.isDirect && !isSameSender} onLongPress={() => { void Haptics.selectionAsync(); setPicked(message); }}
                     react={(emoji) => void change(message, 'react', { emoji })} viewPhoto={setViewing}
                     openFile={async () => { if (!message.file) return; const failed = await openFile(`group-${message.id}`, message.file.name, async () => (await app.aiServer!.groupFile(id, message.id)).data); if (failed) setNote(t(failed)); }} />
                   )}
@@ -495,8 +495,8 @@ function GroupChatPage({ id, go }: { id: string; go: (page: GroupPage) => void }
   );
 }
 
-function Bubble({ chatID, message, showsName, onLongPress, openFile, react, viewPhoto }: {
-  chatID: string; message: GroupMessage; showsName: boolean; onLongPress: () => void; openFile: () => Promise<void>; react: (emoji: string) => void; viewPhoto: (uri: string) => void;
+function Bubble({ chatID, message, isGroup, showsName, onLongPress, openFile, react, viewPhoto }: {
+  chatID: string; message: GroupMessage; /** In a group, friends' messages keep room for their face; a one-to-one chat has none, so they sit at the edge. */ isGroup: boolean; showsName: boolean; onLongPress: () => void; openFile: () => Promise<void>; react: (emoji: string) => void; viewPhoto: (uri: string) => void;
 }) {
   const isMine = message.isMine;
   const isBig = !message.reply && !message.isUnsent && isOnlyEmoji(message.text) && !message.picture && !message.file && !message.gif;
@@ -515,7 +515,7 @@ function Bubble({ chatID, message, showsName, onLongPress, openFile, react, view
     <View style={{ alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: '84%', marginBottom: message.reactions?.length ? 14 : 0 }}>
       <Pressable onPress={tap} onLongPress={onLongPress} delayLongPress={350} accessibilityHint={t('Long-press for more, double-tap to like')}
         style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
-        {!isMine && (showsName ? <Avatar name={message.name} size={28} /> : <View style={{ width: 28 }} />)}
+        {!isMine && isGroup && (showsName ? <Avatar name={message.name} size={28} /> : <View style={{ width: 28 }} />)}
         <View style={isBare ? { gap: 4 } : {
           flexShrink: 1, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 22, gap: 4, overflow: 'hidden',
           borderBottomRightRadius: isMine ? 6 : 22, borderBottomLeftRadius: isMine ? 22 : 6,
