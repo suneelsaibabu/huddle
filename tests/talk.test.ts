@@ -244,9 +244,10 @@ test('answers are short when the person is talking out loud', () => {
   assert.doesNotMatch(askPrompt('what is a koala', [], 'en', '2026-12-23'), /talking out loud/);
 });
 
-test('a greeting gets a natural reply and a question back, not a list of features', () => {
+test('a greeting gets a natural reply, with no stock line tacked on and no list of features', () => {
   const prompt = askPrompt('happy new year', [], 'en', '2027-01-01');
-  assert.match(prompt, /small talk[^]*reply naturally to exactly what they said[^]*Ask me anything you want/);
-  assert.match(prompt, /Never list features/);
+  assert.match(prompt, /small talk[^]*reply naturally and warmly to exactly what they said/);
+  assert.match(prompt, /Never end an answer with a stock line such as "Ask me anything you want"/);
+  assert.match(prompt, /never list features/);
   assert.doesNotMatch(prompt, /say what you can help with/);
 });
