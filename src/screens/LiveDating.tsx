@@ -128,7 +128,7 @@ export function LiveDating() {
   }
   return (
     <View style={{ flex: 1, backgroundColor: color.black }}>
-      <Header title={t('Dating')} back={() => app.set({ livePage: undefined })} />
+      <Header title={t('Find a friend')} back={() => app.set({ livePage: undefined })} />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 30, gap: 18 }}>
         {!isConnected && <T size={13} tone={color.muted}>{t('Dating needs Huddle’s server, which isn’t connected right now.')}</T>}
 
@@ -351,7 +351,7 @@ function ProfileForm({ profile, files, isNew, close, saved, removed }: { profile
 
   return (
     <View style={{ flex: 1, backgroundColor: color.black }}>
-      <Header title={isNew ? t('Dating') : t('Your dating profile')} back={leave} />
+      <Header title={isNew ? t('Find a friend') : t('Your profile')} back={leave} />
       <ScrollView style={{ flex: 1 }} keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 30, gap: 22 }}>
         {isNew && (

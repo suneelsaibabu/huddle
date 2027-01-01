@@ -82,8 +82,8 @@ export function Live() {
         <View style={{ flex: 1, flexDirection: 'row', gap: 12 }}>
           <CategoryTile icon="video" tint="#F5F5F7" title={t('Live Connect')} isNew about={t('Video calls and group lives with verified people')} count={connect.people + connect.groups} label={t('online')}
             onPress={() => open('connect')} accessibilityLabel={t('Open Live Connect')} />
-          <CategoryTile icon="heart" tint="#FF375F" title={t('Dating')} about={t('Video dates with people 18+. Free')} count={dating} label={t('here now')}
-            onPress={() => open('dating')} accessibilityLabel={t('Open Dating')} />
+          <CategoryTile icon="heart" tint="#FF375F" title={t('Find a friend')} about={t('Meet people near you to make friends')} count={dating} label={t('here now')}
+            onPress={() => open('dating')} accessibilityLabel={t('Open Find a friend')} />
         </View>
       </View>
     </ScrollView>
