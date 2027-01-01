@@ -70,13 +70,16 @@ export function GoLiveSheet({ close }: { close: () => void }) {
   const calls = status('connect');
   const tick = status('star');
   const options = [
-    { id: 'live', icon: 'live' as const, title: t('Go live now'), about: t('Only you on camera. Anyone can watch, comment and follow.'), isRed: true,
+    // Each choice says in plain words what it does, then, in colour, anything to do first.
+    { id: 'live', icon: 'live' as const, title: t('Go live now'), about: t('Stream a video of yourself. Anyone can watch, comment, send gifts and follow you.'), isRed: true,
       press: () => go(() => app.set({ livePage: 'golive' })) },
     { id: 'calls', icon: 'video' as const, title: t('Take one-to-one calls'),
-      about: calls === 'approved' ? t('Go online in your topics') : calls === 'waiting' ? t('Waiting for your ID check') : t('Needs a quick ID check, 18+'),
+      about: t('A private video call with one person at a time. People who want to talk about your topics call you, and can send you gifts.'),
+      status: calls === 'approved' ? t('Go online in your topics') : calls === 'waiting' ? t('Waiting for your ID check') : t('Needs a quick ID check, 18+'),
       press: () => go(() => (calls === 'approved' && application ? app.set({ livePage: 'call', liveCall: { kind: 'host', mode: 'call', topic: application.topics[0] } }) : app.set({ livePage: 'apply-connect' }))) },
     { id: 'tick', icon: 'check' as const, title: tick === 'approved' ? t('You have the blue tick') : t('Request the blue tick'),
-      about: tick === 'waiting' ? t('Waiting for Huddle’s review') : t('For known actors, singers, players and creators'),
+      about: t('A blue tick next to your name shows people it’s really you. For known actors, singers, players and creators.'),
+      status: tick === 'waiting' ? t('Waiting for Huddle’s review') : undefined,
       press: () => go(() => app.set({ livePage: 'apply-star' })) },
   ];
   return (
@@ -96,7 +99,8 @@ export function GoLiveSheet({ close }: { close: () => void }) {
             )}
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
               <T bold size={16}>{option.title}</T>
-              <T size={13} tone={color.muted}>{option.about}</T>
+              <T size={13} tone={color.soft}>{option.about}</T>
+              {!!option.status && <T bold size={12} tone="#C9BFFF">{option.status}</T>}
             </View>
             <Icon name="next" size={16} color={color.faint} />
             {index < options.length - 1 && <View pointerEvents="none" style={{ position: 'absolute', left: 64, right: 4, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.hairline }} />}

@@ -72,8 +72,8 @@ export function SwipeSheet({ close, header, children, style, avoidsKeyboard, dra
         </GestureDetector>
         {/* A tap on the sheet's empty space puts the keyboard away. Buttons and text boxes inside still get their own taps. */}
         {/* On the web there's no phone keyboard, and putting it away would take the click away from the text box. */}
-        {dragsAnywhere ? <GestureDetector gesture={dragAll}><View style={{ flexShrink: 1 }}>{children}</View></GestureDetector>
-          : Platform.OS === 'web' ? children : <Pressable accessible={false} onPress={() => Keyboard.dismiss()} style={{ flexShrink: 1 }}>{children}</Pressable>}
+        {dragsAnywhere ? <GestureDetector gesture={dragAll}><View style={{ flexShrink: 1, flexGrow: 1 }}>{children}</View></GestureDetector>
+          : Platform.OS === 'web' ? children : <Pressable accessible={false} onPress={() => Keyboard.dismiss()} style={{ flexShrink: 1, flexGrow: 1 }}>{children}</Pressable>}
       </Animated.View>
     </>
   );
