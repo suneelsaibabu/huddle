@@ -17,7 +17,7 @@ export const color = {
   /** Your own messages: matte black, with a thin line so they stand out on the wallpaper. */
   mine: '#141416', mineLine: '#FFFFFF24',
   /** A friend's messages: the same matte black, with a light silver gray line, so the two sides tell apart at a glance. */
-  theirs: '#2A2A2E', theirsLine: '#FFFFFF0F', hairline: '#38383A', label2: '#8E8E93',
+  theirs: '#26262BEE', theirsLine: '#FFFFFF14', hairline: '#38383A', label2: '#8E8E93',
   me: '#5A5D64', friend: '#D9DBDF', danger: '#E5484D', dangerText: '#FF7A7E',
 };
 
