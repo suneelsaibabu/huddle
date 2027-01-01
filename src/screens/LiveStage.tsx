@@ -357,6 +357,55 @@ function SongSheet({ picked, pick, close }: { picked: string[]; pick: (ids: stri
   );
 }
 
+/**
+ * Something small that floats over a live and can be dragged anywhere, such as the song a viewer hears. Pushed past the
+ * left or right edge it tucks away, leaving a small arrow with a music note; tapping the arrow brings it back. Taps on
+ * it still work: only a drag moves it.
+ */
+export function EdgeDrag({ children, width, left, top }: { children: React.ReactNode; /** About how wide it is. */ width: number; left: number; top: number }) {
+  const [place] = useState(() => new Animated.ValueXY({ x: 0, y: 0 }));
+  const [tucked, setTucked] = useState<'left' | 'right'>();
+  const [tuckedY, setTuckedY] = useState(0);
+  const [at] = useState(() => ({ y: 0 }));
+  const [drag] = useState(() => {
+    let from = { x: 0, y: 0 };
+    return PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_event, move) => Math.abs(move.dx) > 6 || Math.abs(move.dy) > 6,
+      onPanResponderGrant: () => { place.stopAnimation((now) => { from = now; }); },
+      onPanResponderMove: (_event, move) => place.setValue({ x: from.x + move.dx, y: from.y + move.dy }),
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderRelease: (_event, move) => {
+        const screen = Dimensions.get('window');
+        const x = from.x + move.dx, y = Math.min(Math.max(from.y + move.dy, -top + 40), screen.height - top - 260);
+        at.y = y;
+        const edge = left + x;
+        const side = edge + width * 0.45 < 0 || move.vx < -1.2 ? 'left' : edge + width * 0.55 > screen.width || move.vx > 1.2 ? 'right' : undefined;
+        if (side) {
+          void Haptics.selectionAsync();
+          setTucked(side); setTuckedY(y);
+          Animated.spring(place, { toValue: { x: side === 'left' ? -(left + width + 10) : screen.width - left + 10, y }, useNativeDriver: true, speed: 18, bounciness: 2 }).start();
+          return;
+        }
+        Animated.spring(place, { toValue: { x: Math.min(Math.max(x, -left + 6), screen.width - left - width - 6), y }, useNativeDriver: true, speed: 20, bounciness: 4 }).start();
+      },
+    });
+  });
+  const bringBack = () => { void Haptics.selectionAsync(); setTucked(undefined); Animated.spring(place, { toValue: { x: 0, y: at.y }, useNativeDriver: true, speed: 18, bounciness: 5 }).start(); };
+  return (
+    <>
+      <Animated.View {...drag.panHandlers} style={{ position: 'absolute', left, top, transform: place.getTranslateTransform() }}>{children}</Animated.View>
+      {tucked && (
+        <Pressable role="button" accessibilityLabel={t('Show the song')} onPress={bringBack} hitSlop={8}
+          style={[styles.center, { position: 'absolute', [tucked]: 0, top: top + tuckedY - 14, width: 28, height: 58, backgroundColor: '#1C1C1EE6', borderColor: '#C9BFFF', borderWidth: 1,
+            ...(tucked === 'left' ? { borderTopRightRadius: 14, borderBottomRightRadius: 14, borderLeftWidth: 0 } : { borderTopLeftRadius: 14, borderBottomLeftRadius: 14, borderRightWidth: 0 }) }]}>
+          <Icon name={tucked === 'left' ? 'forward' : 'back'} size={14} color="#C9BFFF" />
+          <Icon name="music" size={11} color="#C9BFFF" />
+        </Pressable>
+      )}
+    </>
+  );
+}
+
 /** For viewers: what's playing, with a speaker to hear the live without the song on this phone. */
 export function SongChip({ stage, offset = 0, isMuted, toggle }: { stage?: LiveStage; offset?: number; isMuted: boolean; toggle: () => void }) {
   const playing = useNowPlaying(stage, offset);

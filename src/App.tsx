@@ -243,7 +243,9 @@ function Screens() {
       </View>
       </Frozen>
       {/* A page opened over a tab, such as a chat or Settings, lies over the tab, which stays drawn underneath: swiping the page away from the left edge shows it, as in WhatsApp. */}
-      {page && <View style={StyleSheet.absoluteFill}><SwipeBack key={page.key} close={goBack} edgeOnly={/^(data|reviews|business-|page-|groups-)/.test(page.key)}>{page.view}</SwipeBack></View>}
+      {/* A live or a live call never closes by a swipe: only its own red button (or X) ends it, and drags on it (the song card) stay its own. */}
+      {page && page.key === 'live-call' && <View style={StyleSheet.absoluteFill}>{page.view}</View>}
+      {page && page.key !== 'live-call' && <View style={StyleSheet.absoluteFill}><SwipeBack key={page.key} close={goBack} edgeOnly={/^(data|reviews|business-|page-|groups-)/.test(page.key)}>{page.view}</SwipeBack></View>}
       {/* Someone with the bell on went live: a banner over any screen. */}
       <LiveAlertBanner />
       {!!app.pendingInvite && <Invite close={() => app.set({ pendingInvite: undefined })} />}

@@ -26,7 +26,7 @@ import { Gradient, talkFetch } from './MovieTalk.tsx';
 import { homeCountry, topicIcons } from './LiveConnect.tsx';
 import { Coin, liveCountry, useLiveWallet } from './LivePlans.tsx';
 import { LiveMenu, languageChoices, myLiveLanguages, noteLive } from './LiveReels.tsx';
-import { FilterLayer, HostStage, SongChip, useLiveSong, useStage } from './LiveStage.tsx';
+import { EdgeDrag, FilterLayer, HostStage, SongChip, useLiveSong, useStage } from './LiveStage.tsx';
 import { PickerSheet } from '../ui/Dropdown.tsx';
 import { liveLanguageName } from '../core/liveReels.ts';
 
@@ -350,9 +350,12 @@ export function Watching({ start, inFeed }: { start: Extract<LiveCallStart, { ki
     <Stage tone="#2A0E14">
       <LiveVideo pass={video} sends={false} fallback={<Spotlight name={start.name} />} />
       <FilterLayer filter={stage?.filter} />
-      <View pointerEvents="box-none" style={{ position: 'absolute', left: 16, top: insets.top + 56 }}>
-        <SongChip stage={stage} offset={offset} isMuted={isSongMuted} toggle={() => setSongMuted((before) => !before)} />
-      </View>
+      {/* The song: drag it anywhere, or to an edge to tuck it away. */}
+      {!!stage?.song && stage.isOn && (
+        <EdgeDrag left={16} top={insets.top + 56} width={200}>
+          <SongChip stage={stage} offset={offset} isMuted={isSongMuted} toggle={() => setSongMuted((before) => !before)} />
+        </EdgeDrag>
+      )}
       <TopBar>
         <LiveTag since={live?.startedAt} now={now} />
         <Glass><Icon name="person" size={13} color={color.white} /><T bold size={13}>{t('{count} watching', { count: String(live?.viewers ?? 1) })}</T></Glass>
