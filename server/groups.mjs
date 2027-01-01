@@ -567,7 +567,8 @@ export function makeGroups({ usernameOf = () => undefined, file, now = Date.now,
       // Only this week and last week are kept.
       for (const old of Object.keys(game.points)) if (old < lastWeekOf(now())) delete game.points[old];
       const names = right.map((who) => nameOf(group, who));
-      this.send(id, { id: group.id, text: `🔮 ${one.question}\n✅ ${one.options[pick]}\n🏆 ${names.length ? `${names.slice(0, 10).join(', ')}${names.length > 10 ? ` +${names.length - 10}` : ''}` : '0'}` });
+      // The answer shows as the same game card, now with the winners; the text stays for chat lists and notifications.
+      this.send(id, { id: group.id, text: `🔮 ${one.question}\n✅ ${one.options[pick]}\n🏆 ${names.length ? `${names.slice(0, 10).join(', ')}${names.length > 10 ? ` +${names.length - 10}` : ''}` : 'Nobody got it'}` }, one.id);
       changed();
       return this.predictions(id, body);
     },
