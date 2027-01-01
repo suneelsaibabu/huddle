@@ -243,3 +243,10 @@ test('answers are short when the person is talking out loud', () => {
   assert.match(askPrompt('what is a koala', [], 'en', '2026-12-23', true), /talking out loud[^]*one or two short sentences/);
   assert.doesNotMatch(askPrompt('what is a koala', [], 'en', '2026-12-23'), /talking out loud/);
 });
+
+test('a greeting gets a natural reply and a question back, not a list of features', () => {
+  const prompt = askPrompt('happy new year', [], 'en', '2027-01-01');
+  assert.match(prompt, /small talk[^]*reply naturally to exactly what they said[^]*Ask me anything you want/);
+  assert.match(prompt, /Never list features/);
+  assert.doesNotMatch(prompt, /say what you can help with/);
+});
