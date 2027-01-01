@@ -241,8 +241,9 @@ export function LivePlans() {
                     </View>
                   )}
                 </View>
-                <View style={[styles.center, { height: 38, borderRadius: 19, backgroundColor: '#FFFFFF14', borderWidth: 1, borderColor: '#FFFFFF26' }]}>
-                  <T bold size={15}>{money(price.amount, price.currency)}</T>
+                {/* The price: a black box with the money in white. */}
+                <View style={[styles.center, { height: 40, borderRadius: 14, backgroundColor: '#000000', borderWidth: 1, borderColor: '#FFFFFF33' }]}>
+                  <T bold size={16} tone={color.white}>{money(price.amount, price.currency)}</T>
                 </View>
               </Pressable>
             );

@@ -1,7 +1,7 @@
 // Huddle's photo editor, the same everywhere a photo is sent or posted: crop (Free, Square, 4:5, 9:16, 16:9), turn, flip
 // and straighten; 16 filters with a strength; and 11 adjustments, one slider at a time. Hold the photo to see it as it
 // was. Every change can be undone. All of it runs on the phone with Skia: no key, no cost, the photo never leaves it.
-import { Blur, Canvas, ColorMatrix, FilterMode, Group, Image as SkiaImage, ImageFormat, ImageShader, MipmapMode, Paint, Rect, Shader, Skia, TileMode, useImage } from '@shopify/react-native-skia';
+import { Blur, Canvas, ColorMatrix, FilterMode, Group, Image as SkiaImage, ImageFormat, ImageShader, MipmapMode, Paint, Path, Rect, Shader, Skia, StrokeCap, StrokeJoin, PaintStyle, TileMode, useImage, type SkCanvas } from '@shopify/react-native-skia';
 import * as Haptics from 'expo-haptics';
 import { File, Paths } from 'expo-file-system';
 import { FlipType, manipulateAsync, SaveFormat } from 'expo-image-manipulator';
@@ -21,8 +21,39 @@ import { PlainButton, T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
 /** A photo as it's being edited: the picture (cropped and turned so far), its size, its look and adjustments. */
-export type PhotoState = { uri: string; width: number; height: number; look: LookId; strength: number; adjust: Adjust };
-export type PhotoTool = 'crop' | 'looks' | 'adjust';
+export type PhotoState = { uri: string; width: number; height: number; look: LookId; strength: number; adjust: Adjust; marks?: Mark[] };
+export type PhotoTool = 'crop' | 'looks' | 'adjust' | 'draw';
+
+/** A line drawn on the photo with a finger. Points and width are fractions of the photo's width and height, so the
+ * line lands in the same place however big the photo is drawn or saved. A highlighter is wide and see-through. */
+export type Mark = { kind: 'pen' | 'marker'; color: string; width: number; points: [number, number][] };
+export type Pen = { kind: 'pen' | 'marker' | 'eraser'; color: string; isThick: boolean };
+export const penColors = ['#FFFFFF', '#FF3B30', '#FFE14D', '#34C759', '#0A84FF', '#000000'];
+export const firstPen: Pen = { kind: 'pen', color: '#FF3B30', isThick: false };
+/** How wide a new line is, on the photo as shown, in points. */
+const penWidth = (pen: Pen) => (pen.kind === 'marker' ? (pen.isThick ? 34 : 22) : pen.isThick ? 9 : 4);
+const markOpacity = (mark: Mark) => (mark.kind === 'marker' ? 0.45 : 1);
+
+/** A mark as a Skia path, in a box of this size. */
+function markPath(mark: Mark, box: { x: number; y: number; width: number; height: number }) {
+  const path = Skia.PathBuilder.Make();
+  mark.points.forEach(([x, y], i) => { const px = box.x + x * box.width, py = box.y + y * box.height; if (i === 0) path.moveTo(px, py); else path.lineTo(px, py); });
+  // A tap is a dot: a line too short to see is drawn as one.
+  if (mark.points.length === 1) path.lineTo(box.x + mark.points[0]![0] * box.width + 0.1, box.y + mark.points[0]![1] * box.height);
+  return path.detach();
+}
+function Marks({ marks, box }: { marks: Mark[]; box: { x: number; y: number; width: number; height: number } }) {
+  return <>{marks.map((mark, i) => <Path key={i} path={markPath(mark, box)} style="stroke" strokeWidth={mark.width * box.width} strokeCap="round" strokeJoin="round" color={mark.color} opacity={markOpacity(mark)} />)}</>;
+}
+/** Draws the marks onto a canvas of this size, for saving. */
+function drawMarks(canvas: SkCanvas, marks: Mark[], width: number, height: number) {
+  for (const mark of marks) {
+    const paint = Skia.Paint();
+    paint.setStyle(PaintStyle.Stroke); paint.setStrokeCap(StrokeCap.Round); paint.setStrokeJoin(StrokeJoin.Round);
+    paint.setStrokeWidth(mark.width * width); paint.setColor(Skia.Color(mark.color)); paint.setAlphaf(markOpacity(mark)); paint.setAntiAlias(true);
+    canvas.drawPath(markPath(mark, { x: 0, y: 0, width, height }), paint);
+  }
+}
 export const edge = 'rgba(255, 255, 255, 0.2)';
 // Made the first time it's needed: on the web, Skia isn't ready while the app loads.
 let madeDetail: ReturnType<typeof Skia.RuntimeEffect.Make> | undefined;
@@ -33,18 +64,58 @@ const fitIn = (area: { width: number; height: number }, width: number, height: n
   const scale = Math.min(area.width / width, area.height / height);
   return { x: (area.width - width * scale) / 2, y: (area.height - height * scale) / 2, width: width * scale, height: height * scale };
 };
-export const isEdited = (photos: PhotoState[]) => photos.length > 1 && (photos[0]!.uri !== photos[photos.length - 1]!.uri || photos[photos.length - 1]!.look !== 'none' || isAdjusted(photos[photos.length - 1]!.adjust));
+export const isEdited = (photos: PhotoState[]) => photos.length > 1 && (photos[0]!.uri !== photos[photos.length - 1]!.uri || photos[photos.length - 1]!.look !== 'none' || isAdjusted(photos[photos.length - 1]!.adjust) || !!photos[photos.length - 1]!.marks?.length);
 
 /** The photo with its look and adjustments, drawn by Skia so it looks just as it will be saved. Held, it shows the original. */
-export function PhotoPreview({ photo, original }: { photo: PhotoState; original?: boolean }) {
+export function PhotoPreview({ photo, original, pen, draw }: { photo: PhotoState; original?: boolean; /** With a pen, a finger draws on the photo. */ pen?: Pen; draw?: (marks: Mark[]) => void }) {
   const image = useImage(photo.uri);
   const [area, setArea] = useState({ width: 0, height: 0 });
   const box = area.width ? fitIn(area, photo.width, photo.height) : undefined;
   const adjust = original ? noAdjust : photo.adjust;
   const blur = box ? blurOf(adjust, box.width, box.height) : 0;
   const detail = needsDetail(adjust) ? detailEffect() : null;
+  // The line being drawn now, shown as the finger moves and added to the photo when it lifts.
+  const [drawing, setDrawing] = useState<Mark>();
+  // What the touch handlers read, kept up to date after each render.
+  const live = useRef({ box, pen, draw, marks: photo.marks ?? [], drawing: undefined as Mark | undefined });
+  useEffect(() => { live.current = { ...live.current, box, pen, draw, marks: photo.marks ?? [] }; });
+  // eslint-disable-next-line react-hooks/refs -- read when the finger moves, not while drawing the screen
+  const [touch] = useState(() => {
+    const at = (x: number, y: number): [number, number] | undefined => { const b = live.current.box; return b ? [Math.min(1, Math.max(0, (x - b.x) / b.width)), Math.min(1, Math.max(0, (y - b.y) / b.height))] : undefined; };
+    // The eraser takes away any line the finger touches.
+    const erase = (point: [number, number]) => {
+      const { marks, box: b } = live.current;
+      if (!b) return;
+      const near = (mark: Mark) => mark.points.some(([x, y]) => Math.hypot((x - point[0]) * b.width, (y - point[1]) * b.height) < Math.max(14, (mark.width * b.width) / 2 + 6));
+      const kept = marks.filter((mark) => !near(mark));
+      if (kept.length !== marks.length) { live.current.marks = kept; live.current.draw?.(kept); }
+    };
+    const step = (x: number, y: number, isStart: boolean) => {
+      const { pen: p, box: b } = live.current;
+      const point = at(x, y);
+      if (!p || !b || !point) return;
+      if (p.kind === 'eraser') return erase(point);
+      const mark: Mark = isStart || !live.current.drawing ? { kind: p.kind, color: p.color, width: penWidth(p) / b.width, points: [point] } : { ...live.current.drawing, points: [...live.current.drawing.points, point] };
+      live.current.drawing = mark; setDrawing(mark);
+    };
+    const lift = () => {
+      const mark = live.current.drawing;
+      live.current.drawing = undefined; setDrawing(undefined);
+      if (mark) live.current.draw?.([...live.current.marks, mark]);
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => !!live.current.pen,
+      onMoveShouldSetPanResponder: () => !!live.current.pen,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: (event) => step(event.nativeEvent.locationX, event.nativeEvent.locationY, true),
+      onPanResponderMove: (event) => step(event.nativeEvent.locationX, event.nativeEvent.locationY, false),
+      onPanResponderRelease: lift,
+      onPanResponderTerminate: lift,
+    });
+  });
+  const marks = original ? [] : [...(photo.marks ?? []), ...(drawing ? [drawing] : [])];
   return (
-    <View style={StyleSheet.absoluteFill} onLayout={(event) => setArea(event.nativeEvent.layout)}>
+    <View style={StyleSheet.absoluteFill} onLayout={(event) => setArea(event.nativeEvent.layout)} {...(pen ? touch.panHandlers : {})}>
       {image && box && (
         <Canvas style={StyleSheet.absoluteFill}>
           <Group layer={<Paint><ColorMatrix matrix={photoMatrix(original ? 'none' : photo.look, photo.strength, adjust)} />{blur > 0 && <Blur blur={blur} mode="clamp" />}</Paint>}>
@@ -54,6 +125,7 @@ export function PhotoPreview({ photo, original }: { photo: PhotoState; original?
               </Rect>
             ) : <SkiaImage image={image} {...box} fit="fill" />}
           </Group>
+          {marks.length > 0 && <Marks marks={marks} box={box} />}
         </Canvas>
       )}
     </View>
@@ -84,6 +156,8 @@ export async function renderPhoto(photo: PhotoState): Promise<Uint8Array> {
   } else {
     surface.getCanvas().drawImage(image, 0, 0, paint);
   }
+  // Lines drawn with the pencil go on top, in their own colours: the filter doesn't change them.
+  if (photo.marks?.length) drawMarks(surface.getCanvas(), photo.marks, width, height);
   surface.flush();
   return surface.makeImageSnapshot().encodeToBytes(ImageFormat.JPEG, 90);
 }
@@ -343,6 +417,52 @@ export function ToolPills({ tools, tool, pick, disabled }: { tools: { id: string
   );
 }
 export const photoTools: { id: PhotoTool; icon: IconName; name: string }[] = [{ id: 'crop', icon: 'crop', name: 'Crop' }, { id: 'looks', icon: 'sparkle', name: 'Filters' }, { id: 'adjust', icon: 'sliders', name: 'Adjust' }];
+/** With Draw: a pencil to circle or highlight something before sending the photo. */
+export const drawPhotoTools: { id: PhotoTool; icon: IconName; name: string }[] = [...photoTools, { id: 'draw', icon: 'compose', name: 'Draw' }];
+
+/** The pencil's choices: colour, thin or thick, and pen, highlighter or eraser. */
+export function DrawTool({ pen, pick }: { pen: Pen; pick: (pen: Pen) => void }) {
+  const choose = (next: Partial<Pen>) => { void Haptics.selectionAsync(); pick({ ...pen, ...next }); };
+  return (
+    <View style={{ gap: 10, paddingHorizontal: 16, paddingTop: 10 }}>
+      <View style={[styles.row, { gap: 10 }]}>
+        {penColors.map((one) => {
+          const isOn = pen.color === one && pen.kind !== 'eraser';
+          return (
+            <Pressable key={one} role="button" accessibilityLabel={t('Colour')} accessibilityState={{ selected: isOn }} hitSlop={4} onPress={() => choose({ color: one, kind: pen.kind === 'eraser' ? 'pen' : pen.kind })}
+              style={{ width: isOn ? 34 : 28, height: isOn ? 34 : 28, borderRadius: 17, backgroundColor: one, borderWidth: isOn ? 3 : 1, borderColor: isOn ? color.white : edge }} />
+          );
+        })}
+        <View style={{ flex: 1 }} />
+        <Pressable role="button" accessibilityLabel={t(pen.isThick ? 'Thick' : 'Thin')} onPress={() => choose({ isThick: !pen.isThick })}
+          style={[styles.row, { gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: '#FFFFFF1A' }]}>
+          <View style={{ width: 16, height: pen.isThick ? 7 : 3, borderRadius: 4, backgroundColor: color.white }} />
+          <T bold size={12}>{t(pen.isThick ? 'Thick' : 'Thin')}</T>
+        </Pressable>
+      </View>
+      <View style={[styles.row, { gap: 8 }]}>
+        {([['pen', 'Pen'], ['marker', 'Highlighter'], ['eraser', 'Eraser']] as const).map(([kind, name]) => {
+          const isOn = pen.kind === kind;
+          return (
+            <Pressable key={kind} role="button" accessibilityState={{ selected: isOn }} onPress={() => choose({ kind })}
+              style={[styles.center, { flex: 1, height: 36, borderRadius: 18, backgroundColor: isOn ? '#F5F5F7' : '#1C1C1E' }]}>
+              <T bold size={13} tone={isOn ? '#000000' : color.white}>{t(name)}</T>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+/** Saves the drawn lines into the photo itself, before it's cropped or turned, so they stay where they were drawn. */
+export async function keepMarks(photo: PhotoState): Promise<Partial<PhotoState>> {
+  if (!photo.marks?.length) return {};
+  const file = new File(Paths.cache, `drawn-${makeID()}.jpg`);
+  await file.write(await renderPhoto({ ...photo, look: 'none', strength: 1, adjust: noAdjust }));
+  const size = await new Promise<{ width: number; height: number }>((done, fail) => Image.getSize(file.uri, (width, height) => done({ width, height }), fail));
+  return { uri: file.uri, ...size, marks: [] };
+}
 
 /** The editing steps of one photo, so each can be undone, and the tool panels under the photo. */
 export function usePhotoSteps(uri: string, onProblem: (problem: string) => void) {
@@ -413,6 +533,14 @@ function PhotoEditor({ uri }: { uri: string }) {
   const [problem, setProblem] = useState<string>();
   const [isSaving, setSaving] = useState(false);
   const { photos, photo, change, changeNow, undo, canUndo } = usePhotoSteps(uri, setProblem);
+  const [pen, setPen] = useState<Pen>(firstPen);
+  // Crop changes the picture, so lines drawn so far are saved into it first.
+  const pickTool = async (next?: string) => {
+    if (next === 'crop' && photo?.marks?.length) {
+      try { change(await keepMarks(photo)); } catch { setProblem(t('Couldn’t save the edited photo. Try again.')); return; }
+    }
+    setTool(next);
+  };
   const done = async () => {
     if (isSaving || !photo) return;
     if (!isEdited(photos)) return finish(uri);
@@ -439,14 +567,16 @@ function PhotoEditor({ uri }: { uri: string }) {
       </View>
       <View style={{ flex: 1 }}>
         {photo && tool === 'crop' ? <CropTool photo={photo} done={(cropped) => { change(cropped); setTool(undefined); }} />
+          : photo && tool === 'draw' ? <PhotoPreview photo={photo} pen={pen} draw={(marks) => change({ marks })} />
           : photo ? <HoldToCompare photo={photo} /> : <View style={[StyleSheet.absoluteFill, styles.center]}><AIWave size={7} /></View>}
       </View>
       <PhotoPanels tool={tool} photo={photo} change={change} changeNow={changeNow} />
-      {tool !== 'crop' && <ToolPills tools={photoTools} tool={tool} pick={setTool} disabled={!photo} />}
+      {tool === 'draw' && <DrawTool pen={pen} pick={setPen} />}
+      {tool !== 'crop' && <ToolPills tools={drawPhotoTools} tool={tool} pick={(next) => void pickTool(next)} disabled={!photo} />}
       {!!problem && <T size={13} tone="#FF6961" style={{ paddingHorizontal: 16 }}>{problem}</T>}
       {tool !== 'crop' && (
         <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 6, paddingBottom: insets.bottom + 10 }}>
-          <T size={12} tone={color.muted} style={{ flex: 1, alignSelf: 'center' }}>{t('Hold the photo to see the original.')}</T>
+          <T size={12} tone={color.muted} style={{ flex: 1, alignSelf: 'center' }}>{t(tool === 'draw' ? 'Draw with your finger. Undo takes back the last line.' : 'Hold the photo to see the original.')}</T>
           <Pressable role="button" onPress={() => void done()} disabled={!photo}
             style={({ pressed }) => [styles.center, { height: 46, minWidth: 96, paddingHorizontal: 24, borderRadius: 23, backgroundColor: pressed ? '#C7C7CC' : '#F5F5F7' }]}>
             {isSaving ? <AIWave size={5} /> : <T bold size={15} tone="#000000">{t('Done')}</T>}
