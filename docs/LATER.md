@@ -126,10 +126,12 @@ Ticketmaster (events), OpenAI (speech to text in Expo Go only), TMDB (movie fact
 ## CineChat (switched off for now)
 - CineChat is hidden from the Live tab; its code stays (commented out in src/screens/Live.tsx) to bring back later.
 
-## Songs on a live (planned)
-- Hosts add songs to their live while live. Start with a royalty-free music library only, not film or label songs (those need licence deals). No paid music service is signed up for until Suneel says yes.
-- How it works: the host picks a song and it just plays, with no tags to fill in. A simple on/off switch, and a volume slider for the song (no automatic lowering when the host talks).
-- Filters for the live video, picked by the host.
+## Songs on a live (built, in the next build)
+- The host taps the music button, picks a song and it plays for everyone watching, with no tags. A card shows the song with an on/off switch and a volume slider (no automatic lowering when the host talks).
+- Filters button: None, Warm, Cool, Glow, Mono, drawn over the video for the host and every viewer.
+- Each phone plays the song itself, in step with the host (from the server's clock), so it stays clear and doesn't cover the host's voice. Viewers can mute the song on their own phone.
+- The 4 songs in server/music were made for Huddle (by code), so they're free to use. Add more only with a licence that allows use in a live app. No film or label songs until licence deals (docs/INFRASTRUCTURE.md, section 5).
+- Later: more songs, a bigger paid royalty-free library, then licensed songs; filters that change the video itself so saved clips keep them.
 
 ## Hiding and blocking on Live (built in iPhone build 65 / Android build 31)
 - Three-dots menu on a live: "Don't show this", "Block this host" and Report. Settings › Blocked lists everyone blocked, with Unblock.

@@ -1,0 +1,9 @@
+{
+  "about": "Songs for lives. Made for Huddle, so free to use in the app; each plays on repeat. Add more only with a licence that allows use in a live app.",
+  "songs": [
+    { "id": "sunny-walk", "title": "Sunny Walk", "mood": "Happy", "seconds": 38.4, "file": "sunny-walk.m4a" },
+    { "id": "chill-evening", "title": "Chill Evening", "mood": "Calm", "seconds": 50.526, "file": "chill-evening.m4a" },
+    { "id": "festival-beat", "title": "Festival Beat", "mood": "Dance", "seconds": 32.542, "file": "festival-beat.m4a" },
+    { "id": "soft-piano", "title": "Soft Keys", "mood": "Calm", "seconds": 54.857, "file": "soft-piano.m4a" }
+  ]
+}

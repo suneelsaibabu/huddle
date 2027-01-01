@@ -7,6 +7,7 @@
 // still match, skip and end, and the phone says video isn't set up. Test version: kept in memory.
 import { productOf } from './catalog.mjs';
 import { createHmac, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { offApp } from '../src/core/dating.ts';
 import { charityProblem, donationProblem } from '../src/core/charity.ts';
 import { makeCharities } from './charities.mjs';
@@ -51,6 +52,16 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
   const wallets = new Map();
   const recordOf = (id) => { let one = wallets.get(id); if (!one) { one = { coins: 0, skips: [], history: [] }; wallets.set(id, one); } return one; };
   const countryOf = (value) => (typeof value === 'string' && /^[A-Z]{2}$/.test(value) ? value : undefined);
+  // Songs and filters on a live. The host picks them; each viewer's phone plays the song itself, timed to the host, and
+  // draws the filter over the video. Only songs from Huddle's own library (server/music), which are free to use.
+  const library = (() => { try { return JSON.parse(readFileSync(new URL('./music/library.json', import.meta.url), 'utf8')).songs ?? []; } catch { return []; } })();
+  const liveFilters = ['none', 'warm', 'cool', 'glow', 'mono'];
+  const stageView = (host) => {
+    const stage = host?.stage;
+    const song = stage?.song && library.find((one) => one.id === stage.song);
+    return { song: song ? { id: song.id, title: song.title, seconds: song.seconds, url: `/live-music/${song.file}` } : null, isOn: !!stage?.isOn && !!song,
+      volume: stage?.volume ?? 0.7, songAt: stage?.songAt ?? 0, filter: stage?.filter ?? 'none', now: now() };
+  };
   /** The language a live is in, as a short code such as te or hi, picked by the host. */
   const languageOf = (value) => (typeof value === 'string' && /^[a-z]{2,3}$/.test(value) ? value : undefined);
   /** Providers online for Live Connect, by id. */
@@ -177,10 +188,40 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
         // A live to an audience shows in Reels by its country and language; one-to-one calls keep the checked country.
         country: mode === 'group' ? countryOf(body.json?.country) ?? approved?.country ?? before?.country : approved?.country,
         language: mode === 'group' ? languageOf(body.json?.language) ?? before?.language : undefined, title: title || before?.title || '',
-        startedAt: before?.startedAt ?? now(), seenAt: now(), viewers: before?.viewers ?? new Map(), chat: before?.chat ?? newChat(), gifters: before?.gifters ?? new Map(), earned: before?.earned ?? 0, charity });
+        startedAt: before?.startedAt ?? now(), seenAt: now(), viewers: before?.viewers ?? new Map(), chat: before?.chat ?? newChat(), stage: before?.stage, gifters: before?.gifters ?? new Map(), earned: before?.earned ?? 0, charity });
       const call = callOf(me);
       reply(res, 200, { online: { id: me, mode, topic, title: place.get(me).title, startedAt: place.get(me).startedAt, earned: place.get(me).earned, charity: charityView(place.get(me)) },
         call: call ? viewOf(call, me) : null, video: mode === 'group' ? passFor(`group-${me}`, me, approved?.name ?? name, true) ?? null : null, hasVideo });
+      return true;
+    }
+    // The songs a host can add, and the host changing the song, its on/off and volume, or the filter.
+    if (path === 'live/music' && req.method === 'GET') {
+      reply(res, 200, { songs: library.map(({ id, title, mood, seconds, file }) => ({ id, title, mood, seconds, url: `/live-music/${file}` })), filters: liveFilters });
+      return true;
+    }
+    // What's playing on a live and its filter, asked every few seconds by viewers.
+    const stageOf = /^live\/stage\/([\w-]{1,80})$/.exec(path);
+    if (stageOf && req.method === 'GET') {
+      const host = groupLives.get(stageOf[1]);
+      if (!fresh(host) || blocks(host.id, me) || blocks(me, host.id)) { reply(res, 404, { error: 'This live has ended.' }); return true; }
+      reply(res, 200, { stage: stageView(host) });
+      return true;
+    }
+    if (path === 'live/stage' && req.method === 'POST') {
+      const body = await bodyOf(req, res);
+      if (!body) return true;
+      const host = groupLives.get(me);
+      if (!fresh(host)) { reply(res, 404, { error: 'You’re not live.' }); return true; }
+      const before = host.stage ?? { volume: 0.7, filter: 'none', isOn: false, songAt: 0 };
+      const asked = body.json ?? {};
+      const song = asked.song === null ? undefined : library.some((one) => one.id === asked.song) ? asked.song : before.song;
+      const isOn = typeof asked.isOn === 'boolean' ? asked.isOn && !!song : before.isOn && !!song;
+      const volume = Number.isFinite(asked.volume) ? Math.max(0, Math.min(1, asked.volume)) : before.volume;
+      const filter = liveFilters.includes(asked.filter) ? asked.filter : before.filter;
+      // A new song, or turning it on, starts it from the beginning for everyone.
+      const songAt = song !== before.song || (isOn && !before.isOn) ? now() : before.songAt;
+      host.stage = { song, isOn, volume, filter, songAt };
+      reply(res, 200, { stage: stageView(host) });
       return true;
     }
     if (path === 'live/offline' && req.method === 'POST') {
@@ -348,7 +389,7 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
       if (!host.viewers.has(me) && host.chat) addLine(host.chat, { kind: 'join', from: me, name: name || 'Someone' });
       host.viewers.set(me, now());
       reply(res, 200, { live: { id: host.id, name: host.name, title: host.title, kind: host.kind, isVerified: host.isVerified, topic: host.topic, startedAt: host.startedAt, viewers: viewersOf(host), charity: charityView(host), charityTotals: charityTotals.get(host.id) ?? null },
-        profile: publicProfile(applicationOf(host.id)), video: passFor(`group-${host.id}`, me, name || 'Viewer', false) ?? null, hasVideo });
+        profile: publicProfile(applicationOf(host.id)), video: passFor(`group-${host.id}`, me, name || 'Viewer', false) ?? null, hasVideo, stage: stageView(host) });
       return true;
     }
     // A donation to a charity live. TEST MODE: pretend, no money moves. With a donation partner, the person pays on the
@@ -442,7 +483,7 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
         const hidden = chat.hiddenFor.get(me);
         reply(res, 200, { lines: chat.lines.filter((line) => line.seq > after && !line.isHidden && !hidden?.has(line.id) && !blocks(me, line.from)).map(lineView),
           pinned: chat.pinned && !chat.pinned.isHidden ? lineView(chat.pinned) : null, hidden: [...chat.hiddenIds, ...(hidden ?? [])].slice(-200), seq: chat.seq, isHost: me === host.id,
-          topGifters: [...host.gifters.values()].sort((a, b) => b.coins - a.coins).slice(0, 3), ...(me === host.id && { earned: host.earned }), charity: charityView(host) });
+          topGifters: [...host.gifters.values()].sort((a, b) => b.coins - a.coins).slice(0, 3), ...(me === host.id && { earned: host.earned }), charity: charityView(host), stage: stageView(host) });
         return true;
       }
       if (req.method !== 'POST') { reply(res, 405, { error: 'Not allowed' }); return true; }

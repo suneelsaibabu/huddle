@@ -874,3 +874,23 @@ test('blocking a host hides their lives; the Blocked list shows them and unblock
   assert.equal((await get('blocks', 'viewer')).blocked.length, 0);
   assert.equal((await get('stars/live', 'viewer')).live.length, 1, 'back after unblocking');
 }));
+
+test('a host picks a song and filter; viewers get them with the server time, to play in step', () => withTalk(async ({ post, get }) => {
+  const { songs, filters } = await get('live/music', 'dj');
+  assert.ok(songs.length >= 4 && songs[0].url.startsWith('/live-music/'));
+  assert.ok(filters.includes('mono'));
+  assert.equal((await post('live/stage', 'dj', { song: songs[0].id, isOn: true })).error, 'You’re not live.');
+  await post('live/online', 'dj', { mode: 'group', title: 'Songs' });
+  const stage = (await post('live/stage', 'dj', { song: songs[0].id, isOn: true, volume: 0.4, filter: 'warm' })).stage;
+  assert.equal(stage.song.id, songs[0].id);
+  assert.equal(stage.isOn, true);
+  assert.equal(stage.volume, 0.4);
+  const id = (await get('stars/live', 'fan')).live[0].id;
+  const seen = (await post(`live/watch/${id}`, 'fan', {})).stage;
+  assert.equal(seen.filter, 'warm');
+  assert.equal(seen.songAt, stage.songAt);
+  await post('live/online', 'dj', { mode: 'group', title: 'Songs' });
+  assert.equal((await get(`live/chat/${id}`, 'fan')).stage.isOn, true, 'kept when the host checks in again');
+  assert.equal((await post('live/stage', 'dj', { isOn: false, filter: 'not-a-filter' })).stage.filter, 'warm');
+  assert.equal((await get(`live/stage/${id}`, 'fan')).stage.isOn, false);
+}));

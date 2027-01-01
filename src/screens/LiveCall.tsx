@@ -26,6 +26,7 @@ import { Gradient, talkFetch } from './MovieTalk.tsx';
 import { homeCountry, topicIcons } from './LiveConnect.tsx';
 import { Coin, liveCountry, useLiveWallet } from './LivePlans.tsx';
 import { LiveMenu, languageChoices, myLiveLanguages, noteLive } from './LiveReels.tsx';
+import { FilterLayer, HostStage, SongChip, useLiveSong, useStage } from './LiveStage.tsx';
 import { PickerSheet } from '../ui/Dropdown.tsx';
 import { liveLanguageName } from '../core/liveReels.ts';
 
@@ -262,6 +263,7 @@ function Hosting({ start }: { start: Extract<LiveCallStart, { kind: 'host' }> })
       {isGroup ? (
         <View style={{ flex: 1 }}>
           <LiveVideo pass={video} sends isSolo fallback={<Spotlight name={me} />} />
+          {!!online?.id && <HostStage />}
           <TopBar>
             <LiveTag since={online?.startedAt} now={now} />
             <Pressable role="button" accessibilityLabel={t('Change the language of your live')} onPress={() => { void Haptics.selectionAsync(); setPickingLanguage(true); }}>
@@ -298,6 +300,7 @@ function Hosting({ start }: { start: Extract<LiveCallStart, { kind: 'host' }> })
 
 /** A fan watching a group live: the host's video, with nobody else on camera. */
 function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> }) {
+  const insets = useSafeAreaInsets();
   const [live, setLive] = useState<{ title?: string; viewers: number; startedAt: number; topic?: string; isVerified?: boolean }>();
   const [profile, setProfile] = useState<Partial<LivePerson> & { isOfficial?: boolean }>();
   const [showsProfile, setShowsProfile] = useState(false);
@@ -306,6 +309,10 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
   const [problem, setProblem] = useState<string>();
   const now = useNow(true);
   const [showsMenu, setShowsMenu] = useState(false);
+  // The host's song, played on this phone in step with the host, and the filter over the video.
+  const { stage, offset } = useStage(start.id);
+  const [isSongMuted, setSongMuted] = useState(false);
+  useLiveSong(stage, offset, isSongMuted);
   // What this person likes, for Reels: a live left within 10 seconds is a skip, a longer one a watch, a follow more.
   const topicNow = useRef(start.topic);
   useEffect(() => { if (live?.topic) topicNow.current = live.topic; }, [live?.topic]);
@@ -338,6 +345,10 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
     <Stage tone="#2A0E14">
       <LiveVideo pass={video} sends={false} fallback={<Spotlight name={start.name} />} />
+      <FilterLayer filter={stage?.filter} />
+      <View pointerEvents="box-none" style={{ position: 'absolute', left: 16, top: insets.top + 56 }}>
+        <SongChip stage={stage} isMuted={isSongMuted} toggle={() => setSongMuted((before) => !before)} />
+      </View>
       <TopBar>
         <LiveTag since={live?.startedAt} now={now} />
         <Glass><Icon name="person" size={13} color={color.white} /><T bold size={13}>{t('{count} watching', { count: String(live?.viewers ?? 1) })}</T></Glass>
