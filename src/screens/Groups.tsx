@@ -517,7 +517,7 @@ function Bubble({ chatID, message, showsName, onLongPress, openFile, react, view
         style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
         {!isMine && (showsName ? <Avatar name={message.name} size={28} /> : <View style={{ width: 28 }} />)}
         <View style={isBare ? { gap: 4 } : {
-          flexShrink: 1, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 22, borderWidth: 0.5, gap: 4, overflow: 'hidden',
+          flexShrink: 1, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 22, gap: 4, overflow: 'hidden',
           borderBottomRightRadius: isMine ? 6 : 22, borderBottomLeftRadius: isMine ? 22 : 6,
           borderColor: isMine ? color.mineLine : color.theirsLine, backgroundColor: isMine ? color.mine : color.theirs,
         }}>
