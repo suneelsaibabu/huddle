@@ -261,6 +261,7 @@ function ProfileForm({ profile, files, isNew, close, saved, removed }: { profile
   const [ageMax, setAgeMax] = useState(profile?.ageMax ?? 35);
   const [scope, setScope] = useState<DatingScope>(profile?.scope ?? (profile ? 'my' : 'near'));
   const [place, setPlace] = useState<DatingPlace | undefined>(profile?.place);
+  const [showsDistances, setShowsDistances] = useState(false);
   const [distance, setDistance] = useState<number>(profile?.distance ?? 25);
   const [bio, setBio] = useState(profile?.bio ?? '');
   const [agreed, setAgreed] = useState(!isNew);
@@ -396,16 +397,32 @@ function ProfileForm({ profile, files, isNew, close, saved, removed }: { profile
           <PlacePicker place={place} change={setPlace} />
         </Group>
         <Group label={t('Who to meet')}>
-          <Choices value={scope} pick={(one) => pick(setScope, one)} options={[['near', t('Nearby')], ['my', t('My country')], ['world', t('Anywhere')]]} />
-          {scope === 'near' && (
-            <View style={[styles.row, { gap: 8, flexWrap: 'wrap' }]}>
-              {datingDistances.map((miles) => {
+          {/* Nearby is a drop-down of distances; My country and Anywhere sit beside it, as before. */}
+          <View style={[styles.row, { gap: 8 }]}>
+            {(['near', 'my', 'world'] as const).map((one) => {
+              const isOn = scope === one;
+              const shown = roughDistance(distance, place?.country ?? homeCountry());
+              const label = one === 'near' ? (isOn ? t('Within {amount} {unit}', { amount: String(shown.amount), unit: shown.unit }) : t('Nearby')) : one === 'my' ? t('My country') : t('Anywhere');
+              return (
+                <Pressable key={one} role="radio" aria-checked={isOn} accessibilityLabel={one === 'near' ? t('Nearby') : label}
+                  onPress={() => { void Haptics.selectionAsync(); if (one === 'near') setShowsDistances(isOn ? !showsDistances : true); else setShowsDistances(false); if (!isOn) pick(setScope, one); }}
+                  style={[styles.row, { flex: 1, gap: 4, height: 44, borderRadius: 22, justifyContent: 'center', borderWidth: 1, borderColor: isOn ? '#F5F5F7' : color.edge, backgroundColor: isOn ? '#F5F5F7' : 'transparent' }]}>
+                  <T bold size={14} numberOfLines={1} tone={isOn ? '#000000' : color.white}>{label}</T>
+                  {one === 'near' && <Icon name={showsDistances && isOn ? 'up' : 'down'} size={13} color={isOn ? '#000000' : color.soft} />}
+                </Pressable>
+              );
+            })}
+          </View>
+          {scope === 'near' && showsDistances && (
+            <View style={{ borderRadius: 16, borderWidth: 1, borderColor: color.edge, backgroundColor: '#151517', overflow: 'hidden' }}>
+              {datingDistances.map((miles, index) => {
                 const isOn = distance === miles;
                 const shown = roughDistance(miles, place?.country ?? homeCountry());
                 return (
-                  <Pressable key={miles} role="radio" aria-checked={isOn} onPress={() => { void Haptics.selectionAsync(); setDistance(miles); }}
-                    style={{ height: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: 'center', borderWidth: 1, borderColor: isOn ? '#F5F5F7' : color.edge, backgroundColor: isOn ? '#F5F5F7' : 'transparent' }}>
-                    <T bold size={14} tone={isOn ? '#000000' : color.white}>{t('Within {amount} {unit}', { amount: String(shown.amount), unit: shown.unit })}</T>
+                  <Pressable key={miles} role="radio" aria-checked={isOn} onPress={() => { void Haptics.selectionAsync(); setDistance(miles); setShowsDistances(false); }}
+                    style={({ pressed }) => [styles.row, { height: 48, paddingHorizontal: 16, borderTopWidth: index ? 1 : 0, borderColor: color.edge, backgroundColor: pressed ? '#FFFFFF14' : 'transparent' }]}>
+                    <T bold={isOn} size={15} style={{ flex: 1 }}>{t('Within {amount} {unit}', { amount: String(shown.amount), unit: shown.unit })}</T>
+                    {isOn && <Icon name="check" size={16} color={color.white} />}
                   </Pressable>
                 );
               })}
