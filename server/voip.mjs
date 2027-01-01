@@ -69,7 +69,7 @@ export function makeVoip({ file, keyID, teamID, keyFile, topic, now = Date.now, 
       const known = person.phones.find((one) => one.token === token);
       person.phones = [{ token, at: now(), ...(known?.isSandbox && { isSandbox: true }) }, ...person.phones.filter((one) => one.token !== token)].slice(0, mostPhones);
       save();
-      if (!known) log(`Call ringing: an iPhone was added (${person.phones.length} for this person).`);
+      log(`Call ringing: an iPhone checked in (${known ? 'known' : 'new'}, ${person.phones.length} for this person).`);
       return { ok: true };
     },
     unregister(id, body) {
@@ -88,7 +88,7 @@ export function makeVoip({ file, keyID, teamID, keyFile, topic, now = Date.now, 
       for (const phone of [...person.phones]) {
         const answer = await push(phone, { callID, name, isVideo: !!isVideo, ...(ended && { ended: true }) });
         if (answer.status === 200) sent += 1;
-        else if (answer.status === 410 || (answer.status === 400 && answer.reason === 'BadDeviceToken')) { person.phones = person.phones.filter((one) => one !== phone); save(); }
+        else if (answer.status === 410 || (answer.status === 400 && answer.reason === 'BadDeviceToken')) { person.phones = person.phones.filter((one) => one !== phone); save(); log(`Call ringing: Apple said an iPhone's address no longer works (${answer.status} ${answer.reason ?? ''}), so it was removed.`); }
         else log(`Call ringing: Apple answered ${answer.status} ${answer.reason ?? ''}`.trim());
       }
       if (!ended) log(`Call ringing: sent to ${sent} of ${person.phones.length} iPhones.`);

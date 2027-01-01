@@ -127,11 +127,15 @@ export function CallRoom({ pass, isVideo, isMuted, isCameraOff, isSpeakerOn, fal
     if (Platform.OS === 'ios') {
       // On iPhone, "default" alone stays on the loudspeaker while the session says "default to speaker" or is in video mode,
       // so turning the speaker off did nothing. Set the session for the earpiece (voice chat) or the speaker (video chat) first.
-      void AudioSession.setAppleAudioConfiguration({
-        audioCategory: 'playAndRecord',
-        audioCategoryOptions: ['allowBluetooth', 'allowBluetoothA2DP', 'allowAirPlay', ...(isSpeakerOn ? ['defaultToSpeaker' as const] : [])],
-        audioMode: isSpeakerOn ? 'videoChat' : 'voiceChat',
-      }).catch(() => {}).then(() => AudioSession.selectAudioOutput(isSpeakerOn ? 'force_speaker' : 'default')).catch(() => {});
+      const sound = {
+        audioCategory: 'playAndRecord' as const,
+        audioCategoryOptions: ['allowBluetooth' as const, 'allowBluetoothA2DP' as const, 'allowAirPlay' as const, ...(isSpeakerOn ? ['defaultToSpeaker' as const] : [])],
+        audioMode: isSpeakerOn ? 'videoChat' as const : 'voiceChat' as const,
+      };
+      // LiveKit sets iPhone's sound up again, preferring the loudspeaker, each time the call's audio starts or changes,
+      // which undid the switch. Its automatic setup is told to use this choice too, so it sticks.
+      try { kit.native.AudioDeviceModule.setAutomaticAudioSessionConfiguration({ recording: sound, recordingWithoutVoiceProcessing: sound, playout: sound, deactivateOnStop: true }); } catch { /* older LiveKit: the line below still switches it */ }
+      void AudioSession.setAppleAudioConfiguration(sound).catch(() => {}).then(() => AudioSession.selectAudioOutput(isSpeakerOn ? 'force_speaker' : 'default')).catch(() => {});
     }
   }, [kit, isStarted, isSpeakerOn]);
   // Android: picking an output by hand overrides the automatic order, so Bluetooth and headphones have to be picked too.
