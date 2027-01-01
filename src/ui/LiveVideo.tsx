@@ -2,7 +2,7 @@
 // build; in Expo Go, and when the server has no LiveKit keys, the call screens show the person's picture instead.
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Haptics from 'expo-haptics';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, Text, View, type ViewStyle } from 'react-native';
 import type { LocalVideoTrack } from 'livekit-client';
 import { t } from '../core/language.ts';
@@ -101,9 +101,9 @@ function Tracks({ kit, sends, isSolo, fallback, canSwap, over, onlyTheirs }: { k
  * A call between two friends: sound always, cameras on a video call. The mic, camera and loudspeaker follow the call
  * screen's buttons. Voice calls start on the earpiece and video calls on the loudspeaker, as on other phones.
  */
-export function CallRoom({ pass, isVideo, isMuted, isCameraOff, isSpeakerOn, fallback, connected, isSmall = false }: {
+export function CallRoom({ pass, isVideo, isMuted, isCameraOff, isSpeakerOn, fallback, connected, headsetIn, isSmall = false }: {
   /** Made small: only their camera shows. */ isSmall?: boolean;
-  pass?: VideoPass | null; isVideo: boolean; isMuted: boolean; isCameraOff: boolean; isSpeakerOn: boolean; fallback: ReactNode; /** Says when the other person's sound has arrived. */ connected?: (isConnected: boolean) => void;
+  pass?: VideoPass | null; isVideo: boolean; isMuted: boolean; isCameraOff: boolean; isSpeakerOn: boolean; fallback: ReactNode; /** Headphones or Bluetooth came in during the call: the loudspeaker should go off. */ headsetIn?: () => void; /** Says when the other person's sound has arrived. */ connected?: (isConnected: boolean) => void;
 }) {
   const kit = liveKit();
   const [isStarted, setStarted] = useState(false);
@@ -132,7 +132,32 @@ export function CallRoom({ pass, isVideo, isMuted, isCameraOff, isSpeakerOn, fal
         audioCategoryOptions: ['allowBluetooth', 'allowBluetoothA2DP', 'allowAirPlay', ...(isSpeakerOn ? ['defaultToSpeaker' as const] : [])],
         audioMode: isSpeakerOn ? 'videoChat' : 'voiceChat',
       }).catch(() => {}).then(() => AudioSession.selectAudioOutput(isSpeakerOn ? 'force_speaker' : 'default')).catch(() => {});
-    } else void AudioSession.selectAudioOutput(isSpeakerOn ? 'speaker' : 'earpiece').catch(() => {});
+    }
+  }, [kit, isStarted, isSpeakerOn]);
+  // Android: picking an output by hand overrides the automatic order, so Bluetooth and headphones have to be picked too.
+  // With the speaker off, sound goes to Bluetooth, else headphones, else the earpiece, and follows them as they come and go.
+  // When one comes in with the speaker on, the speaker goes off, as on a phone call. (iPhone moves to them by itself.)
+  const heard = useRef<string>(undefined);
+  const onHeadset = useRef(headsetIn);
+  useEffect(() => { onHeadset.current = headsetIn; });
+  useEffect(() => {
+    if (!kit || !isStarted || Platform.OS === 'ios') return;
+    const { AudioSession } = kit.native;
+    let isOver = false;
+    let chosen = '';
+    const pick = async () => {
+      const outputs = await AudioSession.getAudioOutputs().catch(() => [] as string[]);
+      if (isOver) return;
+      const worn = outputs.includes('bluetooth') ? 'bluetooth' : outputs.includes('headset') ? 'headset' : undefined;
+      // Newly put on while the speaker is on: turn the speaker off, and this runs again to move the sound to them.
+      if (worn && (heard.current === undefined || heard.current === 'none') && isSpeakerOn) { heard.current = worn; onHeadset.current?.(); return; }
+      heard.current = worn ?? 'none';
+      const want = isSpeakerOn ? 'speaker' : worn ?? 'earpiece';
+      if (want !== chosen) { chosen = want; await AudioSession.selectAudioOutput(want).catch(() => {}); }
+    };
+    void pick();
+    const timer = setInterval(() => void pick(), 2000);
+    return () => { isOver = true; clearInterval(timer); };
   }, [kit, isStarted, isSpeakerOn]);
   if (!kit || !pass || !isStarted) return <View style={{ flex: 1 }}>{fallback}</View>;
   const { LiveKitRoom } = kit.native;
