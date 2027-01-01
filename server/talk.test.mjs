@@ -893,6 +893,11 @@ test('a host picks a song and filter; viewers get them with the server time, to 
   assert.equal((await get(`live/chat/${id}`, 'fan')).stage.isOn, true, 'kept when the host checks in again');
   assert.equal((await post('live/stage', 'dj', { isOn: false, filter: 'not-a-filter' })).stage.filter, 'warm');
   assert.equal((await get(`live/stage/${id}`, 'fan')).stage.isOn, false);
+  // Up to 4 songs, in order, played one after another and round again; unknown songs and repeats are dropped.
+  const list = (await post('live/stage', 'dj', { songs: [songs[2].id, songs[0].id, 'made-up', songs[2].id, songs[1].id, songs[3].id, songs[4]?.id ?? songs[3].id], isOn: true })).stage;
+  assert.deepEqual(list.playlist.map((one) => one.id), [songs[2].id, songs[0].id, songs[1].id, songs[3].id].slice(0, 4));
+  assert.equal(list.song.id, songs[2].id, 'the first song plays first');
+  assert.equal((await post('live/stage', 'dj', { songs: [], isOn: true })).stage.isOn, false, 'no songs, no music');
 }));
 
 test('a host can keep out of the Women / Men filter and still be found under Anyone', () => withTalk(async (helpers) => {

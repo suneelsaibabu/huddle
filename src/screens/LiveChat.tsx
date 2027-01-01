@@ -139,9 +139,10 @@ function LiveComments({ hostId, hostName, canGift, chat }: { hostId: string; hos
       <View style={{ gap: 6, maxWidth: '86%' }}>
         {recent.map((line, i) => (
           <Animated.View key={line.id} entering={FadeInDown.duration(250)} exiting={FadeOut.duration(200)} layout={LinearTransition.duration(200)}
-            style={{ opacity: 0.45 + (0.55 * (i + 1)) / recent.length }}>
+            // Every line bright, on a dark pill, so the host reads it over any video.
+            style={{ opacity: 1 }}>
             {line.kind === 'join' ? (
-              <T size={12} tone="#FFFFFFA6" style={{ lineHeight: 16 }}>{t('{name} joined', { name: line.name })}</T>
+              <T bold size={13} tone={color.white} style={{ lineHeight: 17, textShadowColor: '#000000', textShadowRadius: 4 }}>{t('{name} joined', { name: line.name })}</T>
             ) : line.kind === 'donation' ? (
               <View style={[styles.row, { gap: 6, alignSelf: 'flex-start', paddingVertical: 4, paddingHorizontal: 10, borderRadius: 12, backgroundColor: '#FF375F33' }]}>
                 <T size={14}>💖</T>
@@ -153,9 +154,10 @@ function LiveComments({ hostId, hostName, canGift, chat }: { hostId: string; hos
                 <T bold size={13} tone="#F5C451">{t('{name} sent a {gift}', { name: line.name, gift: t(giftOf(line.gift)?.name ?? 'gift') })}</T>
               </View>
             ) : (
-              <Pressable role="button" accessibilityLabel={`${line.name}: ${line.text}`} onPress={() => setPicked(line)} style={{ alignSelf: 'flex-start' }}>
-                <T size={14} style={{ lineHeight: 19, textShadowColor: '#000000AA', textShadowRadius: 4 }}>
-                  <T bold size={14} tone={line.isHost ? '#FF8A80' : color.white}>{line.name}{line.isHost ? ` · ${t('Host')}` : ''}  </T>{line.text}
+              <Pressable role="button" accessibilityLabel={`${line.name}: ${line.text}`} onPress={() => setPicked(line)}
+                style={{ alignSelf: 'flex-start', maxWidth: '92%', paddingVertical: 5, paddingHorizontal: 11, borderRadius: 14, backgroundColor: '#00000073' }}>
+                <T size={15} tone="#FFFFFF" style={{ lineHeight: 20, textShadowColor: '#000000', textShadowRadius: 3 }}>
+                  <T bold size={15} tone={line.isHost ? '#FF8A80' : '#FFE08A'}>{line.name}{line.isHost ? ` · ${t('Host')}` : ''}  </T>{line.text}
                 </T>
               </Pressable>
             )}

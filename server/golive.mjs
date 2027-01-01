@@ -80,11 +80,24 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
   // draws the filter over the video. Only songs from Huddle's own library (server/music), which are free to use.
   const library = (() => { try { return JSON.parse(readFileSync(new URL('./music/library.json', import.meta.url), 'utf8')).songs ?? []; } catch { return []; } })();
   const liveFilters = liveFilterIds;
+  // The host's songs play one after another, then round again. `songAt` is when the first started; older apps get
+  // the song playing now and when it started, so they stay in step too.
+  const songView = (song) => ({ id: song.id, title: song.title, seconds: song.seconds, url: `/live-music/${song.file}` });
   const stageView = (host) => {
     const stage = host?.stage;
-    const song = stage?.song && library.find((one) => one.id === stage.song);
-    return { song: song ? { id: song.id, title: song.title, seconds: song.seconds, url: `/live-music/${song.file}` } : null, isOn: !!stage?.isOn && !!song,
-      volume: stage?.volume ?? 0.7, songAt: stage?.songAt ?? 0, filter: stage?.filter ?? 'none', now: now() };
+    const ids = stage?.songs ?? (stage?.song ? [stage.song] : []);
+    const playlist = ids.map((id) => library.find((one) => one.id === id)).filter(Boolean);
+    const total = playlist.reduce((sum, one) => sum + one.seconds, 0);
+    let song = playlist[0], songAt = stage?.songAt ?? 0;
+    if (total > 0) {
+      const round = Math.floor(Math.max(0, now() - songAt) / 1000 / total);
+      let into = Math.max(0, now() - songAt) / 1000 - round * total;
+      let started = songAt + round * total * 1000;
+      for (const one of playlist) { if (into < one.seconds) { song = one; break; } into -= one.seconds; started += one.seconds * 1000; }
+      songAt = started;
+    }
+    return { song: song ? songView(song) : null, playlist: playlist.map(songView), playlistAt: stage?.songAt ?? 0, isOn: !!stage?.isOn && !!song,
+      volume: stage?.volume ?? 0.7, songAt, filter: stage?.filter ?? 'none', now: now() };
   };
   /** The language a live is in, as a short code such as te or hi, picked by the host. */
   const languageOf = (value) => (typeof value === 'string' && /^[a-z]{2,3}$/.test(value) ? value : undefined);
@@ -241,13 +254,17 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
       if (!fresh(host)) { reply(res, 404, { error: 'You’re not live.' }); return true; }
       const before = host.stage ?? { volume: 0.7, filter: 'none', isOn: false, songAt: 0 };
       const asked = body.json ?? {};
-      const song = asked.song === null ? undefined : library.some((one) => one.id === asked.song) ? asked.song : before.song;
+      // Up to 4 songs, in the order picked; one song (older apps) is a list of one.
+      const beforeSongs = before.songs ?? (before.song ? [before.song] : []);
+      const songs = Array.isArray(asked.songs) ? [...new Set(asked.songs.filter((id) => library.some((one) => one.id === id)))].slice(0, 4)
+        : asked.song === null ? [] : library.some((one) => one.id === asked.song) ? [asked.song] : beforeSongs;
+      const song = songs[0];
       const isOn = typeof asked.isOn === 'boolean' ? asked.isOn && !!song : before.isOn && !!song;
       const volume = Number.isFinite(asked.volume) ? Math.max(0, Math.min(1, asked.volume)) : before.volume;
       const filter = liveFilters.includes(asked.filter) ? asked.filter : before.filter;
       // A new song, or turning it on, starts it from the beginning for everyone.
-      const songAt = song !== before.song || (isOn && !before.isOn) ? now() : before.songAt;
-      host.stage = { song, isOn, volume, filter, songAt };
+      const songAt = songs.join(',') !== beforeSongs.join(',') || (isOn && !before.isOn) ? now() : before.songAt;
+      host.stage = { songs, isOn, volume, filter, songAt };
       reply(res, 200, { stage: stageView(host) });
       return true;
     }

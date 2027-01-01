@@ -1,8 +1,9 @@
 // Live Reels: everyone's lives, with "My country" and "World", and language chips. The order comes from
 // core/liveReels.ts: language first, then region, then what this person likes, learned on this phone.
 import * as Haptics from 'expo-haptics';
-import { useContext, useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { FeedBottom, Spotlight, Watching } from './LiveCall.tsx';
 import { app } from '../appModel.ts';
 import { t } from '../core/language.ts';
 import { languageChips, learn, liveLanguageName, liveLanguages, phoneLanguageCode, reelsOrder, type Interest } from '../core/liveReels.ts';
@@ -209,4 +210,82 @@ export const languageChoices = (mine: string[]): Choice[] => [...mine, ...liveLa
 /** The live's language, as a dropdown with search. */
 export function LanguageDropdown({ picked, pick }: { picked?: string; pick: (language: string) => void }) {
   return <Dropdown title={t('Language of your live')} label={t('Language')} icon="globe" value={t(liveLanguageName(picked) ?? 'English')} choices={languageChoices(myLiveLanguages())} picked={picked} pick={pick} />;
+}
+
+/**
+ * Reels as a full-screen feed, like Instagram or YouTube: one live fills the screen, swipe up for the next. Only the
+ * live on screen is joined (its video, song, chat and gifts); the others wait as a picture until they're reached.
+ * My country, World and the language are in a sheet from the filter button, so nothing covers the live.
+ */
+export function ReelsFeed({ live, bottom }: { live: StarOnAir[]; /** Room the feed's own bar takes at the bottom. */ bottom: number }) {
+  const [scope, setScope] = useState<'country' | 'world'>('country');
+  const [language, setLanguage] = useState<string>();
+  const [showsFilters, setShowsFilters] = useState(false);
+  const [height, setHeight] = useState(0);
+  const [onScreen, setOnScreen] = useState<string>();
+  useHidden();
+  const country = homeCountry();
+  const appLanguage = app.language;
+  const languages = useMemo(() => languageChips(country, phoneLanguage(), appLanguage), [country, appLanguage]);
+  const order = reelsOrder(live.filter(isShown).map((one) => ({ ...one, isStar: !!one.isStar })), { scope, language, country, languages, interest });
+  const countryName = (() => { try { return country ? new Intl.DisplayNames([app.language], { type: 'region' }).of(country) : undefined; } catch { return country; } })();
+  const [seen] = useState(() => ({ onChange: ({ viewableItems }: { viewableItems: { item: StarOnAir | null }[] }) => { const first = viewableItems[0]?.item; if (first) setOnScreen(first.id); } }));
+  const shown = onScreen && order.some((one) => one.id === onScreen) ? onScreen : order[0]?.id;
+  const filterLabel = scope === 'world' ? t('World') : language ? t(liveLanguageName(language) ?? language) : t('My country');
+  return (
+    <View style={{ flex: 1, backgroundColor: '#000' }} onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
+      <FeedBottom.Provider value={bottom}>
+        {height > 0 && order.length > 0 && (
+          <FlatList data={order} keyExtractor={(one) => one.id} pagingEnabled showsVerticalScrollIndicator={false} decelerationRate="fast"
+            getItemLayout={(_data, index) => ({ length: height, offset: height * index, index })}
+            onViewableItemsChanged={seen.onChange} viewabilityConfig={{ itemVisiblePercentThreshold: 60 }} windowSize={3}
+            renderItem={({ item }) => (
+              <View style={{ height }}>
+                {item.id === shown
+                  ? <Watching inFeed start={{ kind: 'watch', id: item.id, name: item.name, isStar: item.isStar, topic: item.topic }} />
+                  : <View style={{ flex: 1, backgroundColor: '#14101C' }}><Spotlight name={item.name} /></View>}
+              </View>
+            )} />
+        )}
+      </FeedBottom.Provider>
+      {order.length === 0 && (
+        <View style={[styles.center, { flex: 1, gap: 10, paddingHorizontal: 30, paddingBottom: bottom }]}>
+          <View style={[styles.center, { width: 64, height: 64, borderRadius: 32, backgroundColor: '#8E7CFF33' }]}><Icon name="live" size={28} color="#C9BFFF" /></View>
+          <T bold size={18} style={{ textAlign: 'center' }}>{t('No one is live here right now')}</T>
+          <T size={14} tone={color.muted} style={{ textAlign: 'center', lineHeight: 20 }}>
+            {scope === 'country' ? t('Try World, or go live yourself: people in {place} will see you here.', { place: countryName ?? t('your country') }) : t('Go live yourself: people will see you here.')}
+          </T>
+        </View>
+      )}
+      {/* Where the lives come from: a small button, top right, under the live's own bar. */}
+      <Pressable role="button" accessibilityLabel={t('Filter lives: {which}', { which: filterLabel })} onPress={() => { void Haptics.selectionAsync(); setShowsFilters(true); }}
+        style={({ pressed }) => [styles.row, { position: 'absolute', right: 14, top: order.length ? 108 : 60, gap: 5, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: pressed ? '#000000CC' : '#00000080', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF40' }]}>
+        <Icon name={scope === 'world' ? 'globe' : 'pin'} size={13} color={color.white} />
+        <T bold size={12}>{filterLabel}</T>
+        <Icon name="down" size={12} color={color.soft} />
+      </Pressable>
+      {showsFilters && (
+        <SwipeSheet close={() => setShowsFilters(false)} style={{ paddingBottom: 34 }} header={<T bold size={18} style={{ paddingHorizontal: 18, paddingVertical: 12 }}>{t('Which lives')}</T>}>
+          <View style={{ paddingHorizontal: 18, gap: 12 }}>
+            <View style={[styles.row, { gap: 8 }]}>
+              {(['country', 'world'] as const).map((one) => {
+                const isOn = scope === one;
+                return (
+                  <Pressable key={one} role="radio" aria-checked={isOn} onPress={() => { void Haptics.selectionAsync(); setScope(one); if (one === 'world') setLanguage(undefined); }}
+                    style={[styles.row, { flex: 1, gap: 6, height: 44, borderRadius: 22, justifyContent: 'center', backgroundColor: isOn ? '#F5F5F7' : '#1C1C1E' }]}>
+                    <Icon name={one === 'world' ? 'globe' : 'pin'} size={15} color={isOn ? '#000000' : color.white} />
+                    <T bold size={15} tone={isOn ? '#000000' : color.white}>{one === 'world' ? t('World') : t('My country')}</T>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {scope === 'country' && (
+              <Dropdown icon="globe" title={t('Language')} value={language ? t(liveLanguageName(language) ?? language) : t('All languages')} isOn={!!language}
+                choices={[{ id: 'all', label: t('All languages') }, ...languageChoices(languages)]} picked={language ?? 'all'} pick={(id) => setLanguage(id === 'all' ? undefined : id)} />
+            )}
+          </View>
+        </SwipeSheet>
+      )}
+    </View>
+  );
 }

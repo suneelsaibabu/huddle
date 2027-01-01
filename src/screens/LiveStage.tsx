@@ -3,11 +3,11 @@
 // place in it and draws the filter over the video, so the song stays clear and the host's voice isn't covered.
 import * as Haptics from 'expo-haptics';
 import { requireOptionalNativeModule } from 'expo-modules-core';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Dimensions, FlatList, PanResponder, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '../core/language.ts';
-import { clockOffset, liveFilters, songPosition, type LiveFilter, type LiveStage } from '../core/liveStage.ts';
+import { clockOffset, liveFilters, nowPlaying, type LiveFilter, type LiveStage } from '../core/liveStage.ts';
 import { serverURL } from '../storage.ts';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { T, styles } from '../ui/kit.tsx';
@@ -35,30 +35,45 @@ function rampTo(player: import('expo-audio').AudioPlayer, target: number) {
   step();
 }
 
-/** Plays the live's song on this phone, in step with the host, while it's on and not muted here. */
+/** The host's song playing now, looked at every second, so the next one starts when one ends. */
+export function useNowPlaying(stage: LiveStage | undefined, offset: number) {
+  const [tick, setTick] = useState(0);
+  const count = stage?.playlist?.length ?? 0;
+  useEffect(() => {
+    if (count < 2) return;
+    const timer = setInterval(() => setTick((before) => before + 1), 1000);
+    return () => clearInterval(timer);
+  }, [count]);
+  return useMemo(() => (stage ? nowPlaying(stage, phoneClock(), offset) : undefined), [stage, offset, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+const phoneClock = () => Date.now();
+
+/** Plays the live's songs on this phone, one after another, in step with the host, while on and not muted here. */
 export function useLiveSong(stage: LiveStage | undefined, offset: number, isMutedHere = false) {
   const player = useRef<{ url: string; player: import('expo-audio').AudioPlayer } | null>(null);
-  const url = stage?.song?.url;
+  const playing = useNowPlaying(stage, offset);
+  const url = playing?.song?.url;
+  const isOneSong = (playing?.count ?? 0) < 2;
   // A new song: a new player. It's removed when the song changes or the live screen closes.
   useEffect(() => {
     if (!url || !audio || !serverURL) return;
     let one: import('expo-audio').AudioPlayer | undefined;
-    try { one = audio.createAudioPlayer({ uri: `${serverURL}${url}` }); one.loop = true; player.current = { url, player: one }; } catch { /* no song, the live goes on */ }
+    try { one = audio.createAudioPlayer({ uri: `${serverURL}${url}` }); one.loop = isOneSong; player.current = { url, player: one }; } catch { /* no song, the live goes on */ }
     return () => { try { one?.pause(); one?.remove(); } catch { /* gone */ } if (player.current?.url === url) player.current = null; };
-  }, [url]);
+  }, [url, isOneSong]);
   // On, off, volume and keeping in step: looked at on every change from the host.
   useEffect(() => {
     const now = player.current;
-    if (!now || !stage || now.url !== stage.song?.url) return;
+    if (!now || !stage || !playing?.song || now.url !== playing.song.url) return;
     try {
       if (!stage.isOn || isMutedHere) { now.player.pause(); return; }
       stopSong();
       rampTo(now.player, stage.volume);
-      const at = songPosition(stage, Date.now(), offset);
+      const at = nowPlaying(stage, phoneClock(), offset).at;
       if (!now.player.playing || Math.abs(now.player.currentTime - at) > 1.5) void now.player.seekTo(at);
       if (!now.player.playing) now.player.play();
     } catch { /* tried again at the next change */ }
-  }, [stage, offset, isMutedHere]);
+  }, [stage, offset, isMutedHere, url]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** The live's song and filter, asked for every 3 seconds, with how far this phone's clock is from the server's. */
@@ -114,6 +129,8 @@ export function HostStage() {
   const volumeNow = useRef<number | undefined>(undefined);
   const [isSmall, setSmall] = useState(false);
   useLiveSong(stage, offset);
+  const playing = useNowPlaying(stage, offset);
+  const songs = stage?.playlist?.length ? stage.playlist : stage?.song ? [stage.song] : [];
   // Like WhatsApp's video-call window: drag the song card by its top row anywhere on the screen. Push it past the left or
   // right edge and it tucks away there, leaving a small arrow; tap or pull the arrow to bring it back.
   // Tap the little bar at its bottom to shrink it to a small tab at the top instead.
@@ -161,7 +178,7 @@ export function HostStage() {
     onMoveShouldSetPanResponder: (_event, move) => move.dy > 8,
     onPanResponderRelease: (_event, move) => { if (move.dy > 16) { void Haptics.selectionAsync(); setSmall(false); } },
   }));
-  const send = async (change: Partial<{ song: string | null; isOn: boolean; volume: number; filter: LiveFilter }>) => {
+  const send = async (change: Partial<{ song: string | null; songs: string[]; isOn: boolean; volume: number; filter: LiveFilter }>) => {
     const askedAt = Date.now();
     try {
       const response = await talkFetch('live/stage', { method: 'POST', body: JSON.stringify(change) });
@@ -192,7 +209,7 @@ export function HostStage() {
           <Pressable role="button" accessibilityLabel={t('Show the song')} onPress={() => { void Haptics.selectionAsync(); setSmall(false); }}
             style={[styles.row, { gap: 6, height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: '#1C1C1EE6', borderWidth: 1, borderColor: '#8E7CFF80' }]}>
             <Icon name="music" size={13} color="#C9BFFF" />
-            <T bold size={12} numberOfLines={1} style={{ maxWidth: 150 }}>{stage.song.title}</T>
+            <T bold size={12} numberOfLines={1} style={{ maxWidth: 150 }}>{playing?.song?.title ?? stage.song.title}</T>
             <Icon name="down" size={12} color={color.soft} />
           </Pressable>
         </View>
@@ -202,12 +219,30 @@ export function HostStage() {
           <View {...swipe.panHandlers} style={[styles.row, { gap: 10, paddingHorizontal: 12 }]}>
             <View style={[styles.center, { width: 36, height: 36, borderRadius: 11, backgroundColor: '#8E7CFF59' }]}><Icon name="music" size={17} color="#C9BFFF" /></View>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <T bold size={14} numberOfLines={1}>{stage.song.title}</T>
-              <T size={11} tone={color.muted} numberOfLines={1}>{stage.isOn ? t('Playing for everyone') : t('Off')}</T>
+              <T bold size={14} numberOfLines={1}>{playing?.song?.title ?? stage.song.title}</T>
+              <T size={11} tone={color.muted} numberOfLines={1}>{!stage.isOn ? t('Off') : songs.length > 1 ? t('Song {n} of {count} · plays for everyone', { n: String((playing?.index ?? 0) + 1), count: String(songs.length) }) : t('Playing for everyone')}</T>
             </View>
             <Switch value={stage.isOn} onValueChange={(isOn) => { void Haptics.selectionAsync(); setStage({ ...stage, isOn }); void send({ isOn }); }} accessibilityLabel={t('Song on or off')} />
           </View>
           <Slider label={t('Volume')} value={stage.volume} low={0} high={1} change={(value) => changeVolume(value)} />
+          {/* The songs in order, the one playing lit; Edit changes them. */}
+          <View style={[styles.row, { gap: 6, paddingHorizontal: 12, paddingTop: 2 }]}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ gap: 6 }}>
+              {songs.map((one, index) => {
+                const isNow = index === (playing?.index ?? 0);
+                return (
+                  <View key={one.id} style={[styles.row, { gap: 4, height: 26, paddingHorizontal: 9, borderRadius: 13, backgroundColor: isNow ? '#8E7CFF59' : '#FFFFFF14' }]}>
+                    <T bold size={11} tone={isNow ? color.white : color.soft}>{index + 1}. {one.title}</T>
+                  </View>
+                );
+              })}
+            </ScrollView>
+            <Pressable role="button" accessibilityLabel={t('Edit songs')} hitSlop={6} onPress={() => setSheet('songs')}
+              style={({ pressed }) => [styles.row, { gap: 4, height: 26, paddingHorizontal: 10, borderRadius: 13, backgroundColor: pressed ? '#FFFFFF33' : '#FFFFFF1F' }]}>
+              <Icon name="compose" size={12} color={color.white} />
+              <T bold size={11}>{t('Edit')}</T>
+            </Pressable>
+          </View>
           <Pressable role="button" accessibilityLabel={t('Hide the song card')} hitSlop={6} onPress={() => { void Haptics.selectionAsync(); setSmall(true); }} style={{ alignItems: 'center', paddingBottom: 4 }}>
             <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: '#FFFFFF40' }} />
           </Pressable>
@@ -222,7 +257,7 @@ export function HostStage() {
         </View>
       )}
       {!!problem && <T size={12} tone="#FF6961" style={{ position: 'absolute', left: 14, top: top + (stage?.song ? 112 : 0), maxWidth: 240 }}>{problem}</T>}
-      {sheet === 'songs' && <SongSheet picked={stage?.song?.id} close={() => setSheet(undefined)} pick={(id) => void send(id ? { song: id, isOn: true } : { song: null, isOn: false })} />}
+      {sheet === 'songs' && <SongSheet picked={songs.map((one) => one.id)} close={() => setSheet(undefined)} pick={(ids) => void send(ids.length ? { songs: ids, isOn: true } : { songs: [], isOn: false })} />}
       {sheet === 'filters' && (
         <SwipeSheet close={() => setSheet(undefined)} style={{ paddingBottom: 34 }} header={<T bold size={18} style={{ paddingHorizontal: 18, paddingVertical: 12 }}>{t('Filters')}</T>}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingHorizontal: 18 }}>
@@ -245,10 +280,17 @@ export function HostStage() {
   );
 }
 
-/** Huddle's free-to-use songs: tap one and it plays for everyone; tap it again to take it off. */
-function SongSheet({ picked, pick, close }: { picked?: string; pick: (id: string | null) => void; close: () => void }) {
+/** The most songs a host can line up: they play one after another, then round again. */
+const mostSongs = 4;
+
+/**
+ * Huddle's free-to-use songs: tap up to 4, in the order they should play (each shows its number), then Play. They go
+ * round and round until changed. Opening it again shows the songs playing now, to add, take off or reorder by tapping.
+ */
+function SongSheet({ picked, pick, close }: { picked: string[]; pick: (ids: string[]) => void; close: () => void }) {
   const [songs, setSongs] = useState<Song[]>();
   const [problem, setProblem] = useState<string>();
+  const [chosen, setChosen] = useState<string[]>(picked);
   useEffect(() => {
     let isDone = false;
     void (async () => {
@@ -260,44 +302,72 @@ function SongSheet({ picked, pick, close }: { picked?: string; pick: (id: string
     return () => { isDone = true; };
   }, []);
   const length = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
+  const toggle = (id: string) => {
+    void Haptics.selectionAsync();
+    setProblem(undefined);
+    setChosen((before) => {
+      if (before.includes(id)) return before.filter((one) => one !== id);
+      if (before.length >= mostSongs) { setProblem(t('Up to {count} songs. Take one off to add another.', { count: String(mostSongs) })); return before; }
+      return [...before, id];
+    });
+  };
+  const isSame = chosen.join(',') === picked.join(',');
   return (
-    <SwipeSheet close={close} style={{ height: '65%' }} header={
+    <SwipeSheet close={close} style={{ height: '70%' }} header={
       <View style={{ gap: 3, paddingHorizontal: 18, paddingTop: 6, paddingBottom: 10 }}>
-        <T bold size={18}>{t('Add a song')}</T>
-        <T size={12} tone={color.muted}>{t('Free-to-use music. Tap a song and it plays for everyone watching.')}</T>
+        <T bold size={18}>{picked.length ? t('Edit songs') : t('Add songs')}</T>
+        <T size={12} tone={color.muted}>{t('Pick up to {count}, in the order to play. They play one after another, then start again.', { count: String(mostSongs) })}</T>
       </View>
     }>
-      {!!problem && <T size={13} tone="#FF6961" style={{ paddingHorizontal: 18 }}>{problem}</T>}
-      <FlatList data={songs ?? []} keyExtractor={(one) => one.id} contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 30, gap: 8 }}
+      {!!problem && <T size={13} tone="#FF6961" style={{ paddingHorizontal: 18, paddingBottom: 6 }}>{problem}</T>}
+      <FlatList data={songs ?? []} keyExtractor={(one) => one.id} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 12, gap: 8 }}
         ListEmptyComponent={songs ? <T size={14} tone={color.muted} style={{ textAlign: 'center', paddingVertical: 24 }}>{t('No songs yet.')}</T> : undefined}
         renderItem={({ item, index }) => {
-          const isOn = item.id === picked;
+          const place = chosen.indexOf(item.id);
+          const isOn = place >= 0;
           const tint = ['#8E7CFF', '#FF7AC6', '#4FD1C5', '#5E9EFF', '#F5C451'][index % 5]!;
           return (
-            <Pressable role="button" aria-selected={isOn} onPress={() => { void Haptics.selectionAsync(); pick(isOn ? null : item.id); close(); }}
+            <Pressable role="checkbox" aria-checked={isOn} onPress={() => toggle(item.id)}
               style={({ pressed }) => [styles.row, { gap: 12, padding: 10, borderRadius: 16, borderWidth: isOn ? 1 : 0, borderColor: '#8E7CFF', backgroundColor: isOn ? '#8E7CFF38' : pressed ? '#3A3A3C' : '#2C2C2E' }]}>
-              <View style={[styles.center, { width: 42, height: 42, borderRadius: 12, backgroundColor: `${tint}59` }]}><Icon name={isOn ? 'pause' : 'play'} size={17} color={color.white} /></View>
+              <View style={[styles.center, { width: 42, height: 42, borderRadius: 12, backgroundColor: `${tint}59` }]}><Icon name="music" size={17} color={color.white} /></View>
               <View style={{ flex: 1 }}>
                 <T bold size={15}>{item.title}</T>
                 <T size={12} tone={color.muted}>{t(item.mood)} · {length(item.seconds)}</T>
               </View>
-              {isOn && <T bold size={12} tone="#C9BFFF">{t('Playing')}</T>}
+              <View style={[styles.center, { width: 28, height: 28, borderRadius: 14, backgroundColor: isOn ? '#F5F5F7' : 'transparent', borderWidth: isOn ? 0 : 1.5, borderColor: '#FFFFFF4D' }]}>
+                {isOn && <T bold size={14} tone="#000000">{place + 1}</T>}
+              </View>
             </Pressable>
           );
         }} />
+      <View style={[styles.row, { gap: 10, paddingHorizontal: 14, paddingTop: 8, paddingBottom: 30 }]}>
+        {picked.length > 0 && (
+          <Pressable role="button" onPress={() => { void Haptics.selectionAsync(); pick([]); close(); }}
+            style={({ pressed }) => [styles.center, { height: 50, paddingHorizontal: 18, borderRadius: 25, borderWidth: 1, borderColor: '#FFFFFF33', backgroundColor: pressed ? '#262628' : 'transparent' }]}>
+            <T bold size={15}>{t('Stop music')}</T>
+          </Pressable>
+        )}
+        <Pressable role="button" disabled={!chosen.length || isSame} onPress={() => { void Haptics.selectionAsync(); pick(chosen); close(); }}
+          style={({ pressed }) => [styles.row, styles.center, { flex: 1, gap: 8, height: 50, borderRadius: 25, backgroundColor: pressed ? '#C7C7CC' : '#F5F5F7', opacity: !chosen.length || isSame ? 0.45 : 1 }]}>
+          <Icon name="play" size={15} color="#000000" />
+          <T bold size={16} tone="#000000">{chosen.length > 1 ? t('Play {count} songs', { count: String(chosen.length) }) : t('Play')}</T>
+        </Pressable>
+      </View>
     </SwipeSheet>
   );
 }
 
 /** For viewers: what's playing, with a speaker to hear the live without the song on this phone. */
-export function SongChip({ stage, isMuted, toggle }: { stage?: LiveStage; isMuted: boolean; toggle: () => void }) {
+export function SongChip({ stage, offset = 0, isMuted, toggle }: { stage?: LiveStage; offset?: number; isMuted: boolean; toggle: () => void }) {
+  const playing = useNowPlaying(stage, offset);
   if (!stage?.song || !stage.isOn) return null;
   return (
     <Pressable role="button" accessibilityLabel={isMuted ? t('Play the song') : t('Mute the song')} onPress={() => { void Haptics.selectionAsync(); toggle(); }}
-      style={[styles.row, { gap: 6, alignSelf: 'flex-start', height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: '#00000073', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF40' }]}>
-      <Icon name="music" size={13} color={color.white} />
-      <T bold size={12} numberOfLines={1} style={{ maxWidth: 160 }}>{stage.song.title}</T>
-      <Icon name={isMuted ? 'speakerOff' : 'speaker'} size={13} color={color.white} />
+      // Bright, so the song playing is easy to see over any video: tap it to mute it on this phone.
+      style={[styles.row, { gap: 7, alignSelf: 'flex-start', height: 34, paddingHorizontal: 13, borderRadius: 17, backgroundColor: '#000000A6', borderWidth: 1, borderColor: '#C9BFFF' }]}>
+      <Icon name="music" size={15} color="#C9BFFF" />
+      <T bold size={14} tone="#FFFFFF" numberOfLines={1} style={{ maxWidth: 170, textShadowColor: '#000000', textShadowRadius: 3 }}>{playing?.song?.title ?? stage.song.title}</T>
+      <Icon name={isMuted ? 'speakerOff' : 'speaker'} size={15} color="#FFFFFF" />
     </Pressable>
   );
 }

@@ -22,7 +22,8 @@ import { BigButton, Gradient, MovieTalkRoom, lookOf, talkFetch, talkPost, type P
 import { Policy } from './Policy.tsx';
 import { homeCountry, useConnectOnline, useDatingCount } from './LiveConnect.tsx';
 import { StarsList, useStarsLive } from './StarLive.tsx';
-import { ReelsList } from './LiveReels.tsx';
+import { ReelsFeed } from './LiveReels.tsx';
+import { Coin, useLiveWallet } from './LivePlans.tsx';
 import { useFollowedLive } from './LiveFollow.tsx';
 import { connectTopics, countOnline, type FollowedLive } from '../core/liveConnect.ts';
 import { SwipeSheet } from '../ui/SwipeSheet.tsx';
@@ -58,6 +59,23 @@ export function Live() {
   //         count={inRooms} label={t('in rooms')} onPress={() => open('cinechat')} accessibilityLabel={t('Open CineChat')} />
   //     </View>
   //   );
+  // Reels fills the whole screen, like Instagram or YouTube: the switch, Go live and your coins sit at the bottom.
+  if (tab === 'reels') {
+    return (
+      <View style={{ flex: 1, backgroundColor: '#000' }}>
+        <ReelsFeed live={live} bottom={barSpace + 58} />
+        <View pointerEvents="box-none" style={[styles.row, { position: 'absolute', left: 12, right: 12, bottom: barSpace + 8, gap: 8 }]}>
+          <FeedSwitch tabs={tabs} tab={tab} pick={pickTab} />
+          <CoinsButton />
+          <Pressable role="button" accessibilityLabel={t('Go live')} onPress={() => { void Haptics.selectionAsync(); showsTip.done(); setChoosing(true); }}
+            style={({ pressed }) => [styles.center, { width: 40, height: 40, borderRadius: 20, backgroundColor: pressed ? '#C73A3F' : '#E5484D' }]}>
+            <Icon name="video" size={18} color={color.white} />
+          </Pressable>
+        </View>
+        {isChoosing && <GoLiveSheet close={() => setChoosing(false)} />}
+      </View>
+    );
+  }
   return (
     <View style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: 16, paddingTop: insets.top + 16, gap: 12 }}>
@@ -100,7 +118,6 @@ export function Live() {
       </View>
       <View style={{ flex: 1, paddingTop: 10 }}>
         {tab === 'stars' ? <StarsList live={stars} />
-          : tab === 'reels' ? <ReelsList live={live} />
           : (
             <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingBottom: barSpace + 24, gap: 12 }}>
               <View style={{ flex: 1, gap: 12, minHeight: 380 }}>
@@ -146,6 +163,37 @@ function useSpotlight(languages: string[]) {
     return [...first, ...turns];
   }, [found.people, order]);
   return { people, credit: found.credit };
+}
+
+/** Stars, Reels and Connect as a small dark pill at the bottom of full-screen Reels. */
+function FeedSwitch({ tabs, tab, pick }: { tabs: { id: AppModelTab; label: string }[]; tab: AppModelTab; pick: (tab: AppModelTab) => void }) {
+  return (
+    <View role="tablist" style={[styles.row, { flex: 1, padding: 3, height: 40, borderRadius: 20, backgroundColor: '#000000A6', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF40' }]}>
+      {tabs.map((one) => {
+        const isOn = tab === one.id;
+        return (
+          <Pressable key={one.id} role="tab" aria-selected={isOn} accessibilityLabel={one.label} onPress={() => pick(one.id)}
+            style={[styles.center, { flex: 1, height: 34, borderRadius: 17, backgroundColor: isOn ? '#FFFFFF33' : 'transparent' }]}>
+            <T bold size={13} tone={isOn ? color.white : '#FFFFFFB3'}>{one.label}</T>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+type AppModelTab = typeof app.liveTab;
+
+/** Your coins, over Reels: tap to buy more. */
+function CoinsButton() {
+  const { wallet } = useLiveWallet();
+  return (
+    <Pressable role="button" accessibilityLabel={t('Your coins: {count}. Get more', { count: String(wallet?.coins ?? 0) })} onPress={() => { void Haptics.selectionAsync(); app.set({ livePage: 'plans' }); }}
+      style={({ pressed }) => [styles.row, { gap: 6, height: 40, paddingHorizontal: 12, borderRadius: 20, backgroundColor: pressed ? '#000000CC' : '#000000A6', borderWidth: 1, borderColor: '#F5C45199' }]}>
+      <Coin size={18} />
+      <T bold size={14} tone="#F5C451">{(wallet?.coins ?? 0).toLocaleString()}</T>
+      <Icon name="plus" size={13} color="#F5C451" />
+    </Pressable>
+  );
 }
 
 /** The tip under Go live shows once: until it's tapped or Go live is. */

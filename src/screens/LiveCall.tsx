@@ -2,7 +2,7 @@
 // provider on a group live, and a fan watching one. Who's there comes from Huddle's server; video goes through LiveKit
 // in Huddle's own build, and Expo Go shows the person's picture instead.
 import * as Haptics from 'expo-haptics';
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -298,8 +298,11 @@ function Hosting({ start }: { start: Extract<LiveCallStart, { kind: 'host' }> })
   );
 }
 
-/** A fan watching a group live: the host's video, with nobody else on camera. */
-function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> }) {
+/** In the Reels feed, how much room the feed's own bar takes at the bottom, so the chat sits above it. */
+export const FeedBottom = createContext(0);
+
+/** A fan watching a group live: the host's video, with nobody else on camera. In Reels (`inFeed`), one page of the feed. */
+export function Watching({ start, inFeed }: { start: Extract<LiveCallStart, { kind: 'watch' }>; inFeed?: boolean }) {
   const insets = useSafeAreaInsets();
   const [live, setLive] = useState<{ title?: string; viewers: number; startedAt: number; topic?: string; isVerified?: boolean }>();
   const [profile, setProfile] = useState<Partial<LivePerson> & { isOfficial?: boolean }>();
@@ -340,6 +343,7 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
     return () => { isDone = true; clearInterval(timer); };
   }, [start]);
 
+  if (problem && inFeed) return <Stage tone="#1A1B22"><View style={[styles.center, { flex: 1, gap: 8 }]}><Icon name="live" size={28} color={color.muted} /><T bold size={16}>{problem}</T><T size={13} tone={color.muted}>{t('Swipe up for the next live')}</T></View></Stage>;
   if (problem) return <Stage tone="#1A1B22"><Message icon="live" title={problem} action={t('Close')} onAction={leave} /></Stage>;
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
@@ -347,7 +351,7 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
       <LiveVideo pass={video} sends={false} fallback={<Spotlight name={start.name} />} />
       <FilterLayer filter={stage?.filter} />
       <View pointerEvents="box-none" style={{ position: 'absolute', left: 16, top: insets.top + 56 }}>
-        <SongChip stage={stage} isMuted={isSongMuted} toggle={() => setSongMuted((before) => !before)} />
+        <SongChip stage={stage} offset={offset} isMuted={isSongMuted} toggle={() => setSongMuted((before) => !before)} />
       </View>
       <TopBar>
         <LiveTag since={live?.startedAt} now={now} />
@@ -368,7 +372,7 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
           {!!live?.title && <T size={13} tone="#FFFFFFCC" numberOfLines={2}>{live.title}</T>}
         </Pressable>
         <FollowButton id={start.id} name={start.name} />
-        <Round icon="close" label={t('Leave')} onPress={leave} />
+        {!inFeed && <Round icon="close" label={t('Leave')} onPress={leave} />}
         </View>
       </LiveLayer>
       {!canPlayVideo() && <VideoNote isLower />}
@@ -579,12 +583,13 @@ export function TopBar({ children }: { children: React.ReactNode }) {
 /** The bottom of the live screen, over a fade to black so the words read over any video. */
 export function BottomBar({ children, column }: { children: React.ReactNode; column?: boolean }) {
   const insets = useSafeAreaInsets();
+  const feedBottom = useContext(FeedBottom);
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: -80, bottom: 0 }}>
         <Gradient vertical from="#00000000" to="#000000E6" radius={0} />
       </View>
-      <View style={[column ? { gap: 4 } : [styles.row, { gap: 12, justifyContent: 'center' }], { paddingHorizontal: 20, paddingBottom: insets.bottom + 14, paddingTop: 8 }]}>{children}</View>
+      <View style={[column ? { gap: 4 } : [styles.row, { gap: 12, justifyContent: 'center' }], { paddingHorizontal: 20, paddingBottom: (feedBottom || insets.bottom) + 14, paddingTop: 8 }]}>{children}</View>
     </View>
   );
 }
