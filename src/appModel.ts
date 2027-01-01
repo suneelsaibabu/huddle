@@ -226,6 +226,8 @@ class AppModel {
   reviewItemID?: string;
   /** The page open over the Live tab: CineChat, Star Live, Live Connect, or signing up to go live on one. */
   livePage?: 'cinechat' | 'golive' | 'stars' | 'star' | 'following' | 'me' | 'connect' | 'apply-connect' | 'apply-star' | 'call' | 'plans' | 'dating' | 'date';
+  /** The tab open on Live's first page. Reels first: everyone's lives. */
+  liveTab: 'stars' | 'reels' | 'connect' = 'reels';
   /** What the live screen is doing: connecting in a topic, online as a provider or star, or watching a live. */
   liveCall?: import('./screens/LiveCall.tsx').LiveCallStart;
   /** The star page open now, and the page it was opened from. */
@@ -335,7 +337,7 @@ class AppModel {
     for (const [key, feature] of opened) if (values[key] && values[key] !== (this as unknown as Record<string, unknown>)[key]) countUse(feature);
   }
 
-  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'groupPages' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'adPosted' | 'openPageID' | 'pageChatID' | 'showsWork' | 'inboxWho' | 'showsInbox' | 'call' | 'showsArchived' | 'note' | 'talkInBar' | 'showsBookings' | 'bookingCode' | 'livePage' | 'liveCall' | 'liveStar' | 'aiPaused' | 'aiOutNote' | 'pendingInvite'>>) {
+  set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'groupPages' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'adPosted' | 'openPageID' | 'pageChatID' | 'showsWork' | 'inboxWho' | 'showsInbox' | 'call' | 'showsArchived' | 'note' | 'talkInBar' | 'showsBookings' | 'bookingCode' | 'livePage' | 'liveTab' | 'liveCall' | 'liveStar' | 'aiPaused' | 'aiOutNote' | 'pendingInvite'>>) {
     this.countOpened(values);
     Object.assign(this, values);
     this.changed();

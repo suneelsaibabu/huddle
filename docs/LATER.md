@@ -114,3 +114,7 @@ Ticketmaster (events), OpenAI (speech to text in Expo Go only), TMDB (movie fact
 - Payment links (UPI, Venmo, Zelle, PayPal) to pay from Settle up: only links that open the person's own app, Huddle never holds or moves money.
 - Currency conversion between chats in different currencies. Today the You → Splits total shows only when all chats use one currency.
 - A date picker for older bills (today and yesterday are buttons; AI fills any day that's said).
+
+## Live Reels
+- Auto-translated captions on lives, so a Telugu live can be followed in Hindi or English.
+- Interest is learned only on each phone (watch, skip, follow). Later: learn from searches too, and keep it with the account so a new phone starts where the old one left off.

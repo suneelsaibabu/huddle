@@ -310,6 +310,23 @@ export function MyProfilePage() {
           <T size={12} tone={color.faint}>{saved?.visibility === 'me' ? t('Only you can see your profile.') : saved?.visibility === 'followers' ? t('Only people you follow can see your profile.') : t('Everyone on Huddle can see your profile.')}</T>
         </View>
         {me && <PersonFacts person={{ ...me, isPrivate: false }} />}
+        {/* The blue tick: asked for here, given only after the Huddle team checks who someone is. */}
+        {me?.isVerified ? (
+          <View style={[styles.row, { gap: 10, padding: 14, borderRadius: 16, backgroundColor: '#0A84FF1A', borderWidth: 1, borderColor: '#0A84FF55' }]}>
+            <VerifiedBadge size={18} />
+            <T bold size={14} style={{ flex: 1 }}>{t('You have the blue tick')}</T>
+          </View>
+        ) : me && (
+          <Pressable role="button" onPress={() => app.set({ livePage: 'apply-star' })}
+            style={({ pressed }) => [styles.row, { gap: 10, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: '#FFFFFF2E', backgroundColor: pressed ? '#1C1D21' : '#0E0F12' }]}>
+            <VerifiedBadge size={18} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <T bold size={15}>{t('Apply for blue tick')}</T>
+              <T size={12} tone={color.muted} style={{ lineHeight: 16 }}>{t('For stars and known people. The Huddle team checks who you are first.')}</T>
+            </View>
+            <Icon name="next" size={15} color={color.soft} />
+          </Pressable>
+        )}
         {fresh.length > 0 && (
           <View style={{ gap: 4, padding: 14, borderRadius: 16, backgroundColor: '#0A84FF1A', borderWidth: 1, borderColor: '#0A84FF55' }}>
             <T bold size={14}>{fresh.length === 1 ? t('{name} followed you', { name: fresh[0].name }) : t('{count} new followers', { count: String(fresh.length) })}</T>

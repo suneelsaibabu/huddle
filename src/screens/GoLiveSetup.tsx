@@ -11,19 +11,23 @@ import { liveTitleLength, liveTitleProblem } from '../core/liveTitle.ts';
 import { charityGoals, charityWhyLength, type Charity, type CharityLive } from '../core/charity.ts';
 import { CharityPicker, TestBadge } from './LiveCharity.tsx';
 import { load, save } from '../storage.ts';
+import { LanguageChips, myLiveLanguages } from './LiveReels.tsx';
 import { AIWave } from '../ui/AIWave.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { Avatar, T, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 
 const keptKey = 'huddle.liveSetup';
-type Kept = { title: string; topic?: ConnectTopic };
+type Kept = { title: string; topic?: ConnectTopic; language?: string };
 
 export function GoLiveSetup() {
   useApp();
   const insets = useSafeAreaInsets();
   const [title, setTitle] = useState('');
   const [topic, setTopic] = useState<ConnectTopic>();
+  // The live's language, for Reels: the phone's language unless picked.
+  const languages = myLiveLanguages();
+  const [language, setLanguage] = useState(languages[0] ?? 'en');
   const [isWriting, setWriting] = useState(false);
   const [before, setBefore] = useState<string>();
   const [aiProblem, setAIProblem] = useState<string>();
@@ -33,7 +37,7 @@ export function GoLiveSetup() {
   const [isPickingCharity, setPickingCharity] = useState(false);
   const [isWritingWhy, setWritingWhy] = useState(false);
   useEffect(() => {
-    void load<Kept>(keptKey).then((kept) => { if (kept) { setTitle(kept.title ?? ''); setTopic(kept.topic); } });
+    void load<Kept>(keptKey).then((kept) => { if (kept) { setTitle(kept.title ?? ''); setTopic(kept.topic); if (kept.language) setLanguage(kept.language); } });
   }, []);
   const problem = liveTitleProblem(title.trim());
   const name = app.profile?.name ?? '';
@@ -51,8 +55,8 @@ export function GoLiveSetup() {
   const start = () => {
     if (problem) return;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    save(keptKey, { title: title.trim(), topic });
-    app.set({ livePage: 'call', liveCall: { kind: 'host', mode: 'group', topic, title: title.trim(), ...(charity && { charity: { ...charity, why: charity.why?.trim() || undefined } }) } });
+    save(keptKey, { title: title.trim(), topic, language });
+    app.set({ livePage: 'call', liveCall: { kind: 'host', mode: 'group', topic, language, title: title.trim(), ...(charity && { charity: { ...charity, why: charity.why?.trim() || undefined } }) } });
   };
 
   return (
@@ -109,6 +113,12 @@ export function GoLiveSetup() {
               );
             })}
           </View>
+        </View>
+
+        <View style={{ gap: 10 }}>
+          <T bold size={16}>{t('Language of your live')}</T>
+          <LanguageChips languages={languages} picked={language} pick={setLanguage} />
+          <T size={13} tone={color.muted} style={{ lineHeight: 18 }}>{t('People who speak it see your live first. You can change it during the live.')}</T>
         </View>
 
         {/* Raising money for a charity on this live. Test mode until a donation partner is set up. */}

@@ -51,6 +51,8 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
   const wallets = new Map();
   const recordOf = (id) => { let one = wallets.get(id); if (!one) { one = { coins: 0, skips: [], history: [] }; wallets.set(id, one); } return one; };
   const countryOf = (value) => (typeof value === 'string' && /^[A-Z]{2}$/.test(value) ? value : undefined);
+  /** The language a live is in, as a short code such as te or hi, picked by the host. */
+  const languageOf = (value) => (typeof value === 'string' && /^[a-z]{2,3}$/.test(value) ? value : undefined);
   /** Providers online for Live Connect, by id. */
   const connectOnline = new Map();
   /** Stars and providers on a group live, by id. Star Live lists the stars. */
@@ -171,7 +173,10 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
       }
       if (!place.get(me)) usage?.record(me, { quiet: true, events: { liveStart: 1, ...(kind === 'star' && { starLive: 1 }) } });
       lastNames.set(me, approved?.name ?? name);
-      place.set(me, { id: me, name: approved?.name ?? name, kind, isVerified: !!approved, topic, gender: approved?.gender, country: approved?.country, mode, title: title || before?.title || '',
+      place.set(me, { id: me, name: approved?.name ?? name, kind, isVerified: !!approved, topic, gender: approved?.gender, mode,
+        // A live to an audience shows in Reels by its country and language; one-to-one calls keep the checked country.
+        country: mode === 'group' ? countryOf(body.json?.country) ?? approved?.country ?? before?.country : approved?.country,
+        language: mode === 'group' ? languageOf(body.json?.language) ?? before?.language : undefined, title: title || before?.title || '',
         startedAt: before?.startedAt ?? now(), seenAt: now(), viewers: before?.viewers ?? new Map(), chat: before?.chat ?? newChat(), gifters: before?.gifters ?? new Map(), earned: before?.earned ?? 0, charity });
       const call = callOf(me);
       reply(res, 200, { online: { id: me, mode, topic, title: place.get(me).title, startedAt: place.get(me).startedAt, earned: place.get(me).earned, charity: charityView(place.get(me)) },

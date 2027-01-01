@@ -17,7 +17,7 @@ import { talkFetch } from './MovieTalk.tsx';
 import { FollowButton } from './LiveFollow.tsx';
 
 /** A star live now, as the server lists them. */
-export type StarOnAir = { id: string; name: string; title: string; viewers: number; startedAt: number; isStar?: boolean; isOfficial?: boolean; isCharity?: boolean };
+export type StarOnAir = { id: string; name: string; title: string; viewers: number; startedAt: number; isStar?: boolean; isOfficial?: boolean; isCharity?: boolean; topic?: string; country?: string; language?: string };
 
 /** The stars live now, looked at every 15 seconds while shown. Empty without Huddle's server. */
 export function useStarsLive() {
@@ -40,7 +40,7 @@ export function useStarsLive() {
 
 const fields: (StarField | undefined)[] = [undefined, 'actor', 'singer', 'player', 'creator'];
 const fieldTabs: Record<string, string> = { all: 'All', actor: 'Actors', singer: 'Singers', player: 'Players', creator: 'Creators' };
-const watch = (id: string, name: string, isStar?: boolean) => app.set({ livePage: 'call', liveCall: { kind: 'watch', id, name, isStar } });
+const watch = (id: string, name: string, isStar?: boolean, topic?: string) => app.set({ livePage: 'call', liveCall: { kind: 'watch', id, name, isStar, topic } });
 
 function Section({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
   return (
@@ -52,9 +52,9 @@ function Section({ title, action, onAction }: { title: string; action?: string; 
 }
 
 /** One live, as a big card: the face in a red ring, the title, who's watching, and a heart for a charity live. */
-function LiveCard({ live, isFollowed }: { live: StarOnAir; isFollowed?: boolean }) {
+export function LiveCard({ live, isFollowed, tag }: { live: StarOnAir; isFollowed?: boolean; /** Such as the live's language. */ tag?: string }) {
   return (
-    <Pressable role="button" accessibilityLabel={t('Watch {name} live', { name: live.name })} onPress={() => watch(live.id, live.name, live.isStar)}
+    <Pressable role="button" accessibilityLabel={t('Watch {name} live', { name: live.name })} onPress={() => watch(live.id, live.name, live.isStar, live.topic)}
       style={({ pressed }) => [{ gap: 12, padding: 14, borderRadius: 22, borderWidth: 1, borderColor: isFollowed ? '#E5484D55' : color.edge, backgroundColor: pressed ? '#1C1D21' : isFollowed ? '#1A0C0E' : color.card }]}>
       <View style={[styles.row, { gap: 12 }]}>
         <LiveFace name={live.name} size={52} isLive />
@@ -65,7 +65,7 @@ function LiveCard({ live, isFollowed }: { live: StarOnAir; isFollowed?: boolean 
             {live.isCharity && <T size={13}>❤️</T>}
           </View>
           {!!live.title && <T size={13} tone={color.soft} numberOfLines={2} style={{ lineHeight: 18 }}>{live.title}</T>}
-          <T bold size={12} tone="#FF6961" style={{ lineHeight: 16 }}>{t('{count} watching', { count: live.viewers.toLocaleString() })}</T>
+          <T bold size={12} tone="#FF6961" style={{ lineHeight: 16 }}>{t('{count} watching', { count: live.viewers.toLocaleString() })}{tag ? <T size={12} tone={color.muted}>{`  ·  ${tag}`}</T> : null}</T>
         </View>
         <FollowButton id={live.id} name={live.name} />
       </View>
@@ -76,19 +76,10 @@ function LiveCard({ live, isFollowed }: { live: StarOnAir; isFollowed?: boolean 
 export function StarLive() {
   useApp();
   const insets = useSafeAreaInsets();
-  const barSpace = useContext(TabBarSpace);
   const { live } = useStarsLive();
-  const [words, setWords] = useState('');
-  const [field, setField] = useState<StarField>();
-  const isSearching = !!words.trim() || !!field;
-  const stars = useStarSearch(words, field);
+  const stars = live.filter((one) => one.isStar);
   const following = useFollowing();
   const isConnected = !!serverURL && !!app.aiServer;
-  const followedIDs = new Set(following?.map((one) => one.id));
-  const liveFollowed = live.filter((one) => followedIDs.has(one.id));
-  const liveOthers = live.filter((one) => !followedIDs.has(one.id));
-  const offFollowed = (following ?? []).filter((one) => !one.isLive);
-  const toFollow = (stars ?? []).filter((one) => !followedIDs.has(one.id));
   return (
     <View style={{ flex: 1, backgroundColor: color.black }}>
       <View style={[styles.row, { gap: 6, paddingTop: insets.top + 6, paddingHorizontal: 10, paddingBottom: 8 }]}>
@@ -96,9 +87,9 @@ export function StarLive() {
           <Icon name="back" size={22} />
         </Pressable>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <T bold size={22} style={{ lineHeight: 27 }}>{t('Live now')}</T>
+          <T bold size={22} style={{ lineHeight: 27 }}>{t('Stars')}</T>
           <T size={12} tone={color.muted} numberOfLines={1} style={{ lineHeight: 16 }}>
-            {isConnected ? t('{count} live now', { count: String(live.length) }) : t('Star Live needs Huddle’s server, which isn’t connected right now.')}
+            {isConnected ? t('{count} live now', { count: String(stars.length) }) : t('Star Live needs Huddle’s server, which isn’t connected right now.')}
           </T>
         </View>
         <Pressable role="button" accessibilityLabel={t('Following')} onPress={() => app.set({ livePage: 'following' })}
@@ -107,7 +98,26 @@ export function StarLive() {
           <T bold size={13}>{t('Following · {count}', { count: String(following?.length ?? 0) })}</T>
         </Pressable>
       </View>
-      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: barSpace + 24, gap: 10 }}>
+      <StarsList live={stars} />
+    </View>
+  );
+}
+
+/** The Stars tab: blue-tick stars live now, search, who you follow and the stars to follow. */
+export function StarsList({ live }: { live: StarOnAir[] }) {
+  const barSpace = useContext(TabBarSpace);
+  const [words, setWords] = useState('');
+  const [field, setField] = useState<StarField>();
+  const isSearching = !!words.trim() || !!field;
+  const stars = useStarSearch(words, field);
+  const following = useFollowing();
+  const followedIDs = new Set(following?.map((one) => one.id));
+  const liveFollowed = live.filter((one) => followedIDs.has(one.id));
+  const liveOthers = live.filter((one) => !followedIDs.has(one.id));
+  const offFollowed = (following ?? []).filter((one) => !one.isLive);
+  const toFollow = (stars ?? []).filter((one) => !followedIDs.has(one.id));
+  return (
+      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: barSpace + 24, gap: 10 }}>
         <View style={[styles.row, { gap: 10, height: 46, paddingHorizontal: 16, borderRadius: 23, backgroundColor: '#1C1C1E' }]}>
           <Icon name="search" size={18} color={color.muted} />
           <TextInput value={words} onChangeText={setWords} placeholder={t('Search stars')} placeholderTextColor={color.muted} keyboardAppearance="dark" accessibilityLabel={t('Search stars')} returnKeyType="search"
@@ -140,12 +150,12 @@ export function StarLive() {
           <>
             {liveFollowed.length > 0 && <Section title={t('Your follows · live')} />}
             {liveFollowed.map((one) => <LiveCard key={one.id} live={one} isFollowed />)}
-            {liveOthers.length > 0 && <Section title={t('Live now')} />}
+            {liveOthers.length > 0 && <Section title={t('Stars live now')} />}
             {liveOthers.map((one) => <LiveCard key={one.id} live={one} />)}
             {live.length === 0 && (
               <View style={{ alignItems: 'center', gap: 8, paddingVertical: 26, paddingHorizontal: 20, borderRadius: 22, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card }}>
                 <View style={[styles.center, { width: 52, height: 52, borderRadius: 16, backgroundColor: color.surface, borderWidth: 1, borderColor: color.edge }]}><Icon name="live" size={24} color={color.bright} /></View>
-                <T bold size={16} style={{ textAlign: 'center' }}>{t('No one is live right now')}</T>
+                <T bold size={16} style={{ textAlign: 'center' }}>{t('No star is live right now')}</T>
                 <T size={13} tone={color.muted} style={{ textAlign: 'center', lineHeight: 19 }}>{t('Follow stars and tap the bell: Huddle tells you when they go live.')}</T>
               </View>
             )}
@@ -178,6 +188,5 @@ export function StarLive() {
           </>
         )}
       </ScrollView>
-    </View>
   );
 }

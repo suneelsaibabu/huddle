@@ -3,11 +3,11 @@
 // in Huddle's own build, and Expo Go shows the person's picture instead.
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
-import { connectTopics, type ConnectScope, type ConnectTopic, type TalkWith } from '../core/liveConnect.ts';
+import { connectTopics, liveFollowID, type ConnectScope, type ConnectTopic, type TalkWith } from '../core/liveConnect.ts';
 import { callExtension, skipPack, type LiveWallet } from '../core/livePlans.ts';
 import { t } from '../core/language.ts';
 import { flagOf } from '../core/movieTalk.ts';
@@ -25,12 +25,14 @@ import { GiftButton, GiftPop, GiftSheet, type GiftPopItem } from './LiveGifts.ts
 import { Gradient, talkFetch } from './MovieTalk.tsx';
 import { homeCountry, topicIcons } from './LiveConnect.tsx';
 import { Coin, liveCountry, useLiveWallet } from './LivePlans.tsx';
+import { LanguageChips, myLiveLanguages, noteLive } from './LiveReels.tsx';
+import { liveLanguageName } from '../core/liveReels.ts';
 
 /** What the live screen is doing. */
 export type LiveCallStart =
   | { kind: 'connect'; topic: ConnectTopic; gender: TalkWith; scope: ConnectScope; country?: string }
-  | { kind: 'host'; mode: 'call' | 'group'; topic?: ConnectTopic; title?: string; charity?: import('../core/charity.ts').CharityLive }
-  | { kind: 'watch'; id: string; name: string; isStar?: boolean };
+  | { kind: 'host'; mode: 'call' | 'group'; topic?: ConnectTopic; title?: string; language?: string; charity?: import('../core/charity.ts').CharityLive }
+  | { kind: 'watch'; id: string; name: string; isStar?: boolean; topic?: string };
 
 type Person = { id: string; name: string; bio?: string; topics?: string[]; languages?: string[]; country?: string; kind?: 'star' | 'connect'; knownFor?: string; isOfficial?: boolean };
 type Call = { id: string; topic?: ConnectTopic; startedAt: number; endsAt?: number; isProvider: boolean; other: Person; video?: VideoPass; gifts?: GiftPopItem[] };
@@ -62,7 +64,7 @@ export function LiveCall() {
 
 const leave = () => app.set({ livePage: start0(), liveCall: undefined });
 /** Where the live screen goes back to. */
-const start0 = () => (app.liveCall?.kind === 'watch' ? 'stars' : app.liveCall?.kind === 'host' && app.liveCall.mode === 'group' ? undefined : 'connect');
+const start0 = () => (app.liveCall?.kind === 'watch' ? undefined : app.liveCall?.kind === 'host' && app.liveCall.mode === 'group' ? undefined : 'connect');
 
 /** Someone connecting in a topic: looking, then on a call; skip goes to the next person. */
 function Connecting({ start }: { start: Extract<LiveCallStart, { kind: 'connect' }> }) {
@@ -201,12 +203,18 @@ function Hosting({ start }: { start: Extract<LiveCallStart, { kind: 'host' }> })
   const [pops, setPops] = useState<GiftPopItem[]>([]);
   const current = useRef<Call | null>(null);
   const now = useNow(true);
+  // The live's language, changed from the top during the live; the server hears it at once.
+  const [language, setLanguage] = useState(start.language);
+  const [isPickingLanguage, setPickingLanguage] = useState(false);
+  const languageNow = useRef(start.language);
+  const checkInNow = useRef<() => void>(() => {});
+  const changeLanguage = (next: string) => { languageNow.current = next; setLanguage(next); setPickingLanguage(false); checkInNow.current(); };
 
   useEffect(() => {
     let isDone = false;
     const checkIn = async () => {
       try {
-        const response = await talkFetch('live/online', { method: 'POST', body: JSON.stringify({ mode: start.mode, topic: start.topic, title: start.title, charity: start.charity, country: homeCountry() }) });
+        const response = await talkFetch('live/online', { method: 'POST', body: JSON.stringify({ mode: start.mode, topic: start.topic, title: start.title, charity: start.charity, country: homeCountry(), language: languageNow.current }) });
         const answer = (await response.json()) as { online?: typeof online; video?: VideoPass | null; error?: string };
         if (isDone) return;
         if (!response.ok) { setProblem(answer.error ?? t('Something went wrong. Try again.')); return; }
@@ -225,6 +233,7 @@ function Hosting({ start }: { start: Extract<LiveCallStart, { kind: 'host' }> })
       } catch { /* looked at again soon */ }
     };
     void checkIn();
+    checkInNow.current = () => void checkIn();
     const pings = setInterval(() => void checkIn(), 20_000);
     const looks = setInterval(() => void look(), 3000);
     return () => {
@@ -254,7 +263,9 @@ function Hosting({ start }: { start: Extract<LiveCallStart, { kind: 'host' }> })
           <LiveVideo pass={video} sends isSolo fallback={<Spotlight name={me} />} />
           <TopBar>
             <LiveTag since={online?.startedAt} now={now} />
-            <Glass><Icon name="person" size={13} color={color.white} /><T bold size={13}>{t('Only you are on camera')}</T></Glass>
+            <Pressable role="button" accessibilityLabel={t('Change the language of your live')} onPress={() => { void Haptics.selectionAsync(); setPickingLanguage(true); }}>
+              <Glass><Icon name="globe" size={13} color={color.white} /><T bold size={13}>{t(liveLanguageName(language) ?? 'Language')}</T><Icon name="down" size={11} color={color.white} /></Glass>
+            </Pressable>
           </TopBar>
         </View>
       ) : (
@@ -278,6 +289,13 @@ function Hosting({ start }: { start: Extract<LiveCallStart, { kind: 'host' }> })
       )}
       {!canPlayVideo() && <VideoNote isLower={isGroup} />}
       {pops[0] && <GiftPop key={pops[0].id} item={pops[0]} onDone={() => setPops((before) => before.slice(1))} />}
+      {isPickingLanguage && (
+        <SwipeSheet close={() => setPickingLanguage(false)} style={{ maxHeight: '70%', paddingBottom: 30 }} header={<T bold size={18} style={{ paddingHorizontal: 18, paddingVertical: 12 }}>{t('Language of your live')}</T>}>
+          <ScrollView contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 10 }}>
+            <LanguageChips languages={myLiveLanguages()} picked={language} pick={changeLanguage} />
+          </ScrollView>
+        </SwipeSheet>
+      )}
     </Stage>
     </KeyboardAvoidingView>
   );
@@ -292,6 +310,17 @@ function Watching({ start }: { start: Extract<LiveCallStart, { kind: 'watch' }> 
   const [video, setVideo] = useState<VideoPass | null>(null);
   const [problem, setProblem] = useState<string>();
   const now = useNow(true);
+  // What this person likes, for Reels: a live left within 10 seconds is a skip, a longer one a watch, a follow more.
+  const topicNow = useRef(start.topic);
+  useEffect(() => { if (live?.topic) topicNow.current = live.topic; }, [live?.topic]);
+  useEffect(() => {
+    const since = Date.now();
+    const wasFollowing = app.follows.includes(liveFollowID(start.id));
+    return () => {
+      noteLive(topicNow.current, Date.now() - since < 10_000 ? 'skip' : 'watch');
+      if (!wasFollowing && app.follows.includes(liveFollowID(start.id))) noteLive(topicNow.current, 'follow');
+    };
+  }, [start.id]);
   useEffect(() => {
     let isDone = false;
     const look = async () => {
@@ -397,8 +426,8 @@ function OnCall({ call, now, coins, onExtend, needsCoins, onBuySkips, canSkip, o
             style={({ pressed }) => [styles.row, { gap: 10, marginTop: 8, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 16, backgroundColor: pressed ? '#F5C45133' : '#F5C4511F', borderWidth: 1, borderColor: '#F5C45166' }]}>
             <Coin size={22} />
             <View style={{ flex: 1 }}>
-              <T bold size={14} tone="#F5C451">{needsCoins ? t('Not enough coins') : t('Keep talking: +{minutes} min', { minutes: String(callExtension.minutes) })}</T>
-              <T size={12} tone="#FFFFFFB3">{needsCoins ? t('Get coins, or Plus for no time limit') : t('{coins} coins · you have {count}', { coins: String(callExtension.coins), count: String(coins ?? 0) })}</T>
+              <T bold size={14} tone="#F5C451">{needsCoins ? ((coins ?? 0) > 0 ? t('Not enough coins') : t('Your coins have run out')) : t('Keep talking: +{minutes} min', { minutes: String(callExtension.minutes) })}</T>
+              <T size={12} tone="#FFFFFFB3">{needsCoins ? t('Tap to buy coins, or get Plus for no time limit') : t('{coins} coins · you have {count}', { coins: String(callExtension.coins), count: String(coins ?? 0) })}</T>
             </View>
             <Icon name={needsCoins ? 'next' : 'plus'} size={16} color="#F5C451" />
           </Pressable>

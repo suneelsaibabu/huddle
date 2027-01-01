@@ -95,7 +95,7 @@ export function LivePlans() {
   return (
     <View style={{ flex: 1, backgroundColor: color.black }}>
       <View style={[styles.row, { gap: 6, paddingTop: insets.top + 6, paddingHorizontal: 10, paddingBottom: 8 }]}>
-        <Pressable role="button" accessibilityLabel={t('Back')} hitSlop={8} onPress={() => app.set({ livePage: 'connect' })} style={[styles.center, { width: 44, height: 44 }]}>
+        <Pressable role="button" accessibilityLabel={t('Back')} hitSlop={8} onPress={() => app.set({ livePage: app.liveCall ? 'call' : 'connect' })} style={[styles.center, { width: 44, height: 44 }]}>
           <Icon name="back" size={22} />
         </Pressable>
         <T bold size={22} style={{ flex: 1, lineHeight: 27 }}>{t('Plans and coins')}</T>

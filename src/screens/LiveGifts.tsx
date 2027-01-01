@@ -30,17 +30,19 @@ export function GiftSheet({ to, name, close, onSent }: { to: string; name: strin
   const { wallet, keep } = useLiveWallet();
   const [sending, setSending] = useState<string>();
   const [problem, setProblem] = useState<string>();
+  const [isOut, setOut] = useState(false);
   const coins = wallet?.coins ?? 0;
   const send = async (id: string, price: number) => {
     if (sending) return;
-    if (coins < price) { setProblem(t('Not enough coins for this gift.')); return; }
-    setSending(id); setProblem(undefined);
+    if (coins < price) { setOut(true); setProblem(undefined); void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); return; }
+    setSending(id); setProblem(undefined); setOut(false);
     try {
       const response = await talkFetch(`live/gift/${encodeURIComponent(to)}`, { method: 'POST', body: JSON.stringify({ gift: id, country: liveCountry() }) });
       const answer = (await response.json()) as { wallet?: LiveWallet; error?: string };
       if (answer.wallet) keep(answer.wallet);
       if (response.ok) { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); onSent?.(id); close(); }
-      else setProblem(answer.error === 'no-coins' ? t('Not enough coins for this gift.') : t(answer.error ?? 'Something went wrong. Try again.'));
+      else if (answer.error === 'no-coins') setOut(true);
+      else setProblem(t(answer.error ?? 'Something went wrong. Try again.'));
     } catch { setProblem(t('Something went wrong. Try again.')); }
     setSending(undefined);
   };
@@ -72,6 +74,7 @@ export function GiftSheet({ to, name, close, onSent }: { to: string; name: strin
           })}
         </View>
         {!!problem && <T size={13} tone="#FF6961" style={{ textAlign: 'center' }}>{problem}</T>}
+        {isOut && <OutOfCoins coins={coins} onBuy={close} />}
         <Pressable role="button" onPress={() => { close(); app.set({ livePage: 'plans', liveCall: undefined }); }}
           style={({ pressed }) => [styles.row, styles.center, { gap: 8, height: 48, borderRadius: 24, backgroundColor: pressed ? '#C7C7CC' : '#F5F5F7' }]}>
           <Coin size={18} />
@@ -104,5 +107,25 @@ export function GiftPop({ item, onDone }: { item: GiftPopItem; onDone: () => voi
         </View>
       </Animated.View>
     </View>
+  );
+}
+
+/**
+ * Said plainly when someone hasn't enough coins: their coins have run out, and Buy coins opens the coins page. Back
+ * from there returns to the live or call they were on.
+ */
+export function OutOfCoins({ coins, onBuy }: { coins: number; onBuy?: () => void }) {
+  return (
+    <Pressable role="button" accessibilityLabel={t('Buy coins')} onPress={() => { void Haptics.selectionAsync(); onBuy?.(); app.set({ livePage: 'plans' }); }}
+      style={({ pressed }) => [styles.row, { gap: 12, padding: 14, borderRadius: 18, backgroundColor: pressed ? '#2A2410' : '#1F1A0A', borderWidth: 1, borderColor: '#F5C45166' }]}>
+      <Coin size={30} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <T bold size={15}>{coins > 0 ? t('Not enough coins') : t('Your coins have run out')}</T>
+        <T size={13} tone={color.soft} style={{ lineHeight: 18 }}>{coins > 0 ? t('You have {count} coins. Buy more to send this.', { count: String(coins) }) : t('Buy more coins to send gifts and keep talking.')}</T>
+      </View>
+      <View style={{ height: 34, paddingHorizontal: 14, borderRadius: 17, justifyContent: 'center', backgroundColor: '#F5C451' }}>
+        <T bold size={14} tone="#000000">{t('Buy coins')}</T>
+      </View>
+    </Pressable>
   );
 }

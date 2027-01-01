@@ -484,6 +484,18 @@ test('going live is open to anyone signed in, like Instagram Live; one-to-one ca
   assert.equal((await post(`live/watch/${live[0].id}`, 'fan', {})).live.viewers, 1);
 }));
 
+test('a live carries its language and country for Reels, and the host can change the language mid-live', () => withTalk(async ({ post, get }) => {
+  await post('live/online', 'ravi', { mode: 'group', title: 'Telugu songs', language: 'te', country: 'IN' });
+  let live = (await get('stars/live', 'fan')).live.find((one) => one.name === 'ravi');
+  assert.equal(live.language, 'te');
+  assert.equal(live.country, 'IN');
+  await post('live/online', 'ravi', { mode: 'group', language: 'hi', country: 'IN' });
+  live = (await get('stars/live', 'fan')).live.find((one) => one.name === 'ravi');
+  assert.equal(live.language, 'hi');
+  await post('live/online', 'ravi', { mode: 'group', language: 'Not a language!' });
+  assert.equal((await get('stars/live', 'fan')).live.find((one) => one.name === 'ravi').language, 'hi', 'a bad value keeps the last one');
+}));
+
 test('Dating: 18+, both must want each other, hearts make a match and a private chat, and a report blocks', () => withTalk(async ({ post, get, base }) => {
   const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(800, 7)]).toString('base64');
   const photo = async (user) => (await post('dating/photo', user, { image: jpeg })).id;

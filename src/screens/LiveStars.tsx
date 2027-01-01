@@ -152,7 +152,7 @@ export function StarProfile() {
     const timer = setInterval(() => void look(), 20_000);
     return () => { isDone = true; clearInterval(timer); };
   }, [open]);
-  const back = () => app.set({ livePage: open?.from ?? 'stars', liveStar: undefined });
+  const back = () => app.set({ livePage: !open?.from || open.from === 'stars' ? undefined : open.from, liveStar: undefined });
   const name = person?.name ?? open?.name ?? '';
   const isFollowing = !!open && app.follows.includes(liveFollowID(open.id));
   return (
@@ -251,7 +251,7 @@ export function FollowingList() {
   const shown = (tab === 'live' ? live : people ?? []).filter((one) => !words.trim() || one.name.toLowerCase().includes(words.trim().toLowerCase()));
   return (
     <View style={{ flex: 1, backgroundColor: color.black }}>
-      <PageTop title={t('Following')} back={() => app.set({ livePage: 'stars' })} />
+      <PageTop title={t('Following')} back={() => app.set({ livePage: undefined, liveTab: 'stars' })} />
       <View style={[styles.row, { borderBottomWidth: 0.5, borderColor: '#FFFFFF1F' }]}>
         {([['all', t('Following · {count}', { count: String(people?.length ?? 0) })], ['live', t('Live now · {count}', { count: String(live.length) })]] as const).map(([id, label]) => (
           <Pressable key={id} role="tab" aria-selected={tab === id} onPress={() => setTab(id)} style={{ flex: 1, alignItems: 'center', paddingVertical: 12, borderBottomWidth: 2, borderColor: tab === id ? color.white : 'transparent' }}>

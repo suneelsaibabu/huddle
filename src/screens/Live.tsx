@@ -21,7 +21,8 @@ import { cinemaPhotos } from '../ui/cinemaPhotos.ts';
 import { BigButton, Gradient, MovieTalkRoom, lookOf, talkFetch, talkPost, type PrivateChat } from './MovieTalk.tsx';
 import { Policy } from './Policy.tsx';
 import { homeCountry, useConnectOnline, useDatingCount } from './LiveConnect.tsx';
-import { useStarsLive } from './StarLive.tsx';
+import { StarsList, useStarsLive } from './StarLive.tsx';
+import { ReelsList } from './LiveReels.tsx';
 import { useFollowedLive } from './LiveFollow.tsx';
 import { connectTopics, countOnline, type FollowedLive } from '../core/liveConnect.ts';
 import { SwipeSheet } from '../ui/SwipeSheet.tsx';
@@ -38,56 +39,79 @@ export function Live() {
   const inRooms = Object.values(counts).reduce((sum, room) => sum + room.online, 0);
   const connect = countOnline(online, { scope: 'my', country });
   const requests = app.liveInbox?.incoming.length ?? 0;
-  const stars = useStarsLive();
+  const { live } = useStarsLive();
+  const stars = live.filter((one) => one.isStar);
   const followed = useFollowedLive();
   const dating = useDatingCount();
   const [isChoosing, setChoosing] = useState(false);
   const showsTip = useGoLiveTip();
-  const open = (livePage: 'cinechat' | 'stars' | 'connect' | 'dating') => { void Haptics.selectionAsync(); app.set({ livePage }); };
+  const tab = app.liveTab;
+  const open = (livePage: 'cinechat' | 'connect' | 'dating') => { void Haptics.selectionAsync(); app.set({ livePage }); };
+  const pickTab = (liveTab: typeof tab) => { void Haptics.selectionAsync(); app.set({ liveTab }); };
+  const tabs: { id: typeof tab; label: string; count?: number }[] = [
+    { id: 'stars', label: t('Stars'), count: stars.length }, { id: 'reels', label: t('Reels'), count: live.length - stars.length }, { id: 'connect', label: t('Connect') },
+  ];
+  const cineChat = (
+    <View style={{ height: 124, flexDirection: 'row' }}>
+      <CategoryTile icon="film" tint="#FF453A" title="CineChat" about={t('Movie talk rooms by language')} note={requests > 0 ? t('{count} new chat requests', { count: String(requests) }) : undefined}
+        count={inRooms} label={t('in rooms')} onPress={() => open('cinechat')} accessibilityLabel={t('Open CineChat')} />
+    </View>
+  );
   return (
     <View style={{ flex: 1 }}>
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, padding: 16, paddingTop: insets.top + 16, paddingBottom: barSpace + 24, gap: 14 }}>
-      <View style={[styles.row, { gap: 10, paddingHorizontal: 4 }]}>
-        <T bold size={30}>{t('Live')}</T>
-        <GoLiveButton open={() => { showsTip.done(); setChoosing(true); }} />
-        <View style={{ flex: 1 }} />
-        {/* Your one Huddle profile: what people see in CineChat, Live and Dating, your followers and who you follow. */}
-        <Pressable role="button" accessibilityLabel={t('Your profile')} hitSlop={6} onPress={() => { void Haptics.selectionAsync(); app.set({ livePage: 'me' }); }}
-          style={({ pressed }) => ({ padding: 2, borderRadius: 22, borderWidth: 1.5, borderColor: '#FFFFFF55', opacity: pressed ? 0.7 : 1 })}>
-          <Avatar name={app.profile?.name ?? '?'} isMe size={36} />
-        </Pressable>
-      </View>
-      {/* Once, the first time: what the red button does. */}
-      {showsTip.isOn && (
-        <View style={{ alignItems: 'flex-start', marginTop: -6 }}>
-          <View style={{ width: 12, height: 12, marginLeft: 130, marginBottom: -6, transform: [{ rotate: '45deg' }], backgroundColor: '#F5F5F7' }} />
-          <Pressable role="button" accessibilityLabel={t('Got it')} onPress={showsTip.done}
-            style={[styles.row, { gap: 10, maxWidth: 290, paddingVertical: 10, paddingLeft: 14, paddingRight: 10, borderRadius: 16, backgroundColor: '#F5F5F7' }]}>
-            <T size={14} tone="#000000" style={{ flex: 1, lineHeight: 19 }}>{t('Tap Go live to go live to everyone, take one-to-one calls, or ask for the blue tick.')}</T>
-            <Icon name="close" size={16} color="#00000099" />
+      <View style={{ paddingHorizontal: 16, paddingTop: insets.top + 16, gap: 12 }}>
+        <View style={[styles.row, { gap: 10, paddingHorizontal: 4 }]}>
+          <T bold size={30}>{t('Live')}</T>
+          <GoLiveButton open={() => { showsTip.done(); setChoosing(true); }} />
+          <View style={{ flex: 1 }} />
+          {/* Your one Huddle profile: what people see in CineChat, Live and Dating, your followers and who you follow. */}
+          <Pressable role="button" accessibilityLabel={t('Your profile')} hitSlop={6} onPress={() => { void Haptics.selectionAsync(); app.set({ livePage: 'me' }); }}
+            style={({ pressed }) => ({ padding: 2, borderRadius: 22, borderWidth: 1.5, borderColor: '#FFFFFF55', opacity: pressed ? 0.7 : 1 })}>
+            <Avatar name={app.profile?.name ?? '?'} isMe size={36} />
           </Pressable>
         </View>
-      )}
-      <FollowedLiveRow live={followed} open={open} />
-      <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6, paddingHorizontal: 4 }}>{t('Categories').toUpperCase()}</T>
-
-      {/* The four categories as boxes, two by two, filling the rest of the screen. */}
-      <View style={{ flex: 1, gap: 12, minHeight: 360 }}>
-        <View style={{ flex: 1, flexDirection: 'row', gap: 12 }}>
-          <CategoryTile icon="film" tint="#FF453A" title="CineChat" about={t('Movie talk rooms by language')} note={requests > 0 ? t('{count} new chat requests', { count: String(requests) }) : undefined}
-            count={inRooms} label={t('in rooms')} onPress={() => open('cinechat')} accessibilityLabel={t('Open CineChat')} />
-          <CategoryTile icon="star" tint="#F5C451" title={t('Live now')} about={t('Stars and people live now')} count={stars.live.length} label={t('live now')}
-            onPress={() => open('stars')} accessibilityLabel={t('Open Star Live')} />
-        </View>
-        <View style={{ flex: 1, flexDirection: 'row', gap: 12 }}>
-          <CategoryTile icon="video" tint="#F5F5F7" title={t('Live Connect')} isNew about={t('Video calls and group lives with verified people')} count={connect.people + connect.groups} label={t('online')}
-            onPress={() => open('connect')} accessibilityLabel={t('Open Live Connect')} />
-          <CategoryTile icon="handshake" tint="#FF375F" title={t('Find a friend')} about={t('Meet people near you to make friends')} count={dating} label={t('here now')}
-            onPress={() => open('dating')} accessibilityLabel={t('Open Find a friend')} />
+        {/* Once, the first time: what the red button does. */}
+        {showsTip.isOn && (
+          <View style={{ alignItems: 'flex-start', marginTop: -6 }}>
+            <View style={{ width: 12, height: 12, marginLeft: 130, marginBottom: -6, transform: [{ rotate: '45deg' }], backgroundColor: '#F5F5F7' }} />
+            <Pressable role="button" accessibilityLabel={t('Got it')} onPress={showsTip.done}
+              style={[styles.row, { gap: 10, maxWidth: 290, paddingVertical: 10, paddingLeft: 14, paddingRight: 10, borderRadius: 16, backgroundColor: '#F5F5F7' }]}>
+              <T size={14} tone="#000000" style={{ flex: 1, lineHeight: 19 }}>{t('Tap Go live to go live to everyone, take one-to-one calls, or ask for the blue tick.')}</T>
+              <Icon name="close" size={16} color="#00000099" />
+            </Pressable>
+          </View>
+        )}
+        {followed.length > 0 && <FollowedLiveRow live={followed} open={(page) => (page === 'stars' ? pickTab('reels') : open('connect'))} />}
+        {/* Stars, Reels and Connect. */}
+        <View role="tablist" style={[styles.row, { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.edge }]}>
+          {tabs.map((one) => {
+            const isOn = tab === one.id;
+            return (
+              <Pressable key={one.id} role="tab" aria-selected={isOn} accessibilityLabel={one.label} onPress={() => pickTab(one.id)}
+                style={[styles.row, styles.center, { flex: 1, gap: 6, height: 44, borderBottomWidth: 2.5, borderBottomColor: isOn ? color.white : 'transparent' }]}>
+                {one.id === 'stars' && <Icon name="star" size={14} color={isOn ? '#F5C451' : color.muted} filled={isOn} />}
+                <T bold size={16} tone={isOn ? color.white : color.muted}>{one.label}</T>
+                {!!one.count && <View style={{ minWidth: 18, paddingHorizontal: 5, borderRadius: 9, backgroundColor: '#E5484D' }}><T bold size={11} style={{ textAlign: 'center', lineHeight: 17 }}>{String(one.count)}</T></View>}
+              </Pressable>
+            );
+          })}
         </View>
       </View>
-    </ScrollView>
-    {isChoosing && <GoLiveSheet close={() => setChoosing(false)} />}
+      <View style={{ flex: 1, paddingTop: 10 }}>
+        {tab === 'stars' ? <StarsList live={stars} />
+          : tab === 'reels' ? <ReelsList live={live} banner={cineChat} />
+          : (
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingBottom: barSpace + 24, gap: 12 }}>
+              <View style={{ flex: 1, gap: 12, minHeight: 380 }}>
+                <CategoryTile icon="video" tint="#F5F5F7" title={t('Live Connect')} isNew about={t('Instant video with someone new. Verified people only.')} count={connect.people + connect.groups} label={t('online')}
+                  onPress={() => open('connect')} accessibilityLabel={t('Open Live Connect')} />
+                <CategoryTile icon="handshake" tint="#FF375F" title={t('Find a friend')} about={t('See people’s profiles and add them as friends.')} count={dating} label={t('here now')}
+                  onPress={() => open('dating')} accessibilityLabel={t('Open Find a friend')} />
+              </View>
+            </ScrollView>
+          )}
+      </View>
+      {isChoosing && <GoLiveSheet close={() => setChoosing(false)} />}
     </View>
   );
 }

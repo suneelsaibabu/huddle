@@ -115,9 +115,9 @@ function goBack(): boolean {
   else if (app.showsGroups) app.groupBack();
   else if (app.showsReviews) app.closeReviews();
   else if (app.findsBusinesses) app.set({ findsBusinesses: false });
-  else if (app.livePage && app.tab === 'live') app.set(app.livePage === 'call' ? { livePage: app.liveCall?.kind === 'watch' ? 'stars' : app.liveCall?.kind === 'host' && app.liveCall.mode === 'group' ? undefined : 'connect', liveCall: undefined }
-    : app.livePage === 'star' ? { livePage: app.liveStar?.from ?? 'stars', liveStar: undefined } : app.livePage === 'following' ? { livePage: 'stars' }
-    : { livePage: app.livePage === 'plans' ? 'connect' : app.livePage === 'date' ? 'dating' : undefined });
+  else if (app.livePage && app.tab === 'live') app.set(app.livePage === 'call' ? { livePage: app.liveCall?.kind === 'watch' ? undefined : app.liveCall?.kind === 'host' && app.liveCall.mode === 'group' ? undefined : 'connect', liveCall: undefined }
+    : app.livePage === 'star' ? { livePage: app.liveStar?.from === 'stars' ? undefined : app.liveStar?.from, liveStar: undefined } : app.livePage === 'following' ? { livePage: undefined }
+    : { livePage: app.livePage === 'plans' ? (app.liveCall ? 'call' : 'connect') : app.livePage === 'date' ? 'dating' : undefined });
   else if (app.openChatID) app.set({ openChatID: undefined });
   else if (app.showsArchived && app.tab === 'chats') app.set({ showsArchived: false, note: undefined });
   else if (app.profile && app.tab !== 'chats') app.set({ tab: 'chats' });

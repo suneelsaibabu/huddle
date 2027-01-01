@@ -516,8 +516,8 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
       return true;
     }
     if (path === 'stars/live' && req.method === 'GET') {
-      const live = goLive.starsLive().filter((star) => !blocks(star.id, me) && !blocks(me, star.id)).slice(0, 50)
-        .map(({ id, name, title, viewers, startedAt, kind, topic, charity }) => ({ id, name, title, viewers, startedAt, isStar: kind === 'star', isOfficial: kind === 'connect', topic, isCharity: !!charity }));
+      const live = goLive.starsLive().filter((star) => !blocks(star.id, me) && !blocks(me, star.id)).slice(0, 200)
+        .map(({ id, name, title, viewers, startedAt, kind, topic, charity, country, language }) => ({ id, name, title, viewers, startedAt, isStar: kind === 'star', isOfficial: kind === 'connect', topic, isCharity: !!charity, country, language }));
       reply(res, 200, { live });
       return true;
     }
