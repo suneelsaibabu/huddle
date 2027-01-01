@@ -7,7 +7,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
 import { localeOf, t } from '../core/language.ts';
-import { callExtension, coinPacks, skipPack, isPlanItem, liveTrial, moneyText, priceOf, spendingLimitsIn, yearSavingIn, type LiveItem, type LiveWallet, type PlanItem } from '../core/livePlans.ts';
+import { callExtension, callsAreFree, coinPacks, skipPack, isPlanItem, liveTrial, moneyText, priceOf, spendingLimitsIn, yearSavingIn, type LiveItem, type LiveWallet, type PlanItem } from '../core/livePlans.ts';
 import { serverURL } from '../storage.ts';
 import { Icon } from '../ui/icons.tsx';
 import { T, styles } from '../ui/kit.tsx';
@@ -103,6 +103,14 @@ export function LivePlans() {
       </View>
 
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: insets.bottom + 30, gap: 14 }}>
+        {/* Calls are free for callers for now: no trial and no Plus to sell. */}
+        {callsAreFree && (
+          <View style={{ gap: 6, padding: 18, borderRadius: 26, borderWidth: 1, borderColor: '#3DD68C55', backgroundColor: '#0F3D2C' }}>
+            <T bold size={24} style={{ lineHeight: 30 }}>{t('Calls are free')}</T>
+            <T size={14} tone="#FFFFFFB3" style={{ lineHeight: 20 }}>{t('Call as much as you like, with no time limit and unlimited skips. Coins are for gifts.')}</T>
+          </View>
+        )}
+        {!callsAreFree && (<>
         {/* Where the person is: on the trial, on Plus, or with the trial over. */}
         <View style={{ borderRadius: 26, overflow: 'hidden', borderWidth: 1, borderColor: '#FFFFFF1F' }}>
           <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
@@ -208,6 +216,7 @@ export function LivePlans() {
             </Pressable>
           </View>
         )}
+        </>)}
 
         {/* Coins, for gifts in calls and lives. */}
         <View style={[styles.row, { marginTop: 6 }]}>

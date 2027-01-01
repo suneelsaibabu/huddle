@@ -31,13 +31,13 @@ const MAX_EVENTS = 10_000;
 const MAX_ROOMS = 200;
 const MAX_SEAT_BOOKS = 5_000;
 
-export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProxy = false, now = Date.now, talkHours, talkReportDays, giphyKey, gifFetcher, music: musicSetup, livekit, videoUse, ownerEmail, dataDir, webOrigins = ['http://localhost:8081'], moviesKey, spotlightFetcher, charities, liveTestPurchases = process.env.HUDDLE_TEST_PURCHASES === '1' && process.env.HUDDLE_TEST_DATA === '1' } = {}) {
+export function makeServer({ waitMs = 25_000, ai, usage, referrals, isBehindProxy = false, now = Date.now, talkHours, talkReportDays, giphyKey, gifFetcher, music: musicSetup, livekit, videoUse, ownerEmail, dataDir, webOrigins = ['http://localhost:8081'], moviesKey, spotlightFetcher, charities, liveTestPurchases = process.env.HUDDLE_TEST_PURCHASES === '1' && process.env.HUDDLE_TEST_DATA === '1', callsFree } = {}) {
   const epoch = randomUUID(); // tells phones when a restart has wiped the rooms
   const rooms = new Map();
   // CineChat rooms and private chats: see talk.mjs. Only phones with a pass from Huddle's server may join; messages last
   // `talkHours`, reported ones `talkReportDays`. AI checks reported messages; the owner decides the rest on /review.
   const knows = (pass) => !!ai?.knowsPhone?.(pass);
-  const talk = makeTalk({ folder: dataDir, usage, referrals, now, waitMs, knows, keepHours: talkHours, reportDays: talkReportDays, judge: (words) => ai?.judgeTalk?.(words), checkMedia: (sent) => ai?.checkTalkMedia?.(sent), isNewPass: (pass) => (ai?.isNewPhone ? ai.isNewPhone(pass) && !(ai.isOwnerPass?.(pass)) : true), planOfPass: (pass) => ai?.planOfPhone?.(pass) ?? 'free', isVideoPaused: () => !!videoUse?.isPaused(), isOwnerPass: (pass) => !!ai?.isOwnerPass?.(pass), livekit, autoApprove: process.env.HUDDLE_AUTO_APPROVE === '1' && process.env.HUDDLE_TEST_DATA === '1', allowsTestPurchases: liveTestPurchases, moviesKey, spotlightFetcher, charities });
+  const talk = makeTalk({ folder: dataDir, usage, referrals, now, waitMs, knows, keepHours: talkHours, reportDays: talkReportDays, judge: (words) => ai?.judgeTalk?.(words), checkMedia: (sent) => ai?.checkTalkMedia?.(sent), isNewPass: (pass) => (ai?.isNewPhone ? ai.isNewPhone(pass) && !(ai.isOwnerPass?.(pass)) : true), planOfPass: (pass) => ai?.planOfPhone?.(pass) ?? 'free', isVideoPaused: () => !!videoUse?.isPaused(), isOwnerPass: (pass) => !!ai?.isOwnerPass?.(pass), livekit, autoApprove: process.env.HUDDLE_AUTO_APPROVE === '1' && process.env.HUDDLE_TEST_DATA === '1', allowsTestPurchases: liveTestPurchases, callsFree, moviesKey, spotlightFetcher, charities });
   const health = makeHealth({ now });
   const goals = makeGoals({ file: dataDir && `${dataDir}/goals.json` });
   // The Monday email to the owner: checked every hour, sent once a week, only when email is set up (Resend).

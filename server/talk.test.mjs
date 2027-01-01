@@ -428,7 +428,7 @@ test('Live Connect trial: 10 skips a day, 5-minute calls, 7 days; then the plan,
   assert.equal((await find()).error, 'needs-plan');
   // Buying is off unless test purchases are on.
   assert.equal((await post('live/buy', 'zed', { item: 'plan', country: 'IN' })).status, 501);
-}));
+}, { callsFree: false }));
 
 test('Live Connect test purchases: the plan at the country’s price, coin packs with bonus coins, history, and the limit', () => withTalk(async (helpers) => {
   const { post, get } = helpers;
@@ -473,7 +473,7 @@ test('Live Connect test purchases: the plan at the country’s price, coin packs
   assert.equal(year.wallet.history[0].amount, 999);
   assert.equal(year.wallet.plan.item, 'plan-year');
   assert.equal(year.wallet.plan.until, 1_000_000 + 365 * 86_400_000);
-}, { liveTestPurchases: true }));
+}, { liveTestPurchases: true, callsFree: false }));
 
 test('going live is open to anyone signed in, like Instagram Live; one-to-one calls still need the ID check', () => withTalk(async ({ post, get }) => {
   assert.equal((await post('live/online', 'mia', { mode: 'group', title: 'Morning walk in Hyderabad' })).status, 200);
@@ -905,4 +905,18 @@ test('a host can keep out of the Women / Men filter and still be found under Any
   assert.equal((await post('live/gender-filter', 'dino', { hides: true })).error, 'Sign up first.');
   assert.equal((await post('live/gender-filter', 'cara', { hides: false })).application.hidesGender, false, 'changed with no new review');
   assert.equal((await get('live/me', 'cara')).application.status, 'approved');
+}));
+
+test('calls are free for callers; a host’s 15 free days start at their first live and are kept', () => withTalk(async (helpers) => {
+  const { post, get, tick } = helpers;
+  assert.equal((await get('live/host', 'hana')).host.isStarted, false);
+  await approve(helpers, 'asha', {});
+  await post('live/online', 'asha', { mode: 'call', topic: 'motivation' });
+  const call = (await post('connect/find', 'zed', { topic: 'motivation', country: 'IN' })).call;
+  assert.equal(call.endsAt, undefined, 'no 5-minute limit');
+  await post('live/online', 'hana', { mode: 'group', title: 'Hi' });
+  assert.equal((await get('live/host', 'hana')).host.daysLeft, 15);
+  tick(3 * 86_400_000);
+  await post('live/online', 'hana', { mode: 'group', title: 'Hi' });
+  assert.equal((await get('live/host', 'hana')).host.daysLeft, 12, 'counted from the first live, not the latest');
 }));

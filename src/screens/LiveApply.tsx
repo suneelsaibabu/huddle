@@ -90,6 +90,7 @@ export function GoLiveSheet({ close }: { close: () => void }) {
       </View>
     }>
       <View style={{ paddingHorizontal: 14, paddingBottom: insets.bottom + 16 }}>
+        <HostDaysCard />
         {options.map((option, index) => (
           <Pressable key={option.id} role="button" onPress={option.press}
             style={({ pressed }) => [styles.row, { gap: 14, paddingVertical: 14, paddingHorizontal: 4, borderRadius: 14, backgroundColor: pressed ? '#FFFFFF0D' : 'transparent' }]}>
@@ -399,6 +400,37 @@ function Stepper({ at, isDone }: { at: number; isDone: boolean }) {
 
 /** Where a sent sign-up is: waiting, approved or declined, with what can be done next. */
 /** "Don't show me in the gender filter": people who pick Women or Men don't find this host, only people who pick Anyone. */
+type HostDays = { days: number; isStarted: boolean; daysLeft: number; isOver: boolean };
+
+/**
+ * A host's free days, at the top of Go Live: "Become a host · 15 days free" before the first live, then how many are
+ * left. The server counts them. After them, going live stays open until a host plan is on sale.
+ */
+function HostDaysCard() {
+  const [host, setHost] = useState<HostDays>();
+  useEffect(() => {
+    let isDone = false;
+    void talkFetch('live/host').then(async (response) => { if (response.ok && !isDone) setHost(((await response.json()) as { host: HostDays }).host); }).catch(() => {});
+    return () => { isDone = true; };
+  }, []);
+  if (!host) return null;
+  const title = !host.isStarted ? t('Become a host · {days} days free', { days: String(host.days) })
+    : host.isOver ? t('Your {days} free host days are over', { days: String(host.days) })
+    : host.daysLeft === 1 ? t('1 free host day left') : t('{count} free host days left', { count: String(host.daysLeft) });
+  const detail = !host.isStarted ? t('Your free days start the first time you go live. Watching lives is always free.')
+    : host.isOver ? t('Host plans are coming soon. You can keep going live for now.')
+    : t('Go live as much as you like. Watching lives is always free.');
+  return (
+    <View style={[styles.row, { gap: 12, padding: 14, marginBottom: 6, borderRadius: 18, borderWidth: 1, borderColor: '#8E7CFF59', backgroundColor: '#8E7CFF1F' }]}>
+      <View style={[styles.center, { width: 40, height: 40, borderRadius: 12, backgroundColor: '#8E7CFF59' }]}><Icon name="sparkle" size={18} color={color.white} /></View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <T bold size={15}>{title}</T>
+        <T size={12} tone={color.soft} style={{ lineHeight: 17 }}>{detail}</T>
+      </View>
+    </View>
+  );
+}
+
 function GenderFilterRow({ hides, change }: { hides: boolean; change: (hides: boolean) => void }) {
   return (
     <View style={[styles.row, { gap: 12, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card }]}>

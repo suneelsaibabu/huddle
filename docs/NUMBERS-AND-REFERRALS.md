@@ -135,3 +135,9 @@ While testing, first purchases are test purchases, so rewards are test credit to
 - AI is used only when someone types or says a bill ("I paid 60 for dinner, split 4 ways") or sends a bill photo. Both use Claude Haiku: about 0.1–0.2 cents a request. Each counts as one AI answer for the day, so the daily free limit covers it.
 - Spotting "I paid 40 for pizza" in a chat happens on the phone at no cost; AI runs only after the person taps Add.
 - Kept on the server in `server/data/splits.json`. Bill photos are not kept, only the items read from them.
+
+## Live: free calls, 15 free host days (decided 2027-01-01)
+- **Callers pay nothing for now.** The 7-day Live Connect trial, the 5-minute call limit and the 10 skips a day are switched off (`callsAreFree` in src/core/livePlans.ts). Set it to false to bring back the trial and Plus.
+- **Hosts get 15 free days**, counted by the server from their first live (server/data/hosts.json), so reinstalling doesn't start them again. Go Live shows "Become a host · 15 days free", then the days left.
+- **After day 15 nothing is blocked yet:** there's no host plan in the App Store. When one exists, day 15 opens the plan page, with reminders on days 12 and 14.
+- Watching lives and Reels stays free for everyone. Coins are still for gifts.

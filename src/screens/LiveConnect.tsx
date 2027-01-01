@@ -14,7 +14,7 @@ import { T, TabBarSpace, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { Gradient, talkFetch } from './MovieTalk.tsx';
 import { useLiveWallet } from './LivePlans.tsx';
-import { liveTrial } from '../core/livePlans.ts';
+import { callsAreFree, liveTrial } from '../core/livePlans.ts';
 
 /** Each topic's icon. */
 export const topicIcons: Record<ConnectTopic, IconName> = {
@@ -108,7 +108,8 @@ export function LiveConnect() {
       </View>
 
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 16, gap: 10 }}>
-        {isConnected && <TrialBanner wallet={wallet} />}
+        {/* Calls are free for callers for now, so there's no trial to show. */}
+        {isConnected && !callsAreFree && <TrialBanner wallet={wallet} />}
         <Switch label={t('Where people are from')} options={[
           { id: 'my', title: countryName ? `${flagOf(country ?? '')} ${t('My country')}` : t('My country') },
           { id: 'world', title: `🌍 ${t('Worldwide')}` },

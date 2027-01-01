@@ -77,7 +77,7 @@ const newChannel = () => ({ rev: 1, n: 1, messages: [], ids: new Set(), seen: ne
  * `keepHours` and `reportDays` say how long room messages, and reported ones, are kept.
  */
 /** `judge(words)` is AI's verdict on a reported message: 'breaks', 'fine', or undefined when it can't say. */
-export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, knows = () => false, keepHours = 3, reportDays = 7, judge = async () => undefined, checkMedia = async () => undefined, isNewPass = () => false, planOfPass = () => 'free', isVideoPaused = () => false, isOwnerPass = () => false, livekit = {}, autoApprove = false, allowsTestPurchases = false, moviesKey, spotlightFetcher, charities, folder } = {}) {
+export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, knows = () => false, keepHours = 3, reportDays = 7, judge = async () => undefined, checkMedia = async () => undefined, isNewPass = () => false, planOfPass = () => 'free', isVideoPaused = () => false, isOwnerPass = () => false, livekit = {}, autoApprove = false, allowsTestPurchases = false, callsFree, moviesKey, spotlightFetcher, charities, folder } = {}) {
   const epoch = randomUUID();
   const rooms = new Map();
   const threads = new Map(); // private chats, by id
@@ -394,7 +394,7 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
     return { form: { kind, name, bio, knownFor: kind === 'star' ? knownFor : undefined, field: kind === 'star' ? starFieldOf(form.field, knownFor) : undefined, link: kind === 'star' ? link : undefined, topics, languages, gender, hidesGender: form.hidesGender === true, country, birth: form.birth } };
   };
   /** Going online, matching people with providers, and calls: see golive.mjs. */
-  const goLive = makeGoLive({ now, usage, referrals, livekit, allowsTestPurchases, ...(charities && { charities }), applicationOf: (id) => applications.get(id), blocks,
+  const goLive = makeGoLive({ now, usage, referrals, livekit, allowsTestPurchases, callsFree, folder, ...(charities && { charities }), applicationOf: (id) => applications.get(id), blocks,
     block: (me, who) => addBlock(me, who), isBlocked: (id) => (blockedUntil.get(id) ?? 0) > now() });
   /** CineChat Live: one live at a time in a room, with a host and up to 3 speakers. See roomlive.mjs. */
   const roomLive = makeRoomLive({ now, livekit, judge, isNew: isNewPass, planOf: planOfPass, isVideoPaused, isOwner: isOwnerPass, blockedUntil: (id) => blockedUntil.get(id) ?? 0,

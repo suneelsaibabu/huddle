@@ -7,11 +7,12 @@
 // still match, skip and end, and the phone says video isn't set up. Test version: kept in memory.
 import { productOf } from './catalog.mjs';
 import { createHmac, randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join as joinPath } from 'node:path';
 import { offApp } from '../src/core/dating.ts';
 import { charityProblem, donationProblem } from '../src/core/charity.ts';
 import { makeCharities } from './charities.mjs';
-import { callExtension, coinPacks, giftOf, hostEarns, skipPack, isPlanItem, planDays, priceOf, purchaseProblem, walletOf } from '../src/core/livePlans.ts';
+import { callExtension, callsAreFree, coinPacks, giftOf, hostDays, hostEarns, skipPack, isPlanItem, planDays, priceOf, purchaseProblem, walletOf } from '../src/core/livePlans.ts';
 
 const CHAT_LENGTH = 150;
 const CHAT_KEEP = 300;
@@ -47,9 +48,19 @@ export function liveKitToken({ key, secret, room, identity, name, canPublish, no
  * The going-live part of the talk server. It needs, from talk.mjs: each person's sign-up, whether one blocked the
  * other, the block list to add to, and the strike rule (24 hours, then a week) for someone reported and found at fault.
  */
-export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, blocks, block, isBlocked, livekit = {}, allowsTestPurchases = false, charities = makeCharities({ now }) }) {
+export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, blocks, block, isBlocked, livekit = {}, allowsTestPurchases = false, callsFree = callsAreFree, folder, charities = makeCharities({ now }) }) {
   /** Each person's trial, plan, coins and purchases, by id. */
   const wallets = new Map();
+  // When each host first went live: their 15 free days count from then. Kept on disk, so a restart or a reinstall
+  // doesn't start them again.
+  const hostFile = folder && joinPath(folder, 'hosts.json');
+  const hostSince = new Map();
+  try { if (hostFile && existsSync(hostFile)) for (const [id, at] of Object.entries(JSON.parse(readFileSync(hostFile, 'utf8')))) if (Number.isFinite(at)) hostSince.set(id, at); } catch { /* starts empty */ }
+  const saveHosts = () => {
+    if (!hostFile) return;
+    try { mkdirSync(folder, { recursive: true }); writeFileSync(hostFile, JSON.stringify(Object.fromEntries(hostSince))); } catch { /* tried again at the next change */ }
+  };
+  const hostView = (id) => hostDays(hostSince.get(id), now());
   const recordOf = (id) => { let one = wallets.get(id); if (!one) { one = { coins: 0, skips: [], history: [] }; wallets.set(id, one); } return one; };
   const countryOf = (value) => (typeof value === 'string' && /^[A-Z]{2}$/.test(value) ? value : undefined);
   // Songs and filters on a live. The host picks them; each viewer's phone plays the song itself, timed to the host, and
@@ -184,6 +195,7 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
       }
       if (!place.get(me)) usage?.record(me, { quiet: true, events: { liveStart: 1, ...(kind === 'star' && { starLive: 1 }) } });
       lastNames.set(me, approved?.name ?? name);
+      if (!hostSince.has(me)) { hostSince.set(me, now()); saveHosts(); }
       place.set(me, { id: me, name: approved?.name ?? name, kind, isVerified: !!approved, topic, gender: approved?.hidesGender ? undefined : approved?.gender, mode,
         // A live to an audience shows in Reels by its country and language; one-to-one calls keep the checked country.
         country: mode === 'group' ? countryOf(body.json?.country) ?? approved?.country ?? before?.country : approved?.country,
@@ -195,6 +207,8 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
       return true;
     }
     // The songs a host can add, and the host changing the song, its on/off and volume, or the filter.
+    // A host's free days: not started until their first live, then counted down from 15.
+    if (path === 'live/host' && req.method === 'GET') { reply(res, 200, { host: hostView(me) }); return true; }
     if (path === 'live/music' && req.method === 'GET') {
       reply(res, 200, { songs: library.map(({ id, title, mood, seconds, file }) => ({ id, title, mood, seconds, url: `/live-music/${file}` })), filters: liveFilters });
       return true;
@@ -250,7 +264,7 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
       if (!name) { reply(res, 400, { error: 'Set your name in your profile first.' }); return true; }
       const { topic, gender, scope, country } = body.json ?? {};
       const record = recordOf(me);
-      const wallet = walletOf(record, now(), countryOf(country));
+      const wallet = walletOf(record, now(), countryOf(country), callsFree);
       if (!wallet.canCall) { reply(res, 402, { error: 'needs-plan', wallet }); return true; }
       const skipped = new Set(Array.isArray(body.json?.skipped) ? body.json.skipped.slice(0, 200) : []);
       const current = callOf(me);
@@ -262,7 +276,7 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
         .sort((a, b) => a.seenAt - b.seenAt)[0];
       if (!found) { reply(res, 200, { call: null, hasVideo }); return true; }
       record.trialStartedAt ??= now(); // the trial starts with the first call
-      const minutes = walletOf(record, now(), countryOf(country)).callMinutes;
+      const minutes = walletOf(record, now(), countryOf(country), callsFree).callMinutes;
       const call = { id: randomUUID(), room: `call-${randomUUID()}`, provider: found.id, user: me, userName: name, topic: found.topic, startedAt: now(),
         ...(minutes && { endsAt: now() + minutes * 60_000 }) };
       calls.set(call.id, call);
@@ -277,10 +291,10 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
       if (!body) return true;
       const record = recordOf(me);
       const country = countryOf(body.json?.country);
-      if (record.coins < skipPack.coins) { reply(res, 402, { error: 'no-coins', wallet: walletOf(record, now(), country) }); return true; }
+      if (record.coins < skipPack.coins) { reply(res, 402, { error: 'no-coins', wallet: walletOf(record, now(), country, callsFree) }); return true; }
       record.coins -= skipPack.coins;
       record.boughtSkips = (record.boughtSkips ?? 0) + skipPack.skips;
-      reply(res, 200, { wallet: walletOf(record, now(), country) });
+      reply(res, 200, { wallet: walletOf(record, now(), country, callsFree) });
       return true;
     }
 
@@ -292,11 +306,11 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
       if (!call || call.id !== body.json?.call || call.user !== me) { reply(res, 404, { error: 'No such call' }); return true; }
       const record = recordOf(me);
       const country = countryOf(body.json?.country);
-      if (!call.endsAt) { reply(res, 200, { call: viewOf(call, me), wallet: walletOf(record, now(), country) }); return true; }
-      if (record.coins < callExtension.coins) { reply(res, 402, { error: 'no-coins', wallet: walletOf(record, now(), country) }); return true; }
+      if (!call.endsAt) { reply(res, 200, { call: viewOf(call, me), wallet: walletOf(record, now(), country, callsFree) }); return true; }
+      if (record.coins < callExtension.coins) { reply(res, 402, { error: 'no-coins', wallet: walletOf(record, now(), country, callsFree) }); return true; }
       record.coins -= callExtension.coins;
       call.endsAt += callExtension.minutes * 60_000;
-      reply(res, 200, { call: viewOf(call, me), wallet: walletOf(record, now(), country) });
+      reply(res, 200, { call: viewOf(call, me), wallet: walletOf(record, now(), country, callsFree) });
       return true;
     }
 
@@ -310,7 +324,7 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
       const other = call.provider === me ? call.user : call.provider;
       if (how === 'skip' && call.user === me) {
         const record = recordOf(me);
-        const wallet = walletOf(record, now(), countryOf(body.json?.country));
+        const wallet = walletOf(record, now(), countryOf(body.json?.country), callsFree);
         if (!wallet.canSkip) { reply(res, 402, { error: 'no-skips', wallet }); return true; }
         // Today's free skips go first, then bought ones.
         if (!wallet.plan && wallet.trial.skipsLeft <= (record.boughtSkips ?? 0)) record.boughtSkips = Math.max(0, (record.boughtSkips ?? 0) - 1);
@@ -330,7 +344,7 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
 
     // The person's trial, plan, coins and purchases.
     if (path === 'live/wallet' && req.method === 'GET') {
-      reply(res, 200, { wallet: walletOf(recordOf(me), now(), countryOf(new URL(req.url, 'http://x').searchParams.get('country'))), canBuy: allowsTestPurchases });
+      reply(res, 200, { wallet: walletOf(recordOf(me), now(), countryOf(new URL(req.url, 'http://x').searchParams.get('country')), callsFree), canBuy: allowsTestPurchases });
       return true;
     }
     // A test purchase: the plan for a month or a year, or a coin pack. Only with HUDDLE_TEST_PURCHASES=1; no money moves. The
@@ -359,14 +373,14 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
       // For the owner's totals: dollars only, so currencies aren't mixed; other currencies are counted as purchases.
       usage?.record(me, { quiet: true, events: {}, money: currency === 'USD' && cents - taken > 0 ? [{ kind: pack ? 'coins' : 'plus', product: productOf(item), cents: cents - taken, isTest: true }] : [] });
       record.history = record.history.slice(0, 200);
-      reply(res, 200, { wallet: walletOf(record, now(), country) });
+      reply(res, 200, { wallet: walletOf(record, now(), country, callsFree) });
       return true;
     }
     // Ending the plan: it stops now, in the test version.
     if (path === 'live/plan' && req.method === 'DELETE') {
       const record = recordOf(me);
       record.plan = undefined;
-      reply(res, 200, { wallet: walletOf(record, now(), countryOf(new URL(req.url, 'http://x').searchParams.get('country'))) });
+      reply(res, 200, { wallet: walletOf(record, now(), countryOf(new URL(req.url, 'http://x').searchParams.get('country')), callsFree) });
       return true;
     }
     // A monthly spending limit, in the country's money, or none.
@@ -376,7 +390,7 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
       const record = recordOf(me);
       const limit = body.json?.limit;
       record.limit = typeof limit === 'number' && Number.isFinite(limit) && limit > 0 && limit < 10_000_000 ? limit : undefined;
-      reply(res, 200, { wallet: walletOf(record, now(), countryOf(body.json?.country)) });
+      reply(res, 200, { wallet: walletOf(record, now(), countryOf(body.json?.country), callsFree) });
       return true;
     }
 
@@ -450,7 +464,7 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
       if (!isLive && !isCall) { reply(res, 404, { error: 'This live has ended.' }); return true; }
       const record = recordOf(me);
       const country = countryOf(body.json?.country);
-      if (record.coins < gift.coins) { reply(res, 402, { error: 'no-coins', wallet: walletOf(record, now(), country) }); return true; }
+      if (record.coins < gift.coins) { reply(res, 402, { error: 'no-coins', wallet: walletOf(record, now(), country, callsFree) }); return true; }
       record.coins -= gift.coins;
       usage?.record(me, { quiet: true, events: { liveGift: 1 } });
       const earns = hostEarns(gift.coins);
@@ -466,7 +480,7 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
       } else {
         call.gifts = [...(call.gifts ?? []), { id: randomUUID(), from: me, name: from, gift: gift.id, at: now() }].slice(-20);
       }
-      reply(res, 200, { wallet: walletOf(record, now(), country) });
+      reply(res, 200, { wallet: walletOf(record, now(), country, callsFree) });
       return true;
     }
     // Comments on a live: anyone watching (or the host) can read and write them; the host can pin one or hide any.
@@ -545,7 +559,7 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
 
   return {
     /** Deletes the account's coins, plan, purchases and live state. Apple subscriptions are cancelled in iPhone Settings. */
-    forget(id) { wallets.delete(id); connectOnline.delete(id); groupLives.delete(id); lastNames.delete(id); charityTotals.delete(id); },
+    forget(id) { wallets.delete(id); if (hostSince.delete(id)) saveHosts(); connectOnline.delete(id); groupLives.delete(id); lastNames.delete(id); charityTotals.delete(id); },
     handle,
     /** Live Connect providers online now, for the counts by topic. */
     connectOnline: () => [...connectOnline.values(), ...[...groupLives.values()].filter((one) => one.kind === 'connect' && one.topic)].filter(fresh),

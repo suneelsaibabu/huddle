@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { coinPacks, livePriceIn, livePrices, moneyText, priceOf, purchaseProblem, spendingLimitsIn, walletOf, type WalletRecord } from '../src/core/livePlans.ts';
+import { coinPacks, livePriceIn, livePrices, moneyText, priceOf, purchaseProblem, spendingLimitsIn, walletOf, hostDays, callsAreFree, type WalletRecord } from '../src/core/livePlans.ts';
 
 const DAY = 86_400_000;
 const fresh = (): WalletRecord => ({ coins: 0, skips: [], history: [] });
@@ -23,17 +23,17 @@ test('each country pays its own price for the plan and coins', () => {
 
 test('the trial: unlimited until it starts, then 7 days, 10 skips a day and 5-minute calls', () => {
   const now = new Date(2026, 11, 27, 12).getTime();
-  assert.equal(walletOf(fresh(), now).canCall, true);
+  assert.equal(walletOf(fresh(), now, undefined, false).canCall, true);
   const record = { ...fresh(), trialStartedAt: now, skips: Array.from({ length: 10 }, (_, i) => now - i * 1000) };
-  const wallet = walletOf(record, now);
+  const wallet = walletOf(record, now, undefined, false);
   assert.equal(wallet.callMinutes, 5);
   assert.equal(wallet.canSkip, false);
   assert.equal(wallet.trial.skipsLeft, 0);
-  assert.equal(walletOf(record, now + DAY).canSkip, true, 'skips come back the next day');
-  const later = walletOf(record, now + 7 * DAY);
+  assert.equal(walletOf(record, now + DAY, undefined, false).canSkip, true, 'skips come back the next day');
+  const later = walletOf(record, now + 7 * DAY, undefined, false);
   assert.equal(later.canCall, false);
   assert.equal(later.canFollow, false);
-  const planned = walletOf({ ...record, plan: { until: now + 8 * DAY, country: 'US' } }, now + 7 * DAY);
+  const planned = walletOf({ ...record, plan: { until: now + 8 * DAY, country: 'US' } }, now + 7 * DAY, undefined, false);
   assert.equal(planned.canCall && planned.canSkip && planned.canFollow, true);
   assert.equal(planned.callMinutes, undefined, 'no call time limit with Plus');
 });
@@ -48,9 +48,27 @@ test('a purchase that would pass the monthly spending limit is stopped', () => {
 test('bought skips count after the day’s free ones, and Plus calls have no time limit', () => {
   const now = new Date(2026, 5, 10, 12).getTime();
   const used: WalletRecord = { ...fresh(), trialStartedAt: now - DAY, skips: Array.from({ length: 10 }, (_, i) => now - i * 1000) };
-  assert.equal(walletOf(used, now).canSkip, false);
-  const bought = walletOf({ ...used, boughtSkips: 3 }, now);
+  assert.equal(walletOf(used, now, undefined, false).canSkip, false);
+  const bought = walletOf({ ...used, boughtSkips: 3 }, now, undefined, false);
   assert.equal(bought.canSkip, true);
   assert.equal(bought.trial.skipsLeft, 3);
-  assert.equal(walletOf({ ...fresh(), plan: { until: now + DAY, country: 'US' } }, now).callMinutes, undefined);
+  assert.equal(walletOf({ ...fresh(), plan: { until: now + DAY, country: 'US' } }, now, undefined, false).callMinutes, undefined);
+});
+
+test('calls are free for callers for now: no trial end, no skip limit, no call time limit', () => {
+  assert.equal(callsAreFree, true);
+  const record: WalletRecord = { trialStartedAt: 1_000, coins: 0, skips: Array.from({ length: 30 }, () => 50 * DAY), history: [] };
+  const wallet = walletOf(record, 50 * DAY);
+  assert.equal(wallet.canCall && wallet.canSkip && wallet.canFollow, true);
+  assert.equal(wallet.callMinutes, undefined);
+});
+
+test('a host gets 15 free days from their first live', () => {
+  assert.equal(hostDays(undefined, 0).isStarted, false);
+  assert.equal(hostDays(undefined, 0).daysLeft, 15);
+  const start = 10 * DAY;
+  assert.equal(hostDays(start, start + DAY / 2).daysLeft, 15);
+  assert.equal(hostDays(start, start + 3 * DAY).daysLeft, 12);
+  assert.equal(hostDays(start, start + 15 * DAY).isOver, true);
+  assert.equal(hostDays(start, start + 15 * DAY).daysLeft, 0);
 });
