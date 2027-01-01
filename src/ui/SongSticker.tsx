@@ -2,6 +2,7 @@
 import { Image } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, View } from 'react-native';
+import { playSong } from './songPlayer.ts';
 import { partStartOf, previewSeconds, songCardAt, songPartSeconds, type Song } from '../core/music.ts';
 import { t } from '../core/language.ts';
 import { Icon } from './icons.tsx';
@@ -124,7 +125,7 @@ const barsOf = (id: string, count: number) => {
 
 /**
  * Picking which 15 seconds of the song play, as in Instagram: the strip is the whole 30-second preview, and the white box
- * is the part. Drag it; letting go plays from there.
+ * is the part. Touch or drag anywhere on the strip: the part jumps there, and the song plays from where the finger is as it moves.
  */
 export function SongPartBar({ song, change }: { song: Song; change: (song: Song) => void }) {
   const [width, setWidth] = useState(0);
@@ -133,16 +134,33 @@ export function SongPartBar({ song, change }: { song: Song; change: (song: Song)
   const latest = useRef({ song, change, width });
   useEffect(() => { latest.current = { song, change, width }; });
   const from = useRef(0);
+  // While dragging, the song follows the finger, a few times a second so it doesn't stutter.
+  const heard = useRef({ at: -1, when: 0 });
+  const hear = (seconds: number, now = false) => {
+    const when = Date.now();
+    if (!now && (seconds === heard.current.at || when - heard.current.when < 180)) return;
+    heard.current = { at: seconds, when };
+    playSong(latest.current.song.preview, seconds || undefined);
+  };
   const secondsAt = (dx: number) => partStartOf(from.current + (dx / Math.max(1, latest.current.width)) * previewSeconds);
   // The drag reads the latest values from the ref only while a finger moves, never during a render.
   // eslint-disable-next-line react-hooks/refs
   const [pan] = useState(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onPanResponderTerminationRequest: () => false,
-    onPanResponderGrant: () => { from.current = latest.current.song.start ?? 0; setDragStart(from.current); },
-    onPanResponderMove: (_e, { dx }) => setDragStart(secondsAt(dx)),
+    onPanResponderGrant: (e) => {
+      // A touch outside the box moves the box there, centred on the finger; a touch on the box drags it from where it is.
+      const { width: wide, song: now } = latest.current;
+      const at = (e.nativeEvent.locationX / Math.max(1, wide)) * previewSeconds;
+      const start = now.start ?? 0;
+      from.current = at >= start && at <= start + songPartSeconds ? start : partStartOf(at - songPartSeconds / 2);
+      setDragStart(from.current);
+      hear(from.current, true);
+    },
+    onPanResponderMove: (_e, { dx }) => { const next = secondsAt(dx); setDragStart(next); hear(next); },
     onPanResponderRelease: (_e, { dx }) => {
       const next = secondsAt(dx);
+      hear(next, true);
       const { song: now, change: changeNow } = latest.current;
       setDragStart(undefined);
       changeNow({ ...now, ...(next > 0 ? { start: next } : { start: undefined }) });
@@ -165,7 +183,7 @@ export function SongPartBar({ song, change }: { song: Song; change: (song: Song)
         </View>
         {width > 0 && <View pointerEvents="none" style={{ position: 'absolute', left: left - 4, width: width * part + 8, top: 0, bottom: 0, borderRadius: 10, borderWidth: 2.5, borderColor: '#FFFFFF', backgroundColor: dragStart !== undefined ? '#FFFFFF1A' : 'transparent' }} />}
       </View>
-      <T size={11} tone="#FFFFFF99" style={{ textAlign: 'center' }}>{t('Drag to pick the part that plays')}</T>
+      <T size={11} tone="#FFFFFF99" style={{ textAlign: 'center' }}>{t('Touch or drag anywhere to pick the part that plays')}</T>
     </View>
   );
 }
