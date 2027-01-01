@@ -44,7 +44,7 @@ export const offApp = /(\+?\d[\d\s-]{7,}\d)|@\w+\.\w|https?:|www\.|\b(insta|inst
 
 /** Why a profile can't be saved, if it can't. */
 export function datingProblem(profile: Partial<DatingProfile> | undefined): string | undefined {
-  if (!profile || typeof profile !== 'object') return 'Fill in your dating profile.';
+  if (!profile || typeof profile !== 'object') return 'Fill in your Find a friend profile.';
   const { name, age, gender, want, ageMin, ageMax, scope, bio, photos } = profile;
   if (typeof name !== 'string' || !name.trim()) return 'Add your first name.';
   if (typeof age !== 'number' || !Number.isInteger(age) || age < datingAges.min) return 'Dating is for people 18 and over.';

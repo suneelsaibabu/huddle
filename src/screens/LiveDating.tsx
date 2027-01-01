@@ -130,7 +130,7 @@ export function LiveDating() {
     <View style={{ flex: 1, backgroundColor: color.black }}>
       <Header title={t('Find a friend')} back={() => app.set({ livePage: undefined })} />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 30, gap: 18 }}>
-        {!isConnected && <T size={13} tone={color.muted}>{t('Dating needs Huddle’s server, which isn’t connected right now.')}</T>}
+        {!isConnected && <T size={13} tone={color.muted}>{t('Find a friend needs Huddle’s server, which isn’t connected right now.')}</T>}
 
         {/* A profile from before locations: one nudge to add where they live. */}
         {profile && !profile.place && (
@@ -151,7 +151,11 @@ export function LiveDating() {
               <T bold size={20} numberOfLines={1}>{`${profile.name}, ${profile.age}`}</T>
               <T size={13} tone={color.muted} numberOfLines={2}>{profile.bio || t('Add a few words about you')}</T>
             </View>
-            <T bold size={14} tone={color.soft}>{t('Edit')}</T>
+            {/* A bright pill, so it's clear the profile can be changed. */}
+            <View style={[styles.row, { gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: '#F5F5F7' }]}>
+              <Icon name="compose" size={14} color="#000000" />
+              <T bold size={14} tone="#000000">{t('Edit')}</T>
+            </View>
           </Pressable>
         )}
         {profile && (
@@ -356,7 +360,7 @@ function ProfileForm({ profile, files, isNew, close, saved, removed }: { profile
         contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 30, gap: 22 }}>
         {isNew && (
           <View style={{ gap: 6 }}>
-            <T bold size={26} style={{ lineHeight: 32 }}>{t('Meet someone on a video date')}</T>
+            <T bold size={26} style={{ lineHeight: 32 }}>{t('Meet someone new on a video call')}</T>
             <T size={14} tone={color.muted} style={{ lineHeight: 20 }}>{t('Free, for people 18 and over. Only your first name, age and a few words show.')}</T>
           </View>
         )}
@@ -446,11 +450,11 @@ function ProfileForm({ profile, files, isNew, close, saved, removed }: { profile
         {photoIDs.length === 0 && <T size={13} tone={color.muted} style={{ textAlign: 'center' }}>{isUploading ? t('Your photo is still uploading…') : t('Add at least one photo to start.')}</T>}
         <Pressable role="button" disabled={isSaving || isUploading || photoIDs.length === 0} onPress={() => void send()}
           style={({ pressed }) => [styles.center, { height: 54, borderRadius: 27, backgroundColor: photoIDs.length === 0 || isUploading ? color.surface : pressed || isSaving ? '#C7C7CC' : '#F5F5F7' }]}>
-          <T bold size={16} tone={photoIDs.length === 0 || isUploading ? color.faint : '#000000'}>{isNew ? t('Start dating') : t('Save')}</T>
+          <T bold size={16} tone={photoIDs.length === 0 || isUploading ? color.faint : '#000000'}>{isNew ? t('Start meeting people') : t('Save')}</T>
         </Pressable>
         {!!removed && (
           <Pressable role="button" onPress={() => void remove()} style={[styles.center, { height: 44 }]}>
-            <T bold size={14} tone={color.dangerText}>{t('Delete my dating profile')}</T>
+            <T bold size={14} tone={color.dangerText}>{t('Delete my Find a friend profile')}</T>
           </Pressable>
         )}
       </ScrollView>
@@ -686,7 +690,7 @@ function DatingProfileSheet({ person, close, children }: { person: DatingCard; c
         )}
         {!!person.bio && <T size={15} style={{ lineHeight: 22 }}>{person.bio}</T>}
         {children}
-        <T size={12} tone={color.faint} style={{ lineHeight: 17 }}>{t('Your dating profile is only shown to your dates and matches, never on your Huddle profile.')}</T>
+        <T size={12} tone={color.faint} style={{ lineHeight: 17 }}>{t('Your Find a friend profile is only shown to people you call and your matches, never on your Huddle profile.')}</T>
       </ScrollView>
     </SwipeSheet>
   );
@@ -806,7 +810,7 @@ export function DatingDate() {
         const response = await talkFetch('dating/find', { method: 'POST', body: JSON.stringify({ skipped: skipped.current }) });
         const answer = (await response.json()) as { date?: DateView | null; error?: string };
         if (isDone) return;
-        if (!response.ok) { setProblem(answer.error === 'blocked' ? t('You can’t date right now because of a report.') : answer.error ? t(answer.error) : t('Something went wrong. Try again.')); return; }
+        if (!response.ok) { setProblem(answer.error === 'blocked' ? t('You can’t use Find a friend right now because of a report.') : answer.error ? t(answer.error) : t('Something went wrong. Try again.')); return; }
         if (answer.date) { current.current = answer.date; setDate(answer.date); void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); return; }
       } catch { /* tried again soon */ }
       if (!isDone) timer = setTimeout(() => void find(), 3000);
@@ -870,14 +874,14 @@ export function DatingDate() {
 
   if (chat) return <MovieTalkRoom chat={chat} close={() => { setChat(undefined); void refreshInbox(); backToDating(); }} />;
   if (problem) {
-    return <Stage tone="#1A1B22"><Message icon="flag" title={problem} action={t('Next date')} onAction={() => { setProblem(undefined); next(); }} onDone={backToDating} /></Stage>;
+    return <Stage tone="#1A1B22"><Message icon="flag" title={problem} action={t('Next person')} onAction={() => { setProblem(undefined); next(); }} onDone={backToDating} /></Stage>;
   }
   if (ended) {
     return (
       <Stage tone={ended.matched ? '#4A0F22' : '#1A1B22'}>
         <Message icon={ended.matched ? 'heart' : 'hangUp'} title={ended.matched ? t('You and {name} matched', { name: ended.name }) : t('{name} left the date', { name: ended.name })}
-          note={ended.matched ? `${t('Your chat is in Matches on the Dating page.')}\n\n${t('Meeting in person? Meet somewhere public, tell a friend where you’re going, get there and back on your own, and don’t share your home address. Video date again first if you’re unsure.')}` : undefined}
-          action={ended.matched && ended.chat ? t('Message {name}', { name: ended.name }) : t('Next date')}
+          note={ended.matched ? `${t('Your chat is in Matches on the Find a friend page.')}\n\n${t('Meeting in person? Meet somewhere public, tell a friend where you’re going, get there and back on your own, and don’t share your home address. Video call again first if you’re unsure.')}` : undefined}
+          action={ended.matched && ended.chat ? t('Message {name}', { name: ended.name }) : t('Next person')}
           onAction={() => (ended.matched && ended.chat ? openChat(ended.chat, ended.withId, ended.name) : next())} onDone={backToDating} />
       </Stage>
     );

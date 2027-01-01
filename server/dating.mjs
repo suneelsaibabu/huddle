@@ -91,7 +91,7 @@ export function makeDating({ now = Date.now, blocks, block, isBlocked, passFor, 
       const body = await bodyOf(req, res);
       if (!body) return true;
       const mine = profiles.get(me);
-      if (!mine) { reply(res, 400, { error: 'Fill in your dating profile.' }); return true; }
+      if (!mine) { reply(res, 400, { error: 'Fill in your Find a friend profile.' }); return true; }
       if (isBlocked(me)) { reply(res, 403, { error: 'blocked' }); return true; }
       const current = dateOf(me);
       if (current) { waiting.delete(me); reply(res, 200, { date: viewOf(current, me) }); return true; }
@@ -160,7 +160,7 @@ export function makeDating({ now = Date.now, blocks, block, isBlocked, passFor, 
       const body = await bodyOf(req, res);
       if (!body) return true;
       const date = dateOf(me);
-      if (!date || date.id !== body.json?.date) { reply(res, 404, { error: 'This date has ended.' }); return true; }
+      if (!date || date.id !== body.json?.date) { reply(res, 404, { error: 'This call has ended.' }); return true; }
       date.likes.add(me);
       if (date.likes.size === 2 && !date.chat) {
         const [a, b] = date.people;
@@ -175,7 +175,7 @@ export function makeDating({ now = Date.now, blocks, block, isBlocked, passFor, 
       const body = await bodyOf(req, res);
       if (!body) return true;
       const date = dates.get(body.json?.date);
-      if (!date || !date.people.includes(me)) { reply(res, 404, { error: 'This date has ended.' }); return true; }
+      if (!date || !date.people.includes(me)) { reply(res, 404, { error: 'This call has ended.' }); return true; }
       const how = ['skip', 'end', 'block', 'report'].includes(body.json?.how) ? body.json.how : 'end';
       const other = date.people.find((one) => one !== me);
       end(date, how, me);
