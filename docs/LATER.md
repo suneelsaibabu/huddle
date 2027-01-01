@@ -130,3 +130,7 @@ Ticketmaster (events), OpenAI (speech to text in Expo Go only), TMDB (movie fact
 - Hosts add songs to their live while live. Start with a royalty-free music library only, not film or label songs (those need licence deals). No paid music service is signed up for until Suneel says yes.
 - How it works: the host picks a song and it just plays, with no tags to fill in. A simple on/off switch, and a volume slider for the song (no automatic lowering when the host talks).
 - Filters for the live video, picked by the host.
+
+## Hiding and blocking on Live (planned)
+- A three-dots menu on a live: "Don't show this" and "Block this host".
+- Blocking hides that host's lives and reels from the viewer's feed. Unblock from the same menu, or from a "Blocked" list in Settings at any time.
