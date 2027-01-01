@@ -15,6 +15,8 @@ import { pickGroupFile, sizeText } from '../groupFiles.ts';
 import { FileBadge, openFile } from './FileViewer';
 import { tidyGroupName } from '../core/groupName.ts';
 import { Icon } from '../ui/icons.tsx';
+import { MessageText } from '../ui/RichText.tsx';
+import { hasShape, isWide } from '../core/richText.ts';
 import { AIWave } from '../ui/AIWave.tsx';
 import { Avatar, Button, Choice, Field, KeyboardScreen, Metal, PlainButton, RoundButton, T, Title, Wallpaper, styles, dismissMode } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
@@ -537,7 +539,7 @@ function Bubble({ chatID, message, isGroup, showsName, onLongPress, openFile, re
     </View>
   );
   return (
-    <View style={{ alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: '84%', marginBottom: message.reactions?.length ? 14 : 0 }}>
+    <View style={{ alignSelf: isMine ? 'flex-end' : 'flex-start', maxWidth: message.text && isWide(message.text) ? '96%' : '84%', marginBottom: message.reactions?.length ? 14 : 0 }}>
       <Pressable onPress={tap} onLongPress={onLongPress} delayLongPress={350} accessibilityHint={t('Long-press for more, double-tap to like')}
         style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
         {!isMine && isGroup && (showsName ? <Avatar name={message.name} size={28} /> : <View style={{ width: 28 }} />)}
@@ -584,7 +586,9 @@ function Bubble({ chatID, message, isGroup, showsName, onLongPress, openFile, re
                   </View>
                 </Pressable>
               )}
-              {!!message.text && !message.prediction && (isBig ? <T size={48} style={{ lineHeight: 58 }}>{message.text}</T> : <T size={16} style={{ lineHeight: 22 }}>{message.text}</T>)}
+              {!!message.text && !message.prediction && (isBig ? <T size={48} style={{ lineHeight: 58 }}>{message.text}</T>
+                // A table, list, steps or code show in their shape, as in Huddle AI's answers.
+                : hasShape(message.text) ? <MessageText text={message.text} size={16} /> : <T size={16} style={{ lineHeight: 22 }}>{message.text}</T>)}
             </>
           )}
           {time}

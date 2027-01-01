@@ -15,6 +15,17 @@ export async function pickGroupFile(): Promise<{ name: string; data: string } | 
     if (result.canceled || !result.assets?.length) return undefined;
     const [asset] = result.assets;
     if (notAllowed.test(asset.name)) return { problem: 'Apps and scripts can’t be shared. Share a document instead.' };
+    // A picture sent as a document opens in the photo editor first, so it can be drawn on or highlighted.
+    if (/\.(jpe?g|png|heic|heif|webp)$/i.test(asset.name) || asset.mimeType?.startsWith('image/')) {
+      const { editPhoto } = await import('./screens/PhotoEditor.tsx');
+      const edited = await editPhoto(asset.uri);
+      if (!edited) return undefined;
+      if (edited !== asset.uri) {
+        const data = await new File(edited).base64();
+        if (data.length * 0.75 > mostBytes) return { problem: 'That file is too big. Pick one under 3 MB.' };
+        return { name: asset.name.replace(/\.[^.]+$/, '') + '.jpg', data };
+      }
+    }
     if ((asset.size ?? 0) > mostBytes) return { problem: 'That file is too big. Pick one under 3 MB.' };
     const data = await new File(asset.uri).base64();
     if (data.length * 0.75 > mostBytes) return { problem: 'That file is too big. Pick one under 3 MB.' };
