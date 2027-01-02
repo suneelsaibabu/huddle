@@ -125,7 +125,7 @@ export function HostPlan() {
           <View style={[styles.center, { height: 48, borderRadius: 24, backgroundColor: '#FFFFFF14', borderWidth: 1, borderColor: '#FFFFFF26' }]}>
             <T bold size={15} tone={color.muted}>{t('Withdraw · coming soon')}</T>
           </View>
-          <T size={12} tone={color.muted} style={{ lineHeight: 17 }}>{t('Withdrawing to your bank isn’t ready yet. Your earnings are kept safe and counted until it is, and we’ll tell you when you can withdraw.')}</T>
+          <T size={12} tone={color.muted} style={{ lineHeight: 17 }}>{t('Withdrawing to your bank isn’t ready yet. Your earnings are kept safe and counted until it is, and we’ll tell you when you can withdraw. Your first withdrawal asks for a quick ID check, as banks need.')}</T>
         </Card>
 
         <Card icon="flag" tint="#4FD1C5" title={t('Rules for hosts')}>

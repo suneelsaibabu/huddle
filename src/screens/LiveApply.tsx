@@ -75,9 +75,9 @@ export function GoLiveSheet({ close }: { close: () => void }) {
     // Each choice says in plain words what it does, then, in colour, anything to do first.
     { id: 'live', icon: 'live' as const, title: t('Go live now'), about: t('Stream a video of yourself. Anyone can watch, comment, send gifts and follow you.'), isRed: true,
       press: () => go(() => app.set({ livePage: 'golive' })) },
-    { id: 'calls', icon: 'video' as const, title: t('Take one-to-one calls'),
-      about: t('A private video call with one person at a time. People who want to talk about your topics call you, and can send you gifts.'),
-      status: calls === 'approved' ? t('Go online in your topics') : calls === 'waiting' ? t('Waiting for your ID check') : t('Needs a quick ID check, 18+'),
+    { id: 'calls', icon: 'video' as const, title: t('Host Live Connect calls'),
+      about: t('For Live Connect: people pick a topic and are matched with you on a private video call, one at a time. You both see each other, and they can send gifts.'),
+      status: calls === 'approved' ? t('Go online in your topics') : t('Free · 18+ · start right away'),
       press: () => go(() => (calls === 'approved' && application ? app.set({ livePage: 'call', liveCall: { kind: 'host', mode: 'call', topic: application.topics[0] } }) : app.set({ livePage: 'apply-connect' }))) },
     { id: 'tick', icon: 'check' as const, title: tick === 'approved' ? t('You have the blue tick') : t('Request the blue tick'),
       about: t('A blue tick next to your name shows people it’s really you. For known actors, singers, players and creators.'),
@@ -204,13 +204,14 @@ export function LiveApply({ kind }: { kind: LiveKind }) {
         <Pressable role="button" accessibilityLabel={t('Back')} hitSlop={8} onPress={() => (step > 0 && !showsStatus ? setStep(step - 1) : close())} style={[styles.center, { width: 44, height: 44 }]}>
           <Icon name="back" size={22} />
         </Pressable>
-        <T bold size={21} numberOfLines={1} style={{ flex: 1, lineHeight: 26 }}>{kind === 'star' ? t('Request the blue tick') : t('Take one-to-one calls')}</T>
+        <T bold size={21} numberOfLines={1} style={{ flex: 1, lineHeight: 26 }}>{kind === 'star' ? t('Request the blue tick') : t('Host Live Connect calls')}</T>
         <View style={{ borderRadius: 11, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: color.bright, marginRight: 6 }}>
           <T bold size={12} tone="#000000" style={{ lineHeight: 16 }}>{t('Free to join')}</T>
         </View>
       </View>
 
-      <Stepper at={showsStatus ? 3 : step} isDone={showsStatus && mine?.status === 'approved'} />
+      {/* One-to-one calls: just the profile and the rules, like Go live. The ID check comes only when withdrawing money. */}
+      {kind === 'star' && <Stepper at={showsStatus ? 3 : step} isDone={showsStatus && mine?.status === 'approved'} />}
 
       <Reveal.Provider value={reveal}>
       <ScrollView ref={scroll} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 20, gap: 14 }}>
@@ -219,7 +220,7 @@ export function LiveApply({ kind }: { kind: LiveKind }) {
 
         {!showsStatus && step === 0 && (
           <>
-            <Heading title={t('Your profile')} sub={kind === 'star' ? t('Fans see your name, what you’re known for and a few words about you.') : t('People see your name, topics, languages and a few words about you before a call.')} />
+            <Heading title={t('Your profile')} sub={kind === 'star' ? t('Fans see your name, what you’re known for and a few words about you.') : t('In Live Connect, people pick a topic and get matched with a host on a private video call: both cameras on, so you see who you’re talking to. They see your name, topics, languages and a few words about you first.')} />
             <Field label={t('Name people see')} value={form.name} onChange={(name) => change({ name })} most={40} />
             {kind === 'star' && (
               <>
@@ -320,11 +321,11 @@ export function LiveApply({ kind }: { kind: LiveKind }) {
 
       {!showsStatus && !isKeyboardShown && (
         <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: insets.bottom + 12, gap: 8, borderTopWidth: 1, borderTopColor: '#1F2024' }}>
-          <Pressable role="button" disabled={isSending} onPress={() => (step < 2 ? next() : void send())}
+          <Pressable role="button" disabled={isSending} onPress={() => (kind === 'connect' ? (formProblem(filled, new Date()) ? next() : void send()) : step < 2 ? next() : void send())}
             style={({ pressed }) => [styles.center, { height: 52, borderRadius: 26, backgroundColor: pressed || isSending ? '#C7C7CC' : '#F5F5F7' }]}>
-            <T bold size={16} tone="#000000">{isSending ? t('Sending…') : step === 0 ? t('Continue to ID check') : step === 1 ? t('Continue to selfie') : t('Send for review')}</T>
+            <T bold size={16} tone="#000000">{isSending ? t('Sending…') : kind === 'connect' ? t('Start taking calls') : step === 0 ? t('Continue to ID check') : step === 1 ? t('Continue to selfie') : t('Send for review')}</T>
           </Pressable>
-          <T size={11} tone={color.faint} style={{ textAlign: 'center', lineHeight: 15 }}>{t('No sexual content, no off-app contact. Breaking the rules removes your badge and payouts.')}</T>
+          <T size={11} tone={color.faint} style={{ textAlign: 'center', lineHeight: 15 }}>{kind === 'connect' ? t('No sexual content, no off-app contact. Breaking the rules removes your payouts. An ID check comes only when you withdraw money.') : t('No sexual content, no off-app contact. Breaking the rules removes your badge and payouts.')}</T>
         </View>
       )}
       {isPickingLanguages && (
@@ -452,7 +453,7 @@ function Status({ application, kind, editAgain, takeBack }: { application: LiveA
           {isApproved ? (kind === 'star' ? t('You have the blue tick') : t('You have the Official badge')) : isDeclined ? t('Your sign-up wasn’t approved') : t('Waiting for Huddle’s review')}
         </T>
         <T size={13} tone={isDeclined ? color.dangerText : color.muted} style={{ textAlign: 'center', lineHeight: 19 }}>
-          {isApproved ? (kind === 'star' ? t('The blue tick shows on your lives. People who follow you see you at the top of Live.') : t('Tap Go live on the Live screen, then Take one-to-one calls.'))
+          {isApproved ? (kind === 'star' ? t('The blue tick shows on your lives. People who follow you see you at the top of Live.') : t('Tap Go live on the Live screen, then Host Live Connect calls.'))
             : isDeclined ? (application.note ?? t('Change it and send it again.'))
             : kind === 'star' ? t('Huddle checks it’s really you. Usually within a few hours.') : t('Usually approved within minutes after your ID check.')}
         </T>

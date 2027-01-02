@@ -510,7 +510,9 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
       const before = applications.get(me);
       // An approved person who changes their details goes back to review, so the badge always matches what was checked.
       applied.set(me, [...times, now()]);
-      const one = { id: before?.id ?? randomUUID(), userId: me, ...form, status: autoApprove ? 'approved' : 'waiting', note: undefined, at: now(), decidedAt: autoApprove ? now() : undefined, idCheck: 'not-connected' };
+      // One-to-one calls start at once, like Go live (the ID check comes with the first withdrawal); the blue tick waits for review.
+      const isNow = autoApprove || form.kind === 'connect';
+      const one = { id: before?.id ?? randomUUID(), userId: me, ...form, status: isNow ? 'approved' : 'waiting', note: undefined, at: now(), decidedAt: isNow ? now() : undefined, idCheck: form.kind === 'connect' ? 'at-withdraw' : 'not-connected' };
       // HUDDLE_AUTO_APPROVE=1, for testing on one computer only: a sign-up is approved as soon as it's sent.
       applications.set(me, one);
       if (applications.size > 20_000) applications.delete(applications.keys().next().value);

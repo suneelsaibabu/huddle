@@ -306,7 +306,12 @@ test('signing up to go live: checked, 18+ only, no contact details, then the own
   assert.equal((await post('live/apply', 'ana', { ...form, bio: 'Call me on WhatsApp for more, I reply fast!' })).status, 400, 'off-app contact');
   assert.equal((await post('live/apply', 'ana', { ...form, topics: [] })).status, 400, 'no topic');
   assert.equal((await post('live/apply', 'ana', { ...form, agreed: false })).status, 400, 'rules not agreed');
-  const sent = await post('live/apply', 'ana', form);
+  // One-to-one calls start at once, like Go live: the ID check waits for the first withdrawal.
+  const calls = await post('live/apply', 'cal', form);
+  assert.equal(calls.application.status, 'approved');
+  assert.equal(calls.application.idCheck, 'at-withdraw');
+  // The blue tick still waits for the owner's review.
+  const sent = await post('live/apply', 'ana', { ...form, kind: 'star', knownFor: 'Goal coaching' });
   assert.equal(sent.status, 200);
   assert.equal(sent.application.status, 'waiting');
   assert.equal(sent.application.idCheck, 'not-connected');
@@ -325,7 +330,7 @@ test('signing up to go live: checked, 18+ only, no contact details, then the own
   assert.equal(declined.status, 'declined');
   assert.equal(declined.note, 'Add a little more about your experience.');
   // Sending it again puts it back in review; approving gives the badge.
-  assert.equal((await post('live/apply', 'ana', form)).application.status, 'waiting');
+  assert.equal((await post('live/apply', 'ana', { ...form, kind: 'star', knownFor: 'Goal coaching' })).application.status, 'waiting');
   assert.equal((await decide('approve')).status, 200);
   assert.equal((await get('live/me', 'ana')).application.status, 'approved');
   // Taking it back removes it.

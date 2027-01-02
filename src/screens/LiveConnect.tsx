@@ -172,7 +172,7 @@ export function LiveConnect() {
           </T>
         </Pressable>
         <T size={11} tone={color.faint} style={{ textAlign: 'center', lineHeight: 15 }}>
-          {scope === 'world' ? t('Worldwide calls use ✦ AI translate on chat. Everyone is ID checked and 18+.') : t('Everyone you meet is ID checked and 18+. Calls are not recorded.')}
+          {scope === 'world' ? t('Worldwide calls use ✦ AI translate on chat. Everyone is 18+ and agrees to the rules.') : t('A private video call: both cameras on, so you see who you’re talking to. Everyone is 18+ and agrees to the rules. Report or leave at once. Calls are not recorded.')}
         </T>
       </View>
     </View>
