@@ -111,7 +111,8 @@ function DatingPhoto({ id, file, style, blur }: { id?: string; file?: string; st
 
 const wantText = (want: DatingWant) => (want === 'f' ? t('Women') : want === 'm' ? t('Men') : t('Everyone'));
 
-export function LiveDating() {
+/** Find a friend. `inTab`: the Connect tab itself, with no Back and room for the Live bar at the bottom. */
+export function LiveDating({ inTab, bottom = 0 }: { inTab?: boolean; bottom?: number } = {}) {
   useApp();
   const insets = useSafeAreaInsets();
   const { profile, files, draft, keep } = useDatingProfile();
@@ -128,8 +129,8 @@ export function LiveDating() {
   }
   return (
     <View style={{ flex: 1, backgroundColor: color.black }}>
-      <Header title={t('Find a friend')} back={() => app.set({ livePage: undefined })} />
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 30, gap: 18 }}>
+      <Header title={t('Find a friend')} back={inTab ? undefined : () => app.set({ livePage: undefined })} />
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: inTab ? bottom + 30 : insets.bottom + 30, gap: 18 }}>
         {!isConnected && <T size={13} tone={color.muted}>{t('Find a friend needs Huddle’s server, which isn’t connected right now.')}</T>}
 
         {/* A profile from before locations: one nudge to add where they live. */}
@@ -204,13 +205,15 @@ export function LiveDating() {
   );
 }
 
-function Header({ title, back }: { title: string; back: () => void }) {
+function Header({ title, back }: { title: string; back?: () => void }) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.row, { gap: 6, paddingTop: insets.top + 6, paddingHorizontal: 10, paddingBottom: 8 }]}>
-      <Pressable role="button" accessibilityLabel={t('Back')} hitSlop={8} onPress={back} style={[styles.center, { width: 44, height: 44 }]}>
-        <Icon name="back" size={22} />
-      </Pressable>
+      {back ? (
+        <Pressable role="button" accessibilityLabel={t('Back')} hitSlop={8} onPress={back} style={[styles.center, { width: 44, height: 44 }]}>
+          <Icon name="back" size={22} />
+        </Pressable>
+      ) : <View style={{ width: 10 }} />}
       <T bold size={22} style={{ flex: 1, lineHeight: 27 }}>{title}</T>
     </View>
   );

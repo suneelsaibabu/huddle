@@ -142,3 +142,11 @@ In Suneel's words: "వాళ్ళ లైఫ్‌ని స్పెసిఫ�
 - A **Share live** button for the host makes a live card: photo, name, topic and "Live now".
 - Share it to WhatsApp, an Instagram story or other apps. The link opens that live in Huddle, or the download page for people without the app.
 - Post the same card to the host's own Huddle Status, so their contacts see they're live.
+
+## Switched off for now
+
+**Live Connect (one-to-one video calls with strangers by topic)**, switched off 2027-01-01. Hosts would sit waiting with few
+users, and private stranger calls need heavy safety work. Connect is now Find a friend only, and Reels shows who's live.
+- The code stays: `src/screens/LiveConnect.tsx`, `LiveCall.tsx` (`Connecting`, host `mode: 'call'`) and the server's `live/online` and `live/connect`.
+- To bring it back: add the "Host Live Connect calls" option to `GoLiveSheet` (src/screens/LiveApply.tsx) and a Live Connect tile to the Connect tab (src/screens/Live.tsx).
+- If it comes back: hosts get a ring when someone connects (so they needn't keep the screen open), "Still there?" after 30 minutes, callers get "Tell me when someone's free", and the ID check happens at the first withdrawal.

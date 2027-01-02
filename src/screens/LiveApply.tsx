@@ -69,16 +69,12 @@ export function GoLiveSheet({ close }: { close: () => void }) {
   const [application] = useMyApplication();
   const status = (kind: LiveKind) => (application?.kind === kind ? application.status : undefined);
   const go = (start: () => void) => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); close(); start(); };
-  const calls = status('connect');
   const tick = status('star');
   const options = [
     // Each choice says in plain words what it does, then, in colour, anything to do first.
     { id: 'live', icon: 'live' as const, title: t('Go live now'), about: t('Stream a video of yourself. Anyone can watch, comment, send gifts and follow you.'), isRed: true,
       press: () => go(() => app.set({ livePage: 'golive' })) },
-    { id: 'calls', icon: 'video' as const, title: t('Host Live Connect calls'),
-      about: t('For Live Connect: people pick a topic and are matched with you on a private video call, one at a time. You both see each other, and they can send gifts.'),
-      status: calls === 'approved' ? t('Go online in your topics') : t('Free · 18+ · start right away'),
-      press: () => go(() => (calls === 'approved' && application ? app.set({ livePage: 'call', liveCall: { kind: 'host', mode: 'call', topic: application.topics[0] } }) : app.set({ livePage: 'apply-connect' }))) },
+    // Live Connect one-to-one calls are switched off for now (2027-01-01): Connect is Find a friend only.
     { id: 'tick', icon: 'check' as const, title: tick === 'approved' ? t('You have the blue tick') : t('Request the blue tick'),
       about: t('A blue tick next to your name shows people it’s really you. For known actors, singers, players and creators.'),
       status: tick === 'waiting' ? t('Waiting for Huddle’s review') : undefined,

@@ -2,6 +2,7 @@
 // and each opens as a page over it.
 import { useScreenSize } from '../ui/screenSize.ts';
 import { GoLiveSheet } from './LiveApply.tsx';
+import { LiveDating } from './LiveDating.tsx';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { useContext, useEffect, useMemo, useState } from 'react';
@@ -14,18 +15,17 @@ import { findCountries, flagOf, languageOfRoom, roomsFor, talkCountries, talkRoo
 import { countryOf } from '../core/aiLimit.ts';
 import { isUnder, type ReviewItem } from '../core/reviews.ts';
 import { load, save, serverURL } from '../storage.ts';
-import { Icon, type IconName } from '../ui/icons.tsx';
+import { Icon } from '../ui/icons.tsx';
 import { Avatar, T, TabBarSpace, styles } from '../ui/kit.tsx';
 import { color } from '../ui/theme.ts';
 import { cinemaPhotos } from '../ui/cinemaPhotos.ts';
 import { BigButton, Gradient, MovieTalkRoom, lookOf, talkFetch, talkPost, type PrivateChat } from './MovieTalk.tsx';
 import { Policy } from './Policy.tsx';
-import { homeCountry, useConnectOnline, useDatingCount } from './LiveConnect.tsx';
 import { StarsList, useStarsLive } from './StarLive.tsx';
 import { ReelsFeed } from './LiveReels.tsx';
 import { Coin, useLiveWallet } from './LivePlans.tsx';
 import { useFollowedLive } from './LiveFollow.tsx';
-import { connectTopics, countOnline, type FollowedLive } from '../core/liveConnect.ts';
+import { connectTopics, type FollowedLive } from '../core/liveConnect.ts';
 import { SwipeSheet } from '../ui/SwipeSheet.tsx';
 import { CineChatBanner, type SpotlightPerson } from '../ui/CineChatBanner.tsx';
 
@@ -36,19 +36,14 @@ export function Live() {
   const barSpace = useContext(TabBarSpace);
   // CineChat is off for now (its code stays, to bring back later):
   // const counts = useRoomCounts();
-  const { online } = useConnectOnline();
-  const country = homeCountry();
   // const inRooms = Object.values(counts).reduce((sum, room) => sum + room.online, 0);
-  const connect = countOnline(online, { scope: 'my', country });
   // const requests = app.liveInbox?.incoming.length ?? 0;
   const { live } = useStarsLive();
   const stars = live.filter((one) => one.isStar);
   const followed = useFollowedLive();
-  const dating = useDatingCount();
   const [isChoosing, setChoosing] = useState(false);
   const showsTip = useGoLiveTip();
   const tab = app.liveTab;
-  const open = (livePage: 'connect' | 'dating') => { void Haptics.selectionAsync(); app.set({ livePage }); };
   const pickTab = (liveTab: typeof tab) => { void Haptics.selectionAsync(); app.set({ liveTab }); };
   const tabs: { id: typeof tab; label: string; count?: number }[] = [
     { id: 'stars', label: t('Stars'), count: stars.length }, { id: 'reels', label: t('Reels'), count: live.length - stars.length }, { id: 'connect', label: t('Connect') },
@@ -70,6 +65,16 @@ export function Live() {
       </Pressable>
     </View>
   );
+  // Connect is Find a friend, right in the tab (Live Connect calls are off for now).
+  if (tab === 'connect') {
+    return (
+      <View style={{ flex: 1, backgroundColor: color.black }}>
+        <LiveDating inTab bottom={barSpace + 58} />
+        {bottomRow}
+        {isChoosing && <GoLiveSheet close={() => setChoosing(false)} />}
+      </View>
+    );
+  }
   // Reels fills the whole screen, like Instagram or YouTube.
   if (tab === 'reels') {
     return (
@@ -92,21 +97,11 @@ export function Live() {
             <Avatar name={app.profile?.name ?? '?'} isMe size={36} />
           </Pressable>
         </View>
-        {followed.length > 0 && <FollowedLiveRow live={followed} open={(page) => (page === 'stars' ? pickTab('reels') : open('connect'))} />}
+        {followed.length > 0 && <FollowedLiveRow live={followed} open={() => pickTab('reels')} />}
       </View>
       <View style={{ flex: 1, paddingTop: 10 }}>
         <TabBarSpace.Provider value={barSpace + 58}>
-        {tab === 'stars' ? <StarsList live={stars} />
-          : (
-            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingBottom: barSpace + 82, gap: 12 }}>
-              <View style={{ flex: 1, gap: 12, minHeight: 380 }}>
-                <CategoryTile icon="video" tint="#4FD1C5" title={t('Live Connect')} about={t('Meet someone now on video')} count={connect.people + connect.groups} label={t('online')}
-                  onPress={() => open('connect')} accessibilityLabel={t('Open Live Connect')} />
-                <CategoryTile icon="person" tint="#FF9F6B" title={t('Find a friend')} about={t('See profiles and add')} count={dating} label={t('here now')}
-                  onPress={() => open('dating')} accessibilityLabel={t('Open Find a friend')} />
-              </View>
-            </ScrollView>
-          )}
+        <StarsList live={stars} />
         </TabBarSpace.Provider>
       </View>
       {bottomRow}
@@ -216,37 +211,6 @@ function FollowedLiveRow({ live, open }: { live: FollowedLive[]; open: (page: 's
         </Pressable>
       </ScrollView>
     </View>
-  );
-}
-
-/** One category as a box: its icon and who's there now on top, its name and what it is at the bottom. */
-function CategoryTile({ icon, tint, title, about, note, count, label, isNew, onPress, accessibilityLabel }: {
-  icon: IconName; /** The icon's colour, on a soft circle of the same colour. */ tint: string; title: string; about: string; note?: string; count: number; label: string; isNew?: boolean; onPress: () => void; accessibilityLabel: string;
-}) {
-  return (
-    <Pressable role="button" accessibilityLabel={accessibilityLabel} onPress={onPress}
-      style={({ pressed }) => ({ flex: 1, justifyContent: 'space-between', padding: 16, borderRadius: 26, overflow: 'hidden', backgroundColor: pressed ? `${tint}33` : `${tint}1F`, borderWidth: 1, borderColor: `${tint}59`, transform: [{ scale: pressed ? 0.98 : 1 }] })}>
-      {/* A soft glow of the category's colour from the top corner. */}
-      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: '70%' }}>
-        <Gradient vertical from={`${tint}40`} to="#00000000" radius={0} />
-      </View>
-      <View style={[styles.row, { alignItems: 'flex-start', justifyContent: 'space-between' }]}>
-        <View style={[styles.center, { width: 46, height: 46, borderRadius: 23, backgroundColor: isNew ? '#F5F5F7' : `${tint}24`, borderWidth: isNew ? 0 : 1, borderColor: `${tint}55` }]}>
-          <Icon name={icon} size={22} color={isNew ? '#000000' : tint} />
-        </View>
-        {isNew && <View style={{ borderRadius: 9, paddingHorizontal: 7, paddingVertical: 1, backgroundColor: color.bright }}><T bold size={11} tone="#000000" style={{ lineHeight: 15 }}>{t('New')}</T></View>}
-      </View>
-      <View style={{ gap: 4 }}>
-        <T bold size={18} numberOfLines={1} style={{ lineHeight: 23 }}>{title}</T>
-        <T size={12} tone={color.muted} numberOfLines={2} style={{ lineHeight: 16 }}>{about}</T>
-        {!!note && <T bold size={12} tone="#FF6961" numberOfLines={1} style={{ lineHeight: 16 }}>{note}</T>}
-        <View style={[styles.row, { gap: 5, marginTop: 6 }]}>
-          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: count > 0 ? '#3DD68C' : color.lineStrong }} />
-          <T bold size={13}>{count.toLocaleString()}</T>
-          <T size={12} tone={color.faint} numberOfLines={1} style={{ flexShrink: 1 }}>{label}</T>
-        </View>
-      </View>
-    </Pressable>
   );
 }
 
