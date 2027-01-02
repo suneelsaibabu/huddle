@@ -337,8 +337,12 @@ class AppModel {
     for (const [key, feature] of opened) if (values[key] && values[key] !== (this as unknown as Record<string, unknown>)[key]) countUse(feature);
   }
 
+  /** Where Coins was opened from, so Back goes there: a live page, a call, or the Live tab itself. */
+  plansFrom?: { livePage?: AppModel['livePage']; liveCall?: AppModel['liveCall'] };
   set(values: Partial<Pick<AppModel, 'tab' | 'openChatID' | 'showsSettings' | 'showsPlans' | 'sheet' | 'languageNote' | 'businessID' | 'showsBusinessPage' | 'findsBusinesses' | 'showsGroups' | 'groupStart' | 'groupPages' | 'showsBusinessAccount' | 'connectsBusinessData' | 'createsAd' | 'statusStart' | 'adPosted' | 'openPageID' | 'pageChatID' | 'showsWork' | 'inboxWho' | 'showsInbox' | 'call' | 'showsArchived' | 'note' | 'talkInBar' | 'showsBookings' | 'bookingCode' | 'livePage' | 'liveTab' | 'liveCall' | 'liveStar' | 'aiPaused' | 'aiOutNote' | 'pendingInvite'>>) {
     this.countOpened(values);
+    // Back goes to the live being watched, or the page it came from; a one-to-one call that ended isn't rung again.
+    if (values.livePage === 'plans' && this.livePage !== 'plans') this.plansFrom = this.liveCall?.kind === 'watch' ? { livePage: 'call', liveCall: this.liveCall } : { livePage: this.livePage === 'call' ? 'connect' : this.livePage };
     Object.assign(this, values);
     this.changed();
   }

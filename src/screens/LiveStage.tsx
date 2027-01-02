@@ -4,8 +4,11 @@
 import * as Haptics from 'expo-haptics';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Dimensions, FlatList, PanResponder, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Dimensions, FlatList, PanResponder, useWindowDimensions, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { t } from '../core/language.ts';
 import { clockOffset, liveFilters, nowPlaying, type LiveFilter, type LiveStage } from '../core/liveStage.ts';
 import { serverURL } from '../storage.ts';
@@ -131,49 +134,10 @@ export function HostStage() {
   useLiveSong(stage, offset);
   const playing = useNowPlaying(stage, offset);
   const songs = stage?.playlist?.length ? stage.playlist : stage?.song ? [stage.song] : [];
-  // Like WhatsApp's video-call window: drag the song card by its top row anywhere on the screen. Push it past the left or
-  // right edge and it tucks away there, leaving a small arrow; tap or pull the arrow to bring it back.
-  // Tap the little bar at its bottom to shrink it to a small tab at the top instead.
+  // Like WhatsApp's video-call window: drag the song card by its top row anywhere, or push it off an edge to tuck it
+  // away with a small arrow. Tap the little bar at its bottom to shrink it to a small tab at the top instead.
   const cardWidth = Math.min(Dimensions.get('window').width - 100, 300);
-  const [place] = useState(() => new Animated.ValueXY({ x: 0, y: 0 }));
-  const [tucked, setTucked] = useState<'left' | 'right'>();
-  const [tuckedY, setTuckedY] = useState(0);
-  const lastY = useRef(0);
-  const showCard = () => { void Haptics.selectionAsync(); setTucked(undefined); Animated.spring(place, { toValue: { x: 0, y: lastY.current }, useNativeDriver: true, speed: 18, bounciness: 5 }).start(); };
-  // eslint-disable-next-line react-hooks/refs -- the card's last height is read only inside the drag, never while drawing
-  const [swipe] = useState(() => {
-    let from = { x: 0, y: 0 };
-    return PanResponder.create({
-      // Any drag that starts on the top row moves the card, before the switch can take it.
-      onStartShouldSetPanResponder: () => false,
-      onMoveShouldSetPanResponderCapture: (_event, move) => Math.abs(move.dx) > 6 || Math.abs(move.dy) > 6,
-      onPanResponderGrant: () => { place.stopAnimation((now) => { from = now; }); },
-      onPanResponderMove: (_event, move) => place.setValue({ x: from.x + move.dx, y: from.y + move.dy }),
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderRelease: (_event, move) => {
-        const screen = Dimensions.get('window');
-        const width = Math.min(screen.width - 100, 300);
-        const x = from.x + move.dx, y = Math.min(Math.max(from.y + move.dy, -40), screen.height - 380);
-        lastY.current = y;
-        const left = 14 + x;
-        // Mostly off an edge, or flung at it: tuck it away on that side.
-        const side = left + width * 0.45 < 0 || move.vx < -1.2 ? 'left' : left + width * 0.55 > screen.width || move.vx > 1.2 ? 'right' : undefined;
-        if (side) {
-          void Haptics.selectionAsync();
-          setTucked(side); setTuckedY(y);
-          Animated.spring(place, { toValue: { x: side === 'left' ? -(width + 20) : screen.width - 14 + 6, y }, useNativeDriver: true, speed: 18, bounciness: 2 }).start();
-          return;
-        }
-        Animated.spring(place, { toValue: { x: Math.min(Math.max(x, -6), screen.width - width - 20), y }, useNativeDriver: true, speed: 20, bounciness: 4 }).start();
-      },
-    });
-  });
-  // Pulling the arrow back onto the screen brings the card out too.
-  // eslint-disable-next-line react-hooks/refs -- runs only when the arrow is let go
-  const [pullOut] = useState(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onPanResponderRelease: () => showCard(),
-  }));
+  const drag = useEdgeDrag(14, cardWidth);
   const [pullDown] = useState(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_event, move) => move.dy > 8,
     onPanResponderRelease: (_event, move) => { if (move.dy > 16) { void Haptics.selectionAsync(); setSmall(false); } },
@@ -215,8 +179,9 @@ export function HostStage() {
         </View>
       )}
       {!!stage?.song && !isSmall && (
-        <Animated.View style={{ transform: place.getTranslateTransform(), position: 'absolute', left: 14, width: cardWidth, top, gap: 4, paddingTop: 10, paddingBottom: 4, borderRadius: 20, backgroundColor: '#1C1C1EE6', borderWidth: 1, borderColor: '#8E7CFF80' }}>
-          <View {...swipe.panHandlers} style={[styles.row, { gap: 10, paddingHorizontal: 12 }]}>
+        <Reanimated.View style={[{ position: 'absolute', left: 14, width: cardWidth, top, gap: 4, paddingTop: 10, paddingBottom: 4, borderRadius: 20, backgroundColor: '#1C1C1EE6', borderWidth: 1, borderColor: '#8E7CFF80' }, drag.style]}>
+          <GestureDetector gesture={drag.gesture}>
+          <View style={[styles.row, { gap: 10, paddingHorizontal: 12 }]}>
             <View style={[styles.center, { width: 36, height: 36, borderRadius: 11, backgroundColor: '#8E7CFF59' }]}><Icon name="music" size={17} color="#C9BFFF" /></View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <T bold size={14} numberOfLines={1}>{playing?.song?.title ?? stage.song.title}</T>
@@ -224,6 +189,7 @@ export function HostStage() {
             </View>
             <Switch value={stage.isOn} onValueChange={(isOn) => { void Haptics.selectionAsync(); setStage({ ...stage, isOn }); void send({ isOn }); }} accessibilityLabel={t('Song on or off')} />
           </View>
+          </GestureDetector>
           <Slider label={t('Volume')} value={stage.volume} low={0} high={1} change={(value) => changeVolume(value)} />
           {/* The songs in order, the one playing lit; Edit changes them. */}
           <View style={[styles.row, { gap: 6, paddingHorizontal: 12, paddingTop: 2 }]}>
@@ -246,16 +212,9 @@ export function HostStage() {
           <Pressable role="button" accessibilityLabel={t('Hide the song card')} hitSlop={6} onPress={() => { void Haptics.selectionAsync(); setSmall(true); }} style={{ alignItems: 'center', paddingBottom: 4 }}>
             <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: '#FFFFFF40' }} />
           </Pressable>
-        </Animated.View>
+        </Reanimated.View>
       )}
-      {!!stage?.song && !isSmall && tucked && (
-        <View {...pullOut.panHandlers} accessible role="button" accessibilityLabel={t('Show the song')}
-          style={[styles.center, { position: 'absolute', [tucked]: 0, top: top + tuckedY + 30, width: 30, height: 64, backgroundColor: '#1C1C1EE6', borderColor: '#8E7CFF80', borderWidth: 1,
-            ...(tucked === 'left' ? { borderTopRightRadius: 16, borderBottomRightRadius: 16, borderLeftWidth: 0 } : { borderTopLeftRadius: 16, borderBottomLeftRadius: 16, borderRightWidth: 0 }) }]}>
-          <Icon name={tucked === 'left' ? 'forward' : 'back'} size={16} color="#C9BFFF" />
-          <Icon name="music" size={12} color="#C9BFFF" />
-        </View>
-      )}
+      {!!stage?.song && !isSmall && drag.tucked && <TuckedTab side={drag.tucked} top={top + drag.tuckedY + 30} bringBack={drag.bringBack} />}
       {!!problem && <T size={12} tone="#FF6961" style={{ position: 'absolute', left: 14, top: top + (stage?.song ? 112 : 0), maxWidth: 240 }}>{problem}</T>}
       {sheet === 'songs' && <SongSheet picked={songs.map((one) => one.id)} close={() => setSheet(undefined)} pick={(ids) => void send(ids.length ? { songs: ids, isOn: true } : { songs: [], isOn: false })} />}
       {sheet === 'filters' && (
@@ -358,50 +317,60 @@ function SongSheet({ picked, pick, close }: { picked: string[]; pick: (ids: stri
 }
 
 /**
- * Something small that floats over a live and can be dragged anywhere, such as the song a viewer hears. Pushed past the
- * left or right edge it tucks away, leaving a small arrow with a music note; tapping the arrow brings it back. Taps on
- * it still work: only a drag moves it.
+ * Dragging something over a live, like WhatsApp's video-call window: it follows the finger anywhere; pushed past the left
+ * or right edge it tucks away, leaving a small arrow, and tapping the arrow brings it back. Uses the gesture handler (the
+ * same as swipe-back), so the live screen's own touches can't take the drag away. Taps inside still work.
  */
-export function EdgeDrag({ children, width, left, top }: { children: React.ReactNode; /** About how wide it is. */ width: number; left: number; top: number }) {
-  const [place] = useState(() => new Animated.ValueXY({ x: 0, y: 0 }));
+function useEdgeDrag(left: number, width: number) {
+  const screen = useWindowDimensions();
+  const x = useSharedValue(0), y = useSharedValue(0), fromX = useSharedValue(0), fromY = useSharedValue(0);
   const [tucked, setTucked] = useState<'left' | 'right'>();
   const [tuckedY, setTuckedY] = useState(0);
-  const [at] = useState(() => ({ y: 0 }));
-  const [drag] = useState(() => {
-    let from = { x: 0, y: 0 };
-    return PanResponder.create({
-      onMoveShouldSetPanResponderCapture: (_event, move) => Math.abs(move.dx) > 6 || Math.abs(move.dy) > 6,
-      onPanResponderGrant: () => { place.stopAnimation((now) => { from = now; }); },
-      onPanResponderMove: (_event, move) => place.setValue({ x: from.x + move.dx, y: from.y + move.dy }),
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderRelease: (_event, move) => {
-        const screen = Dimensions.get('window');
-        const x = from.x + move.dx, y = Math.min(Math.max(from.y + move.dy, -top + 40), screen.height - top - 260);
-        at.y = y;
-        const edge = left + x;
-        const side = edge + width * 0.45 < 0 || move.vx < -1.2 ? 'left' : edge + width * 0.55 > screen.width || move.vx > 1.2 ? 'right' : undefined;
-        if (side) {
-          void Haptics.selectionAsync();
-          setTucked(side); setTuckedY(y);
-          Animated.spring(place, { toValue: { x: side === 'left' ? -(left + width + 10) : screen.width - left + 10, y }, useNativeDriver: true, speed: 18, bounciness: 2 }).start();
-          return;
-        }
-        Animated.spring(place, { toValue: { x: Math.min(Math.max(x, -left + 6), screen.width - left - width - 6), y }, useNativeDriver: true, speed: 20, bounciness: 4 }).start();
-      },
-    });
+  const tuck = (side: 'left' | 'right', at: number) => { void Haptics.selectionAsync(); setTucked(side); setTuckedY(at); };
+  const gesture = usePanGesture({
+    minDistance: 6,
+    onActivate: () => { 'worklet'; fromX.value = x.value; fromY.value = y.value; },
+    onUpdate: (event) => { 'worklet'; x.value = fromX.value + event.translationX; y.value = fromY.value + event.translationY; },
+    onDeactivate: (event) => {
+      'worklet';
+      const at = Math.min(Math.max(y.value, -40), screen.height - 380);
+      const edge = left + x.value;
+      const side = edge + width * 0.45 < 0 || event.velocityX < -900 ? 'left' : edge + width * 0.55 > screen.width || event.velocityX > 900 ? 'right' : undefined;
+      y.value = withSpring(at, { damping: 18 });
+      if (side) {
+        x.value = withSpring(side === 'left' ? -(left + width + 12) : screen.width - left + 12, { damping: 20 });
+        scheduleOnRN(tuck, side, at);
+        return;
+      }
+      x.value = withSpring(Math.min(Math.max(x.value, -left + 6), screen.width - left - width - 6), { damping: 18 });
+    },
   });
-  const bringBack = () => { void Haptics.selectionAsync(); setTucked(undefined); Animated.spring(place, { toValue: { x: 0, y: at.y }, useNativeDriver: true, speed: 18, bounciness: 5 }).start(); };
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }, { translateY: y.value }] }));
+  const bringBack = () => { void Haptics.selectionAsync(); setTucked(undefined); x.set(withSpring(0, { damping: 16 })); };
+  return { gesture, style, tucked, tuckedY, bringBack };
+}
+
+/** The small arrow left at the edge when something is tucked away: tap it to bring it back. */
+function TuckedTab({ side, top, bringBack }: { side: 'left' | 'right'; top: number; bringBack: () => void }) {
+  return (
+    <Pressable role="button" accessibilityLabel={t('Show the song')} onPress={bringBack} hitSlop={10}
+      style={[styles.center, { position: 'absolute', [side]: 0, top, width: 30, height: 62, backgroundColor: '#1C1C1EE6', borderColor: '#C9BFFF', borderWidth: 1,
+        ...(side === 'left' ? { borderTopRightRadius: 15, borderBottomRightRadius: 15, borderLeftWidth: 0 } : { borderTopLeftRadius: 15, borderBottomLeftRadius: 15, borderRightWidth: 0 }) }]}>
+      <Icon name={side === 'left' ? 'forward' : 'back'} size={15} color="#C9BFFF" />
+      <Icon name="music" size={11} color="#C9BFFF" />
+    </Pressable>
+  );
+}
+
+/** Something small over a live that can be dragged anywhere, or tucked at an edge: the song a viewer hears. */
+export function EdgeDrag({ children, width, left, top }: { children: React.ReactNode; /** About how wide it is. */ width: number; left: number; top: number }) {
+  const drag = useEdgeDrag(left, width);
   return (
     <>
-      <Animated.View {...drag.panHandlers} style={{ position: 'absolute', left, top, transform: place.getTranslateTransform() }}>{children}</Animated.View>
-      {tucked && (
-        <Pressable role="button" accessibilityLabel={t('Show the song')} onPress={bringBack} hitSlop={8}
-          style={[styles.center, { position: 'absolute', [tucked]: 0, top: top + tuckedY - 14, width: 28, height: 58, backgroundColor: '#1C1C1EE6', borderColor: '#C9BFFF', borderWidth: 1,
-            ...(tucked === 'left' ? { borderTopRightRadius: 14, borderBottomRightRadius: 14, borderLeftWidth: 0 } : { borderTopLeftRadius: 14, borderBottomLeftRadius: 14, borderRightWidth: 0 }) }]}>
-          <Icon name={tucked === 'left' ? 'forward' : 'back'} size={14} color="#C9BFFF" />
-          <Icon name="music" size={11} color="#C9BFFF" />
-        </Pressable>
-      )}
+      <GestureDetector gesture={drag.gesture}>
+        <Reanimated.View style={[{ position: 'absolute', left, top }, drag.style]}>{children}</Reanimated.View>
+      </GestureDetector>
+      {drag.tucked && <TuckedTab side={drag.tucked} top={top + drag.tuckedY - 14} bringBack={drag.bringBack} />}
     </>
   );
 }

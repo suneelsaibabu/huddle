@@ -1,11 +1,11 @@
 // The Live tab, beside Chats: live places to talk with people. It opens on its categories, CineChat, Star Live and Live Connect,
 // and each opens as a page over it.
 import { useScreenSize } from '../ui/screenSize.ts';
-import { GoLiveButton, GoLiveSheet } from './LiveApply.tsx';
+import { GoLiveSheet } from './LiveApply.tsx';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { useContext, useEffect, useMemo, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { FlatList, Linking, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Modal } from '../ui/Modal.tsx';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { app, useApp } from '../appModel.ts';
@@ -59,19 +59,23 @@ export function Live() {
   //         count={inRooms} label={t('in rooms')} onPress={() => open('cinechat')} accessibilityLabel={t('Open CineChat')} />
   //     </View>
   //   );
-  // Reels fills the whole screen, like Instagram or YouTube: the switch, Go live and your coins sit at the bottom.
+  // One bar for all three, at the bottom, as on Reels: Stars · Reels · Connect, your coins, and Go live.
+  const bottomRow = (
+    <View pointerEvents="box-none" style={[styles.row, { position: 'absolute', left: 12, right: 12, bottom: barSpace + 8, gap: 8 }]}>
+      <FeedSwitch tabs={tabs} tab={tab} pick={pickTab} />
+      <CoinsButton />
+      <Pressable role="button" accessibilityLabel={t('Go live')} onPress={() => { void Haptics.selectionAsync(); showsTip.done(); setChoosing(true); }}
+        style={({ pressed }) => [styles.center, { width: 40, height: 40, borderRadius: 20, backgroundColor: pressed ? '#C73A3F' : '#E5484D' }]}>
+        <Icon name="video" size={18} color={color.white} />
+      </Pressable>
+    </View>
+  );
+  // Reels fills the whole screen, like Instagram or YouTube.
   if (tab === 'reels') {
     return (
       <View style={{ flex: 1, backgroundColor: '#000' }}>
         <ReelsFeed live={live} bottom={barSpace + 58} />
-        <View pointerEvents="box-none" style={[styles.row, { position: 'absolute', left: 12, right: 12, bottom: barSpace + 8, gap: 8 }]}>
-          <FeedSwitch tabs={tabs} tab={tab} pick={pickTab} />
-          <CoinsButton />
-          <Pressable role="button" accessibilityLabel={t('Go live')} onPress={() => { void Haptics.selectionAsync(); showsTip.done(); setChoosing(true); }}
-            style={({ pressed }) => [styles.center, { width: 40, height: 40, borderRadius: 20, backgroundColor: pressed ? '#C73A3F' : '#E5484D' }]}>
-            <Icon name="video" size={18} color={color.white} />
-          </Pressable>
-        </View>
+        {bottomRow}
         {isChoosing && <GoLiveSheet close={() => setChoosing(false)} />}
       </View>
     );
@@ -80,46 +84,21 @@ export function Live() {
     <View style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: 16, paddingTop: insets.top + 16, gap: 12 }}>
         <View style={[styles.row, { gap: 10, paddingHorizontal: 4 }]}>
-          <T bold size={30}>{t('Live')}</T>
+          <T bold size={30}>{tab === 'stars' ? t('Stars') : t('Connect')}</T>
           <View style={{ flex: 1 }} />
-          <GoLiveButton open={() => { showsTip.done(); setChoosing(true); }} />
           {/* Your one Huddle profile: what people see in CineChat, Live and Dating, your followers and who you follow. */}
           <Pressable role="button" accessibilityLabel={t('Your profile')} hitSlop={6} onPress={() => { void Haptics.selectionAsync(); app.set({ livePage: 'me' }); }}
             style={({ pressed }) => ({ padding: 2, borderRadius: 22, borderWidth: 1.5, borderColor: '#FFFFFF55', opacity: pressed ? 0.7 : 1 })}>
             <Avatar name={app.profile?.name ?? '?'} isMe size={36} />
           </Pressable>
         </View>
-        {/* Once, the first time: what the red button does. */}
-        {showsTip.isOn && (
-          <View style={{ alignItems: 'flex-end', marginTop: -6 }}>
-            <View style={{ alignSelf: 'flex-end', width: 12, height: 12, marginRight: 90, marginBottom: -6, transform: [{ rotate: '45deg' }], backgroundColor: '#F5F5F7' }} />
-            <Pressable role="button" accessibilityLabel={t('Got it')} onPress={showsTip.done}
-              style={[styles.row, { gap: 10, maxWidth: 290, paddingVertical: 10, paddingLeft: 14, paddingRight: 10, borderRadius: 16, backgroundColor: '#F5F5F7' }]}>
-              <T size={14} tone="#000000" style={{ flex: 1, lineHeight: 19 }}>{t('Tap Go live to go live to everyone, take one-to-one calls, or ask for the blue tick.')}</T>
-              <Icon name="close" size={16} color="#00000099" />
-            </Pressable>
-          </View>
-        )}
         {followed.length > 0 && <FollowedLiveRow live={followed} open={(page) => (page === 'stars' ? pickTab('reels') : open('connect'))} />}
-        {/* Stars, Reels and Connect, as one pill: the open one raised. */}
-        <View role="tablist" style={[styles.row, { padding: 4, borderRadius: 24, backgroundColor: '#1C1C1E', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF24' }]}>
-          {tabs.map((one) => {
-            const isOn = tab === one.id;
-            return (
-              <Pressable key={one.id} role="tab" aria-selected={isOn} accessibilityLabel={one.label} onPress={() => pickTab(one.id)}
-                style={[styles.row, styles.center, { flex: 1, gap: 6, height: 38, borderRadius: 19, backgroundColor: isOn ? '#3A3A3C' : 'transparent', borderWidth: isOn ? 1 : 0, borderColor: '#FFFFFF33' }]}>
-                {one.id === 'stars' && <Icon name="star" size={14} color={isOn ? '#F5C451' : color.muted} filled={isOn} />}
-                <T bold size={15} tone={isOn ? color.white : color.muted}>{one.label}</T>
-                {!!one.count && <View style={{ minWidth: 18, paddingHorizontal: 5, borderRadius: 9, backgroundColor: '#E5484D' }}><T bold size={11} style={{ textAlign: 'center', lineHeight: 17 }}>{String(one.count)}</T></View>}
-              </Pressable>
-            );
-          })}
-        </View>
       </View>
       <View style={{ flex: 1, paddingTop: 10 }}>
+        <TabBarSpace.Provider value={barSpace + 58}>
         {tab === 'stars' ? <StarsList live={stars} />
           : (
-            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingBottom: barSpace + 24, gap: 12 }}>
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingBottom: barSpace + 82, gap: 12 }}>
               <View style={{ flex: 1, gap: 12, minHeight: 380 }}>
                 <CategoryTile icon="video" tint="#4FD1C5" title={t('Live Connect')} about={t('Meet someone now on video')} count={connect.people + connect.groups} label={t('online')}
                   onPress={() => open('connect')} accessibilityLabel={t('Open Live Connect')} />
@@ -128,7 +107,9 @@ export function Live() {
               </View>
             </ScrollView>
           )}
+        </TabBarSpace.Provider>
       </View>
+      {bottomRow}
       {isChoosing && <GoLiveSheet close={() => setChoosing(false)} />}
     </View>
   );

@@ -118,7 +118,7 @@ function goBack(): boolean {
   else if (app.findsBusinesses) app.set({ findsBusinesses: false });
   else if (app.livePage && app.tab === 'live') app.set(app.livePage === 'call' ? { livePage: app.liveCall?.kind === 'watch' ? undefined : app.liveCall?.kind === 'host' && app.liveCall.mode === 'group' ? undefined : 'connect', liveCall: undefined }
     : app.livePage === 'star' ? { livePage: app.liveStar?.from === 'stars' ? undefined : app.liveStar?.from, liveStar: undefined } : app.livePage === 'following' ? { livePage: undefined }
-    : { livePage: app.livePage === 'plans' ? (app.liveCall ? 'call' : 'connect') : app.livePage === 'date' ? 'dating' : undefined });
+    : (app.livePage === 'plans' ? { livePage: app.plansFrom?.livePage, liveCall: app.plansFrom?.liveCall } : { livePage: app.livePage === 'date' ? 'dating' : undefined }));
   else if (app.openChatID) app.set({ openChatID: undefined });
   else if (app.showsArchived && app.tab === 'chats') app.set({ showsArchived: false, note: undefined });
   else if (app.profile && app.tab !== 'chats') app.set({ tab: 'chats' });

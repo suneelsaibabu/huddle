@@ -4,7 +4,7 @@ import * as Haptics from 'expo-haptics';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { FeedBottom, Spotlight, Watching } from './LiveCall.tsx';
-import { app } from '../appModel.ts';
+import { app, useApp } from '../appModel.ts';
 import { t } from '../core/language.ts';
 import { languageChips, learn, liveLanguageName, liveLanguages, phoneLanguageCode, reelsOrder, type Interest } from '../core/liveReels.ts';
 import { load, save } from '../storage.ts';
@@ -230,7 +230,10 @@ export function ReelsFeed({ live, bottom }: { live: StarOnAir[]; /** Room the fe
   const order = reelsOrder(live.filter(isShown).map((one) => ({ ...one, isStar: !!one.isStar })), { scope, language, country, languages, interest });
   const countryName = (() => { try { return country ? new Intl.DisplayNames([app.language], { type: 'region' }).of(country) : undefined; } catch { return country; } })();
   const [seen] = useState(() => ({ onChange: ({ viewableItems }: { viewableItems: { item: StarOnAir | null }[] }) => { const first = viewableItems[0]?.item; if (first) setOnScreen(first.id); } }));
-  const shown = onScreen && order.some((one) => one.id === onScreen) ? onScreen : order[0]?.id;
+  // Only while Reels is really on screen: not under a live, a call or any page opened over it (or its song plays twice).
+  useApp();
+  const isOnScreen = app.tab === 'live' && !app.livePage && !app.liveCall;
+  const shown = !isOnScreen ? undefined : onScreen && order.some((one) => one.id === onScreen) ? onScreen : order[0]?.id;
   const filterLabel = scope === 'world' ? t('World') : language ? t(liveLanguageName(language) ?? language) : t('My country');
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }} onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
