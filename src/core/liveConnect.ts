@@ -59,7 +59,9 @@ export const liveFollowID = (id: string) => `live:${id}`;
 export const followedLiveIDs = (follows: string[]) => follows.filter((one) => one.startsWith('live:')).map((one) => one.slice('live:'.length));
 
 /** Someone followed who's live now, from Huddle's server: a star, or a provider in a Live Connect topic. */
-export type FollowedLive = { id: string; name: string; kind: 'star' | 'connect' | 'creator'; title?: string; topic?: ConnectTopic; mode?: ConnectMode; startedAt: number; isCharity?: boolean };
+export type FollowedLive = { id: string; name: string; kind: 'star' | 'connect' | 'creator'; title?: string; topic?: ConnectTopic; mode?: ConnectMode; startedAt: number; isCharity?: boolean;
+  /** A private live: whether it's started, and whether this person paid (or is a top fan) and joins free. */
+  private?: { price: number; isOn: boolean; isPaid: boolean; isFree: boolean } };
 /** Someone who goes live, as Huddle's server lists them for search, profiles and the Following list. */
 export type StarCard = { id: string; name: string; kind: 'star' | 'connect' | 'creator'; isVerified: boolean; knownFor?: string; field?: StarField; country?: string; followers: number; isLive: boolean; isFollowed: boolean };
 

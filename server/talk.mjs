@@ -476,7 +476,7 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
       const live = [];
       for (const id of ids) {
         const one = goLive.liveNow(id);
-        if (one && !blocks(id, me) && !blocks(me, id)) live.push({ id, name: one.name, kind: one.kind, title: one.title, topic: one.topic, mode: one.mode, startedAt: one.startedAt, isCharity: !!one.charity });
+        if (one && !blocks(id, me) && !blocks(me, id)) live.push({ id, name: one.name, kind: one.kind, title: one.title, topic: one.topic, mode: one.mode, startedAt: one.startedAt, isCharity: !!one.charity, private: goLive.privateFor(id, me) ?? undefined });
       }
       // Everyone followed, for the Following list: who they are, live or not. Someone never seen on Huddle is left out.
       const people = ids.filter((id) => !blocks(id, me) && !blocks(me, id)).map((id) => starCard(id, me)).filter(Boolean);
@@ -547,7 +547,7 @@ export function makeTalk({ usage, referrals, now = Date.now, waitMs = 25_000, kn
       const one = applications.get(id);
       const live = goLive.liveNow(id);
       reply(res, 200, { star: { ...card, bio: one?.status === 'approved' ? one.bio : undefined, languages: one?.status === 'approved' ? one.languages : undefined },
-        live: live && live.mode === 'group' ? { title: live.title, viewers: live.viewers, startedAt: live.startedAt, topic: live.topic, isCharity: !!live.charity } : null });
+        live: live && live.mode === 'group' ? { title: live.title, viewers: live.viewers, startedAt: live.startedAt, topic: live.topic, isCharity: !!live.charity, private: goLive.privateFor(id, me) ?? undefined } : null });
       return true;
     }
     if (path === 'stars/live' && req.method === 'GET') {

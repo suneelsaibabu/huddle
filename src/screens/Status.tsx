@@ -1,5 +1,7 @@
 import { useScreenSize } from '../ui/screenSize.ts';
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useFollowedLive } from './LiveFollow.tsx';
+import { liveTagOf, openFollowedLive } from './Live.tsx';
 import { Guard, markWhere } from '../crashes.tsx';
 import { MovableWords, middle, type WordsAt } from '../ui/MovableWords.tsx';
 import { Animated, Image, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
@@ -151,6 +153,7 @@ export function Status() {
 /** Everyone's status in a row, then followed businesses. A person's updates open full screen; Huddle and businesses open below. */
 function People({ shown, show, create, useSong: startWith }: { shown?: string; show: (id?: string) => void; create: () => void; useSong: (song: Song) => void }) {
   const [viewing, setViewing] = useState<number>();
+  const followedLive = useFollowedLive();
   const followed = app.businesses.filter(({ info }) => app.follows.includes(info.id)).map(({ info: { id, name } }) => ({ id, name, label: name.split(' ')[0], ads: app.adsBy(id) }));
   // Businesses' posts are in Business cards below, not in this row.
   const businesses: typeof followed = [];
@@ -171,8 +174,23 @@ function People({ shown, show, create, useSong: startWith }: { shown?: string; s
   return (
     <View style={{ gap: 12 }}>
       <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, justifyContent: people.length >= 5 ? 'space-between' : 'flex-start', gap: people.length >= 5 ? 10 : 18 }}>
-        {people.map((person) => (
-          <Pressable key={person.id} role="button" aria-selected={shown === person.id} accessibilityLabel={person.id === me ? t(app.posts.length ? 'My status' : 'Tap to add a status update') : `${person.name}'s status`}
+        {people.map((person, index) => (
+          <Fragment key={person.id}>
+          {/* Right after You: people you follow who are live now. Tap to join: clear if you paid, blurred with Pay if not. */}
+          {index === 1 && followedLive.filter((one) => one.mode === 'group').map((one) => (
+            <Pressable key={`live-${one.id}`} role="button" accessibilityLabel={t('{name} is live', { name: one.name })} onPress={() => openFollowedLive(one)} style={[styles.center, { gap: 4, minWidth: 64 }]}>
+              <View style={{ alignItems: 'center' }}>
+                <View style={{ padding: 2.5, borderRadius: 30, backgroundColor: one.private ? '#8E7CFF' : '#E5484D' }}>
+                  <View style={{ padding: 2, borderRadius: 28, backgroundColor: color.black }}><Avatar name={one.name} size={44} /></View>
+                </View>
+                <View style={{ marginTop: -10, borderRadius: 6, paddingHorizontal: 5, backgroundColor: one.private ? '#8E7CFF' : '#E5484D', borderWidth: 2, borderColor: color.black }}>
+                  <T bold size={8} style={{ lineHeight: 12 }}>{liveTagOf(one)}</T>
+                </View>
+              </View>
+              <T bold size={12} numberOfLines={1} tone={color.soft} style={{ maxWidth: 76 }}>{one.name.split(' ')[0]}</T>
+            </Pressable>
+          ))}
+          <Pressable role="button" aria-selected={shown === person.id} accessibilityLabel={person.id === me ? t(app.posts.length ? 'My status' : 'Tap to add a status update') : `${person.name}'s status`}
             onPress={() => open(person.id)} style={[styles.center, { gap: 4, minWidth: 64 }]}>
             {person.id === huddle ? <HuddleMark /> : (
               <View>
@@ -188,6 +206,7 @@ function People({ shown, show, create, useSong: startWith }: { shown?: string; s
             )}
             <T bold size={12} numberOfLines={1} tone={shown === person.id ? color.white : color.soft} style={{ maxWidth: 76 }}>{t(person.label)}</T>
           </Pressable>
+          </Fragment>
         ))}
       </ScrollView>
       {business && <View style={[styles.box, { gap: 8, paddingHorizontal: 14 }]}><BusinessPosts ads={business.ads} /></View>}

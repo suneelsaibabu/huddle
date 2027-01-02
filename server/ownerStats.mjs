@@ -12,7 +12,7 @@ const money = (cents) => `$${(cents / 100).toLocaleString('en-US', { minimumFrac
 /** What each feature is called on the page. */
 const featureNames = {
   chats: 'Chats opened', messages: 'Messages sent', groups: 'Groups opened', calls: 'Calls', askAI: 'Ask AI questions', aiInChat: 'AI in chats', status: 'Status viewed',
-  statusPost: 'Status posted', reviews: 'Reviews opened', dealOpen: 'Deals opened', live: 'Live opened', liveStart: 'Lives started', liveWatch: 'Lives watched', liveGift: 'Live gifts sent',
+  statusPost: 'Status posted', reviews: 'Reviews opened', dealOpen: 'Deals opened', live: 'Live opened', liveStart: 'Lives started', liveWatch: 'Lives watched', liveGift: 'Live gifts sent', livePrivatePaid: 'Private lives paid for',
   charityGift: 'Charity gifts', starLive: 'Star lives', liveConnect: 'Live Connect calls', businesses: 'Businesses tab', businessChat: 'Business chats', booking: 'Booking requests',
   seatBooking: 'Seat and ticket requests', businessPage: 'Business pages published', promotion: 'Promotions bought', followerPost: 'Follower posts', cineChat: 'CineChat', dating: 'Find a friend',
   docs: 'Docs', polls: 'Polls', location: 'Location shared',

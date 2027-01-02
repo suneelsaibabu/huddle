@@ -952,3 +952,48 @@ test('coins and earnings are kept on disk, so a restart doesn’t lose them', as
     assert.equal((await get('live/wallet?country=US', 'zed')).wallet.coins, 100);
   }, { dataDir, liveTestPurchases: true });
 });
+
+test('a private live: free until the countdown ends, then paid people, top fans and newcomers on a 30-second preview watch; public again for all', () => withTalk(async ({ post, get, tick, base }) => {
+  await post('live/online', 'host5', { mode: 'group' }, 'Host Five');
+  const id = (await get('stars/live', 'early')).live[0].id;
+  await post(`live/watch/${id}`, 'early', {}, 'Early');
+  await post(`live/watch/${id}`, 'fan', {}, 'Fan');
+  assert.equal((await post('live/private', 'early', { price: 50, minutes: 1 })).status, 404, 'only the host');
+  assert.equal((await post('live/private', 'host5', { price: 33, minutes: 1 })).status, 400, 'a price from the list');
+  assert.equal((await post('live/private', 'host5', { price: 50, minutes: 90 })).status, 400, 'at most an hour away');
+  // A top fan: 100 coins of gifts during this live.
+  const bought = await post('live/buy', 'fan', { item: 'coins-100', country: 'IN' });
+  assert.equal(bought.status, 200, JSON.stringify(bought));
+  assert.equal((await post(`live/gift/${id}`, 'fan', { gift: 'star' }, 'Fan')).status, 200);
+  const set = await post('live/private', 'host5', { price: 50, minutes: 0.5 });
+  assert.equal(set.private.price, 50);
+  assert.equal(set.private.isOn, false);
+  let early = (await post(`live/watch/${id}`, 'early', {}, 'Early')).private;
+  assert.ok(early.startsIn > 0 && !early.isOn, 'a countdown first');
+  tick(31_000);
+  await post('live/online', 'host5', { mode: 'group' }, 'Host Five');
+  early = (await post(`live/watch/${id}`, 'early', {}, 'Early')).private;
+  assert.equal(early.isOn, true);
+  assert.equal(early.isPaid || early.isFree || early.previewLeft > 0, false, 'was there before: no preview, blurred');
+  assert.equal((await post(`live/watch/${id}`, 'fan', {}, 'Fan')).private.isFree, true, 'top fans watch free');
+  const late = (await post(`live/watch/${id}`, 'late', {}, 'Late')).private;
+  assert.equal(late.previewLeft, 30_000, 'a newcomer gets 30 seconds');
+  tick(31_000);
+  await post('live/online', 'host5', { mode: 'group' }, 'Host Five');
+  assert.equal((await post(`live/watch/${id}`, 'late', {}, 'Late')).private.previewLeft, 0, 'once');
+  assert.equal((await post(`live/pay/${id}`, 'early', {}, 'Early')).status, 402, 'no coins yet');
+  await post('live/buy', 'early', { item: 'coins-100', country: 'IN' });
+  const paid = await post(`live/pay/${id}`, 'early', {}, 'Early');
+  assert.equal(paid.private.isPaid, true);
+  assert.equal(paid.wallet.coins, 50);
+  assert.equal((await post(`live/pay/${id}`, 'early', {}, 'Early')).wallet.coins, 50, 'paid once');
+  const host = (await post('live/online', 'host5', { mode: 'group' }, 'Host Five')).online.private;
+  assert.equal(host.paidCount, 1);
+  assert.ok(host.earned > 0);
+  assert.equal((await post('live/followed', 'early', { ids: [id] })).live[0].private.isPaid, true, 'the Following list knows');
+  // Public again: free for everyone; private again later keeps who paid.
+  assert.equal((await fetch(`${base}/live/private`, { method: 'DELETE', headers: { authorization: `Bearer ${passOf('host5')}` } })).status, 200);
+  assert.equal((await post(`live/watch/${id}`, 'late', {}, 'Late')).private, null, 'public: no blur, no preview');
+  assert.equal((await post('live/private', 'host5', { price: 50, minutes: 0 })).private.isOn, true, 'or private now');
+  assert.equal((await post(`live/watch/${id}`, 'early', {}, 'Early')).private.isPaid, true, 'still paid for this live');
+}, { liveTestPurchases: true }));

@@ -26,6 +26,7 @@ import { Gradient, talkFetch } from './MovieTalk.tsx';
 import { homeCountry, topicIcons } from './LiveConnect.tsx';
 import { Coin, liveCountry, useLiveWallet } from './LivePlans.tsx';
 import { LiveMenu, languageChoices, myLiveLanguages, noteLive } from './LiveReels.tsx';
+import { HostPrivateChip, HostPrivateSheet, PrivateBanner, PrivateLock, clockOf, lockOf, payForLive, type PrivateClock, type PrivateView } from './LivePrivate.tsx';
 import { EdgeDrag, FilterLayer, HostStage, SongChip, useLiveSong, useStage } from './LiveStage.tsx';
 import { PickerSheet } from '../ui/Dropdown.tsx';
 import { liveLanguageName } from '../core/liveReels.ts';
@@ -205,6 +206,9 @@ function Hosting({ start }: { start: Extract<LiveCallStart, { kind: 'host' }> })
   const [pops, setPops] = useState<GiftPopItem[]>([]);
   const current = useRef<Call | null>(null);
   const now = useNow(true);
+  // A private live: when it goes private, the price, and who paid.
+  const [lock, setLock] = useState<PrivateClock | null>(null);
+  const [showsPrivate, setShowsPrivate] = useState(false);
   // The live's language, changed from the top during the live; the server hears it at once.
   const [language, setLanguage] = useState(start.language);
   const [isPickingLanguage, setPickingLanguage] = useState(false);
@@ -217,10 +221,10 @@ function Hosting({ start }: { start: Extract<LiveCallStart, { kind: 'host' }> })
     const checkIn = async () => {
       try {
         const response = await talkFetch('live/online', { method: 'POST', body: JSON.stringify({ mode: start.mode, topic: start.topic, title: start.title, charity: start.charity, country: homeCountry(), language: languageNow.current }) });
-        const answer = (await response.json()) as { online?: typeof online; video?: VideoPass | null; error?: string };
+        const answer = (await response.json()) as { online?: typeof online & { private?: PrivateView | null }; video?: VideoPass | null; error?: string };
         if (isDone) return;
         if (!response.ok) { setProblem(answer.error ?? t('Something went wrong. Try again.')); return; }
-        setOnline(answer.online); setVideo(answer.video ?? null);
+        setOnline(answer.online); setVideo(answer.video ?? null); setLock(clockOf(answer.online?.private));
       } catch { /* tried again soon */ }
     };
     const look = async () => {
@@ -269,6 +273,7 @@ function Hosting({ start }: { start: Extract<LiveCallStart, { kind: 'host' }> })
             <Pressable role="button" accessibilityLabel={t('Change the language of your live')} onPress={() => { void Haptics.selectionAsync(); setPickingLanguage(true); }}>
               <Glass><Icon name="globe" size={13} color={color.white} /><T bold size={13}>{t(liveLanguageName(language) ?? 'Language')}</T><Icon name="down" size={11} color={color.white} /></Glass>
             </Pressable>
+            {!!online?.id && <HostPrivateChip lock={lock} now={now} open={() => setShowsPrivate(true)} />}
           </TopBar>
         </View>
       ) : (
@@ -292,6 +297,7 @@ function Hosting({ start }: { start: Extract<LiveCallStart, { kind: 'host' }> })
       )}
       {!canPlayVideo() && <VideoNote isLower={isGroup} />}
       {pops[0] && <GiftPop key={pops[0].id} item={pops[0]} onDone={() => setPops((before) => before.slice(1))} />}
+      {showsPrivate && <HostPrivateSheet lock={lock} now={now} isCharity={!!start.charity} close={() => setShowsPrivate(false)} keep={setLock} />}
       {isPickingLanguage && <PickerSheet title={t('Language of your live')} choices={languageChoices(myLiveLanguages())} picked={language} pick={changeLanguage} close={() => setPickingLanguage(false)} searchLabel={t('Search languages')} />}
     </Stage>
     </KeyboardAvoidingView>
@@ -312,10 +318,16 @@ export function Watching({ start, inFeed }: { start: Extract<LiveCallStart, { ki
   const [problem, setProblem] = useState<string>();
   const now = useNow(true);
   const [showsMenu, setShowsMenu] = useState(false);
+  // A private live: the countdown, the free preview, or blurred until paid.
+  const [lock, setLock] = useState<PrivateClock | null>(null);
+  const lockState = lockOf(lock, now);
+  const isLocked = lockState === 'locked';
+  const { wallet } = useLiveWallet();
+  const pay = () => void payForLive(start.id, setLock);
   // The host's song, played on this phone in step with the host, and the filter over the video.
   const { stage, offset } = useStage(start.id);
   const [isSongMuted, setSongMuted] = useState(false);
-  useLiveSong(stage, offset, isSongMuted);
+  useLiveSong(stage, offset, isSongMuted || isLocked);
   // What this person likes, for Reels: a live left within 10 seconds is a skip, a longer one a watch, a follow more.
   const topicNow = useRef(start.topic);
   useEffect(() => { if (live?.topic) topicNow.current = live.topic; }, [live?.topic]);
@@ -332,14 +344,15 @@ export function Watching({ start, inFeed }: { start: Extract<LiveCallStart, { ki
     const look = async () => {
       try {
         const response = await talkFetch(`live/watch/${encodeURIComponent(start.id)}`, { method: 'POST', body: '{}' });
-        const answer = (await response.json()) as { live?: typeof live; profile?: typeof profile; video?: VideoPass | null; error?: string };
+        const answer = (await response.json()) as { live?: typeof live; profile?: typeof profile; video?: VideoPass | null; private?: PrivateView | null; error?: string };
         if (isDone) return;
         if (!response.ok) { setProblem(answer.error ?? t('This live has ended.')); return; }
-        setLive(answer.live); setProfile(answer.profile ?? undefined); setVideo((before) => before ?? answer.video ?? null);
+        setLive(answer.live); setProfile(answer.profile ?? undefined); setVideo((before) => before ?? answer.video ?? null); setLock(clockOf(answer.private));
       } catch { /* tried again soon */ }
     };
     void look();
-    const timer = setInterval(() => void look(), 20_000);
+    // Every 10 seconds, so a live that goes private or public again shows soon.
+    const timer = setInterval(() => void look(), 10_000);
     return () => { isDone = true; clearInterval(timer); };
   }, [start]);
 
@@ -348,11 +361,17 @@ export function Watching({ start, inFeed }: { start: Extract<LiveCallStart, { ki
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
     <Stage tone="#2A0E14">
-      <LiveVideo pass={video} sends={false} fallback={<Spotlight name={start.name} />} />
+      {/* Blurred and not downloaded while locked: only the host's picture shows under the blur. */}
+      {isLocked ? <Spotlight name={start.name} /> : <LiveVideo pass={video} sends={false} fallback={<Spotlight name={start.name} />} />}
       <FilterLayer filter={stage?.filter} />
+      {lock && !isLocked && (
+        <View style={{ position: 'absolute', left: 16, right: 16, top: insets.top + 56 }}>
+          <PrivateBanner lock={lock} now={now} hostId={start.id} name={start.name} pay={pay} />
+        </View>
+      )}
       {/* The song: drag it anywhere, or to an edge to tuck it away. */}
-      {!!stage?.song && stage.isOn && (
-        <EdgeDrag left={16} top={insets.top + 56} width={200}>
+      {!!stage?.song && stage.isOn && !isLocked && (
+        <EdgeDrag left={16} top={insets.top + (lockState === 'countdown' && !lock?.isPaid && !lock?.isFree ? 196 : lockState === 'preview' ? 196 : lockState === 'none' ? 56 : 96)} width={200}>
           <SongChip stage={stage} offset={offset} isMuted={isSongMuted} toggle={() => setSongMuted((before) => !before)} />
         </EdgeDrag>
       )}
@@ -363,7 +382,8 @@ export function Watching({ start, inFeed }: { start: Extract<LiveCallStart, { ki
           <Glass><Icon name="moreVertical" size={15} color={color.white} /></Glass>
         </Pressable>
       </TopBar>
-      <LiveLayer hostId={start.id} hostName={start.name} canGift onGift={(item) => setPops((before) => [...before, item])}>
+      {isLocked && lock && <PrivateLock lock={lock} hostId={start.id} name={start.name} coins={wallet?.coins} pay={pay} inFeed={inFeed} leave={leave} />}
+      {!isLocked && <LiveLayer hostId={start.id} hostName={start.name} canGift onGift={(item) => setPops((before) => [...before, item])}>
         <View style={[styles.row, { gap: 12, marginTop: 10 }]}>
         {/* Tap who's live to see their profile. */}
         <Pressable role="button" accessibilityLabel={t('See {name}’s profile', { name: start.name })} onPress={() => setShowsProfile(true)} style={{ flex: 1, gap: 2 }}>
@@ -377,7 +397,7 @@ export function Watching({ start, inFeed }: { start: Extract<LiveCallStart, { ki
         <FollowButton id={start.id} name={start.name} />
         {!inFeed && <Round icon="close" label={t('Leave')} onPress={leave} />}
         </View>
-      </LiveLayer>
+      </LiveLayer>}
       {!canPlayVideo() && <VideoNote isLower />}
       {pops[0] && <GiftPop key={pops[0].id} item={pops[0]} onDone={() => setPops((before) => before.slice(1))} />}
       {showsProfile && (

@@ -26,6 +26,9 @@ const addLine = (chat, line) => {
   return one;
 };
 const lineView = ({ id, seq, kind, from, name, text, isHost, gift, amount }) => ({ id, seq, kind, from, name, ...(text && { text }), ...(isHost && { isHost }), ...(gift && { gift }), ...(amount && { amount }) });
+/** Private lives: the prices a host can pick, the longest countdown, the free look for newcomers, and who's a top fan. */
+export const privatePrices = [10, 20, 50, 100, 200, 500];
+const previewMs = 30_000, topFanCoins = 100, mostCountdownMinutes = 60;
 const ONLINE_MS = 60_000; // an online provider who hasn't checked in for a minute is gone
 const CALL_MS = 2 * 3_600_000; // a call is closed after two hours whatever happens
 const TOKEN_MS = 2 * 3_600_000;
@@ -117,6 +120,21 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
   const pendingGifts = new Map();
   /** The partner's ids for gifts already counted, so one can't be counted twice. */
   const countedCharges = new Set();
+  /**
+   * A private live, as one person sees it. The host picks a price and when it starts; until then it's free. After
+   * that, people who paid once for this live, top fans (100+ coins in gifts) and the host watch; someone who arrives
+   * after it went private gets a 30-second free preview, once; everyone else sees it blurred. Off again: free for all.
+   */
+  const privateView = (host, me) => {
+    const lock = host?.private;
+    if (!lock) return null;
+    const isPaid = host.paid?.has(me) ?? false;
+    const isFree = me === host.id || (host.gifters?.get(me)?.coins ?? 0) >= topFanCoins;
+    const first = host.firstSeen?.get(me);
+    const previewLeft = first !== undefined && first >= lock.at && !isPaid && !isFree ? Math.max(0, first + previewMs - now()) : 0;
+    return { price: lock.price, startsIn: Math.max(0, lock.at - now()), isOn: now() >= lock.at, isPaid, isFree, previewLeft,
+      ...(me === host.id && { paidCount: host.paid?.size ?? 0, earned: lock.earned ?? 0 }) };
+  };
   const charityView = (host) => {
     const one = host?.charity;
     const charity = one?.info;
@@ -226,9 +244,10 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
         // A live to an audience shows in Reels by its country and language; one-to-one calls keep the checked country.
         country: mode === 'group' ? countryOf(body.json?.country) ?? approved?.country ?? before?.country : approved?.country,
         language: mode === 'group' ? languageOf(body.json?.language) ?? before?.language : undefined, title: title || before?.title || '',
-        startedAt: before?.startedAt ?? now(), seenAt: now(), viewers: before?.viewers ?? new Map(), chat: before?.chat ?? newChat(), stage: before?.stage, gifters: before?.gifters ?? new Map(), earned: before?.earned ?? 0, charity });
+        startedAt: before?.startedAt ?? now(), seenAt: now(), viewers: before?.viewers ?? new Map(), chat: before?.chat ?? newChat(), stage: before?.stage, gifters: before?.gifters ?? new Map(), earned: before?.earned ?? 0, charity,
+        private: before?.private, paid: before?.paid ?? new Set(), firstSeen: before?.firstSeen ?? new Map() });
       const call = callOf(me);
-      reply(res, 200, { online: { id: me, mode, topic, title: place.get(me).title, startedAt: place.get(me).startedAt, earned: place.get(me).earned, charity: charityView(place.get(me)) },
+      reply(res, 200, { online: { id: me, mode, topic, title: place.get(me).title, startedAt: place.get(me).startedAt, earned: place.get(me).earned, charity: charityView(place.get(me)), private: privateView(place.get(me), me) },
         call: call ? viewOf(call, me) : null, video: mode === 'group' ? passFor(`group-${me}`, me, approved?.name ?? name, true) ?? null : null, hasVideo });
       return true;
     }
@@ -435,8 +454,9 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
       if (blocks(host.id, me) || blocks(me, host.id)) { reply(res, 403, { error: 'You can’t watch this live.' }); return true; }
       if (!host.viewers.has(me) && host.chat) addLine(host.chat, { kind: 'join', from: me, name: name || 'Someone' });
       host.viewers.set(me, now());
+      if (host.firstSeen && !host.firstSeen.has(me)) host.firstSeen.set(me, now());
       reply(res, 200, { live: { id: host.id, name: host.name, title: host.title, kind: host.kind, isVerified: host.isVerified, topic: host.topic, startedAt: host.startedAt, viewers: viewersOf(host), charity: charityView(host), charityTotals: charityTotals.get(host.id) ?? null },
-        profile: publicProfile(applicationOf(host.id)), video: passFor(`group-${host.id}`, me, name || 'Viewer', false) ?? null, hasVideo, stage: stageView(host) });
+        profile: publicProfile(applicationOf(host.id)), video: passFor(`group-${host.id}`, me, name || 'Viewer', false) ?? null, hasVideo, stage: stageView(host), private: privateView(host, me) });
       return true;
     }
     // A donation to a charity live. TEST MODE: pretend, no money moves. With a donation partner, the person pays on the
@@ -481,6 +501,48 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
     }
     // A gift, in coins, to the host of a live being watched or to the other person on a call. The host earns their
     // share (see livePlans.ts); everyone on the live sees who sent what; the biggest givers show at the top.
+    // The host makes their live private: a price, and when (1 to 60 minutes from now, or now). Sent again to change
+    // the time; DELETE makes it public again. Paid people stay paid for the rest of this live.
+    if (path === 'live/private' && (req.method === 'POST' || req.method === 'DELETE')) {
+      const host = groupLives.get(me);
+      if (!fresh(host)) { reply(res, 404, { error: 'You’re not live.' }); return true; }
+      if (req.method === 'DELETE') { host.private = undefined; reply(res, 200, { private: null }); return true; }
+      const body = await bodyOf(req, res);
+      if (!body) return true;
+      if (host.charity) { reply(res, 400, { error: 'A charity live stays free for everyone.' }); return true; }
+      const price = Number(body.json?.price ?? host.private?.price);
+      if (!privatePrices.includes(price)) { reply(res, 400, { error: 'Pick a price.' }); return true; }
+      const minutes = Number(body.json?.minutes);
+      if (!(minutes >= 0 && minutes <= mostCountdownMinutes)) { reply(res, 400, { error: 'Pick when it goes private.' }); return true; }
+      host.private = { price, at: now() + Math.round(minutes * 60_000), earned: host.private?.earned ?? 0 };
+      reply(res, 200, { private: privateView(host, me) });
+      return true;
+    }
+    // Paying once to watch the rest of a private live, early or after it went private.
+    const payPath = /^live\/pay\/([\w-]{1,80})$/.exec(path);
+    if (payPath && req.method === 'POST') {
+      const body = await bodyOf(req, res);
+      if (!body) return true;
+      const host = groupLives.get(payPath[1]);
+      if (!fresh(host) || !host.viewers.has(me)) { reply(res, 404, { error: 'This live has ended.' }); return true; }
+      if (!host.private) { reply(res, 400, { error: 'This live is free now.' }); return true; }
+      const view = privateView(host, me);
+      const record = recordOf(me);
+      const country = countryOf(body.json?.country);
+      if (view.isPaid || view.isFree) { reply(res, 200, { private: view, wallet: walletOf(record, now(), country, callsFree) }); return true; }
+      const price = host.private.price;
+      if (record.coins < price) { reply(res, 402, { error: 'no-coins', wallet: walletOf(record, now(), country, callsFree) }); return true; }
+      record.coins -= price;
+      const earns = hostEarns(price);
+      const receiver = recordOf(host.id);
+      receiver.earned = (receiver.earned ?? 0) + earns;
+      host.earned += earns;
+      host.private.earned = (host.private.earned ?? 0) + earns;
+      host.paid.add(me);
+      usage?.record(me, { quiet: true, events: { livePrivatePaid: 1 } });
+      reply(res, 200, { private: privateView(host, me), wallet: walletOf(record, now(), country, callsFree) });
+      return true;
+    }
     const giftPath = /^live\/gift\/([\w-]{1,80})$/.exec(path);
     if (giftPath && req.method === 'POST') {
       const body = await bodyOf(req, res);
@@ -604,6 +666,8 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
     /** Whether someone is live now, for the circles of people followed. */
     /** The name someone last went live or online with, for the Following list when they're off. */
     nameOf: (id) => lastNames.get(id),
+    /** Whether someone's live is private, for the Following list and profiles. */
+    privateFor: (id, me) => privateView(groupLives.get(id), me),
     liveNow: (id) => { const one = groupLives.get(id) ?? connectOnline.get(id); return fresh(one) ? { ...one, viewers: one.viewers ? viewersOf(one) : 0 } : undefined; },
     /** Reports from calls, for the review page. */
     reports: () => reports,

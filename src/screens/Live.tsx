@@ -190,12 +190,12 @@ function FollowedLiveRow({ live, open }: { live: FollowedLive[]; open: (page: 's
       <T bold size={12} tone={color.muted} style={{ letterSpacing: 0.6, paddingHorizontal: 4 }}>{t('Live now from people you follow').toUpperCase()}</T>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 14, paddingHorizontal: 4 }}>
         {live.map((star) => (
-          <Pressable key={star.id} role="button" accessibilityLabel={t('{name} is live', { name: star.name })} onPress={() => open(star.mode === 'group' ? 'stars' : 'connect')} style={{ width: 72, alignItems: 'center', gap: 4 }}>
-            <View style={{ padding: 2.5, borderRadius: 34, backgroundColor: '#E5484D' }}>
+          <Pressable key={star.id} role="button" accessibilityLabel={t('{name} is live', { name: star.name })} onPress={() => openFollowedLive(star)} style={{ width: 72, alignItems: 'center', gap: 4 }}>
+            <View style={{ padding: 2.5, borderRadius: 34, backgroundColor: star.private ? '#8E7CFF' : '#E5484D' }}>
               <View style={{ padding: 2, borderRadius: 32, backgroundColor: color.black }}><Avatar name={star.name} size={56} /></View>
             </View>
-            <View style={{ marginTop: -14, borderRadius: 6, paddingHorizontal: 6, backgroundColor: '#E5484D', borderWidth: 2, borderColor: color.black }}>
-              <T bold size={9} style={{ lineHeight: 13 }}>{t('LIVE')}</T>
+            <View style={{ marginTop: -14, borderRadius: 6, paddingHorizontal: 6, backgroundColor: star.private ? '#8E7CFF' : '#E5484D', borderWidth: 2, borderColor: color.black }}>
+              <T bold size={9} style={{ lineHeight: 13 }}>{liveTagOf(star)}</T>
             </View>
             <T size={12} tone={color.soft} numberOfLines={1}>{star.name.split(' ')[0]}</T>
             <T size={10} tone={color.faint} numberOfLines={1} style={{ marginTop: -4 }}>
@@ -601,4 +601,14 @@ export function ForgetCineChat({ close }: { close: () => void }) {
       </Pressable>
     </Modal>
   );
+}
+
+/** The little tag under someone live: LIVE, or for a private live PAID ✓ (you paid or are a top fan) or PRIVATE. */
+export const liveTagOf = (star: FollowedLive) => (!star.private ? t('LIVE') : star.private.isPaid || star.private.isFree ? t('PAID ✓') : t('PRIVATE'));
+
+/** Tapping someone followed who's live opens their live: a group live to watch, clear if paid, blurred with Pay if not. */
+export function openFollowedLive(star: FollowedLive) {
+  void Haptics.selectionAsync();
+  if (star.mode === 'group') app.set({ livePage: 'call', liveCall: { kind: 'watch', id: star.id, name: star.name, isStar: star.kind === 'star' } });
+  else app.set({ liveTab: 'reels' });
 }

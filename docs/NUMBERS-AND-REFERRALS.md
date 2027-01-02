@@ -154,3 +154,11 @@ While testing, first purchases are test purchases, so rewards are test credit to
 - Anyone can schedule a message in a chat, from a minute to a year ahead; up to 20 waiting per chat. Free.
 - The server sends them at their time (checked every 20 seconds), even when the phone is off. Kept in server/data/scheduled.json; deleted with the account.
 - Saying it ("wish Sundar happy birthday Friday at midnight") uses Claude Haiku once to pick out the words, day and time: about 0.05 cents, counted as one AI answer for the day. Typing it costs nothing.
+
+## Private lives (decided 2027-01-02)
+- The host picks a price (10, 20, 50, 100, 200 or 500 coins) and when it goes private: 5, 10 (already picked) or 20 minutes, or their own time from 1 to 60. They can add 5 minutes, go private now, or go public again at any time.
+- Until then the live is free, with a countdown for viewers (bigger in the last minute), a Follow button and Pay now.
+- After that, people who paid, top fans (100+ coins in gifts on that live) and the host watch. Someone who scrolls in later gets 30 seconds free, once. Everyone else sees it blurred with no sound.
+- **Pay once per live.** It covers that one live, even after leaving and coming back or if it goes private again. The host's next live is a new payment.
+- Money splits like gifts: store 15%, then the host gets 60% and Huddle 40% (`hostEarns`).
+- The owner stats count "Private lives paid for" (`livePrivatePaid`).

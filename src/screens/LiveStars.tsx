@@ -127,7 +127,7 @@ function PageTop({ title, sub, back }: { title: string; sub?: string; back: () =
   );
 }
 
-type LiveOn = { title: string; viewers: number; startedAt: number; isCharity: boolean } | null;
+type LiveOn = { title: string; viewers: number; startedAt: number; isCharity: boolean; private?: { price: number; isOn: boolean; isPaid: boolean; isFree: boolean } } | null;
 
 /** Anyone's page, star or not: photo, name and tick, followers, about, Follow and the bell, Message for Friends,
  * Watch live when they're on, and Report or Block. */
@@ -194,9 +194,14 @@ export function StarProfile() {
                   <T bold size={13} tone="#FF8A80">{t('LIVE NOW · {count} watching', { count: live.viewers.toLocaleString() })}</T>
                   {live.isCharity && <T size={13}>❤️</T>}
                 </View>
+                {!!live.private && (
+                  <T bold size={13} tone={live.private.isPaid || live.private.isFree ? '#3DD68C' : '#C9BFFF'}>
+                    {live.private.isPaid ? t('🔒 Private · ✓ You paid · Join free') : live.private.isFree ? t('🔒 Private · ✓ Top fan · Join free') : live.private.isOn ? t('🔒 Private · {count} coins to watch', { count: String(live.private.price) }) : t('🔒 Going private soon · {count} coins', { count: String(live.private.price) })}
+                  </T>
+                )}
                 {!!live.title && <T bold size={16} numberOfLines={2}>{live.title}</T>}
                 <View style={[styles.row, styles.center, { gap: 8, height: 46, marginTop: 6, borderRadius: 23, backgroundColor: liveRed }]}>
-                  <Icon name="live" size={17} color={color.white} /><T bold size={15}>{t('Watch live')}</T>
+                  <Icon name="live" size={17} color={color.white} /><T bold size={15}>{live.private?.isPaid || live.private?.isFree ? t('Join live') : t('Watch live')}</T>
                 </View>
               </Pressable>
             )}

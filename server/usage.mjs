@@ -8,7 +8,7 @@ import { dirname } from 'node:path';
 
 /** What phones may count. Anything else is ignored. */
 export const features = [
-  'chats', 'messages', 'groups', 'calls', 'askAI', 'aiInChat', 'status', 'statusPost', 'reviews', 'dealOpen', 'live', 'liveStart', 'liveWatch', 'liveGift',
+  'chats', 'messages', 'groups', 'calls', 'askAI', 'aiInChat', 'status', 'statusPost', 'reviews', 'dealOpen', 'live', 'liveStart', 'liveWatch', 'liveGift', 'livePrivatePaid',
   'charityGift', 'starLive', 'liveConnect', 'businesses', 'businessChat', 'booking', 'seatBooking', 'businessPage', 'promotion', 'followerPost', 'cineChat', 'dating', 'docs', 'polls', 'location',
 ];
 /** Paid things, counted in cents. Test purchases until real payments are on. */

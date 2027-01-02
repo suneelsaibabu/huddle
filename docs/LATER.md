@@ -150,3 +150,7 @@ users, and private stranger calls need heavy safety work. Connect is now Find a 
 - The code stays: `src/screens/LiveConnect.tsx`, `LiveCall.tsx` (`Connecting`, host `mode: 'call'`) and the server's `live/online` and `live/connect`.
 - To bring it back: add the "Host Live Connect calls" option to `GoLiveSheet` (src/screens/LiveApply.tsx) and a Live Connect tile to the Connect tab (src/screens/Live.tsx).
 - If it comes back: hosts get a ring when someone connects (so they needn't keep the screen open), "Still there?" after 30 minutes, callers get "Tell me when someone's free", and the ID check happens at the first withdrawal.
+
+## Private lives: before real money
+- Today the blur is done on the viewer's phone: a changed copy of the app could skip it. Before real coin purchases, the server should stop sending the video to anyone who hasn't paid (LiveKit's server API can remove them from the room, or give them a pass that can't see the host's video).
+- Later: scheduled private lives ("Private live at 9 pm · 50 coins") with tickets bought ahead, and a monthly pass for one host's private lives.
