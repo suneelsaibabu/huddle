@@ -897,6 +897,12 @@ test('a host picks a song and filter; viewers get them with the server time, to 
   const list = (await post('live/stage', 'dj', { songs: [songs[2].id, songs[0].id, 'made-up', songs[2].id, songs[1].id, songs[3].id, songs[4]?.id ?? songs[3].id], isOn: true })).stage;
   assert.deepEqual(list.playlist.map((one) => one.id), [songs[2].id, songs[0].id, songs[1].id, songs[3].id].slice(0, 4));
   assert.equal(list.song.id, songs[2].id, 'the first song plays first');
+  // Off pauses for everyone; on again goes on from the same place, not from the start.
+  const playingAt = (await post('live/stage', 'dj', { isOn: false })).stage;
+  await new Promise((done) => setTimeout(done, 60));
+  const again = (await post('live/stage', 'dj', { isOn: true })).stage;
+  assert.ok(again.playlistAt <= again.now && again.now - again.playlistAt >= playingAt.now - playingAt.playlistAt - 5, 'goes on from where it stopped');
+  assert.ok(again.now - again.playlistAt < playingAt.now - playingAt.playlistAt + 40, 'the pause isn’t counted as playing');
   assert.equal((await post('live/stage', 'dj', { songs: [], isOn: true })).stage.isOn, false, 'no songs, no music');
 }));
 

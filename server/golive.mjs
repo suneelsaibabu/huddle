@@ -263,8 +263,11 @@ export function makeGoLive({ now = Date.now, usage, referrals, applicationOf, bl
       const volume = Number.isFinite(asked.volume) ? Math.max(0, Math.min(1, asked.volume)) : before.volume;
       const filter = liveFilters.includes(asked.filter) ? asked.filter : before.filter;
       // A new song, or turning it on, starts it from the beginning for everyone.
-      const songAt = songs.join(',') !== beforeSongs.join(',') || (isOn && !before.isOn) ? now() : before.songAt;
-      host.stage = { songs, isOn, volume, filter, songAt };
+      // New songs start from the beginning. Off pauses them for everyone; on again goes on from the same place.
+      const isNewSongs = songs.join(',') !== beforeSongs.join(',');
+      const pausedFor = isNewSongs ? undefined : !isOn && before.isOn ? now() - before.songAt : before.pausedFor;
+      const songAt = isNewSongs ? now() : isOn && !before.isOn ? now() - (before.pausedFor ?? 0) : before.songAt;
+      host.stage = { songs, isOn, volume, filter, songAt, ...(pausedFor !== undefined && !isOn && { pausedFor }) };
       reply(res, 200, { stage: stageView(host) });
       return true;
     }

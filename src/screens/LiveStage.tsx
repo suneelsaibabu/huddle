@@ -4,7 +4,7 @@
 import * as Haptics from 'expo-haptics';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Dimensions, FlatList, PanResponder, useWindowDimensions, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Dimensions, FlatList, PanResponder, useWindowDimensions, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -185,9 +185,14 @@ export function HostStage() {
             <View style={[styles.center, { width: 36, height: 36, borderRadius: 11, backgroundColor: '#8E7CFF59' }]}><Icon name="music" size={17} color="#C9BFFF" /></View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <T bold size={14} numberOfLines={1}>{playing?.song?.title ?? stage.song.title}</T>
-              <T size={11} tone={color.muted} numberOfLines={1}>{!stage.isOn ? t('Off') : songs.length > 1 ? t('Song {n} of {count} · plays for everyone', { n: String((playing?.index ?? 0) + 1), count: String(songs.length) }) : t('Playing for everyone')}</T>
+              <T size={11} tone={color.muted} numberOfLines={1}>{!stage.isOn ? t('Paused') : songs.length > 1 ? t('Song {n} of {count} · plays for everyone', { n: String((playing?.index ?? 0) + 1), count: String(songs.length) }) : t('Playing for everyone')}</T>
             </View>
-            <Switch value={stage.isOn} onValueChange={(isOn) => { void Haptics.selectionAsync(); setStage({ ...stage, isOn }); void send({ isOn }); }} accessibilityLabel={t('Song on or off')} />
+            {/* One button: pause when playing, play when paused; it goes on from where it stopped, for everyone. */}
+            <Pressable role="button" accessibilityLabel={stage.isOn ? t('Pause the music') : t('Play the music')} hitSlop={6}
+              onPress={() => { void Haptics.selectionAsync(); const isOn = !stage.isOn; setStage({ ...stage, isOn }); void send({ isOn }); }}
+              style={({ pressed }) => [styles.center, { width: 42, height: 42, borderRadius: 21, backgroundColor: pressed ? '#C7C7CC' : '#F5F5F7' }]}>
+              <Icon name={stage.isOn ? 'pause' : 'play'} size={18} color="#000000" />
+            </Pressable>
           </View>
           </GestureDetector>
           <Slider label={t('Volume')} value={stage.volume} low={0} high={1} change={(value) => changeVolume(value)} />
