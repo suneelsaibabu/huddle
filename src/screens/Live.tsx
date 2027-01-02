@@ -46,7 +46,7 @@ export function Live() {
   const tab = app.liveTab;
   const pickTab = (liveTab: typeof tab) => { void Haptics.selectionAsync(); app.set({ liveTab }); };
   const tabs: { id: typeof tab; label: string; count?: number }[] = [
-    { id: 'stars', label: t('Stars'), count: stars.length }, { id: 'reels', label: t('Reels'), count: live.length - stars.length }, { id: 'connect', label: t('Connect') },
+    { id: 'stars', label: t('Verified'), count: stars.length }, { id: 'reels', label: t('Reels'), count: live.length - stars.length }, { id: 'connect', label: t('Connect') },
   ];
   //   const cineChat = (
   //     <View style={{ height: 124, flexDirection: 'row' }}>
@@ -56,6 +56,9 @@ export function Live() {
   //   );
   // One bar for all three, at the bottom, as on Reels: Stars · Reels · Connect, your coins, and Go live.
   const bottomRow = (
+    <>
+    {/* Over a list (Stars, Connect), a solid strip behind the bar, so what scrolls underneath doesn't show through. */}
+    {tab !== 'reels' && <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: barSpace + 62, backgroundColor: color.black }} />}
     <View pointerEvents="box-none" style={[styles.row, { position: 'absolute', left: 12, right: 12, bottom: barSpace + 8, gap: 8 }]}>
       <FeedSwitch tabs={tabs} tab={tab} pick={pickTab} />
       <CoinsButton />
@@ -64,6 +67,7 @@ export function Live() {
         <Icon name="video" size={18} color={color.white} />
       </Pressable>
     </View>
+    </>
   );
   // Connect is Find a friend, right in the tab (Live Connect calls are off for now).
   if (tab === 'connect') {
@@ -89,7 +93,7 @@ export function Live() {
     <View style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: 16, paddingTop: insets.top + 16, gap: 12 }}>
         <View style={[styles.row, { gap: 10, paddingHorizontal: 4 }]}>
-          <T bold size={30}>{tab === 'stars' ? t('Stars') : t('Connect')}</T>
+          <T bold size={30}>{tab === 'stars' ? t('Verified') : t('Connect')}</T>
           <View style={{ flex: 1 }} />
           {/* Your one Huddle profile: what people see in CineChat, Live and Dating, your followers and who you follow. */}
           <Pressable role="button" accessibilityLabel={t('Your profile')} hitSlop={6} onPress={() => { void Haptics.selectionAsync(); app.set({ livePage: 'me' }); }}
@@ -144,7 +148,7 @@ function useSpotlight(languages: string[]) {
 /** Stars, Reels and Connect as a small dark pill at the bottom of full-screen Reels. */
 function FeedSwitch({ tabs, tab, pick }: { tabs: { id: AppModelTab; label: string }[]; tab: AppModelTab; pick: (tab: AppModelTab) => void }) {
   return (
-    <View role="tablist" style={[styles.row, { flex: 1, padding: 3, height: 40, borderRadius: 20, backgroundColor: '#000000A6', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF40' }]}>
+    <View role="tablist" style={[styles.row, { flex: 1, padding: 3, height: 40, borderRadius: 20, backgroundColor: '#1C1C1EF2', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF40' }]}>
       {tabs.map((one) => {
         const isOn = tab === one.id;
         return (
@@ -164,7 +168,7 @@ function CoinsButton() {
   const { wallet } = useLiveWallet();
   return (
     <Pressable role="button" accessibilityLabel={t('Your coins: {count}. Get more', { count: String(wallet?.coins ?? 0) })} onPress={() => { void Haptics.selectionAsync(); app.set({ livePage: 'plans' }); }}
-      style={({ pressed }) => [styles.row, { gap: 6, height: 40, paddingHorizontal: 12, borderRadius: 20, backgroundColor: pressed ? '#000000CC' : '#000000A6', borderWidth: 1, borderColor: '#F5C45199' }]}>
+      style={({ pressed }) => [styles.row, { gap: 6, height: 40, paddingHorizontal: 12, borderRadius: 20, backgroundColor: pressed ? '#2C2C2E' : '#1C1C1EF2', borderWidth: 1, borderColor: '#F5C45199' }]}>
       <Coin size={18} />
       <T bold size={14} tone="#F5C451">{(wallet?.coins ?? 0).toLocaleString()}</T>
       <Icon name="plus" size={13} color="#F5C451" />

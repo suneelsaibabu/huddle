@@ -88,7 +88,7 @@ export function StarLive() {
           <Icon name="back" size={22} />
         </Pressable>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <T bold size={22} style={{ lineHeight: 27 }}>{t('Stars')}</T>
+          <T bold size={22} style={{ lineHeight: 27 }}>{t('Verified')}</T>
           <T size={12} tone={color.muted} numberOfLines={1} style={{ lineHeight: 16 }}>
             {isConnected ? t('{count} live now', { count: String(stars.length) }) : t('Star Live needs Huddle’s server, which isn’t connected right now.')}
           </T>
@@ -125,16 +125,16 @@ export function StarsList({ live: all }: { live: StarOnAir[] }) {
       <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: barSpace + 24, gap: 10 }}>
         <View style={[styles.row, { gap: 10, height: 46, paddingHorizontal: 16, borderRadius: 23, backgroundColor: '#1C1C1E' }]}>
           <Icon name="search" size={18} color={color.muted} />
-          <TextInput value={words} onChangeText={setWords} placeholder={t('Search stars')} placeholderTextColor={color.muted} keyboardAppearance="dark" accessibilityLabel={t('Search stars')} returnKeyType="search"
+          <TextInput value={words} onChangeText={setWords} placeholder={t('Search verified people')} placeholderTextColor={color.muted} keyboardAppearance="dark" accessibilityLabel={t('Search verified people')} returnKeyType="search"
             style={{ flex: 1, color: color.white, fontSize: 16 }} />
           {!!words && <Pressable role="button" accessibilityLabel={t('Clear')} hitSlop={8} onPress={() => setWords('')}><Icon name="close" size={16} color={color.muted} /></Pressable>}
         </View>
-        <Dropdown compact icon="star" title={t('Kind of star')} value={t(fieldTabs[field ?? 'all'])} isOn={!!field}
+        <Dropdown compact icon="star" title={t('Kind of verified person')} value={t(fieldTabs[field ?? 'all'])} isOn={!!field}
           choices={fields.map((one) => ({ id: one ?? 'all', label: t(fieldTabs[one ?? 'all']) }))} picked={field ?? 'all'} pick={(id) => setField(id === 'all' ? undefined : (id as StarField))} />
 
         {isSearching ? (
           <>
-            <Section title={field ? t(fieldTabs[field]) : t('Stars')} />
+            <Section title={field ? t(fieldTabs[field]) : t('Verified')} />
             {(stars ?? []).map((one, i, all) => <StarRow key={one.id} star={one} from="stars" isLast={i === all.length - 1} />)}
             {stars?.length === 0 && (
               <T size={14} tone={color.muted} style={{ textAlign: 'center', paddingVertical: 24, lineHeight: 20 }}>
@@ -144,7 +144,7 @@ export function StarsList({ live: all }: { live: StarOnAir[] }) {
           </>
         ) : (
           <>
-            {live.length > 0 && <Section title={t('Stars live now')} />}
+            {live.length > 0 && <Section title={t('Verified live now')} />}
             {/* Stars live now, two to a row, each a soft colour of its own; the ones you follow first. */}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
               {[...liveFollowed, ...liveOthers].map((one) => <StarTile key={one.id} live={one} openMenu={() => setMenu(one)} />)}
@@ -152,8 +152,8 @@ export function StarsList({ live: all }: { live: StarOnAir[] }) {
             {live.length === 0 && (
               <View style={{ alignItems: 'center', gap: 8, paddingVertical: 26, paddingHorizontal: 20, borderRadius: 22, borderWidth: 1, borderColor: color.edge, backgroundColor: color.card }}>
                 <View style={[styles.center, { width: 52, height: 52, borderRadius: 16, backgroundColor: color.surface, borderWidth: 1, borderColor: color.edge }]}><Icon name="live" size={24} color={color.bright} /></View>
-                <T bold size={16} style={{ textAlign: 'center' }}>{t('No star is live right now')}</T>
-                <T size={13} tone={color.muted} style={{ textAlign: 'center', lineHeight: 19 }}>{t('Follow stars and tap the bell: Huddle tells you when they go live.')}</T>
+                <T bold size={16} style={{ textAlign: 'center' }}>{t('No one verified is live right now')}</T>
+                <T size={13} tone={color.muted} style={{ textAlign: 'center', lineHeight: 19 }}>{t('Follow verified people and tap the bell: Huddle tells you when they go live.')}</T>
               </View>
             )}
             {offFollowed.length > 0 && (
@@ -170,16 +170,16 @@ export function StarsList({ live: all }: { live: StarOnAir[] }) {
                 </ScrollView>
               </>
             )}
-            <Section title={t('Stars on Huddle')} />
+            <Section title={t('Verified on Huddle')} />
             {toFollow.map((one, i, all) => <StarRow key={one.id} star={one} from="stars" isLast={i === all.length - 1} />)}
             {stars !== undefined && toFollow.length === 0 && (
               <T size={13} tone={color.muted} style={{ lineHeight: 19 }}>
-                {stars.length ? t('You follow every star on Huddle.') : t('Stars appear here once Huddle checks who they are and gives them the blue tick.')}
+                {stars.length ? t('You follow everyone verified on Huddle.') : t('People appear here once Huddle checks who they are and gives them the blue tick.')}
               </T>
             )}
             <Pressable role="button" onPress={() => app.set({ livePage: 'apply-star' })} style={({ pressed }) => [styles.row, { gap: 10, marginTop: 6, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: color.edge, backgroundColor: pressed ? '#1C1D21' : color.card }]}>
               <VerifiedBadge size={18} />
-              <T bold size={14} style={{ flex: 1 }}>{t('Are you a star? Get the blue tick')}</T>
+              <T bold size={14} style={{ flex: 1 }}>{t('Get verified: request the blue tick')}</T>
               <Icon name="next" size={15} color={color.soft} />
             </Pressable>
           </>
